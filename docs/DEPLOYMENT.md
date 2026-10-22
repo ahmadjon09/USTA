@@ -155,13 +155,23 @@ included) until the migration runs. Always update in this order:
 git pull
 npm ci
 npm run d1:migrate      # remote D1; a no-op when everything is applied
-npm run cf:deploy       # or: wrangler deploy
+npm run cf:deploy       # build + deploy — never bare `wrangler deploy` (below)
 ```
 
 Migrating first is safe: migrations here are additive (new nullable columns),
 so the still-running previous release keeps working against the migrated
 schema during the deploy window. The reverse order (deploy, then migrate)
 leaves production broken in between.
+
+> ⚠️ **Never release with bare `wrangler deploy`.** Wrangler detects OpenNext
+> and delegates to `opennextjs-cloudflare deploy`, which uploads the existing
+> `.open-next/` output **without rebuilding**. `.open-next/` is gitignored,
+> so after a `git pull` it still contains the *previous* release's build:
+> the deploy reports success — watch for `No updated asset files to upload` —
+> while production keeps serving the old UI (this is exactly what happened
+> to the 1.3 rollout on 2026-10-22). `npm run cf:deploy` builds first; a
+> real release shows the Next.js/OpenNext build output and uploads new
+> hashed assets.
 
 The `xolt.uz` custom domain is declared in `wrangler.toml` (`[[routes]]`,
 with `workers_dev = true` keeping the workers.dev URL alive). If Wrangler
