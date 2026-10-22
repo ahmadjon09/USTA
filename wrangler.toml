@@ -28,28 +28,18 @@ head_sampling_rate = 0.1
 
 # ---------------------------------------------------------------------------
 # Database: Cloudflare D1 (SQLite). No PostgreSQL, no Hyperdrive, no external DB.
+# The `[[d1_databases]]` and `[[kv_namespaces]]` blocks at the END of this file
+# are generated/maintained by `npm run d1:setup` (idempotent).
 #
-# Create it once and let the setup script fill in the real ids:
-#   npm run d1:setup          # wrangler d1 create + kv namespace create + patch
-# then apply the schema:
-#   npm run d1:migrate        # remote
-#   npm run d1:migrate:local  # local miniflare database
+#   npm run d1:check          # report what exists, change nothing
+#   npm run d1:setup          # create/reuse the resources, rewrite bindings
+#   npm run d1:migrate        # apply db/d1/migrations to the remote database
+#   npm run d1:admin          # first workspace + administrator
 #
-# `npm run d1:setup` writes the two blocks below. Until they exist the Worker
-# still deploys and serves a clear 503 "D1 sozlanmagan" instead of crashing.
+# Never hand-edit the managed blocks; run the script instead. A commented-out
+# example block left over from a manual edit is detected and normalised to the
+# binding names the code requires: DB and CACHE.
 # ---------------------------------------------------------------------------
-# [[d1_databases]]
-# binding = "xolt_db"
-# database_name = "xolt-db"
-# database_id = "c119d106-5da5-4744-b392-cd8f153b7db5"
-# migrations_dir = "db/d1/migrations"
-
-# Aggregate summary cache (30 s TTL). Optional: without it every summary is
-# computed from D1. KV Free is 100k reads / 1k writes per day.
-# [[kv_namespaces]]
-# binding = "CACHE"
-# id = "a259736832e1429091ce70a349149ee5"
-
 [[services]]
 binding = "WORKER_SELF_REFERENCE"
 service = "xolt"
@@ -72,3 +62,15 @@ simple = { limit = 120, period = 60 }
 # Secrets, never vars/NEXT_PUBLIC_*:
 # wrangler secret put AUTH_SECRET
 # wrangler secret put IMGBB_API_KEY
+
+# D1 (SQLite database): managed by npm run d1:setup
+[[d1_databases]]
+binding = "DB"
+database_name = "xolt-db"
+database_id = "c119d106-5da5-4744-b392-cd8f153b7db5"
+migrations_dir = "db/d1/migrations"
+
+# KV (summary cache): managed by npm run d1:setup
+[[kv_namespaces]]
+binding = "CACHE"
+id = "a259736832e1429091ce70a349149ee5"

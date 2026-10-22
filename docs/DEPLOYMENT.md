@@ -51,21 +51,43 @@ npm run d1:admin
 unset ADMIN_PASSWORD
 ```
 
-### Windows / PowerShell note
+### Re-running setup, and Windows / PowerShell
 
-The setup scripts never spawn `npx` or a `.cmd` shim: Node ≥ 20 refuses that on
-Windows (`spawnSync npx.cmd EINVAL`), even after a successful `wrangler login`.
-They run the project's own Wrangler entry point with the current Node binary
-(`node node_modules/wrangler/bin/wrangler.js …`, see `scripts/lib/wrangler.mjs`),
-so PowerShell, cmd.exe, Git Bash, macOS and Linux all behave identically. The
-scripts print `Using Wrangler via: …` as the first line; if that path does not
-exist, run `npm ci` first.
+The setup scripts never spawn `npx` or a `.cmd` shim. Node ≥ 20 refuses that on
+Windows (`spawnSync npx.cmd EINVAL`), even after a successful `wrangler login`,
+and `npm run cf:deploy` could fail with `"opennextjs-cloudflare" is not
+recognized`. Every project script therefore runs the installed CLI directly:
 
-If Wrangler reports an authentication error on Windows:
+| Script | Runs |
+| --- | --- |
+| `npm run wr -- <args>` | `node node_modules/wrangler/bin/wrangler.js <args>` |
+| `npm run cf:build` / `cf:deploy` / `cf:preview` | `node node_modules/@opennextjs/cloudflare/dist/cli/index.js …` |
+| `npm run d1:setup` / `d1:admin` | same Node-based resolution (see `scripts/lib/wrangler.mjs`) |
+
+So `npm run wr -- secret put AUTH_SECRET`, `npm run wr -- d1 list`,
+PowerShell, cmd.exe, Git Bash, macOS and Linux all behave identically. The
+scripts print `Using Wrangler via: …`; if that path does not exist, run `npm ci`.
+
+`npm run d1:setup` is idempotent and resolves each id in this order:
+
+1. an active `[[d1_databases]]` / `[[kv_namespaces]]` block in `wrangler.toml`,
+2. a **commented** example block (a half-finished manual edit — this is activated
+   and the stale comment is removed),
+3. `wrangler d1 list` / `wrangler kv namespace list`,
+4. creating the resource — "A database with that name already exists" is treated
+   as success and the existing id is reused.
+
+Check the state without changing anything:
+
+```bash
+npm run d1:check
+```
+
+If Wrangler reports an authentication error:
 
 ```powershell
-npx wrangler whoami          # expects: You are authenticated
-npx wrangler login           # or set CLOUDFLARE_API_TOKEN + CLOUDFLARE_ACCOUNT_ID
+npm run wr -- whoami          # expects: You are logged in with an OAuth Token
+npm run wr -- login           # or set CLOUDFLARE_API_TOKEN + CLOUDFLARE_ACCOUNT_ID
 ```
 
 Migrations are tracked by Wrangler in `d1_migrations`. Never edit an applied file: add `0002_*.sql` and run `npm run d1:migrate` again. `npm run d1:admin` hashes the password locally with the same PBKDF2 parameters as the Worker and sends a single `wrangler d1 execute` invocation (workspace + counter + admin); it is not a public signup endpoint.
@@ -87,8 +109,8 @@ In `wrangler.toml`:
 Store secrets in Cloudflare, not in the TOML:
 
 ```bash
-wrangler secret put AUTH_SECRET
-wrangler secret put IMGBB_API_KEY
+npm run wr -- secret put AUTH_SECRET
+npm run wr -- secret put IMGBB_API_KEY
 ```
 
 There is no Redis secret to set: the KV binding replaces it.
@@ -105,7 +127,7 @@ The rate limiter bindings are declared in `wrangler.toml`. In production a missi
 
 ```bash
 npm run build        # = npm run cf:build: Next build + OpenNext Worker bundle
-wrangler deploy --dry-run
+npm run wr -- deploy --dry-run
 npm run cf:deploy
 ```
 
