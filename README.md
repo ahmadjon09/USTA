@@ -186,6 +186,8 @@ npm run cf:deploy
 
 `npm run d1:setup` is idempotent: it reuses an existing `xolt-db` database or `xolt-cache` namespace and rewrites only the binding blocks it owns. Everything stays inside the Workers Free plan quotas.
 
+The setup scripts run Wrangler through the project's own copy (`node node_modules/wrangler/bin/wrangler.js`) instead of an `npx`/`.cmd` shim, so they work in **PowerShell** and cmd.exe as well as macOS/Linux — Node ≥ 20 rejects spawning `npx.cmd` with `EINVAL`. The first line they print (`Using Wrangler via: …`) confirms the path; run `npm ci` if it is missing.
+
 ## 4. Core components & code snippets
 
 ### Smart organization autocomplete

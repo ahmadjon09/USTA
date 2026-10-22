@@ -13,8 +13,8 @@
 // The password is hashed locally with the same PBKDF2 parameters the Worker uses
 // (PASSWORD_ITERATIONS, default 100000) and is never echoed or logged.
 
-import { execFileSync } from 'node:child_process';
 import { pbkdf2Sync, randomBytes, randomUUID } from 'node:crypto';
+import { runWrangler, wranglerMode } from './lib/wrangler.mjs';
 
 const DB_NAME = process.env.D1_DATABASE_NAME ?? 'xolt-db';
 const local = process.argv.includes('--local');
@@ -55,9 +55,10 @@ const sql = [
   `INSERT INTO users(id,workspace_id,full_name,phone,password_hash,role,is_active,created_at,updated_at) VALUES(${quote(userId)},${quote(workspaceId)},${quote(fullName)},${quote('+' + phone)},${quote(passwordHash)},'admin',1,${quote(now)},${quote(now)});`,
 ].join('\n');
 
-const args = ['wrangler', 'd1', 'execute', DB_NAME, local ? '--local' : '--remote', '--command', sql];
+const args = ['d1', 'execute', DB_NAME, local ? '--local' : '--remote', '--command', sql];
+console.log(`Using Wrangler via: ${wranglerMode()}`);
 try {
-  execFileSync(process.platform === 'win32' ? 'npx.cmd' : 'npx', args, { stdio: 'inherit' });
+  runWrangler(args, { inherit: true });
 } catch {
   fail('wrangler d1 execute failed. Run npm run d1:migrate first, and check Wrangler auth.');
 }
