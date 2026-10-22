@@ -15,6 +15,7 @@ import {
 import { api, errorMessage } from '@/lib/client/api';
 import { useI18n } from '@/components/providers';
 import { Brand, Button, Field, DeviceArtwork, StatusBadge } from '@/components/ui/primitives';
+import { PhoneField } from '@/components/forms/phone-field';
 export default function LoginForm({ demo }: { demo: boolean }) {
   const { t, locale, toggleLocale } = useI18n(),
     params = useSearchParams();
@@ -81,11 +82,9 @@ export default function LoginForm({ demo }: { demo: boolean }) {
           <p>{t('loginSubtitle')}</p>
           <form className="login-form" onSubmit={submit}>
             <Field label={t('phone')} required>
-              <input
+              <PhoneField
                 value={phone}
-                onChange={(e) => setPhone(e.target.value)}
-                type="tel"
-                placeholder="+998 90 123 45 67"
+                onChange={setPhone}
                 required
                 autoComplete="username"
                 autoFocus

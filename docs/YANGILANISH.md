@@ -1,3 +1,78 @@
+# xolt · 1.3 — rasmlar, parollar va telefon maydonlari
+
+2026-10-22. Bu versiya uchta amaliy muammoni hal qiladi.
+
+## 1. Rasm yuklash xatosi
+
+**Sabablari.** Avval rasm yuklash imgbb kalitiga qattiq bog‘langan edi: `IMGBB_API_KEY`
+bo‘lmasa API `503 UPLOAD_NOT_CONFIGURED` qaytarardi, ya’ni mahalliy demo va kalitsiz
+o‘rnatishda hech qanday rasm qabul qilinmasdi. Bundan tashqari:
+
+- fayl turi `file.type` bo‘yicha tekshirilardi — telefonlar ko‘pincha `image/heic`
+  yoki bo‘sh MIME yuboradi va sog‘lom rasm ham rad etilardi;
+- siqish bir marta, 0.78 sifat bilan bajarilardi va katta suratlar 5 MB limitdan
+  oshib ketishi mumkin edi;
+- xato faqat toast’da chiqardi, maydon yonida ko‘rinmasdi.
+
+**Nima o‘zgardi.**
+
+- `IMGBB_API_KEY` bo‘lsa, avvalgidek imgbb ishlatiladi. Kalit bo‘lmasa yoki imgbb
+  xato qaytarsa, siqilgan rasm D1’ga saqlanadi va `/api/images/<id>` himoyalangan
+  proksi orqali beriladi. Shuning uchun hech qanday tashqi akkaunt shart emas.
+- Fayl turi dekodlangan baytlar bo‘yicha aniqlanadi; `image/*`, `.heic`, `.heif`
+  tanlash va sudrab tashlash mumkin. O‘lchamlar 1600 px (avatar 512 px) gacha
+  kichraytiriladi, sifat esa natija ~850 KB bo‘lguncha bosqichma-bosqich
+  pasaytiriladi. EXIF orientatsiyasi saqlanadi, shaffof PNG oq fonga qo‘yiladi.
+- Rasm `20 MB`dan katta bo‘lsa yoki brauzer uni o‘qiy olmasa, sabab aniq yoziladi.
+  Xato maydon ostida ham, toast’da ham ko‘rinadi.
+- Yangi `0002_upload_storage.sql` migratsiyasi `uploads` jadvaliga `path` va `data`
+  ustunlarini qo‘shadi. Jadval qayta qurilmaydi: `equipment` `ON DELETE RESTRICT`
+  bilan shu jadvalga bog‘langan, shuning uchun `DROP TABLE` mavjud bazada
+  xatolik beradi. **Yangilashdan keyin `npm run d1:migrate` bajaring.**
+
+D1’ga saqlangan rasm 2 MB satr limitidan oshmasligi uchun 1.4 MB bilan
+cheklangan; bu Free tarifdagi 500 MB bazaga hisoblanadi. Ko‘p rasmli uzoq
+muddatli ish uchun imgbb’ni yoqib qo‘yish tavsiya etiladi.
+
+## 2. Foydalanuvchi o‘z parolini o‘zgartira oladi
+
+**Sozlamalar → Xavfsizlik → Parolni o‘zgartirish** yoki **Profil → Parolni
+o‘zgartirish**. Administrator ham, xodim ham o‘z parolini o‘zi almashtiradi.
+
+- Joriy parol serverda PBKDF2 orqali qayta tekshiriladi.
+- Yangi parol kamida 10 belgi, 72 baytdan oshmaydi va joriy paroldan farq qilishi shart.
+- Urinishlar hisob bo‘yicha cheklanadi (daqiqada 8 ta).
+- Parol o‘zgargach, boshqa qurilmalardagi barcha seanslar bekor qilinadi; shu
+  qurilmadagi seans ochiq qoladi. Yangi parol bilan qayta kirish mumkin.
+- Parol localStorage’da saqlanmaydi; hech qayerda ko‘rsatilmaydi.
+
+## 3. Telefon raqami maydonlari
+
+Barcha telefon maydonlari (kirish, qabul qilish, tahrirlash, profil, yangi xodim)
+`react-phone-number-input` kutubxonasiga o‘tkazildi:
+
+- Standart davlat — O‘zbekiston (`+998`), davlatni ro‘yxatdan almashtirish mumkin.
+- Yozish paytida formatlanadi; API’ga har doim E.164 ko‘rinishi (`+998901234567`) ketadi.
+- `+998 90 ...` ko‘rinishida yozilgan yoki paste qilingan raqam ham to‘g‘ri qabul
+  qilinadi (takroriy davlat kodi avtomatik olib tashlanadi).
+- Mijoz maydonida avval qabul qilingan raqamlar taklif qilinadi (kamida 5 raqam
+  terilganda).
+- Noto‘g‘ri raqam bilan forma yuborilmaydi — maydon ostida
+  “Telefon raqamini tekshiring” chiqadi.
+- Davlat bayroqlari tashqi rasm emas, kichik ISO belgisi sifatida chiziladi:
+  shu bilan CSP yumshartirilmaydi va PWA oflayn rejimda ham ishlaydi.
+
+## Sinovlar
+
+- **70** unit/integratsiya testi o‘tdi (14 tasi haqiqiy SQLite’da ikkala migratsiya bilan).
+- **21** Playwright ssenariysi o‘tdi; yangi uchtasi parol o‘zgartirish, telefon
+  validatsiyasi va bo‘sh MIME turidagi rasm yuklashni qamraydi.
+- `npm run typecheck`, `next build` va `npm run d1:migrate:local` muvaffaqiyatli.
+- Haqiqiy Cloudflare hisobiga deploy va imgbb kaliti bilan jonli sinov bu
+  muhitda bajarilmadi.
+
+---
+
 # xolt · 1.1 — sozlamalar va sandbox tuzatishlari
 
 2026-10-22. Loyiha katalogi: `xolt/`. Yangilangan manba arxivi: `xolt-source.zip`.

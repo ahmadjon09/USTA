@@ -24,6 +24,8 @@ export interface Repository {
   session(id: string): Promise<{ user: User; expiresAt: string } | null>;
   createSession(id: string, userId: string, expiresAt: string): Promise<void>;
   deleteSession(id: string): Promise<void>;
+  /** Revoke every session of a user except the one that changed the password. */
+  deleteUserSessions(userId: string, exceptId?: string): Promise<void>;
   listEquipment(workspaceId: string, query: ListQuery): Promise<EquipmentPage>;
   getEquipment(workspaceId: string, id: string): Promise<Equipment | null>;
   findByCode(workspaceId: string, code: string): Promise<Equipment | null>;
@@ -47,6 +49,7 @@ export interface Repository {
     user: User,
     input: { fullName: string; phone: string; avatarId?: string | null },
   ): Promise<User>;
+  updatePassword(userId: string, passwordHash: string): Promise<void>;
   saveUpload(upload: Upload): Promise<void>;
   getUpload(workspaceId: string, id: string): Promise<Upload | null>;
   exportPage(workspaceId: string, cursor: string | null, snapshot: string): Promise<ExportPage>;

@@ -20,6 +20,7 @@ import {
   ArrowUpRight,
   HardDrive,
   Globe2,
+  KeyRound,
 } from 'lucide-react';
 import type { Bootstrap } from '@/lib/types';
 import { api, errorMessage } from '@/lib/client/api';
@@ -29,6 +30,7 @@ import { readLocal, writeLocal } from '@/lib/client/storage';
 import { useLocationParams, updateQuery } from '@/lib/client/navigation';
 import { useI18n, useToast, usePreferences } from './providers';
 import { Button, Field, Brand, StatusBadge } from './ui/primitives';
+import { PasswordForm } from './forms/password-form';
 import { installApp } from './pwa';
 import styles from './settings-view.module.css';
 
@@ -574,6 +576,14 @@ export function SettingsView({
       )}
       {tab === 'security' && (
         <div className="settings-grid">
+          <section className="panel settings-panel">
+            <h2>
+              <KeyRound size={18} />
+              {t('passwordSection')}
+            </h2>
+            <p className="settings-panel-description">{t('passwordSectionHint')}</p>
+            <PasswordForm />
+          </section>
           <section className="panel settings-info">
             <span className="info-icon">
               <ShieldCheck size={20} />

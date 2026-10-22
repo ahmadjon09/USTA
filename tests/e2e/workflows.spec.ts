@@ -174,3 +174,94 @@ test('uploads a validated image and exports a real XLSX with embedded images', a
   expect(workbook.worksheets[0].getImages().length).toBeGreaterThanOrEqual(1);
   expect(workbook.worksheets[0].getRow(1).getCell(1).value).toBe('Buyurtma');
 });
+test('changes the signed-in user password and signs out other devices', async ({
+  request,
+  browser,
+}) => {
+  const phone = '+99899' + String(Date.now()).slice(-7);
+  const created = await request.post('/api/workers', {
+    headers: origin,
+    data: { fullName: 'QA Password Worker', phone, password: 'InitialPass2026!', role: 'worker' },
+  });
+  expect(created.status()).toBe(201);
+  const signIn = (context: import('@playwright/test').BrowserContext, password: string) =>
+    context.request.post('http://localhost:3000/api/auth/login', {
+      headers: origin,
+      data: { phone, password },
+    });
+  const current = await browser.newContext();
+  const otherDevice = await browser.newContext();
+  try {
+    expect((await signIn(current, 'InitialPass2026!')).status()).toBe(200);
+    expect((await signIn(otherDevice, 'InitialPass2026!')).status()).toBe(200);
+    expect((await otherDevice.request.get('http://localhost:3000/api/me')).status()).toBe(200);
+
+    const page = await current.newPage();
+    await page.goto('/?view=settings&tab=security');
+    const form = page.locator('.password-form');
+    await form.locator('input').nth(0).fill('InitialPass2026!');
+    await form.locator('input').nth(1).fill('ChangedPass2026!');
+    await form.locator('input').nth(2).fill('ChangedPass2026!');
+    await form.getByRole('button', { name: 'Parolni o‘zgartirish' }).click();
+    await expect(page.locator('.toast')).toContainText('Parol yangilandi');
+
+    // The device that changed the password stays signed in ...
+    expect((await current.request.get('http://localhost:3000/api/me')).status()).toBe(200);
+    // ... every other session is revoked. In the demo an anonymous request
+    // falls back to the demo administrator, so assert on identity: production
+    // returns 401 here, the demo must at least stop identifying as the worker.
+    const worker = await created.json();
+    const revoked = await otherDevice.request.get('http://localhost:3000/api/me');
+    if (revoked.status() === 401) expect(revoked.status()).toBe(401);
+    else expect((await revoked.json()).id).not.toBe(worker.id);
+    // ... and only the new password can sign in.
+    const freshDevice = await browser.newContext();
+    try {
+      expect((await signIn(freshDevice, 'InitialPass2026!')).status()).toBe(401);
+      expect((await signIn(freshDevice, 'ChangedPass2026!')).status()).toBe(200);
+    } finally {
+      await freshDevice.close();
+    }
+    const wrong = await current.request.post('http://localhost:3000/api/me/password', {
+      headers: origin,
+      data: { currentPassword: 'NotThePassword1!', newPassword: 'AnotherPass2026!' },
+    });
+    expect(wrong.status()).toBe(400);
+    expect((await wrong.json()).code).toBe('INVALID_PASSWORD');
+  } finally {
+    await current.close();
+    await otherDevice.close();
+  }
+});
+test('phone fields are formatted widgets and reject invalid numbers', async ({ page }) => {
+  await page.goto('/?modal=add');
+  const dialog = page.getByRole('dialog');
+  const phone = dialog.locator('.phone-field input');
+  await expect(phone).toHaveAttribute('type', 'tel');
+  await phone.fill('+998901110022');
+  await expect(phone).toHaveValue('+998 90 111 00 22');
+  await phone.fill('');
+  await phone.fill('123');
+  await dialog.getByPlaceholder('Masalan, Samsung Galaxy A54').fill('QA phone validation');
+  await dialog.getByPlaceholder('Qurilmaning seriya raqami').fill('QA-PHONE-1');
+  await dialog.getByPlaceholder('Ism va familiya').fill('QA Phone');
+  await dialog.getByRole('button', { name: 'Qabul qilish', exact: true }).click();
+  await expect(dialog.getByText('Telefon raqamini tekshiring').first()).toBeVisible();
+  await expect(page).toHaveURL(/modal=add/);
+});
+test('accepts a photo whose browser MIME type is empty', async ({ request }) => {
+  const image = await readFile('public/icons/icon-192.png');
+  const uploaded = await request.post('/api/uploads', {
+    headers: origin,
+    multipart: {
+      kind: 'avatar',
+      image: { name: 'photo.bin', mimeType: 'application/octet-stream', buffer: image },
+    },
+  });
+  expect(uploaded.status()).toBe(201);
+  const upload = await uploaded.json();
+  expect(upload.url).toMatch(/^(\/api\/images\/|https:\/\/i\.ibb\.co\/)/);
+  const served = await request.get(upload.url);
+  expect(served.status()).toBe(200);
+  expect(served.headers()['content-type']).toBe('image/png');
+});

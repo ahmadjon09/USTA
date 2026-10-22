@@ -1,0 +1,22 @@
+-- 0002 — images can be stored in D1 itself.
+--
+-- Before this migration every upload URL had to be an imgbb URL, so a
+-- deployment without an IMGBB_API_KEY could not accept photos at all. Uploads
+-- can now keep their bytes in D1 and be served by the app's authenticated
+-- image proxy (/api/images/<id>).
+--
+-- Why columns instead of rebuilding the table: `equipment` references
+-- `uploads(workspace_id,id)` with ON DELETE RESTRICT, so dropping/recreating
+-- `uploads` fails on any database that already has equipment rows. Adding
+-- nullable columns is non-destructive and keeps all existing rows valid:
+--
+--   path  set for locally stored images (the proxy URL). Read through
+--         `coalesce(path, url)`, so a single column always holds the public URL.
+--   data  base64 image bytes for locally stored images. Kept well below D1's
+--         2 MB row limit; the API rejects anything larger before inserting.
+--
+-- `url` keeps its original NOT NULL/CHECK constraint. Local rows store a
+-- non-fetchable placeholder there because the constraint cannot be relaxed
+-- without the unsafe rebuild described above; `path` is authoritative.
+ALTER TABLE uploads ADD COLUMN path TEXT;
+ALTER TABLE uploads ADD COLUMN data TEXT;

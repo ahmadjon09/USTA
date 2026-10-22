@@ -6,21 +6,39 @@ export function checkOrigin(request: Request) {
   const origin = request.headers.get('origin');
   assert(origin, 403, 'So‘rov manbasi topilmadi', 'CSRF');
   const env = runtimeEnv();
-  const expected = env.APP_ORIGIN;
+  // APP_ORIGIN may list more than one origin (custom domain plus workers.dev),
+  // separated by commas. Compare against every entry; a comma-joined string is
+  // not a valid origin and used to reject every mutation in production.
+  const allowed = (env.APP_ORIGIN ?? '')
+    .split(',')
+    .map((value) => value.trim())
+    .filter(Boolean)
+    // Accept `xolt.uz` as shorthand for `https://xolt.uz`; the scheme is
+    // required to compare origins, and production only allows HTTPS.
+    .map((value) => (/^[a-z][a-z0-9+.-]*:\/\//i.test(value) ? value : 'https://' + value));
+  const expected = allowed[0];
   if (process.env.NODE_ENV === 'production') {
     assert(
-      expected && /^https:\/\//.test(expected),
+      allowed.length > 0 && allowed.every((value) => /^https:\/\//.test(value)),
       503,
       'APP_ORIGIN HTTPS manzil bilan sozlanishi kerak',
     );
-    assert(origin === new URL(expected).origin, 403, 'So‘rov manbasi ruxsat etilmagan', 'CSRF');
+    const permitted = allowed.some((value) => {
+      try {
+        return origin === new URL(value).origin;
+      } catch {
+        return false;
+      }
+    });
+    assert(permitted, 403, 'So‘rov manbasi ruxsat etilmagan', 'CSRF');
   } else {
     let host = '';
     try {
       host = new URL(origin).hostname;
     } catch {}
     assert(
-      origin === expected ||
+      allowed.includes(origin) ||
+        origin === expected ||
         host === 'localhost' ||
         host === '127.0.0.1' ||
         host.endsWith('.e2b.app'),

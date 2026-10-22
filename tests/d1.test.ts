@@ -234,6 +234,45 @@ describe('D1 repository (real SQLite via the node:sqlite D1 shim)', () => {
     expect(new Set(numbers).size).toBe(numbers.length);
   });
 
+  it('stores password hashes and revokes every other session', async () => {
+    await repo.createSession('session-keep', ADMIN_A, new Date(Date.now() + 86_400_000).toISOString());
+    await repo.createSession('session-drop', ADMIN_A, new Date(Date.now() + 86_400_000).toISOString());
+    await repo.updatePassword(ADMIN_A, 'pbkdf2-sha256$100000$abc$def');
+    expect((await repo.userByPhone('+998901110001'))!.passwordHash).toBe(
+      'pbkdf2-sha256$100000$abc$def',
+    );
+    await repo.deleteUserSessions(ADMIN_A, 'session-keep');
+    expect(await repo.session('session-keep')).not.toBeNull();
+    expect(await repo.session('session-drop')).toBeNull();
+  });
+
+  it('serves locally stored image bytes and returns the proxy path', async () => {
+    const id = 'cccccccc-1111-4111-8111-cccccccccccc';
+    await repo.saveUpload({
+      id,
+      workspaceId: WORKSPACE_A,
+      ownerId: ADMIN_A,
+      kind: 'avatar',
+      // 0002 keeps the legacy CHECK on `url`; `path` is the readable address.
+      url: 'https://i.ibb.co/local/' + id + '.jpg',
+      path: '/api/images/' + id,
+      mime: 'image/jpeg',
+      size: 4,
+      data: Buffer.from([1, 2, 3, 4]).toString('base64'),
+    });
+    const upload = await repo.getUpload(WORKSPACE_A, id);
+    expect(upload?.url).toBe('/api/images/' + id);
+    expect(upload?.path).toBe('/api/images/' + id);
+    expect(Buffer.from(upload!.data!, 'base64')).toEqual(Buffer.from([1, 2, 3, 4]));
+    expect(await repo.getUpload(WORKSPACE_B, id)).toBeNull();
+    await repo.updateProfile(adminA, {
+      fullName: adminA.fullName,
+      phone: adminA.phone,
+      avatarId: id,
+    });
+    expect((await repo.getUser(ADMIN_A))!.avatarUrl).toBe('/api/images/' + id);
+  });
+
   it('reuses an existing organization instead of duplicating it', async () => {
     await repo.createEquipment(adminA, intake('Org test 1'));
     await repo.createEquipment(adminA, intake('Org test 2'));

@@ -40,13 +40,13 @@ const orderSql = `CASE WHEN e.order_no < ${ORDER_LENGTH} THEN printf('%06d', e.o
 
 const equipmentSelect = `SELECT e.id,e.short_id AS "shortId",e.public_token AS "publicToken",${orderSql} AS "orderNumber",
  e.name,e.serial_number AS "serialNumber",e.owner_name AS "ownerName",e.phone,e.organization_id AS "organizationId",coalesce(o.name,'') AS "organizationName",
- e.issue,e.status,e.kind,e.photo_id AS "photoId",p.url AS "photoUrl",e.receipt_id AS "receiptId",r.url AS "receiptUrl",
+ e.issue,e.status,e.kind,e.photo_id AS "photoId",coalesce(p.path,p.url) AS "photoUrl",e.receipt_id AS "receiptId",coalesce(r.path,r.url) AS "receiptUrl",
  e.breakdown_at AS "breakdownAt",e.created_at AS "createdAt",e.updated_at AS "updatedAt",e.repaired_at AS "repairedAt",e.returned_at AS "returnedAt",e.version,u.full_name AS "createdByName"
  FROM equipment e LEFT JOIN organizations o ON o.id=e.organization_id AND o.workspace_id=e.workspace_id
  LEFT JOIN uploads p ON p.id=e.photo_id AND p.workspace_id=e.workspace_id LEFT JOIN uploads r ON r.id=e.receipt_id AND r.workspace_id=e.workspace_id
  JOIN users u ON u.id=e.created_by AND u.workspace_id=e.workspace_id`;
 
-const userSelect = `SELECT u.id,u.workspace_id AS "workspaceId",u.full_name AS "fullName",u.phone,u.role,u.is_active AS active,u.created_at AS "createdAt",a.url AS "avatarUrl" FROM users u LEFT JOIN uploads a ON a.id=u.avatar_id AND a.workspace_id=u.workspace_id`;
+const userSelect = `SELECT u.id,u.workspace_id AS "workspaceId",u.full_name AS "fullName",u.phone,u.role,u.is_active AS active,u.created_at AS "createdAt",coalesce(a.path,a.url) AS "avatarUrl" FROM users u LEFT JOIN uploads a ON a.id=u.avatar_id AND a.workspace_id=u.workspace_id`;
 
 const logSelect = `SELECT l.id,l.equipment_id AS "equipmentId",e.name AS "equipmentName",${orderSql} AS "orderNumber",l.actor_name AS "actorName",l.action,l.from_status AS "fromStatus",l.to_status AS "toStatus",l.created_at AS "createdAt",l.changes FROM repair_logs l JOIN equipment e ON e.id=l.equipment_id AND e.workspace_id=l.workspace_id`;
 
@@ -137,7 +137,7 @@ export class D1Repository implements Repository {
   async userByPhone(phone: string) {
     const row = await this.db
       .prepare(
-        `SELECT u.id,u.workspace_id AS "workspaceId",u.full_name AS "fullName",u.phone,u.role,u.is_active AS active,u.created_at AS "createdAt",a.url AS "avatarUrl",u.password_hash AS "passwordHash" FROM users u LEFT JOIN uploads a ON a.id=u.avatar_id AND a.workspace_id=u.workspace_id WHERE u.phone=?`,
+        `SELECT u.id,u.workspace_id AS "workspaceId",u.full_name AS "fullName",u.phone,u.role,u.is_active AS active,u.created_at AS "createdAt",coalesce(a.path,a.url) AS "avatarUrl",u.password_hash AS "passwordHash" FROM users u LEFT JOIN uploads a ON a.id=u.avatar_id AND a.workspace_id=u.workspace_id WHERE u.phone=?`,
       )
       .bind(phone)
       .first<Row>();
@@ -173,6 +173,15 @@ export class D1Repository implements Repository {
 
   async deleteSession(id: string) {
     await this.db.prepare('DELETE FROM sessions WHERE id=?').bind(id).run();
+  }
+
+  async deleteUserSessions(userId: string, exceptId?: string) {
+    if (exceptId)
+      await this.db
+        .prepare('DELETE FROM sessions WHERE user_id=? AND id<>?')
+        .bind(userId, exceptId)
+        .run();
+    else await this.db.prepare('DELETE FROM sessions WHERE user_id=?').bind(userId).run();
   }
 
   async listEquipment(workspaceId: string, query: ListQuery) {
@@ -620,10 +629,17 @@ export class D1Repository implements Repository {
     return (await this.getUser(userRef.id))!;
   }
 
+  async updatePassword(userId: string, passwordHash: string) {
+    await this.db
+      .prepare('UPDATE users SET password_hash=?,updated_at=? WHERE id=?')
+      .bind(passwordHash, iso(), userId)
+      .run();
+  }
+
   async saveUpload(upload: Upload) {
     await this.db
       .prepare(
-        'INSERT INTO uploads(id,workspace_id,owner_id,kind,url,mime,size_bytes,created_at) VALUES(?,?,?,?,?,?,?,?)',
+        'INSERT INTO uploads(id,workspace_id,owner_id,kind,url,mime,size_bytes,path,data,created_at) VALUES(?,?,?,?,?,?,?,?,?,?)',
       )
       .bind(
         upload.id,
@@ -633,6 +649,8 @@ export class D1Repository implements Repository {
         upload.url,
         upload.mime,
         upload.size,
+        upload.path ?? null,
+        upload.data ?? null,
         iso(),
       )
       .run();
@@ -641,7 +659,7 @@ export class D1Repository implements Repository {
   async getUpload(workspaceId: string, id: string) {
     const row = await this.db
       .prepare(
-        'SELECT id,workspace_id AS "workspaceId",owner_id AS "ownerId",kind,url,mime,size_bytes AS size FROM uploads WHERE workspace_id=? AND id=?',
+        'SELECT id,workspace_id AS "workspaceId",owner_id AS "ownerId",kind,coalesce(path,url) AS url,mime,size_bytes AS size,path,data FROM uploads WHERE workspace_id=? AND id=?',
       )
       .bind(workspaceId, id)
       .first<Upload>();

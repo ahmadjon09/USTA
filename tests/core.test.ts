@@ -4,6 +4,7 @@ import {
   equipmentUpdateSchema,
   phoneSchema,
   passwordSchema,
+  passwordChangeSchema,
 } from '@/lib/validation';
 import { formatDate, formatTime, weekDay, normalizePhone, publicRecord } from '@/lib/utils';
 import { escPosQr, buildLabel } from '@/lib/client/printer';
@@ -21,6 +22,24 @@ describe('validation and normalization', () => {
     }));
   it('enforces bcrypt 72-byte boundary, not just character count', () =>
     expect(() => passwordSchema.parse('ў'.repeat(40))).toThrow());
+  it('accepts a valid self-service password change', () =>
+    expect(
+      passwordChangeSchema.parse({
+        currentPassword: 'XoltDemo2026!',
+        newPassword: 'YangiParol2026!',
+      }),
+    ).toEqual({ currentPassword: 'XoltDemo2026!', newPassword: 'YangiParol2026!' }));
+  it('rejects a short new password and an unchanged password', () => {
+    expect(() =>
+      passwordChangeSchema.parse({ currentPassword: 'XoltDemo2026!', newPassword: 'short' }),
+    ).toThrow();
+    expect(() =>
+      passwordChangeSchema.parse({
+        currentPassword: 'XoltDemo2026!',
+        newPassword: 'XoltDemo2026!',
+      }),
+    ).toThrow();
+  });
   it('rejects unrecognized keys / mass assignment', () =>
     expect(() =>
       equipmentSchema.parse({

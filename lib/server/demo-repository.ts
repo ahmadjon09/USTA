@@ -281,6 +281,12 @@ class DemoRepository implements Repository {
     this.data.sessions = this.data.sessions.filter((s) => s.id !== id);
     this.dirty = true;
   }
+  async deleteUserSessions(userId: string, exceptId?: string) {
+    this.data.sessions = this.data.sessions.filter(
+      (s) => s.userId !== userId || (exceptId !== undefined && s.id === exceptId),
+    );
+    this.dirty = true;
+  }
   async listEquipment(workspaceId: string, query: ListQuery) {
     this.inWorkspace(workspaceId);
     const q = (query.search ?? '').toLowerCase();
@@ -356,7 +362,7 @@ class DemoRepository implements Repository {
       organizationName: org?.name ?? '',
       status: 'repairing',
       kind: input.kind ?? inferKind(input.name),
-      photoUrl: photo?.url ?? null,
+      photoUrl: photo?.path ?? photo?.url ?? null,
       receiptId: null,
       receiptUrl: null,
       breakdownAt: input.breakdownAt ?? now,
@@ -430,13 +436,13 @@ class DemoRepository implements Repository {
     }
     if (photoId !== undefined) {
       e.photoId = photoId;
-      e.photoUrl = photo?.url ?? null;
+      e.photoUrl = photo?.path ?? photo?.url ?? null;
     }
     if (input.name) e.kind = input.kind ?? inferKind(input.name);
     const now = new Date().toISOString();
     e.status = status;
     e.receiptId = receiptId ?? null;
-    e.receiptUrl = receipt?.url ?? null;
+    e.receiptUrl = receipt?.path ?? receipt?.url ?? null;
     e.updatedAt = now;
     e.version++;
     if (status === 'repairing') {
@@ -586,10 +592,20 @@ class DemoRepository implements Repository {
     u.fullName = input.fullName;
     u.phone = input.phone;
     if (input.avatarId !== undefined)
-      u.avatarUrl = this.upload(input.avatarId, user.workspaceId, 'avatar')?.url ?? null;
+      u.avatarUrl = (() => {
+        const image = this.upload(input.avatarId, user.workspaceId, 'avatar');
+        return image?.path ?? image?.url ?? null;
+      })();
     this.changed();
     return safeUser(u);
   }
+  async updatePassword(userId: string, passwordHash: string) {
+    const u = this.data.users.find((u) => u.id === userId);
+    assert(u, 404, 'Foydalanuvchi topilmadi');
+    u.passwordHash = passwordHash;
+    this.dirty = true;
+  }
+
   async saveUpload(upload: Upload) {
     this.data.uploads.push(upload);
     this.dirty = true;
