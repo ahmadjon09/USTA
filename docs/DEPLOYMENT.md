@@ -67,10 +67,22 @@ Use a Workers plan that supports the configured CPU budget. Password hashing is 
 The rate limiter bindings are already declared. In production, a missing limiter fails closed on protected rate-limited endpoints rather than quietly using an unbounded in-memory map.
 
 ```bash
-npm run cf:build
+npm run build        # = npm run cf:build: Next build + OpenNext Worker bundle
 wrangler deploy --dry-run
 npm run cf:deploy
 ```
+
+`npm run build` performs the full OpenNext build, because `wrangler deploy` detects
+`next.config.*` + `open-next.config.*` and delegates to `opennextjs-cloudflare deploy`,
+which requires the compiled config in `.open-next/.build/`. A plain `next build` does
+not create it, so a deploy after only `next build` fails with
+"Could not find compiled Open Next config". `npm run build:next` remains available for
+the plain Next build (used by the Docker/Node path). To avoid recursion,
+`open-next.config.ts` pins `buildCommand: 'next build'`.
+
+Cloudflare rejects custom `[limits] cpu_ms` on the Workers Free plan (API error
+100328), so that block is commented out in `wrangler.toml`. Re-enable it after moving
+to Workers Paid; bcrypt password hashing needs well above the Free plan's 10 ms.
 
 `cf:deploy` rebuilds before deploying. Avoid running a memory-heavy production build concurrently with a dev server on a 2 GB machine. The supplied source was validated with Next.js 16.4.2 and OpenNext 1.20.13.
 

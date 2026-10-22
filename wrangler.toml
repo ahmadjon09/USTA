@@ -15,8 +15,12 @@ DEMO_MODE = "false"
 enabled = true
 head_sampling_rate = 0.1
 
-[limits]
-cpu_ms = 5000
+# CPU time limit is a Workers Paid feature. On the Workers Free plan Cloudflare
+# rejects the upload outright (API error 100328, "CPU limits are not supported
+# for the Free plan"), which fails the whole deploy. Keep this block commented
+# out until the account is on Workers Paid; then re-enable it.
+# [limits]
+# cpu_ms = 5000
 
 # Create with: wrangler hyperdrive create xolt-db --connection-string="$DATABASE_URL" --caching-disabled
 # Uncomment and replace with the REAL ID returned by that command.
