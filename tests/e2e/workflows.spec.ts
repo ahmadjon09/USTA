@@ -170,9 +170,66 @@ test('uploads a validated image and exports a real XLSX with embedded images', a
   await download.saveAs(output);
   const workbook = new ExcelJS.Workbook();
   await workbook.xlsx.readFile(output);
-  expect(workbook.worksheets[0].rowCount).toBeGreaterThan(36);
-  expect(workbook.worksheets[0].getImages().length).toBeGreaterThanOrEqual(1);
-  expect(workbook.worksheets[0].getRow(1).getCell(1).value).toBe('Buyurtma');
+  const sheet = workbook.worksheets[0];
+  expect(sheet.rowCount).toBeGreaterThan(36);
+  expect(sheet.getImages().length).toBeGreaterThanOrEqual(1);
+  expect(sheet.getRow(1).getCell(1).value).toBe('Buyurtma');
+  // Pictures sit in the two photo columns (zero-based 11/12) and the cells hold
+  // no upload id or proxy URL — only the centered image.
+  for (const image of sheet.getImages()) {
+    expect(image.range.tl.col).toBeGreaterThanOrEqual(11);
+    expect(image.range.tl.col).toBeLessThan(13);
+  }
+  const photoRow = sheet.getRow(sheet.rowCount);
+  for (let row = 2; row <= sheet.rowCount; row++) {
+    if (sheet.getRow(row).getCell(3).value === 'QA export image') {
+      expect(String(sheet.getRow(row).getCell(12).value ?? '')).not.toContain('/api/images/');
+      expect(String(sheet.getRow(row).getCell(13).value ?? '')).not.toContain('/api/images/');
+      expect(String(sheet.getRow(row).getCell(12).value ?? '')).not.toContain(photo.id);
+    }
+  }
+  expect(photoRow).toBeTruthy();
+});
+
+test('shows the device photo on the customer tracking page', async ({ request, page }) => {
+  const image = await readFile('public/icons/icon-192.png');
+  const uploaded = await request.post('/api/uploads', {
+    headers: origin,
+    multipart: {
+      kind: 'equipment',
+      image: { name: 'public.png', mimeType: 'image/png', buffer: image },
+    },
+  });
+  expect(uploaded.status()).toBe(201);
+  const photo = await uploaded.json();
+  const created = await request.post('/api/equipment', {
+    headers: origin,
+    data: {
+      name: 'QA public photo',
+      serialNumber: 'PUB-QA-1',
+      ownerName: 'Public Owner',
+      phone: '+998909990022',
+      organizationName: 'QA Public',
+      issue: '',
+      photoId: photo.id,
+    },
+  });
+  expect(created.status()).toBe(201);
+  const device = await created.json();
+
+  const payload = await (await request.get('/api/public/' + device.publicToken)).json();
+  expect(payload.photoUrl).toBe(`/api/public/${device.publicToken}/photo`);
+  expect(JSON.stringify(payload)).not.toContain(photo.id);
+
+  const response = await request.get(payload.photoUrl);
+  expect(response.status()).toBe(200);
+  expect(response.headers()['content-type']).toBe('image/png');
+
+  await page.goto('/q/' + device.publicToken + '?public=1');
+  const shown = page.locator('.public-device img.public-photo');
+  await expect(shown).toBeVisible();
+  const box = await shown.boundingBox();
+  expect(box!.width).toBeGreaterThan(30);
 });
 test('changes the signed-in user password and signs out other devices', async ({
   request,

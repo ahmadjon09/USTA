@@ -22,8 +22,19 @@ export function middleware(request: NextRequest) {
   headers.set('Content-Security-Policy', csp);
   const response = NextResponse.next({ request: { headers } });
   response.headers.set('Content-Security-Policy', csp);
-  response.headers.set('Cache-Control', 'private, no-store');
-  response.headers.set('Cloudflare-CDN-Cache-Control', 'no-store');
+  // Images are immutable once uploaded (a replacement gets a new id), so they
+  // can be cached per browser. Everything else — JSON, HTML — stays no-store.
+  const pathname = request.nextUrl.pathname;
+  const cacheableImage =
+    /^\/api\/images\/[^/]+$/.test(pathname) ||
+    /^\/api\/public\/[a-zA-Z0-9_-]{32}\/photo$/.test(pathname);
+  if (cacheableImage) {
+    response.headers.set('Cache-Control', 'private, max-age=300');
+    response.headers.set('Cloudflare-CDN-Cache-Control', 'private, max-age=300');
+  } else {
+    response.headers.set('Cache-Control', 'private, no-store');
+    response.headers.set('Cloudflare-CDN-Cache-Control', 'no-store');
+  }
   if (!dev)
     response.headers.set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
   return response;

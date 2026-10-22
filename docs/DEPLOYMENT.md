@@ -6,7 +6,7 @@
 - Everything below fits the **Workers Free** plan: D1 (SQLite), a KV namespace, Workers rate-limit bindings, static assets. No PostgreSQL, no Hyperdrive, no Redis/Upstash, no paid add-ons.
 - Select one canonical HTTPS origin. This must be the exact `APP_ORIGIN` used by browser requests; do not use a wildcard CORS policy. `APP_ORIGIN` may list several full origins separated by commas (for example a custom domain plus `https://name.workers.dev`); every mutation must match one of them. A bare hostname is treated as `https://` + hostname.
 - Generate a fresh secret: `openssl rand -base64 48`.
-- Since 1.4, production image uploads go to **imgbb only**: `IMGBB_API_KEY` is required. Without the secret, `POST /api/uploads` fails with `503 UPLOAD_NOT_CONFIGURED`; if imgbb rejects an upload the client sees a `502` error — image bytes are never silently stored in D1 any more. (In 1.3 imgbb was optional and uploads fell back to D1; rows written back then are still served by the authenticated `/api/images/<id>` proxy.) imgbb images are public-by-URL, so keep that in mind for equipment/receipt/avatar photos. The local demo is unaffected and never calls imgbb.
+- Since 1.5 image uploads try three stores in order and only fail when all three refuse: **R2** (binding `UPLOADS`, enabled with `npm run r2:setup`), then **imgbb** (when `IMGBB_API_KEY` is set), then the **D1 row** itself (`/api/images/<id>` proxy, up to 1.4 MB of binary data). A missing imgbb key or an imgbb outage therefore no longer blocks uploads. imgbb images are public-by-URL, so prefer R2. The local demo is unaffected and never calls R2 or imgbb.
 - Photos are compressed in the browser (max 1600 px, 512 px for avatars) and iteratively re-encoded until they fit ~850 KB. Locally stored images are capped at 1.4 MB of binary data because base64 plus D1's 2 MB row limit leave no more room. Adjust the budget in `lib/client/images.ts` and the `1_400_000` guard in `lib/server/router.ts` together if you change it.
 
 ### Free-plan quotas that shape the design
@@ -17,7 +17,8 @@
 | D1 rows read | 5M / day | indexed lookups; no table scans on hot routes |
 | D1 rows written | 100k / day | one batch per write; audit row + equipment row |
 | D1 queries per invocation | 50 | the heaviest route (`/api/bootstrap`) uses 9 |
-| D1 database size | 500 MB | text-only rows; images live in imgbb (pre-1.4 rows may still hold image bytes in `uploads.data`) |
+| D1 database size | 500 MB | text-only rows; images live in R2/imgbb (only the last-resort path keeps bytes in `uploads.data`) |
+| R2 free tier | 10 GB storage, 1M Class A + 10M Class B ops / month | one object per photo, written once and read through `/api/images/<id>` |
 | KV | 100k reads / 1k writes per day | summary cache only, 30 s TTL, revision-keyed; failure falls back to D1 |
 | Worker bundle | 64 MiB uncompressed | currently ~6 MiB |
 
@@ -110,14 +111,16 @@ Store secrets in Cloudflare, not in the TOML:
 
 ```bash
 npm run wr -- secret put AUTH_SECRET
-npm run wr -- secret put IMGBB_API_KEY   # required since 1.4: uploads fail without it
+npm run wr -- secret put IMGBB_API_KEY   # optional since 1.5 (R2 preferred, D1 as last resort)
 ```
 
 There is no Redis secret to set: the KV binding replaces it.
 
-### Image storage and migration 0002
+### Image storage and migrations 0002/0003
 
-`db/d1/migrations/0002_upload_storage.sql` adds `uploads.path` and `uploads.data`.
+`db/d1/migrations/0002_upload_storage.sql` adds `uploads.path` and `uploads.data`;
+`0003_upload_r2.sql` adds `uploads.storage` (`r2` / `imgbb` / `d1`, nullable for
+legacy rows). Both migrations are non-destructive for the same reason.
 It intentionally does **not** rebuild the table: `equipment` references
 `uploads(workspace_id,id)` with `ON DELETE RESTRICT`, so a `DROP TABLE`/rename
 rebuild would fail on any database that already has equipment rows (and D1
@@ -133,17 +136,34 @@ reads `coalesce(path, url)`). `url` keeps its original `https://i.ibb.co/%`
 CHECK, so a locally stored row writes a non-fetchable placeholder there and the
 real, authenticated address in `path`. Storage is per the table below:
 
-| `IMGBB_API_KEY` | Upload behaviour (since 1.4) |
-| --- | --- |
-| set | the image is uploaded to imgbb; a rejection returns `502` to the client |
-| unset | uploads fail with `503 UPLOAD_NOT_CONFIGURED` — D1 fallback removed |
-| demo (`npm run demo`) | file-backed `.data/demo.json`, never D1, never imgbb |
+| R2 bucket (`UPLOADS`) | `IMGBB_API_KEY` | Upload behaviour (since 1.5) |
+| --- | --- | --- |
+| bound | any | the image goes to R2 (preferred); if the put fails, the chain continues |
+| absent | set | the image goes to imgbb; a rejection falls through to D1 |
+| absent | unset | the bytes are stored in the D1 row (≤ 1.4 MB) |
+| demo (`npm run demo`) | — | file-backed `.data/demo.json`, never R2, never imgbb |
 
-(The 1.3 behaviour stored images in D1 whenever imgbb was unset or failed;
-those rows keep working through `/api/images/<id>`.) If public-by-URL hosting
-ever stops being acceptable, the migration path is private object storage
-(R2) with only the URL in D1 — the `uploads.path` column already separates
-the public address from the stored location.
+If all three fail the client gets a single `502 UPLOAD_FAILED` and the Worker
+log names the reason per backend (`console.error`/`console.warn`). Rows written
+by 1.2–1.4 keep working: `uploads.path` selects the proxy, a real `i.ibb.co`
+URL is fetched, and inline base64 is served directly. Migration `0003` adds
+`uploads.storage` so new rows record which of the three was used.
+
+### Enabling R2 (recommended)
+
+```bash
+npm run r2:setup      # creates the bucket and activates [[r2_buckets]] in wrangler.toml
+npm run r2:check      # report only, changes nothing
+npm run d1:migrate    # applies 0003_upload_r2.sql
+npm run cf:deploy
+```
+
+The binding block ships commented out because `wrangler deploy` fails on a
+binding that points at a bucket which does not exist. R2 must be activated once
+in the Cloudflare dashboard for the account (free tier is enough). The object
+key is deterministic — `uploads/<workspace_id>/<upload_id>` — and bytes are
+served through the same authenticated `/api/images/<id>` proxy, so no bucket
+CORS or public bucket access is needed.
 
 ### Updating production (every release)
 
@@ -301,7 +321,8 @@ The application now depends on Cloudflare bindings (`DB` D1, `CACHE` KV, the thr
 - [ ] Apply D1 migrations and verify a Time Travel restore (7-day window on Free).
 - [ ] Check six-month cookie flags and session revocation on the real HTTPS domain.
 - [ ] Verify worker/admin and tenant boundaries with two real workspaces.
-- [ ] Verify `IMGBB_API_KEY` is set on the Worker and a real photo upload lands on imgbb (`i.ibb.co` URL); uploads fail closed without the secret since 1.4.
+- [ ] Verify a real photo upload lands in the R2 bucket (`npm run r2:check`, then inspect the object at `uploads/<workspace>/<id>`) or, without R2, that imgbb returns an `i.ibb.co` URL; the D1 fallback keeps uploads working when neither is available.
+- [ ] Open a customer QR link on a phone and confirm the device photo renders (it is served from `/api/public/<token>/photo`).
 - [ ] Confirm private HTML/API/RSC responses are never edge/SW cached.
 - [ ] Test required handover photo policy, concurrent status edits, and audit log persistence.
 - [ ] Verify Pages binding/custom-domain routing if using the optional split deployment.

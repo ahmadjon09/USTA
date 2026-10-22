@@ -250,13 +250,33 @@ export class D1Repository implements Repository {
   async publicEquipment(token: string) {
     const row = await this.db
       .prepare(
-        `SELECT e.id,e.workspace_id AS "workspaceId",e.short_id AS "shortId",${orderSql} AS "orderNumber",e.name,e.status,e.breakdown_at AS "breakdownAt",e.created_at AS "createdAt",e.repaired_at AS "repairedAt",e.returned_at AS "returnedAt",w.name AS "workspaceName" FROM equipment e JOIN workspaces w ON w.id=e.workspace_id WHERE e.public_token=?`,
+        `SELECT e.id,e.workspace_id AS "workspaceId",e.short_id AS "shortId",${orderSql} AS "orderNumber",e.name,e.status,e.breakdown_at AS "breakdownAt",e.created_at AS "createdAt",e.repaired_at AS "repairedAt",e.returned_at AS "returnedAt",w.name AS "workspaceName",e.photo_id AS "photoId" FROM equipment e JOIN workspaces w ON w.id=e.workspace_id WHERE e.public_token=?`,
       )
       .bind(token)
-      .first<Row>();
-    return row
-      ? (row as unknown as PublicEquipment & { id: string; workspaceId: string })
-      : null;
+      .first<Row & { photoId?: string | null }>();
+    if (!row) return null;
+    const { photoId, ...rest } = row;
+    return {
+      ...(rest as unknown as PublicEquipment & { id: string; workspaceId: string }),
+      photoUrl: photoId ? `/api/public/${token}/photo` : null,
+    };
+  }
+
+  /**
+   * Photo belonging to a publicly tracked device, resolved by the device token.
+   * The upload id never leaves the server, so a customer link can only ever
+   * reach its own device photo.
+   */
+  async publicPhotoUpload(token: string) {
+    const row = await this.db
+      .prepare(
+        `SELECT u.id,u.workspace_id AS "workspaceId",u.owner_id AS "ownerId",u.kind,coalesce(u.path,u.url) AS url,u.mime,u.size_bytes AS size,u.path,u.data,u.storage
+         FROM equipment e JOIN uploads u ON u.id=e.photo_id AND u.workspace_id=e.workspace_id
+         WHERE e.public_token=?`,
+      )
+      .bind(token)
+      .first<Upload>();
+    return row ? { ...row, size: Number(row.size) } : null;
   }
 
   /**
@@ -639,7 +659,7 @@ export class D1Repository implements Repository {
   async saveUpload(upload: Upload) {
     await this.db
       .prepare(
-        'INSERT INTO uploads(id,workspace_id,owner_id,kind,url,mime,size_bytes,path,data,created_at) VALUES(?,?,?,?,?,?,?,?,?,?)',
+        'INSERT INTO uploads(id,workspace_id,owner_id,kind,url,mime,size_bytes,path,data,storage,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)',
       )
       .bind(
         upload.id,
@@ -651,6 +671,7 @@ export class D1Repository implements Repository {
         upload.size,
         upload.path ?? null,
         upload.data ?? null,
+        upload.storage ?? null,
         iso(),
       )
       .run();
@@ -659,7 +680,7 @@ export class D1Repository implements Repository {
   async getUpload(workspaceId: string, id: string) {
     const row = await this.db
       .prepare(
-        'SELECT id,workspace_id AS "workspaceId",owner_id AS "ownerId",kind,coalesce(path,url) AS url,mime,size_bytes AS size,path,data FROM uploads WHERE workspace_id=? AND id=?',
+        'SELECT id,workspace_id AS "workspaceId",owner_id AS "ownerId",kind,coalesce(path,url) AS url,mime,size_bytes AS size,path,data,storage FROM uploads WHERE workspace_id=? AND id=?',
       )
       .bind(workspaceId, id)
       .first<Upload>();

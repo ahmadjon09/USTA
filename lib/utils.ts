@@ -85,5 +85,6 @@ export function publicRecord(
     repairedAt: e.repairedAt,
     returnedAt: e.returnedAt,
     workspaceName,
+    photoUrl: null,
   };
 }

@@ -61,8 +61,12 @@ export async function exportEquipment(
   ] as const;
   sheet.columns = columns.map(([key, width]) => ({ header: t(key), key, width }));
   if (withImages) {
+    // 1-based 12/13 = device and handover photo. Column width 29 ≈ 208 px,
+    // which is the box the pictures are fitted and centered into below.
     sheet.getColumn(12).width = 29;
     sheet.getColumn(13).width = 29;
+    for (const index of [12, 13])
+      sheet.getColumn(index).alignment = { horizontal: 'center', vertical: 'middle' };
   }
   const thin: { style: 'thin'; color: { argb: string } } = {
     style: 'thin',
@@ -102,8 +106,10 @@ export async function exportEquipment(
         e.issue,
         new Date(new Date(e.createdAt).getTime() + 5 * 3600000),
         new Date(new Date(e.breakdownAt).getTime() + 5 * 3600000),
-        e.photoUrl ?? '',
-        e.receiptUrl ?? '',
+        // Photo columns stay empty: the upload id / proxy URL must never appear
+        // in the sheet, only the centered picture itself.
+        '',
+        '',
         e.repairedAt ? new Date(new Date(e.repairedAt).getTime() + 5 * 3600000) : '',
         e.returnedAt ? new Date(new Date(e.returnedAt).getTime() + 5 * 3600000) : '',
         e.createdByName,
@@ -127,6 +133,8 @@ export async function exportEquipment(
           cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF5F8EF' } };
       });
       if (withImages) {
+        // Zero-based column indexes for ExcelJS anchors: 11 → 12th column
+        // (device photo), 12 → 13th column (handover photo).
         const photos: [string | null, number][] = [
           [e.photoId, 11],
           [e.receiptId, 12],
