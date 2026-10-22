@@ -1,3 +1,69 @@
+# xolt · 1.5 — mijoz sahifasida rasm, markazlashgan Excel, R2 saqlash
+
+2026-10-22.
+
+## 1. Mijoz QR sahifasida qurilma rasmi
+
+Muammo: mijoz QR kodni skanerlagan (`/q/<token>`) sahifada qurilmaning
+haqiqiy surati ko‘rinmasdi — faqat ikonka chiqardi. Endi:
+
+- **Qurilma rasmi mijoz sahifasida ko‘rinadi.** Rasm qabul paytida yuklangan
+  surat; rasm bo‘lmasa avvalgi `DeviceArtwork` ikonkasi qoladi, ya’ni
+  joylashuv sakrab ketmaydi.
+- Rasm **token orqali** beriladi: `/api/public/<token>/photo`. Upload `id`
+  mijozga hech qachon chiqmaydi, shuning uchun bitta mijozning havolasi bilan
+  boshqa qurilma rasmini so‘rab bo‘lmaydi (noto‘g‘ri token → `404`).
+- Ochiq sahifada faqat **qurilma surati** ko‘rsatiladi. Qabul dalolatnomasi
+  (`receipt`) va boshqa ichki rasmlar avvalgidek yopiq qoladi.
+- Rasmsiz qurilmalar uchun API `photoUrl: null` qaytaradi — mijoz sahifasi va
+  har 30 soniyalik yangilanish ikkalasi ham shu maydondan foydalanadi.
+
+## 2. Excel: katakda ID yo‘q, rasm o‘rtada
+
+- Rasm ustunlarida (`devicePhoto`, `handoverPhoto`) endi **`/api/images/<id>`
+  manzil yoki ID yozilmaydi**. Katak bo‘sh qoladi, ichida faqat surat turadi.
+  Avval bu matn katakda ko‘rinib, rasm esa uning ustida turardi.
+- Har bir surat o‘z ustuniga (jadvalda 12 va 13-ustun) joylashadi, katak
+  ichida **proporsiya saqlanib, gorizontal va vertikal markazga** tekislanadi.
+  Ustun kengligi 208 px, qator balandligi 128 px — surat chegaraga yopishmaydi.
+- Rasm yuklanmasa eksport to‘xtamaydi; hisobot oxirida nechta rasm
+  qo‘shilmagani ko‘rsatiladi (avvalgidek).
+
+## 3. imgbb o‘rniga Cloudflare R2
+
+imgbb ba’zi paytlarda `server error` qaytargani uchun yuklash oqimi
+o‘zgartirildi. Endi tartib quyidagicha:
+
+| Tartib | Qayerda saqlanadi | Qachon ishlatiladi |
+| --- | --- | --- |
+| 1 | **Cloudflare R2** (`UPLOADS` binding) | bucket ulangan bo‘lsa — asosiy yo‘l |
+| 2 | imgbb | R2 yo‘q yoki R2 xato bersa va `IMGBB_API_KEY` bor bo‘lsa |
+| 3 | D1 satri (`/api/images/<id>` proksi) | ikkalasi ishlamasa; 1.4 MB gacha |
+
+- **Yuklash endi uchinchi tomon nosozligi sababli to‘xtamaydi.** 1.4 da
+  `IMGBB_API_KEY` bo‘lmasa `503`, imgbb rad etsa `502` qaytarilardi. Endi xato
+  faqat uchala yo‘l ham ishlamaganda chiqadi.
+- R2 ni yoqish (bir marta):
+
+  ```bash
+  npm run r2:setup      # "xolt-uploads" bucket yaratadi + wrangler.toml dagi blokni izohdan chiqaradi
+  npm run d1:migrate    # 0003_upload_r2.sql (remote)
+  npm run cf:deploy
+  ```
+
+  `npm run r2:check` holatni ko‘rsatadi. `wrangler.toml` dagi `[[r2_buckets]]`
+  bloki ataylab izohda turadi: bucket mavjud bo‘lmasa `wrangler deploy` xato
+  beradi, shuning uchun avval bucket yaratiladi.
+- R2 ning bepul tarifi yetadi (10 GB saqlash, oyiga 1 mln Class A va 10 mln
+  Class B amal). R2 ni Cloudflare dashboard’ida bir marta «Enable R2» qilish
+  kerak; to‘lov kartasi talab qilinishi mumkin — bu Cloudflare tomonda.
+- `uploads` jadvaliga `storage` ustuni qo‘shildi (`r2` / `imgbb` / `d1`,
+  eski satrlarda `NULL`). Shu sababli rasm qayerdan o‘qilishini taxmin qilish
+  shart emas. Jadval qayta qurilmadi (0002 dagi kabi sabab: `equipment`
+  `ON DELETE RESTRICT` bilan bog‘langan).
+- **Eski rasmlar o‘z joyida qoladi:** avval imgbb’ga yuklanganlari ham, D1 da
+  saqlanganlari ham avvalgidek ko‘rinadi. R2 ga faqat yangi rasmlar tushadi.
+
 # xolt · 1.4 — A4 yorliqlar, kesh va imgbb
 
 2026-10-22.

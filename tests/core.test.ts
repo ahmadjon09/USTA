@@ -101,6 +101,9 @@ describe('public QR privacy', () => {
         'repairedAt',
         'returnedAt',
         'workspaceName',
+        // The customer page addresses its photo through the public token; the
+        // property is null when the device has no picture.
+        'photoUrl',
       ].sort(),
     );
   });

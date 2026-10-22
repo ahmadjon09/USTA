@@ -3284,6 +3284,17 @@ textarea::placeholder {
   height: 57px;
   width: 55px;
 }
+/* Real device photo on the customer's tracking page. Same box as the artwork
+   so a device without a photo keeps the exact layout. */
+.public-photo {
+  height: 64px;
+  width: 64px;
+  flex: 0 0 64px;
+  object-fit: cover;
+  border-radius: 14px;
+  border: 1px solid #e2ebd3;
+  background: #f4f8ec;
+}
 .public-device h2 {
   font-size: calc(18px * var(--text-scale, 1));
   letter-spacing: -0.6px;

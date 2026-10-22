@@ -148,3 +148,56 @@ export function hasRealBindings(config) {
       kv.binding === 'CACHE',
   );
 }
+
+/** R2 bucket name used for uploaded photos. */
+export const R2_BUCKET = 'xolt-uploads';
+
+/**
+ * Read the R2 block declared in wrangler.toml (active or commented).
+ * @returns {{ bucket: string, binding: string, commented: boolean } | null}
+ */
+export function configR2(config) {
+  if (!config) return null;
+  const blocks =
+    config.match(
+      /^[ \t]*#?[ \t]*\[\[r2_buckets\]\][\s\S]*?(?=^[ \t]*#?[ \t]*\[\[|^[ \t]*#?[ \t]*\[[^[]|(?![\s\S]))/gm,
+    ) ?? [];
+  let commentedMatch = null;
+  for (const block of blocks) {
+    const commented = /^[ \t]*#/m.test(block);
+    const text = commented ? block.replace(/^[ \t]*#[ \t]?/gm, '') : block;
+    const bucket = text.match(/\bbucket_name\s*=\s*"([^"]+)"/)?.[1];
+    const binding = text.match(/\bbinding\s*=\s*"([^"]+)"/)?.[1];
+    if (!bucket) continue;
+    if (!commented) return { bucket, binding, commented: false };
+    commentedMatch ??= { bucket, binding, commented: true };
+  }
+  return commentedMatch;
+}
+
+/**
+ * Put an active `[[r2_buckets]]` block into wrangler.toml, replacing the
+ * commented example. Idempotent: the same config produces the same bytes.
+ */
+export function activateR2(config, bucket = R2_BUCKET) {
+  const block = ['[[r2_buckets]]', 'binding = "UPLOADS"', `bucket_name = "${bucket}"`].join('\n');
+  const active = configR2(config);
+  if (active && !active.commented) return config;
+  const existing = config.match(
+    /^[ \t]*#[ \t]*\[\[r2_buckets\]\][\s\S]*?(?=^[ \t]*#?[ \t]*\[\[|^[ \t]*#?[ \t]*\[[^[]|(?![\s\S]))/gm,
+  );
+  if (existing?.length) {
+    let used = false;
+    return config
+      .replace(
+        /^[ \t]*#[ \t]*\[\[r2_buckets\]\][\s\S]*?(?=^[ \t]*#?[ \t]*\[\[|^[ \t]*#?[ \t]*\[[^[]|(?![\s\S]))/gm,
+        (match) => {
+          if (used) return '';
+          used = true;
+          return block;
+        },
+      )
+      .replace(/\n{3,}/g, '\n\n');
+  }
+  return `${config.trimEnd()}\n\n${block}\n`;
+}

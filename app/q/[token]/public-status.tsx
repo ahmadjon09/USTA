@@ -26,7 +26,11 @@ export default function PublicStatus({
   token: string;
 }) {
   const [equipment, setEquipment] = useState(initialEquipment),
+    // A stored photo can become unreachable (the external host deleted it, the
+    // Worker is mid-deploy). Fall back to the artwork instead of a broken icon.
+    [photoBroken, setPhotoBroken] = useState(false),
     { t, locale, date: displayDate, toggleLocale } = useI18n();
+  useEffect(() => setPhotoBroken(false), [equipment.photoUrl]);
   useEffect(() => {
     const controller = new AbortController();
     const timer = setInterval(() => {
@@ -78,7 +82,20 @@ export default function PublicStatus({
           <p>{t('publicSubtitle')}</p>
         </div>
         <div className="public-device">
-          <DeviceArtwork kind={inferKind(equipment.name)} />
+          {equipment.photoUrl && !photoBroken ? (
+            // The device photo is served through the token, never the upload id,
+            // so a customer link can only ever show its own device.
+            <img
+              className="public-photo"
+              src={equipment.photoUrl}
+              alt={equipment.name}
+              loading="eager"
+              decoding="async"
+              onError={() => setPhotoBroken(true)}
+            />
+          ) : (
+            <DeviceArtwork kind={inferKind(equipment.name)} />
+          )}
           <div>
             <h2>{equipment.name}</h2>
             <p>

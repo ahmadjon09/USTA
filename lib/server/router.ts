@@ -3,11 +3,11 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { withRepository, type Repository } from './repository';
 import { authenticatedUser, issueSession, signedOutResponse, verifiedSessionId } from './auth';
-import { checkOrigin, rateLimit, readJson, readBounded, safeImgbbUrl } from './security';
-import { sniffImage, uploadToImgbb } from './imgbb';
+import { checkOrigin, rateLimit, readJson, readBounded } from './security';
+import { sniffImage } from './imgbb';
+import { readUploadImage, storeImage } from './image-store';
 import { bootstrap } from './bootstrap';
 import { assert, AppError } from './errors';
-import { isDemo } from './env';
 import { DUMMY_PASSWORD_HASH, hashPassword, verifyPassword } from './password';
 import {
   equipmentSchema,
@@ -49,6 +49,23 @@ async function dispatch(request: Request, repo: Repository): Promise<Response> {
     const sid = await verifiedSessionId(request);
     if (sid) await repo.deleteSession(sid);
     return signedOutResponse();
+  }
+  // Token-scoped device photo. Resolving the token (never an upload id) means a
+  // customer link can only reach its own device photo, and the customer finally
+  // sees the picture of the device they handed in.
+  const publicPhoto = path.match(/^\/api\/public\/([a-zA-Z0-9_-]{32})\/photo$/);
+  if (publicPhoto && method === 'GET') {
+    const upload = await repo.publicPhotoUpload(publicPhoto[1]);
+    assert(upload, 404, 'Rasm topilmadi');
+    const stored = await readUploadImage(upload);
+    assert(stored, 404, 'Rasm topilmadi');
+    return new Response(stored.bytes as BodyInit, {
+      headers: {
+        'Content-Type': stored.mime,
+        'X-Content-Type-Options': 'nosniff',
+        'Content-Disposition': 'inline',
+      },
+    });
   }
   if (path.startsWith('/api/public/') && method === 'GET') {
     const token = path.slice('/api/public/'.length);
@@ -218,6 +235,10 @@ async function dispatch(request: Request, repo: Repository): Promise<Response> {
     const mime = sniffImage(image);
     assert(mime, 415, 'Faqat JPEG, PNG yoki WebP rasm tanlang');
     const id = crypto.randomUUID();
+    // R2 is tried first, then imgbb (when a key exists), then the D1 row. The
+    // chain only fails when all three refuse, so an imgbb outage — or a
+    // deployment without IMGBB_API_KEY — no longer blocks device registration.
+    const stored = await storeImage({ id, workspaceId: wid, bytes: image, mime, kind });
     const upload: Upload = {
       id,
       workspaceId: wid,
@@ -225,33 +246,11 @@ async function dispatch(request: Request, repo: Repository): Promise<Response> {
       kind,
       mime,
       size: file.size,
-      url: '',
+      url: stored.url,
+      path: stored.path ?? null,
+      data: stored.data,
+      storage: stored.storage,
     };
-    // D1 enforces a 2 MB row limit; base64 adds ~33%, so keep the binary under
-    // 1.4 MB. The browser compresses to well below that before uploading.
-    const storeLocally = () => {
-      // D1 caps a row at 2 MB and base64 adds ~33%, so keep the binary under
-      // 1.4 MB. The browser compresses well below that before uploading.
-      assert(
-        image.length <= 1_400_000,
-        413,
-        'Rasm hajmi juda katta. Kichikroq rasm tanlang.',
-        'IMAGE_TOO_LARGE',
-      );
-      upload.path = '/api/images/' + id;
-      // `url` keeps the legacy NOT NULL/CHECK form (see 0002); `path` is the
-      // authoritative, fetchable address and is what every query returns.
-      upload.url = 'https://i.ibb.co/local/' + id + '.jpg';
-      upload.data = Buffer.from(image).toString('base64');
-    };
-    // Images live on imgbb only (product decision, 1.4): a missing
-    // IMGBB_API_KEY is a configuration error (503) and an imgbb failure
-    // surfaces as an error instead of silently storing bytes in D1. The
-    // local demo has no external accounts, so it keeps the file-backed
-    // bytes; rows written to D1 before 1.4 are still served by the
-    // /api/images/<id> proxy below.
-    if (isDemo()) storeLocally();
-    else upload.url = await uploadToImgbb(image, mime, `${kind}-${id}`);
     await repo.saveUpload(upload);
     return NextResponse.json({ id, url: upload.path ?? upload.url }, { status: 201 });
   }
@@ -259,20 +258,11 @@ async function dispatch(request: Request, repo: Repository): Promise<Response> {
   if (image && method === 'GET') {
     const upload = await repo.getUpload(wid, uuid.parse(image[1]));
     assert(upload, 404, 'Rasm topilmadi');
-    const stored = upload.data ?? upload.demoData;
-    if (stored)
-      return new Response(Buffer.from(stored, 'base64') as BodyInit, {
-        headers: { 'Content-Type': upload.mime, 'X-Content-Type-Options': 'nosniff' },
-      });
-    assert(safeImgbbUrl(upload.url), 400, 'Rasm manzili noto‘g‘ri');
-    const remote = await fetch(upload.url, {
-      redirect: 'error',
-      signal: AbortSignal.timeout(10000),
+    const stored = await readUploadImage(upload);
+    assert(stored, 502, 'Rasmni olib bo‘lmadi');
+    return new Response(stored.bytes as BodyInit, {
+      headers: { 'Content-Type': stored.mime, 'X-Content-Type-Options': 'nosniff' },
     });
-    assert(remote.ok, 502, 'Rasmni olib bo‘lmadi');
-    const bytes = await readBounded(remote, 5 * 1024 * 1024);
-    assert(sniffImage(bytes), 502, 'Rasm formati noto‘g‘ri');
-    return new Response(bytes as BodyInit, { headers: { 'Content-Type': upload.mime } });
   }
   throw new AppError(404, 'API yo‘li topilmadi', 'NOT_FOUND');
 }

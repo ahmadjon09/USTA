@@ -25,6 +25,29 @@ Production credentials, real resource IDs, domain setup, and printer hardware ar
 > - Login, intake, edit, profile and worker forms now use `PhoneField`; upload
 >   errors are inline.
 
+> **1.5 changes to the reference below.** The excerpts in this document are the
+> 1.2/1.3 baseline; the source is authoritative. 1.5 changed:
+>
+> - `lib/server/image-store.ts` (new): one upload pipeline — R2
+>   (`UPLOADS` binding, key `uploads/<workspace>/<id>`) → imgbb → D1 row, plus
+>   `readUploadImage()` for the serving side. A single failing backend no longer
+>   aborts the upload.
+> - `lib/server/router.ts`: `/api/uploads` delegates to `storeImage()`;
+>   `/api/images/<id>` and the new token-scoped `/api/public/<token>/photo`
+>   both read through `readUploadImage()`.
+> - `db/d1/migrations/0003_upload_r2.sql` (new): nullable `uploads.storage`
+>   (`r2` / `imgbb` / `d1`); no table rebuild for the same FK reason as 0002.
+> - `lib/server/d1-repository.ts`: stores/reads `storage`, returns
+>   `publicEquipment().photoUrl` and adds `publicPhotoUpload(token)`.
+> - `lib/types.ts`: `PublicEquipment.photoUrl` and `Upload.storage`.
+> - `app/q/[token]/public-status.tsx` + `app/globals.css`: the customer page
+>   renders the device photo (`img.public-photo`) instead of only the artwork.
+> - `lib/client/export.ts`: the two photo columns stay empty (no id/URL text)
+>   while the fitted image is centered in the cell.
+> - `wrangler.toml` + `scripts/r2-setup.mjs` (`npm run r2:setup`,
+>   `npm run r2:check`): the `[[r2_buckets]]` block is activated only after the
+>   bucket exists, because `wrangler deploy` rejects a binding to a missing one.
+
 ## 1. Project directory structure
 
 ```text

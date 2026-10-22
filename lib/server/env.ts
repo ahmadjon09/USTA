@@ -29,6 +29,22 @@ export interface KVNamespace {
   delete(key: string): Promise<void>;
 }
 
+/** Minimal structural type for the R2 bucket that stores uploaded photos. */
+export interface R2ObjectBody {
+  size: number;
+  httpMetadata?: { contentType?: string };
+  arrayBuffer(): Promise<ArrayBuffer>;
+}
+export interface R2Bucket {
+  put(
+    key: string,
+    value: ArrayBuffer | ArrayBufferView | Blob | ReadableStream | string,
+    options?: { httpMetadata?: { contentType?: string; cacheControl?: string } },
+  ): Promise<unknown>;
+  get(key: string): Promise<R2ObjectBody | null>;
+  delete(key: string): Promise<void>;
+}
+
 export interface RuntimeEnv {
   APP_ORIGIN?: string;
   AUTH_SECRET?: string;
@@ -66,6 +82,13 @@ export const kvCache = () => binding<KVNamespace>('CACHE');
 
 export const isDemo = () =>
   process.env.NODE_ENV !== 'production' && process.env.DEMO_MODE === 'true';
+
+/**
+ * R2 bucket for uploaded images (binding `UPLOADS`, declared in wrangler.toml).
+ * Absent when the bucket has not been created yet, which is not an error: the
+ * upload path falls back to imgbb and then to D1 bytes.
+ */
+export const r2Uploads = () => binding<R2Bucket>('UPLOADS');
 
 export function isCloudflareRuntime() {
   try {

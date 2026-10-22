@@ -77,6 +77,12 @@ export interface PublicEquipment {
   repairedAt: string | null;
   returnedAt: string | null;
   workspaceName: string;
+  /**
+   * Token-scoped image address (`/api/public/<token>/photo`). The raw upload id
+   * is never exposed, so the photo of one customer cannot be requested with the
+   * token of another.
+   */
+  photoUrl: string | null;
 }
 export interface EquipmentInput {
   name: string;
@@ -140,10 +146,12 @@ export interface Upload {
   mime: string;
   size: number;
   ownerId: string;
-  /** Proxy URL for images stored in D1; `url` remains the external host URL. */
+  /** Proxy URL for images stored in D1/R2; `url` keeps the external host URL. */
   path?: string | null;
   /** Base64 image bytes when the image lives in D1 (`/api/images/<id>`). */
   data?: string;
+  /** Physical store: R2 bucket, imgbb, or the D1 row itself. Null on legacy rows. */
+  storage?: 'r2' | 'imgbb' | 'd1' | null;
   /** Legacy field name used by demo data written before 0002. */
   demoData?: string;
 }

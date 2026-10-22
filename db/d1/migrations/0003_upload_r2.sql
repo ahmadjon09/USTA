@@ -1,0 +1,17 @@
+-- 0003 — record where each uploaded image actually lives.
+--
+-- Since 1.5 an upload goes to Cloudflare R2 first (binding `UPLOADS`), falls
+-- back to imgbb when an IMGBB_API_KEY is configured, and only then keeps the
+-- bytes in the D1 row. The serving code must know which of the three applies
+-- without guessing from the URL, so the choice is stored explicitly.
+--
+-- Nullable, so every row written by 1.2–1.4 stays valid:
+--   NULL     legacy row — inferred from `path`/`data`/`url` at read time
+--   'r2'     object key = uploads/<workspace_id>/<id>
+--   'imgbb'  `url` is the i.ibb.co address
+--   'd1'     `data` holds the base64 bytes
+--
+-- The table is not rebuilt: `equipment` references `uploads(workspace_id,id)`
+-- with ON DELETE RESTRICT, so dropping and recreating it fails on a live
+-- database. Adding a column is non-destructive (see 0002 for the same reason).
+ALTER TABLE uploads ADD COLUMN storage TEXT;

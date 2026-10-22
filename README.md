@@ -2,7 +2,42 @@
 
 A working Next.js 16 / React / TypeScript application with an Uzbek Latin/Cyrillic interface. Built for a small, fast initial mobile experience, with heavier tools loaded on demand.
 
-**This is tested application source, not a deployed production account.** The live workspace preview uses an explicitly labeled local demo. Production requires a Cloudflare **D1** database, a **KV** namespace, an HTTPS origin and an `AUTH_SECRET`. Since 1.4 the `IMGBB_API_KEY` secret is required in production: images are stored on imgbb only (see the 1.4 notes in docs/YANGILANISH.md). No PostgreSQL, no Hyperdrive, no Redis/Upstash, and nothing that needs a paid Workers plan. No Cloudflare resources or external image-storage account have been created on your behalf.
+**This is tested application source, not a deployed production account.** The live workspace preview uses an explicitly labeled local demo. Production requires a Cloudflare **D1** database, a **KV** namespace, an HTTPS origin and an `AUTH_SECRET`. Since 1.5 photos go to a Cloudflare **R2** bucket (`npm run r2:setup`); if R2 is not configured, imgbb is used when `IMGBB_API_KEY` is set, and the D1 row is the last resort — an upload only fails when all three refuse. No PostgreSQL, no Hyperdrive, no Redis/Upstash, and nothing that needs a paid Workers plan. No Cloudflare resources or external image-storage account have been created on your behalf.
+
+## 1.5 update — customer sees the photo, clean Excel cells, R2 instead of imgbb
+
+**The customer finally sees the device photo.** The public tracking page
+(`/q/<token>`) now shows the picture taken at intake instead of only the generic
+device artwork. The image is served from a token-scoped route,
+`/api/public/<token>/photo`: the upload id never reaches the browser, so one
+customer's link cannot read another device's photo (an unknown token is a plain
+`404`). Only the device photo is public; the handover/receipt photo stays behind
+authentication.
+
+**Excel.** The two photo columns no longer contain `/api/images/<id>` text — the
+cell is empty and holds only the picture, fitted with its aspect ratio and
+centered both horizontally and vertically inside a 208 × 128 px box. Previously
+the id/URL string was written into the cell next to the image.
+
+**R2 replaces imgbb as the primary store.** `POST /api/uploads` now tries
+**R2 → imgbb → D1 row**. A third-party outage (the imgbb `server error`) no
+longer blocks device registration, and a deployment without `IMGBB_API_KEY`
+still accepts photos. To enable R2:
+
+```bash
+npm run r2:setup       # creates the "xolt-uploads" bucket and activates the binding
+npm run d1:migrate     # applies 0003_upload_r2.sql
+npm run cf:deploy
+```
+
+`npm run r2:check` reports the current state. The `[[r2_buckets]]` block in
+`wrangler.toml` is commented out on purpose: `wrangler deploy` fails when a
+binding points at a bucket that does not exist, so the bucket is created first
+and the block is then uncommented automatically. Migration `0003` adds
+`uploads.storage` (`r2` / `imgbb` / `d1`, `NULL` on legacy rows) so the reader
+never has to guess. Existing imgbb and D1 images keep working unchanged; only
+new uploads go to R2. The full Uzbek notes are in
+[docs/YANGILANISH.md](docs/YANGILANISH.md).
 
 ## 1.3 update — image uploads that work without imgbb, self-service passwords, real phone inputs
 
@@ -98,18 +133,18 @@ Demo changes persist in `.data/demo.json`, which is never used in production. De
 
 | Feature              | Implementation                                                                                             |
 | -------------------- | ---------------------------------------------------------------------------------------------------------- |
-| Equipment intake     | Required fields, optional problem/photo, automatic order number, short ID, and QR; photos are compressed client-side and stored in imgbb or D1 |
+| Equipment intake     | Required fields, optional problem/photo, automatic order number, short ID, and QR; photos are compressed client-side and stored in R2, imgbb or D1 |
 | Organizations        | Debounced, keyboard-accessible suggestions; new names saved in the same transaction as intake              |
 | Equipment management | Search, status filters, sorting, pagination, version-checked edits                                         |
 | Repair / return      | Two checkboxes, timestamps, optional/required handover photo, permanent append-only audit history          |
-| QR access            | Public privacy-safe status page; authenticated same-workspace scans open the staff detail drawer           |
+| QR access            | Public privacy-safe status page with the device photo, addressed by token; authenticated same-workspace scans open the staff detail drawer |
 | Authentication       | Phone/password, PBKDF2-SHA256 (WebCrypto), signed JWT in an httpOnly cookie, six calendar months, revocable database sessions, self-service password change that signs out other devices |
 | Permissions          | Server-enforced tenant scoping and administrator checks; both staff roles can export, per requirement 6    |
 | Profiles             | Own name/phone/avatar editing, lazy React Cropper, client-side resize and metadata stripping, password change shortcut |
 | Workers              | Administrator creation, active/inactive management, immediate session revocation on deactivation           |
 | Display preferences  | Device-local all-page date/time, fonts, sizes/weight, spacing, live preview, reset and cross-tab sync      |
 | Localization         | Instant Latin/Cyrillic switch, persistent locale, deterministic dates on older browsers                    |
-| Exports              | Genuine `.xlsx`, all pages, with or without embedded equipment and handover photos                         |
+| Exports              | Genuine `.xlsx`, all pages, with or without embedded equipment and handover photos, centered in empty cells |
 | Printing             | Downloadable QR, 58 mm browser print, configurable BLE GATT + ESC/POS native/raster QR                     |
 | PWA                  | Installable manifest, local icons/fonts, versioned static-asset cache, safe offline fallback               |
 | Interface            | Responsive dashboard, mobile equipment cards, custom SVG/CSS charts, URL-driven dialogs                    |

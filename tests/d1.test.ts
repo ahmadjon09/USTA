@@ -246,6 +246,35 @@ describe('D1 repository (real SQLite via the node:sqlite D1 shim)', () => {
     expect(await repo.session('session-drop')).toBeNull();
   });
 
+  it('records the storage backend and resolves a public photo through the token', async () => {
+    const photoId = 'dddddddd-1111-4111-8111-dddddddddddd';
+    await repo.saveUpload({
+      id: photoId,
+      workspaceId: WORKSPACE_A,
+      ownerId: ADMIN_A,
+      kind: 'equipment',
+      url: 'https://i.ibb.co/local/' + photoId + '.jpg',
+      path: '/api/images/' + photoId,
+      mime: 'image/jpeg',
+      size: 4,
+      storage: 'r2',
+    });
+    const stored = await repo.getUpload(WORKSPACE_A, photoId);
+    expect(stored?.storage).toBe('r2');
+    expect(stored?.url).toBe('/api/images/' + photoId);
+
+    const device = await repo.createEquipment(adminA, { ...intake('Pixel 8'), photoId });
+    const publicView = await repo.publicEquipment(device.publicToken);
+    // The customer page gets a token-scoped address, never the upload id.
+    expect(publicView?.photoUrl).toBe(`/api/public/${device.publicToken}/photo`);
+    expect(JSON.stringify(publicView)).not.toContain(photoId);
+
+    const publicUpload = await repo.publicPhotoUpload(device.publicToken);
+    expect(publicUpload?.id).toBe(photoId);
+    expect(publicUpload?.storage).toBe('r2');
+    expect(await repo.publicPhotoUpload('z'.repeat(32))).toBeNull();
+  });
+
   it('serves locally stored image bytes and returns the proxy path', async () => {
     const id = 'cccccccc-1111-4111-8111-cccccccccccc';
     await repo.saveUpload({

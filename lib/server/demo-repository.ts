@@ -342,10 +342,20 @@ class DemoRepository implements Repository {
     return e
       ? {
           ...publicRecord(e, this.data.workspace.name),
+          photoUrl: e.photoId ? `/api/public/${token}/photo` : null,
           id: e.id,
           workspaceId: this.data.workspace.id,
         }
       : null;
+  }
+  async publicPhotoUpload(token: string) {
+    const e = this.data.equipment.find((e) => e.publicToken === token);
+    if (!e?.photoId) return null;
+    return (
+      this.data.uploads.find(
+        (u) => u.workspaceId === this.data.workspace.id && u.id === e.photoId,
+      ) ?? null
+    );
   }
   async createEquipment(user: User, input: EquipmentInput) {
     this.inWorkspace(user.workspaceId);

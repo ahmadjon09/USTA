@@ -1,6 +1,6 @@
 {
   "name": "xolt-service-center",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "private": true,
   "scripts": {
     "dev": "next dev --hostname 0.0.0.0",
@@ -20,6 +20,8 @@
     "d1:migrate": "node scripts/wr.mjs d1 migrations apply xolt-db --remote",
     "d1:migrate:local": "node scripts/wr.mjs d1 migrations apply xolt-db --local",
     "d1:admin": "node scripts/create-admin.mjs",
+    "r2:setup": "node scripts/r2-setup.mjs",
+    "r2:check": "node scripts/r2-setup.mjs --check",
     "wr": "node scripts/wr.mjs",
     "d1:check": "node scripts/d1-setup.mjs --check"
   },

@@ -1,9 +1,11 @@
 import { describe, it, expect } from 'vitest';
 // @ts-ignore -- plain .mjs helper, intentionally untyped
 import {
+  activateR2,
   alreadyExists,
   configD1,
   configKv,
+  configR2,
   extractJson,
   hasRealBindings,
   isAuthError,
@@ -138,5 +140,37 @@ describe('wrangler output parsing', () => {
     expect(alreadyExists('database_id = "..."')).toBe(false);
     expect(isAuthError('In a non-interactive environment, set CLOUDFLARE_API_TOKEN')).toBe(true);
     expect(isAuthError('A database with that name already exists')).toBe(false);
+  });
+});
+
+describe('R2 binding reconciliation', () => {
+  const withCommentedR2 = `${commentedConfig}
+# R2 bucket for uploaded photos. Create it with: npm run r2:setup
+#
+# [[r2_buckets]]
+# binding = "UPLOADS"
+# bucket_name = "xolt-uploads"
+`;
+
+  it('detects the commented example and treats it as inactive', () => {
+    expect(configR2(withCommentedR2)).toMatchObject({
+      bucket: 'xolt-uploads',
+      binding: 'UPLOADS',
+      commented: true,
+    });
+  });
+
+  it('activates the block in place and stays idempotent', () => {
+    const once = activateR2(withCommentedR2);
+    const active = configR2(once);
+    expect(active).toMatchObject({ bucket: 'xolt-uploads', binding: 'UPLOADS', commented: false });
+    expect(once.match(/\[\[r2_buckets\]\]/g)).toHaveLength(1);
+    expect(once).not.toMatch(/^# \[\[r2_buckets\]\]/m);
+    expect(activateR2(once)).toBe(once);
+  });
+
+  it('appends the block when the file has none', () => {
+    const activated = activateR2('name = "xolt"\n');
+    expect(configR2(activated)).toMatchObject({ binding: 'UPLOADS', commented: false });
   });
 });

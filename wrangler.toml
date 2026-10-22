@@ -64,3 +64,16 @@ migrations_dir = "db/d1/migrations"
 [[kv_namespaces]]
 binding = "CACHE"
 id = "d48362ed3769440c86b4ef9619f2ff37"
+
+# R2 bucket for uploaded photos (since 1.5). Kept commented until the bucket
+# actually exists — `wrangler deploy` fails on a binding whose bucket is
+# missing. Create the bucket and activate this block with:
+#
+#     npm run r2:setup
+#
+# Without it, uploads still work: imgbb is used when IMGBB_API_KEY is set and
+# the D1 row is the last resort (see lib/server/image-store.ts).
+#
+# [[r2_buckets]]
+# binding = "UPLOADS"
+# bucket_name = "xolt-uploads"
