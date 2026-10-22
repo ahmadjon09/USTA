@@ -11,27 +11,12 @@
 // Idempotent: if a D1 database / KV namespace with the target name already
 // exists, its real id is reused and wrangler.toml is still reconciled.
 
-import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
+import { runWrangler, tryWrangler, wranglerMode } from './lib/wrangler.mjs';
 
 const DB_NAME = process.env.D1_DATABASE_NAME ?? 'xolt-db';
 const KV_NAME = process.env.KV_NAMESPACE_NAME ?? 'xolt-cache';
 const CONFIG = 'wrangler.toml';
-
-const wrangler = (args) =>
-  execFileSync(process.platform === 'win32' ? 'npx.cmd' : 'npx', ['wrangler', ...args], {
-    encoding: 'utf8',
-    stdio: ['ignore', 'pipe', 'pipe'],
-  });
-
-function tryWrangler(args) {
-  try {
-    return wrangler(args);
-  } catch (error) {
-    const output = `${error.stdout ?? ''}${error.stderr ?? ''}`;
-    return { failed: true, output };
-  }
-}
 
 function existingDatabaseId() {
   const list = tryWrangler(['d1', 'list', '--json']);
@@ -54,14 +39,14 @@ function existingKvId() {
 }
 
 function createDatabase() {
-  const output = wrangler(['d1', 'create', DB_NAME]);
+  const output = runWrangler(['d1', 'create', DB_NAME]);
   const id = output.match(/database_id"?\s*=\s*"([0-9a-f-]{32,36})"/i)?.[1];
   if (!id) throw new Error(`Could not read the new D1 database id from:\n${output}`);
   return id;
 }
 
 function createKv() {
-  const output = wrangler(['kv', 'namespace', 'create', KV_NAME]);
+  const output = runWrangler(['kv', 'namespace', 'create', KV_NAME]);
   const id = output.match(/id"?\s*=\s*"([0-9a-f]{32})"/i)?.[1];
   if (!id) throw new Error(`Could not read the new KV namespace id from:\n${output}`);
   return id;
@@ -76,6 +61,7 @@ function upsertBlock(config, name, lines) {
 }
 
 function main() {
+  console.log(`Using Wrangler via: ${wranglerMode()}`);
   const databaseId = existingDatabaseId() ?? createDatabase();
   const kvId = existingKvId() ?? createKv();
 
@@ -106,9 +92,12 @@ function main() {
 try {
   main();
 } catch (error) {
+  // Wrangler writes the actionable part (auth, permissions, existing resource)
+  // to stderr; surface it instead of a bare "Command failed".
+  const detail = `${error?.stdout ?? ''}${error?.stderr ?? ''}`.trim();
   console.error(`Setup failed: ${error.message}`);
-  console.error(
-    'Make sure Wrangler is authenticated (wrangler login or CLOUDFLARE_API_TOKEN).',
-  );
+  if (detail) console.error(detail);
+  if (/authenticat|login|CLOUDFLARE_API_TOKEN|10000/i.test(detail))
+    console.error('Run `wrangler login` first, or set CLOUDFLARE_API_TOKEN + CLOUDFLARE_ACCOUNT_ID.');
   process.exitCode = 1;
 }

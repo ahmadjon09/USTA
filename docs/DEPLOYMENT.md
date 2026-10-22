@@ -51,6 +51,23 @@ npm run d1:admin
 unset ADMIN_PASSWORD
 ```
 
+### Windows / PowerShell note
+
+The setup scripts never spawn `npx` or a `.cmd` shim: Node ≥ 20 refuses that on
+Windows (`spawnSync npx.cmd EINVAL`), even after a successful `wrangler login`.
+They run the project's own Wrangler entry point with the current Node binary
+(`node node_modules/wrangler/bin/wrangler.js …`, see `scripts/lib/wrangler.mjs`),
+so PowerShell, cmd.exe, Git Bash, macOS and Linux all behave identically. The
+scripts print `Using Wrangler via: …` as the first line; if that path does not
+exist, run `npm ci` first.
+
+If Wrangler reports an authentication error on Windows:
+
+```powershell
+npx wrangler whoami          # expects: You are authenticated
+npx wrangler login           # or set CLOUDFLARE_API_TOKEN + CLOUDFLARE_ACCOUNT_ID
+```
+
 Migrations are tracked by Wrangler in `d1_migrations`. Never edit an applied file: add `0002_*.sql` and run `npm run d1:migrate` again. `npm run d1:admin` hashes the password locally with the same PBKDF2 parameters as the Worker and sends a single `wrangler d1 execute` invocation (workspace + counter + admin); it is not a public signup endpoint.
 
 Backups: D1 Time Travel gives 7 days of point-in-time restore on the Free plan. Use `wrangler d1 export xolt-db --remote --output backup.sql` before destructive maintenance.
