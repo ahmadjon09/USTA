@@ -1,0 +1,61 @@
+import { z } from 'zod';
+import { normalizePhone } from './utils';
+const text = (max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max)
+    .refine((s) => !/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(s), 'Noto‘g‘ri belgi');
+export const phoneSchema = z
+  .string()
+  .transform(normalizePhone)
+  .pipe(z.string().regex(/^\+[1-9]\d{7,14}$/, 'Telefon raqamini tekshiring'));
+export const passwordSchema = z
+  .string()
+  .min(10, 'Parol kamida 10 belgidan iborat bo‘lsin')
+  .refine((s) => new TextEncoder().encode(s).length <= 72, 'Parol 72 baytdan oshmasin');
+const equipmentBase = z
+  .object({
+    name: text(160).min(2),
+    serialNumber: text(120).min(2),
+    ownerName: text(120).min(2),
+    phone: phoneSchema,
+    organizationName: text(160),
+    issue: text(2000),
+    photoId: z.string().uuid().nullable(),
+    breakdownAt: z.iso.datetime({ offset: true }).optional(),
+    kind: z.enum(['phone', 'laptop', 'printer', 'monitor', 'appliance', 'other']).optional(),
+  })
+  .strict();
+export const equipmentSchema = equipmentBase.extend({
+  organizationName: text(160).default(''),
+  issue: text(2000).default(''),
+  photoId: z.string().uuid().nullable().default(null),
+});
+export const equipmentUpdateSchema = equipmentBase
+  .partial()
+  .extend({
+    version: z.number().int().min(1),
+    status: z.enum(['repairing', 'ready', 'returned']).optional(),
+    receiptId: z.string().uuid().nullable().optional(),
+  })
+  .strict();
+export const profileSchema = z
+  .object({
+    fullName: text(120).min(2),
+    phone: phoneSchema,
+    avatarId: z.string().uuid().nullable().optional(),
+  })
+  .strict();
+export const workerSchema = z
+  .object({
+    fullName: text(120).min(2),
+    phone: phoneSchema,
+    password: passwordSchema,
+    role: z.enum(['admin', 'worker']).default('worker'),
+  })
+  .strict();
+export const settingsSchema = z
+  .object({ name: text(120).min(2), city: text(80).min(2), requireHandoverPhoto: z.boolean() })
+  .strict();
+export const organizationSchema = z.object({ name: text(160).min(2) }).strict();

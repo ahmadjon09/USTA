@@ -1,0 +1,103 @@
+import { describe, it, expect } from 'vitest';
+import {
+  equipmentSchema,
+  equipmentUpdateSchema,
+  phoneSchema,
+  passwordSchema,
+} from '@/lib/validation';
+import { formatDate, formatTime, weekDay, normalizePhone, publicRecord } from '@/lib/utils';
+import { escPosQr, buildLabel } from '@/lib/client/printer';
+import { sixMonthsFrom } from '@/lib/server/auth';
+import type { Equipment } from '@/lib/types';
+import { DEFAULT_PREFERENCES } from '@/lib/display-preferences';
+describe('validation and normalization', () => {
+  it('normalizes Uzbek phone numbers', () =>
+    expect(phoneSchema.parse('90 123 45 67')).toBe('+998901234567'));
+  it('rejects malformed phone numbers', () => expect(() => phoneSchema.parse('123')).toThrow());
+  it('does not apply CREATE defaults to PATCH', () =>
+    expect(equipmentUpdateSchema.parse({ version: 4, status: 'ready' })).toEqual({
+      version: 4,
+      status: 'ready',
+    }));
+  it('enforces bcrypt 72-byte boundary, not just character count', () =>
+    expect(() => passwordSchema.parse('ў'.repeat(40))).toThrow());
+  it('rejects unrecognized keys / mass assignment', () =>
+    expect(() =>
+      equipmentSchema.parse({
+        name: 'Phone',
+        serialNumber: 'SN1',
+        ownerName: 'Owner',
+        phone: '+998901234567',
+        workspaceId: 'evil',
+      }),
+    ).toThrow());
+});
+describe('deterministic dates and persistence', () => {
+  it('renders UTC+5 dates without relying on browser ICU', () => {
+    expect(formatDate('2026-10-21T23:04:00Z')).toBe('22.10.2026');
+    expect(formatTime('2026-10-21T23:04:00Z')).toBe('04:04');
+    expect(weekDay('2026-10-21T23:04:00Z')).toBe('Pay');
+  });
+  it('renders Uzbek Cyrillic dates', () =>
+    expect(
+      formatDate('2026-10-22T00:00:00Z', 'cyrl', false, {
+        ...DEFAULT_PREFERENCES,
+        dateFormat: 'dd-MMM',
+      }),
+    ).toBe('22-окт'));
+  it('uses six calendar months and clamps the end of month', () => {
+    expect(sixMonthsFrom(new Date('2026-08-31T12:00:00Z')).toISOString()).toBe(
+      '2027-02-28T12:00:00.000Z',
+    );
+    expect(sixMonthsFrom(new Date('2026-10-22T12:00:00Z')).toISOString()).toBe(
+      '2027-04-22T12:00:00.000Z',
+    );
+  });
+});
+describe('public QR privacy', () => {
+  it('explicitly projects public fields, never spreading a private record', () => {
+    const e = {
+      shortId: 'ABC123',
+      orderNumber: '000001',
+      name: 'iPhone',
+      status: 'repairing',
+      breakdownAt: '2026-10-22',
+      createdAt: '2026-10-22',
+      repairedAt: null,
+      returnedAt: null,
+      phone: '+998901234567',
+      ownerName: 'Private',
+      receiptUrl: 'https://secret',
+      issue: 'Private issue',
+    } as Equipment;
+    const pub = publicRecord(e, 'Workspace');
+    expect(Object.keys(pub).sort()).toEqual(
+      [
+        'shortId',
+        'orderNumber',
+        'name',
+        'status',
+        'breakdownAt',
+        'createdAt',
+        'repairedAt',
+        'returnedAt',
+        'workspaceName',
+      ].sort(),
+    );
+  });
+});
+describe('thermal printer formatting', () => {
+  it('stores the actual public QR URL in ESC/POS GS(k', () => {
+    const url = 'https://example.com/q/unguessable';
+    const bytes = escPosQr(url);
+    expect([...bytes.slice(0, 9)]).toEqual([29, 40, 107, 4, 0, 49, 65, 50, 0]);
+    expect(Buffer.from(bytes).includes(Buffer.from(url))).toBe(true);
+  });
+  it('rejects untrusted label metadata', () =>
+    expect(() => buildLabel('000001\nCUT', 'ABC', 'https://example.com')).toThrow());
+  it('includes readable order and short ID in printer output', () => {
+    const bytes = buildLabel('000001', 'A1B2C3', 'https://example.com');
+    expect(Buffer.from(bytes).includes(Buffer.from('Order #000001'))).toBe(true);
+    expect(Buffer.from(bytes).includes(Buffer.from('A1B2C3'))).toBe(true);
+  });
+});

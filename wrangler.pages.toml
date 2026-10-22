@@ -1,0 +1,7 @@
+name = "xolt-frontend"
+pages_build_output_dir = "pages-artifact"
+compatibility_date = "2026-10-01"
+
+[[services]]
+binding = "APP"
+service = "xolt"

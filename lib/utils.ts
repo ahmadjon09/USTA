@@ -1,0 +1,89 @@
+import type { DeviceKind, Locale } from './types';
+import { DEFAULT_PREFERENCES, type DisplayPreferences } from './display-preferences';
+export function cn(...classes: (string | undefined | false | null)[]) {
+  return classes.filter(Boolean).join(' ');
+}
+export function initials(name: string) {
+  return name
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((x) => x[0])
+    .join('')
+    .toUpperCase();
+}
+export function formatPhone(input: string) {
+  const d = input.replace(/\D/g, '');
+  if (d.length === 12 && d.startsWith('998'))
+    return `+998 ${d.slice(3, 5)} ${d.slice(5, 8)} ${d.slice(8, 10)} ${d.slice(10, 12)}`;
+  return input;
+}
+export function normalizePhone(input: string) {
+  let digits = input.replace(/[^0-9]/g, '');
+  if (digits.length === 9) digits = '998' + digits;
+  return '+' + digits;
+}
+export function formatTime(value: string, preferences: DisplayPreferences = DEFAULT_PREFERENCES) {
+  const d = new Date(new Date(value).getTime() + 5 * 3600000);
+  if (Number.isNaN(d.getTime())) return '—';
+  const hour = d.getUTCHours();
+  const shownHour = preferences.timeFormat === '12h' ? hour % 12 || 12 : hour;
+  return `${String(shownHour).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}${preferences.showSeconds ? ':' + String(d.getUTCSeconds()).padStart(2, '0') : ''}${preferences.timeFormat === '12h' ? (hour >= 12 ? ' PM' : ' AM') : ''}`;
+}
+export function formatDate(
+  value: string,
+  locale: Locale = 'latn',
+  time = false,
+  preferences: DisplayPreferences = DEFAULT_PREFERENCES,
+) {
+  // All pages use the same deterministic formatter; no browser-specific uz ICU data.
+  const d = new Date(new Date(value).getTime() + 5 * 3600000);
+  if (Number.isNaN(d.getTime())) return '—';
+  const months =
+    locale === 'cyrl'
+      ? ['янв', 'фев', 'мар', 'апр', 'май', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек']
+      : ['yan', 'fev', 'mar', 'apr', 'may', 'iyn', 'iyl', 'avg', 'sen', 'okt', 'noy', 'dek'];
+  const day = String(d.getUTCDate()).padStart(2, '0');
+  const month = String(d.getUTCMonth() + 1).padStart(2, '0');
+  const year = String(d.getUTCFullYear());
+  const text = {
+    'dd.MM.yyyy': `${day}.${month}.${year}`,
+    'dd/MM/yyyy': `${day}/${month}/${year}`,
+    'yyyy-MM-dd': `${year}-${month}-${day}`,
+    'dd MMM yyyy': `${day} ${months[d.getUTCMonth()]} ${year}`,
+    'dd-MMM': `${day}-${months[d.getUTCMonth()]}`,
+  }[preferences.dateFormat];
+  return text + (time ? ', ' + formatTime(value, preferences) : '');
+}
+export function weekDay(value: string, locale: Locale = 'latn') {
+  const d = new Date(new Date(value).getTime() + 5 * 3600000);
+  const labels =
+    locale === 'cyrl'
+      ? ['Якш', 'Душ', 'Сеш', 'Чор', 'Пай', 'Жум', 'Шан']
+      : ['Yak', 'Dush', 'Sesh', 'Chor', 'Pay', 'Jum', 'Shan'];
+  return labels[d.getUTCDay()];
+}
+export function inferKind(name: string): DeviceKind {
+  if (/iphone|samsung|redmi|telefon|galaxy|poco|xiaomi/i.test(name)) return 'phone';
+  if (/macbook|lenovo|notebook|noutbuk|asus|acer|dell|hp.*book/i.test(name)) return 'laptop';
+  if (/printer|canon|epson|laserjet|pantum/i.test(name)) return 'printer';
+  if (/monitor|display|televizor|lg.*tv|artel.*(?:ah|tv)/i.test(name)) return 'monitor';
+  if (/bosch|dyson|sovut|artel|konditsioner|delonghi/i.test(name)) return 'appliance';
+  return 'other';
+}
+export function publicRecord(
+  e: import('./types').Equipment,
+  workspaceName: string,
+): import('./types').PublicEquipment {
+  return {
+    shortId: e.shortId,
+    orderNumber: e.orderNumber,
+    name: e.name,
+    status: e.status,
+    breakdownAt: e.breakdownAt,
+    createdAt: e.createdAt,
+    repairedAt: e.repairedAt,
+    returnedAt: e.returnedAt,
+    workspaceName,
+  };
+}

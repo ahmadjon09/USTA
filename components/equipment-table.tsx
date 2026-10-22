@@ -1,0 +1,335 @@
+'use client';
+import { useEffect, useRef, useState } from 'react';
+import { useLocationParams, updateQuery } from '@/lib/client/navigation';
+import {
+  Search,
+  SlidersHorizontal,
+  Download,
+  ChevronLeft,
+  ChevronRight,
+  MoreHorizontal,
+  ArrowUpDown,
+  Plus,
+  X,
+  LoaderCircle,
+} from 'lucide-react';
+import type { EquipmentPage, Summary } from '@/lib/types';
+import { api, errorMessage } from '@/lib/client/api';
+import { useI18n } from './providers';
+import { Button, DeviceArtwork, EmptyState, StatusBadge } from './ui/primitives';
+import { formatPhone } from '@/lib/utils';
+const setQuery = updateQuery;
+export function EquipmentTable({
+  initialPage,
+  summary,
+  refreshKey,
+  onOpen,
+  onAdd,
+  onExport,
+  full = false,
+}: {
+  initialPage: EquipmentPage;
+  summary: Summary;
+  refreshKey: number;
+  onOpen: (id: string) => void;
+  onAdd: () => void;
+  onExport: () => void;
+  full?: boolean;
+}) {
+  const { t, date, time } = useI18n();
+  const params = useLocationParams();
+  const q = params.get('q') ?? '',
+    status = params.get('status') ?? '',
+    page = Number(params.get('page') ?? 1),
+    sort = params.get('sort') ?? 'newest';
+  const [search, setSearch] = useState(q),
+    [result, setResult] = useState(initialPage),
+    [loading, setLoading] = useState(false),
+    [error, setError] = useState(''),
+    [showSort, setShowSort] = useState(false),
+    [retry, setRetry] = useState(0);
+  const first = useRef(true);
+  useEffect(() => setSearch(q), [q]);
+  useEffect(() => {
+    if (search === q) return;
+    const timeout = setTimeout(() => setQuery({ q: search || null, page: null }), 280);
+    return () => clearTimeout(timeout);
+  }, [search, q]);
+  useEffect(() => {
+    if (first.current && !q && !status && page === 1 && sort === 'newest' && refreshKey === 0) {
+      first.current = false;
+      return;
+    }
+    first.current = false;
+    const controller = new AbortController();
+    setLoading(true);
+    setError('');
+    const query = new URLSearchParams({ page: String(page), limit: '8', sort });
+    if (q) query.set('search', q);
+    if (status) query.set('status', status);
+    api<EquipmentPage>('/api/equipment?' + query, { signal: controller.signal })
+      .then(setResult)
+      .catch((e) => {
+        if (e.name !== 'AbortError') setError(errorMessage(e));
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false);
+      });
+    return () => controller.abort();
+  }, [q, status, page, sort, refreshKey, retry]);
+  const tabs = [
+    { key: '', label: 'all', count: summary.total },
+    { key: 'repairing', label: 'inRepair', count: summary.repairing },
+    { key: 'ready', label: 'ready', count: summary.ready },
+    { key: 'returned', label: 'returned', count: summary.returned },
+  ];
+  const pages = Math.max(1, Math.ceil(result.total / 8));
+  return (
+    <section className="panel equipment-panel">
+      <div className="equipment-title-row">
+        <div className="section-title-with-count">
+          <h2>{t(full ? 'allDevices' : 'recentEquipment')}</h2>
+          <span className="count-badge">{result.total}</span>
+        </div>
+        <Button variant="secondary" onClick={onExport}>
+          <Download size={15} />
+          <span>{t('export')}</span>
+        </Button>
+      </div>
+      <div className="table-toolbar">
+        <div className="status-tabs" aria-label={t('status')}>
+          {tabs.map((tab) => (
+            <button
+              key={tab.key}
+              className={status === tab.key ? 'active' : ''}
+              onClick={() => setQuery({ status: tab.key || null, page: null })}
+            >
+              {t(tab.label)}
+              <span>{tab.count}</span>
+            </button>
+          ))}
+        </div>
+        <div className="table-tools">
+          <div className="search-input">
+            <Search size={16} />
+            <input
+              aria-label={t('search')}
+              placeholder={t('searchEquipment')}
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+            {search && (
+              <button
+                onClick={() => {
+                  setSearch('');
+                  setQuery({ q: null, page: null });
+                }}
+                aria-label={t('clearFilters')}
+              >
+                <X size={13} />
+              </button>
+            )}
+          </div>
+          <div className="dropdown-anchor">
+            <button
+              className={`icon-button sort-button ${sort === 'oldest' ? 'selected' : ''}`}
+              onClick={() => setShowSort(!showSort)}
+              aria-label={t('filters')}
+              aria-expanded={showSort}
+            >
+              <SlidersHorizontal size={17} />
+            </button>
+            {showSort && (
+              <>
+                <div className="dropdown-dismiss" onClick={() => setShowSort(false)} />
+                <div className="dropdown-menu sort-menu">
+                  {['newest', 'oldest'].map((s) => (
+                    <button
+                      key={s}
+                      onClick={() => {
+                        setQuery({ sort: s === 'newest' ? null : s, page: null });
+                        setShowSort(false);
+                      }}
+                      className={s === sort ? 'active' : ''}
+                    >
+                      <ArrowUpDown size={14} />
+                      {t(s)}
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      </div>
+      {error ? (
+        <div className="table-error">
+          <p>{error}</p>
+          <Button variant="secondary" onClick={() => setRetry((v) => v + 1)}>
+            {t('retry')}
+          </Button>
+        </div>
+      ) : result.items.length === 0 ? (
+        <EmptyState
+          title={t(q || status ? 'noResults' : 'noEquipment')}
+          description={t(q || status ? 'noResultsHint' : 'noEquipmentHint')}
+          action={
+            q || status ? (
+              <Button
+                variant="secondary"
+                onClick={() => setQuery({ q: null, status: null, page: null })}
+              >
+                {t('clearFilters')}
+              </Button>
+            ) : (
+              <Button onClick={onAdd}>
+                <Plus size={16} />
+                {t('addEquipment')}
+              </Button>
+            )
+          }
+        />
+      ) : (
+        <>
+          <div className={`table-scroll ${loading ? 'is-loading' : ''}`}>
+            <table className="equipment-table">
+              <thead>
+                <tr>
+                  <th>{t('order')}</th>
+                  <th>{t('device')}</th>
+                  <th>{t('client')}</th>
+                  <th className="organization-col">{t('organization')}</th>
+                  <th>{t('status')}</th>
+                  <th className="date-col">{t('acceptedDate')}</th>
+                  <th>
+                    <span className="sr-only">{t('actions')}</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {result.items.map((e) => (
+                  <tr
+                    key={e.id}
+                    onClick={() => onOpen(e.id)}
+                    tabIndex={0}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter') onOpen(e.id);
+                    }}
+                    aria-label={`${e.name}, ${e.orderNumber}`}
+                  >
+                    <td>
+                      <span className="order-number">#{e.orderNumber}</span>
+                      <span className="table-secondary mono">{e.shortId}</span>
+                    </td>
+                    <td>
+                      <div className="device-cell">
+                        {e.photoUrl ? (
+                          <img
+                            className="device-thumbnail"
+                            src={e.photoUrl}
+                            alt=""
+                            loading="lazy"
+                          />
+                        ) : (
+                          <DeviceArtwork kind={e.kind} />
+                        )}
+                        <span>
+                          <strong>{e.name}</strong>
+                          <span className="table-secondary">{e.serialNumber}</span>
+                        </span>
+                      </div>
+                    </td>
+                    <td>
+                      <span className="client-name">{e.ownerName}</span>
+                      <span className="table-secondary">{formatPhone(e.phone)}</span>
+                    </td>
+                    <td className="organization-col">
+                      <span className={e.organizationName ? 'org-tag' : 'muted'}>
+                        {e.organizationName || '—'}
+                      </span>
+                    </td>
+                    <td>
+                      <StatusBadge status={e.status} />
+                    </td>
+                    <td className="date-col">
+                      <span className="date-value">{date(e.createdAt)}</span>
+                      <span className="table-secondary">{time(e.createdAt)}</span>
+                    </td>
+                    <td>
+                      <button
+                        className="icon-button row-more"
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          onOpen(e.id);
+                        }}
+                        aria-label={`${t('details')}: ${e.name}`}
+                      >
+                        <MoreHorizontal size={18} />
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div className={`mobile-equipment-list ${loading ? 'is-loading' : ''}`}>
+            {result.items.map((e) => (
+              <button key={e.id} onClick={() => onOpen(e.id)} className="mobile-equipment-item">
+                <DeviceArtwork kind={e.kind} />
+                <span className="mobile-device-main">
+                  <strong>{e.name}</strong>
+                  <span>{e.ownerName}</span>
+                  <small>
+                    #{e.orderNumber} · {date(e.createdAt)}
+                  </small>
+                </span>
+                <StatusBadge status={e.status} />
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+      <div className="table-pagination">
+        <span>
+          {loading ? <LoaderCircle size={14} className="spin" /> : null}
+          <span>
+            {result.total ? `${(page - 1) * 8 + 1}–${Math.min(page * 8, result.total)}` : '0'}{' '}
+            <span className="pagination-separator">/</span> {result.total} {t('devices')}
+          </span>
+        </span>
+        <div>
+          <button
+            className="pagination-arrow"
+            disabled={page <= 1 || loading}
+            aria-label={t('previous')}
+            onClick={() => setQuery({ page: page === 2 ? null : String(page - 1) })}
+          >
+            <ChevronLeft size={16} />
+          </button>
+          {Array.from({ length: Math.min(pages, 5) }, (_, i) => {
+            let p = i + 1;
+            if (pages > 5 && page > 3) p = Math.min(pages - 4, page - 2) + i;
+            return (
+              <button
+                key={p}
+                className={`pagination-page ${page === p ? 'active' : ''}`}
+                disabled={loading}
+                onClick={() => setQuery({ page: p === 1 ? null : String(p) })}
+              >
+                {p}
+              </button>
+            );
+          })}
+          <button
+            className="pagination-arrow"
+            disabled={page >= pages || loading}
+            aria-label={t('next')}
+            onClick={() => setQuery({ page: String(page + 1) })}
+          >
+            <ChevronRight size={16} />
+          </button>
+        </div>
+      </div>
+    </section>
+  );
+}

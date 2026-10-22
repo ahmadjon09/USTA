@@ -1,0 +1,295 @@
+# xolt — service center & equipment tracking
+
+A working Next.js 16 / React / TypeScript application with an Uzbek Latin/Cyrillic interface. Built for a small, fast initial mobile experience, with heavier tools loaded on demand.
+
+**This is tested application source, not a deployed production account.** The live workspace preview uses an explicitly labeled local demo. Production requires your PostgreSQL database, Cloudflare bindings, HTTPS origin, and imgbb credentials. No Cloudflare resources or external image-storage account have been created on your behalf.
+
+## 1.1 update — device-local settings and sandbox resilience
+
+Open **Sozlamalar** in the main sidebar, or the gear button in the top bar (also on mobile). **Ko‘rinish** configures all-page date formats, 12/24-hour time, optional seconds, relative activity timestamps, font family, text size/weight, spacing, and Latin/Cyrillic. Changes apply immediately, persist in `xolt.preferences.v1`, and synchronize between tabs. Date/time formats also apply to public QR and Excel; database timestamps remain UTC, presentation uses Tashkent UTC+5.
+
+Every staff member can use local appearance settings. **Servis markazi** remains an administrator-only, server-persisted form; **Printer** and **Xavfsizlik** have their own tabs. The live preview and reset/save controls are implemented, not placeholders.
+
+Storage/cookie denial, corrupt settings, quota errors, and denied History APIs no longer tear down the app. When persistence is blocked, settings work for this session and show an explicit warning. Navigation has a direct URL-state subscription; normal Back/Forward still works. Development removes stale app service workers, uses a preview-compatible CSP, and retains strict production protections. API requests have a finite timeout and understandable proxy/network errors.
+
+**Verification boundary:** 18 browser workflows passed, including a locally served cross-origin sandboxed iframe and deliberately blocked storage/history. The unauthenticated external e2b gateway returned a platform-token 403, so those local tests are not represented as a complete authenticated Arena-proxy test. Open the app through Arena **Live Preview**, not the network-isolated file viewer. See the [Uzbek update and sandbox notes](docs/YANGILANISH.md) for exact behavior and limitations.
+
+### Visual polish: Settings and sticky header
+
+Settings now owns a scoped [`settings-view.module.css`](components/settings-view.module.css), loaded by the view itself instead of relying on appended global rules. Separate date/time and typography cards, legible controls, explicit selected states, a live sample and local-storage notice share the same responsive design. Mobile tabs form a 2×2 grid so all four sections remain visible at large text sizes. Font and size button groups use accessible groups rather than multi-control labels; tabs support Arrow/Home/End keys.
+
+The application header now uses `position: sticky; top: 0` with an opaque background. Its stacking order stays below dialogs and the mobile navigation backdrop. New desktop/mobile tests assert actual scroll coordinates, successful stylesheet loading, no overflow and correct overlay ordering. The 18 browser scenarios were rerun after these visual changes; the earlier full Next/OpenNext/Wrangler validations were from the 1.1 baseline.
+
+## Run the demo
+
+```bash
+nvm use                    # Node 22; current Wrangler requires it
+npm ci
+npm run demo               # http://localhost:3000, bound to 0.0.0.0
+```
+
+The demo opens as an administrator. To test the login screen, use **Settings → Xavfsizlik → Sign out**, then:
+
+- Phone: `+998 90 123 45 67`
+- Password: `XoltDemo2026!`
+
+Demo changes persist in `.data/demo.json`, which is never used in production. Delete that file to reset the demo. `isDemo()` explicitly requires `NODE_ENV !== 'production'`; missing production credentials never fall back to a demo administrator.
+
+## Implemented workflows
+
+| Feature              | Implementation                                                                                             |
+| -------------------- | ---------------------------------------------------------------------------------------------------------- |
+| Equipment intake     | Required fields, optional problem/photo, automatic order number, short ID, and QR                          |
+| Organizations        | Debounced, keyboard-accessible suggestions; new names saved in the same transaction as intake              |
+| Equipment management | Search, status filters, sorting, pagination, version-checked edits                                         |
+| Repair / return      | Two checkboxes, timestamps, optional/required handover photo, permanent append-only audit history          |
+| QR access            | Public privacy-safe status page; authenticated same-workspace scans open the staff detail drawer           |
+| Authentication       | Phone/password, bcrypt, signed JWT in an httpOnly cookie, six calendar months, revocable database sessions |
+| Permissions          | Server-enforced tenant scoping and administrator checks; both staff roles can export, per requirement 6    |
+| Profiles             | Own name/phone/avatar editing, lazy React Cropper, client-side resize and metadata stripping               |
+| Workers              | Administrator creation, active/inactive management, immediate session revocation on deactivation           |
+| Display preferences  | Device-local all-page date/time, fonts, sizes/weight, spacing, live preview, reset and cross-tab sync      |
+| Localization         | Instant Latin/Cyrillic switch, persistent locale, deterministic dates on older browsers                    |
+| Exports              | Genuine `.xlsx`, all pages, with or without embedded equipment and handover photos                         |
+| Printing             | Downloadable QR, 58 mm browser print, configurable BLE GATT + ESC/POS native/raster QR                     |
+| PWA                  | Installable manifest, local icons/fonts, versioned static-asset cache, safe offline fallback               |
+| Interface            | Responsive dashboard, mobile equipment cards, custom SVG/CSS charts, URL-driven dialogs                    |
+
+## 1. Project directory structure
+
+```text
+app/
+├── layout.tsx                  # local fonts, locale provider, PWA registration
+├── page.tsx                    # authenticated, dynamic server bootstrap
+├── globals.css                 # Tailwind + compact responsive design system
+├── api/[...path]/route.ts       # Next route handler → typed server router
+├── login/                      # phone/password sign-in
+└── q/[token]/                  # lightweight public equipment status
+components/
+├── service-app.tsx             # application shell and views
+├── dashboard-charts.tsx        # zero chart-library dependency
+├── equipment-table.tsx
+├── equipment-details.tsx
+├── url-modal.tsx               # URL state subscription + Back/Forward
+├── app-modals.tsx              # lazy-loaded dialogs
+├── avatar-cropper.tsx           # lazy react-cropper
+├── qr-label.tsx
+├── settings-view.tsx
+├── forms/                      # intake, organization autocomplete, scan, export, profile
+└── ui/                         # reusable primitives
+lib/
+├── types.ts, validation.ts, i18n.ts, utils.ts
+├── display-preferences.ts      # shared validated format/typography schema
+├── client/                     # API client, image compression, Excel, printer helpers
+└── server/
+    ├── router.ts               # authentication, authorization, validation, HTTP
+    ├── auth.ts, security.ts    # sessions, CSRF, bounded requests, rate limiting
+    ├── pg-repository.ts        # parameterized SQL and transactions
+    ├── demo-repository.ts      # development-only persistent demo
+    ├── cache.ts                # optional revision-keyed Redis aggregate cache
+    └── imgbb.ts                # server-only upload key
+public/                        # manifest, SW, offline shell, icons, _headers
+middleware.ts                  # edge-compatible CSP nonce and security headers
+wrangler.toml                  # OpenNext Worker + assets + rate-limit bindings
+wrangler.pages.toml            # optional Pages + service-bound Worker frontend
+open-next.config.ts
+next.config.ts
+/db                            # numbered PostgreSQL DDL migrations
+/scripts                       # migrations, workspace/admin bootstrap, demo, Pages artifact
+/deploy                        # Pages proxy, safe cache-rule template, Docker alternative
+/tests                         # unit, real PostgreSQL integration, browser workflows
+/docs                          # deployment and verification notes
+```
+
+## 2. Cloudflare & PWA configurations
+
+### Recommended: Next.js on Workers + Static Assets
+
+The provided `wrangler.toml` and OpenNext configuration preserve the real Next.js App Router and route handlers. Full-stack Next routes cannot be deployed as a Pages-only static export. Cloudflare documents Workers for full-stack applications and Pages for static exports; the supported OpenNext adapter is used here. [4](https://developers.cloudflare.com/workers/framework-guides/web-apps/opennext/) [5](https://developers.cloudflare.com/pages/framework-guides/nextjs/)
+
+Files:
+
+- [`wrangler.toml`](wrangler.toml): Node compatibility, static assets, self binding, CPU budget, observability, login/upload/public rate limiters.
+- [`open-next.config.ts`](open-next.config.ts): dynamic business routes, no shared private ISR cache.
+- [`next.config.ts`](next.config.ts): security headers, dev preview hosts, correct tracing of `pg-cloudflare`'s Worker implementation.
+- [`public/_headers`](public/_headers): immutable hashed assets, versioned icons, uncached service worker.
+- [`deploy/cache-rules.json`](deploy/cache-rules.json): bypass all private HTML/RSC/API/status, cache only hashed scripts aggressively. Replace `__APP_HOST__` with your real hostname. Merge into an existing zone ruleset rather than overwriting unrelated rules.
+- [`public/manifest.json`](public/manifest.json), [`public/sw.js`](public/sw.js), [`public/offline.html`](public/offline.html): installability and offline shell.
+
+**PWA privacy:** authenticated HTML, API responses, RSC payloads, customer details, equipment/receipt images, and mutations are never stored in the service-worker cache. Offline mode provides a fast shell and a reconnect screen, not stale customer records or queued repair updates.
+
+### Optional: Pages frontend + Worker backend
+
+This option is included, not merely described:
+
+1. Deploy the OpenNext Worker first.
+2. `npm run pages:prepare` copies its static assets and the Pages Advanced Mode proxy into `pages-artifact/`.
+3. Deploy with `wrangler pages deploy --config wrangler.pages.toml`.
+4. Set the Worker's `APP_ORIGIN` to the final public Pages/custom-domain origin.
+
+Static assets are served on Pages; dynamic documents, QR routes, and APIs are forwarded over the `APP` service binding to the Worker. All browser URLs stay same-origin. Pages does not execute the Next server itself.
+
+See [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) for the complete setup and operational checklist.
+
+## 3. Database schema
+
+The complete runnable DDL is in:
+
+- [`db/001_schema.sql`](db/001_schema.sql): `users`, `organizations`, `equipment`, `repair_logs`, plus required `workspaces`, `workspace_counters`, `sessions`, and `uploads`.
+- [`db/002_last_admin.sql`](db/002_last_admin.sql): prevents concurrent deactivation of the last administrator.
+
+Key properties:
+
+- Every tenant-owned record is workspace-scoped. Composite foreign keys prevent cross-workspace organization, user, or image references.
+- Login phones are globally unique because login uses phone + password without a workspace selector.
+- A locked, per-workspace counter allocates `000001`, `000002`, etc. Formatting does not truncate after `999999`.
+- The short ID is for staff lookup. Public QR URLs use a separate random **192-bit token**, not a sequential order number.
+- PostgreSQL triggers append an audit record for each equipment insert/update. Updates/deletes of audit rows are blocked.
+- Equipment version checks return HTTP `409` for stale edits rather than silently losing another worker's changes.
+- Trigram and workspace/status/order/phone/date indexes support search and frequently used queries.
+- Suggestions are derived from current records; obsolete, unused organizations and old phone numbers do not remain in suggestions.
+
+```bash
+cp .env.example .env.local      # production-oriented local development
+# Configure DATABASE_URL, MIGRATION_DATABASE_URL and AUTH_SECRET first.
+npm run db:migrate
+
+# Create the first workspace + administrator using a privileged connection.
+# Supply the password through your shell's secret input/environment, not a CLI argument.
+ADMIN_NAME='Your Name' ADMIN_PHONE='+998901234567' \
+  ADMIN_PASSWORD="$INITIAL_ADMIN_PASSWORD" \
+  WORKSPACE_NAME='Your service center' npm run db:admin
+```
+
+The DDL also documents least-privilege application grants. Use a non-owner application role; keep DDL/migration credentials separate.
+
+## 4. Core components & code snippets
+
+### Smart organization autocomplete
+
+[`components/forms/organization-input.tsx`](components/forms/organization-input.tsx) implements a 180 ms debounce, request cancellation, accessible listbox semantics, keyboard selection, and refetch-on-focus. The server performs a normalized-name upsert when the actual equipment form is saved.
+
+```tsx
+<OrganizationInput
+  value={values.organizationName}
+  onChange={(name) => setValues((old) => ({ ...old, organizationName: name }))}
+/>
+```
+
+### QR generation and thermal printing
+
+[`components/qr-label.tsx`](components/qr-label.tsx) lazy-loads QR generation:
+
+```ts
+const qr = await import('qrcode');
+await qr.toCanvas(canvas, `${location.origin}/q/${record.publicToken}`, {
+  width: 256,
+  margin: 2,
+  errorCorrectionLevel: 'M',
+});
+```
+
+[`lib/client/printer.ts`](lib/client/printer.ts) includes complete ESC/POS formatting, raster fallback, sequential chunk writes, and disconnect cleanup:
+
+```ts
+const label = buildLabel(orderNumber, shortId, publicUrl, canvas, profile.qrMode);
+await printBluetooth(profile, label);
+```
+
+**Bluetooth is not universal.** Web Bluetooth requires a compatible BLE GATT printer and a supporting HTTPS browser. Classic Bluetooth SPP printers and iOS Safari require a vendor/native bridge or the browser-print fallback. Enter the vendor's real service/characteristic UUIDs in Settings; sample UUID placeholders are not a universal printer profile. Physical printer compatibility was not tested.
+
+### URL-driven modal wrapper
+
+[`components/url-modal.tsx`](components/url-modal.tsx) delegates to [`lib/client/navigation.ts`](lib/client/navigation.ts). `useSyncExternalStore` observes a custom location-change event and native `popstate`; Next's search params provide the server snapshot. View changes and modal opens do not need server roundtrips.
+
+```ts
+import { openUrlModal, closeUrlModal } from '@/lib/client/navigation';
+openUrlModal('equipment', equipmentId); // URL: ?modal=equipment&id=…
+closeUrlModal(); // immediate close + Back for app-created entries
+```
+
+Do not copy Next's private `__NA` state into a native history call. App-created entries carry their parent URL; Close uses Back with a bounded replacement fallback. Deep links replace only the modal parameters. If the browser denies History APIs, this tab remains interactive via virtual search state, but cannot override the browser's URL/Back restrictions. Escape, focus trapping, focus restoration, and scroll locking are implemented.
+
+### imgbb upload service and avatar cropping
+
+- [`lib/client/images.ts`](lib/client/images.ts): canvas downscaling, JPEG compression, EXIF/metadata stripping, bounded image dimensions.
+- [`components/avatar-cropper.tsx`](components/avatar-cropper.tsx): `react-cropper`, square avatar crop, 512 px output.
+- [`lib/server/imgbb.ts`](lib/server/imgbb.ts): server-only key, bounded upload, timeout, response URL allowlist.
+- [`lib/server/router.ts`](lib/server/router.ts): session checks, tenant-owned upload IDs, magic-byte validation, size limits, and protected export-image proxy.
+
+```ts
+const form = new FormData();
+form.set('image', optimizedImage, 'equipment.jpg');
+form.set('kind', 'equipment');
+const upload = await api<{ id: string; url: string }>('/api/uploads', {
+  method: 'POST',
+  body: form,
+});
+```
+
+imgbb images are public-by-URL third-party objects, **not private storage**. Authentication controls app records/proxy access, not the underlying imgbb URL. Obtain consent and never upload sensitive identity documents. Use access-controlled object storage instead if receipts require actual privacy or regulated retention. No provider expiration is requested, but permanent PostgreSQL logs cannot guarantee third-party image availability.
+
+## 5. API / server actions
+
+Next.js route handlers are used; a duplicate Server Actions layer is intentionally avoided.
+
+| Endpoint                  | Method    | Permission / behavior                                       |
+| ------------------------- | --------- | ----------------------------------------------------------- |
+| `/api/auth/login`         | POST      | Phone/password, IP + account rate limits, six-month cookie  |
+| `/api/auth/logout`        | POST      | Revoke current database session, clear cookie               |
+| `/api/me`                 | GET/PATCH | Own profile only                                            |
+| `/api/bootstrap`          | GET       | Private workspace dashboard, permission-filtered workers    |
+| `/api/equipment`          | GET/POST  | Staff; validated search/filter/paging or atomic intake      |
+| `/api/equipment/:id`      | GET/PATCH | Same-workspace staff; mandatory update version              |
+| `/api/organizations`      | GET       | Fresh current organization suggestions                      |
+| `/api/organizations/:id`  | PATCH     | Same-workspace staff; update joined names immediately       |
+| `/api/suggestions/phones` | GET       | Fresh current phone suggestions                             |
+| `/api/workers`            | GET/POST  | Administrator only                                          |
+| `/api/workers/:id`        | PATCH     | Administrator active/inactive control, revoke sessions      |
+| `/api/settings`           | PATCH     | Workspace only, administrator only                          |
+| `/api/qr/resolve`         | GET       | Staff lookup by public token, short ID, or order number     |
+| `/api/public/:token`      | GET       | Rate-limited, minimal public projection, never customer PII |
+| `/api/uploads`            | POST      | Staff, bounded multipart upload and file signature checks   |
+| `/api/images/:id`         | GET       | Same-workspace image retrieval for safe Excel embedding     |
+| `/api/export`             | GET       | Both staff roles; 250-row keyset batches                    |
+
+Auth is implemented in [`lib/server/auth.ts`](lib/server/auth.ts). Production uses `__Host-xolt_session` with `HttpOnly`, `Secure`, `SameSite=Lax`, `Path=/`, no Domain, a clamped six-calendar-month expiry, and a signed HS256 JWT. Its `jti` must still exist in PostgreSQL, and the user must remain active. No token is stored in browser localStorage.
+
+All business APIs return `private, no-store` and explicit Cloudflare/CDN no-store headers. Writes require an exact trusted Origin. SQL uses parameters; React escapes rendered input; schemas reject unknown fields and controls. API error responses do not disclose SQL or credentials. A nonce-based CSP protects Next scripts.
+
+### Pooling and caching
+
+- Cloudflare: per-request `pg` client pool, with Hyperdrive as the actual origin connection pool.
+- Node: one bounded, reusable pool per process. Size it against the total container/replica count and database budget.
+- Hyperdrive query caching is disabled for sessions and transactional read-after-write correctness.
+- Optional Redis caches **aggregate counts only**, for 30 seconds, keyed by a transactionally bumped workspace revision. Edits move subsequent requests to a new key immediately.
+- Static hashed assets receive one-year immutable caching. Private data is not aggressively shared-cached to chase an unsafe performance target.
+
+**Sub-millisecond end-to-end responses cannot be honestly guaranteed.** Network distance, authentication, PostgreSQL, image storage, and cold starts introduce latency. Measure p50/p95 on the actual deployment; only a local memory/cache lookup may be sub-millisecond.
+
+Export pagination fixes a creation watermark so new rows do not disrupt the export, but is not a database-wide repeatable-read snapshot of concurrent edits. For strict point-in-time or very large image exports, use an asynchronous Node job and private temporary download storage. Large image workbooks should be generated on a desktop, not an old low-memory smartphone.
+
+## Verification
+
+- **TypeScript:** `npm run typecheck` passed.
+- **Unit tests:** 29 passed, including all display formats, saved-value validation, blocked/full storage and proxy/network error handling.
+- **Real PostgreSQL 17 integration tests:** 11 passed, including migrations, tenant boundaries, audit immutability, optimistic locking, organization/phone updates, concurrent order allocation, and last-admin protection.
+- **Browser workflows:** 18 passed. Covers all six views, settings tabs, actual workspace Save, worker-local settings, cross-tab persistence, public dates, mobile largest-text layout, Back/Forward, iframe navigation, blocked storage/history, intake/status changes, locale persistence, QR fallback, RBAC/CSRF/cookies and genuine Excel downloads with images and custom formats.
+- **Additional baseline avatar smoke check:** React Cropper → upload → saved profile previously passed; the cropping workflow was not rewritten in 1.1.
+- **Next production build:** passed.
+- **OpenNext Cloudflare build:** passed.
+- **Wrangler deployment dry run:** passed; no upload/deployment was performed.
+- **Pages artifact preparation:** passed.
+
+```bash
+npm test                       # unit tests; PostgreSQL suite skips without TEST_DATABASE_URL
+TEST_DATABASE_URL="$DISPOSABLE_TEST_DB" npm test
+npx playwright install chromium
+npx playwright install-deps chromium  # Linux CI, if required
+npm run test:e2e                # use a disposable demo, never a live customer workspace
+npm run cf:build
+```
+
+Not verified against external credentials or hardware: live imgbb API, live Hyperdrive/Cloudflare deployment, real Bluetooth printer, and an actual Redmi 5 Plus. Mobile viewport behavior was browser-tested; no claim of a hardware-specific benchmark is made.
+
+For a detailed production checklist, see [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md). For the complete requested SQL/config reference in one document, see [`IMPLEMENTATION.md`](IMPLEMENTATION.md).

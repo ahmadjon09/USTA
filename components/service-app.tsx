@@ -1,0 +1,515 @@
+'use client';
+import { useEffect, useState } from 'react';
+import dynamic from 'next/dynamic';
+import { useLocationParams, navigateUrl } from '@/lib/client/navigation';
+import {
+  LayoutDashboard,
+  Package,
+  Building2,
+  UsersRound,
+  QrCode,
+  ChartNoAxesCombined,
+  Settings,
+  ChevronsUpDown,
+  ChevronRight,
+  ChevronDown,
+  Globe2,
+  Bell,
+  Menu,
+  X,
+  Plus,
+  ArrowUpRight,
+  ArrowRight,
+  LifeBuoy,
+  Sparkles,
+  Heart,
+  MapPin,
+  ShieldCheck,
+  Download,
+  FileSpreadsheet,
+  Phone,
+  Pencil,
+  WifiOff,
+  Command,
+} from 'lucide-react';
+import type { Bootstrap } from '@/lib/types';
+import { api, errorMessage } from '@/lib/client/api';
+import { formatPhone } from '@/lib/utils';
+import { useI18n, useToast } from './providers';
+import { Avatar, Brand, Button, SectionHeading, EmptyState, ArrowLink } from './ui/primitives';
+import { useModalRouter } from './url-modal';
+import { StatCards, ReceiptChart, StatusChart, ActivityList } from './dashboard-charts';
+import { EquipmentTable } from './equipment-table';
+import { SettingsView } from './settings-view';
+const AppModals = dynamic(() => import('./app-modals'), { ssr: false });
+export default function ServiceApp({ initialData }: { initialData: Bootstrap }) {
+  const { t, locale, toggleLocale, date } = useI18n(),
+    toast = useToast(),
+    params = useLocationParams(),
+    modalRouter = useModalRouter();
+  const [data, setData] = useState(initialData),
+    [refreshKey, setRefreshKey] = useState(0),
+    [online, setOnline] = useState(true);
+  const rawView = params.get('view') ?? 'overview';
+  const view = ['overview', 'equipment', 'organizations', 'team', 'reports', 'settings'].includes(
+    rawView,
+  )
+    ? rawView
+    : 'overview';
+  useEffect(() => {
+    const update = () => setOnline(navigator.onLine);
+    update();
+    window.addEventListener('online', update);
+    window.addEventListener('offline', update);
+    return () => {
+      window.removeEventListener('online', update);
+      window.removeEventListener('offline', update);
+    };
+  }, []);
+  useEffect(() => {
+    if (modalRouter.modal !== 'menu') return;
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = overflow;
+    };
+  }, [modalRouter.modal]);
+  const refresh = async () => {
+    try {
+      const updated = await api<Bootstrap>('/api/bootstrap');
+      setData(updated);
+      setRefreshKey((k) => k + 1);
+    } catch (e) {
+      toast(errorMessage(e), true);
+    }
+  };
+  const navigate = (next: string, values: Record<string, string> = {}) => {
+    const url = new URL(window.location.href);
+    url.search = '';
+    if (next !== 'overview') url.searchParams.set('view', next);
+    for (const [key, value] of Object.entries(values)) url.searchParams.set(key, value);
+    navigateUrl(url.pathname + url.search, { replace: params.get('modal') === 'menu' });
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  };
+  const openEquipment = (id: string) => modalRouter.open('equipment', id),
+    openAdd = () => modalRouter.open('add'),
+    openExport = () => modalRouter.open('export');
+  const logout = async () => {
+    try {
+      await api('/api/auth/logout', { method: 'POST', body: '{}' });
+      window.location.assign('/login');
+    } catch (e) {
+      toast(errorMessage(e), true);
+    }
+  };
+  const navItems = [
+    { key: 'overview', Icon: LayoutDashboard },
+    { key: 'equipment', Icon: Package },
+    { key: 'organizations', Icon: Building2 },
+    ...(data.user.role === 'admin' ? [{ key: 'team', Icon: UsersRound }] : []),
+    { key: 'settings', Icon: Settings },
+  ];
+  const subTitles: Record<string, string> = {
+    overview: 'dashboardSubtitle',
+    equipment: 'equipmentSubtitle',
+    organizations: 'organizationSubtitle',
+    team: 'teamSubtitle',
+    reports: 'reportSubtitle',
+    settings: 'settingsSubtitle',
+  };
+  return (
+    <div className="app-shell">
+      {modalRouter.modal === 'menu' && (
+        <div className="mobile-nav-backdrop" onClick={modalRouter.close} />
+      )}
+      <aside className={`sidebar ${modalRouter.modal === 'menu' ? 'open' : ''}`}>
+        <div className="sidebar-logo">
+          <a
+            href="/"
+            aria-label="Xolt"
+            onClick={(e) => {
+              e.preventDefault();
+              navigate('overview');
+            }}
+          >
+            <Brand />
+          </a>
+          <button
+            className="icon-button sidebar-mobile-close"
+            onClick={modalRouter.close}
+            aria-label={t('close')}
+          >
+            <X size={18} />
+          </button>
+        </div>
+        <button
+          className="workspace-switcher"
+          onClick={() => navigate('settings')}
+          aria-label={t('workspaceSettings')}
+        >
+          <span className="workspace-icon">
+            <Building2 size={17} strokeWidth={1.6} />
+          </span>
+          <span className="workspace-copy">
+            <strong>{data.workspace.name}</strong>
+            <small>
+              {data.workspace.city} · {t('workspace')}
+            </small>
+          </span>
+          <ChevronsUpDown size={12} className="workspace-chevrons" />
+        </button>
+        <div className="nav-group-label">{t('mainMenu')}</div>
+        <nav className="sidebar-nav" aria-label={t('mainMenu')}>
+          {navItems.map(({ key, Icon }) => (
+            <button
+              key={key}
+              onClick={() => navigate(key)}
+              className={`nav-item ${view === key ? 'active' : ''}`}
+              aria-current={view === key ? 'page' : undefined}
+            >
+              <Icon size={18} />
+              <span>{t(key)}</span>
+              {key === 'equipment' && <span className="nav-count">{data.summary.total}</span>}
+            </button>
+          ))}
+        </nav>
+        <div className="nav-group-label nav-tools-label">{t('tools')}</div>
+        <nav className="sidebar-nav" aria-label={t('tools')}>
+          <button onClick={() => modalRouter.open('scan')} className="nav-item">
+            <QrCode size={18} />
+            {t('qrScanner')}
+          </button>
+          <button
+            onClick={() => navigate('reports')}
+            className={`nav-item ${view === 'reports' ? 'active' : ''}`}
+            aria-current={view === 'reports' ? 'page' : undefined}
+          >
+            <ChartNoAxesCombined size={18} />
+            {t('reports')}
+          </button>
+        </nav>
+        <div className="sidebar-bottom">
+          <div className="help-card">
+            <div className="help-card-top">
+              <Sparkles size={13} />
+              <span>XOLT WORKSPACE</span>
+            </div>
+            <QrCode size={100} className="help-card-art" />
+            <h3>{t('supportTitle')}</h3>
+            <p>{t('supportText')}</p>
+            <button onClick={() => modalRouter.open('help')}>
+              {t('help')}
+              <ArrowUpRight size={13} />
+            </button>
+          </div>
+          <button className="sidebar-user" onClick={() => modalRouter.open('profile')}>
+            <Avatar name={data.user.fullName} url={data.user.avatarUrl} />
+            <span className="sidebar-user-copy">
+              <strong>{data.user.fullName}</strong>
+              <small>{t(data.user.role)}</small>
+            </span>
+            <ChevronsUpDown size={12} />
+          </button>
+          <div className="sidebar-demo">
+            <span>
+              <i />
+              {data.demo ? t('demo') : 'Xolt Workspace'}
+            </span>
+            <span>v1.1</span>
+          </div>
+        </div>
+      </aside>
+      <div className="main-area">
+        <header className="topbar" data-testid="app-header">
+          <button
+            className="icon-button mobile-menu-button"
+            onClick={() => modalRouter.open('menu')}
+            aria-label={t('mainMenu')}
+          >
+            <Menu size={20} />
+          </button>
+          <div className="breadcrumb">
+            <span>{t('workspace')}</span>
+            <ChevronRight size={12} />
+            <span className="breadcrumb-current">{t(view)}</span>
+          </div>
+          <div className="topbar-right">
+            <span className="system-status">
+              <i />
+              {t('systemOnline')}
+            </span>
+            <span className="header-divider" />
+            <button className="language-button" onClick={toggleLocale} aria-label={t('language')}>
+              <Globe2 size={15} />
+              {locale === 'latn' ? 'O‘zbekcha' : 'Ўзбекча'}
+              <ChevronDown size={11} />
+            </button>
+            <span className="header-divider" />
+            <button
+              type="button"
+              className={`icon-button topbar-settings ${view === 'settings' ? 'is-active' : ''}`}
+              aria-label={t('settingsOpen')}
+              title={t('settings')}
+              onClick={() => navigate('settings')}
+            >
+              <Settings size={18} />
+            </button>
+            <button
+              className="icon-button notification-button"
+              aria-label={t('notifications')}
+              onClick={() => modalRouter.open('notifications')}
+            >
+              <Bell size={17} />
+              {data.summary.ready > 0 && <span className="notification-dot" />}
+            </button>
+            <button
+              className="topbar-avatar"
+              onClick={() => modalRouter.open('profile')}
+              aria-label={t('profile')}
+            >
+              <Avatar name={data.user.fullName} url={data.user.avatarUrl} />
+            </button>
+          </div>
+        </header>
+        {!online && (
+          <div className="offline-banner">
+            <WifiOff size={14} />
+            {t('offline')}
+            <small>{t('offlineHint')}</small>
+          </div>
+        )}
+        <main className="main-content">
+          <SectionHeading
+            title={t(view === 'overview' ? 'greeting' : view)}
+            subtitle={t(subTitles[view])}
+            action={
+              view === 'settings' ? undefined : view === 'team' ? (
+                data.user.role === 'admin' ? (
+                  <Button onClick={() => modalRouter.open('worker')}>
+                    <Plus size={16} />
+                    {t('addWorker')}
+                  </Button>
+                ) : undefined
+              ) : view === 'organizations' ? (
+                <Button variant="secondary" onClick={openAdd}>
+                  <Plus size={16} />
+                  {t('addEquipment')}
+                </Button>
+              ) : view === 'reports' ? (
+                <Button variant="secondary" onClick={openExport}>
+                  <Download size={15} />
+                  {t('exportExcel')}
+                </Button>
+              ) : (
+                <>
+                  <Button
+                    className="scan-button"
+                    variant="secondary"
+                    onClick={() => modalRouter.open('scan')}
+                  >
+                    <QrCode size={16} />
+                    <span>{t('scanQR')}</span>
+                  </Button>
+                  <Button onClick={openAdd}>
+                    <Plus size={17} />
+                    {t('addEquipment')}
+                  </Button>
+                </>
+              )
+            }
+          />
+          {view === 'overview' && (
+            <>
+              <StatCards
+                summary={data.summary}
+                onStatus={(status) => navigate('equipment', status === 'all' ? {} : { status })}
+              />
+              <div className="charts-grid">
+                <ReceiptChart summary={data.summary} />
+                <StatusChart
+                  summary={data.summary}
+                  onReady={() => navigate('equipment', { status: 'ready' })}
+                />
+              </div>
+              <EquipmentTable
+                initialPage={data.equipment}
+                summary={data.summary}
+                refreshKey={refreshKey}
+                onOpen={openEquipment}
+                onAdd={openAdd}
+                onExport={openExport}
+              />
+              <section className="panel bottom-activity-panel">
+                <div className="panel-header">
+                  <h2>{t('activity')}</h2>
+                  <ArrowLink onClick={() => navigate('reports')}>{t('viewAll')}</ArrowLink>
+                </div>
+                <ActivityList logs={data.activity} onOpen={openEquipment} />
+              </section>
+            </>
+          )}
+          {view === 'equipment' && (
+            <EquipmentTable
+              initialPage={data.equipment}
+              summary={data.summary}
+              refreshKey={refreshKey}
+              onOpen={openEquipment}
+              onAdd={openAdd}
+              onExport={openExport}
+              full
+            />
+          )}
+          {view === 'organizations' &&
+            (data.organizations.length ? (
+              <div className="card-grid">
+                {data.organizations.map((org, i) => (
+                  <article key={org.id} className="panel org-card">
+                    <div className="org-card-top">
+                      <span className={`company-icon company-color-${i % 4}`}>
+                        <Building2 size={23} strokeWidth={1.4} />
+                      </span>
+                      <button
+                        className="icon-button"
+                        onClick={() => modalRouter.open('organization', org.id)}
+                        aria-label={t('renameOrganization') + ': ' + org.name}
+                      >
+                        <Pencil size={14} />
+                      </button>
+                    </div>
+                    <h3>{org.name}</h3>
+                    <p>
+                      {org.equipmentCount} {t('devices')}
+                    </p>
+                    <div className="org-card-bottom">
+                      <button onClick={() => navigate('equipment', { q: org.name })}>
+                        {t('viewEquipment')}
+                        <ArrowUpRight size={14} />
+                      </button>
+                      <span className="org-number">{String(i + 1).padStart(2, '0')}</span>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            ) : (
+              <section className="panel">
+                <EmptyState
+                  title={t('noOrganizations')}
+                  description={t('organizationAutoHint')}
+                  action={
+                    <Button onClick={openAdd}>
+                      <Plus size={16} />
+                      {t('addEquipment')}
+                    </Button>
+                  }
+                />
+              </section>
+            ))}
+          {view === 'team' && data.user.role === 'admin' && (
+            <div className="card-grid">
+              {data.workers.map((user, i) => (
+                <article key={user.id} className="panel team-card">
+                  <div className="team-card-top">
+                    <Avatar
+                      name={user.fullName}
+                      url={user.avatarUrl}
+                      size="lg"
+                      className={`company-color-${i % 4}`}
+                    />
+                    <span className={`team-status ${user.active ? '' : 'inactive'}`}>
+                      <i />
+                      {t(user.active ? 'active' : 'inactive')}
+                    </span>
+                  </div>
+                  <h3>
+                    {user.fullName}
+                    {user.id === data.user.id && <span className="you-tag">{t('you')}</span>}
+                  </h3>
+                  <p className="team-role">{t(user.role)}</p>
+                  <a className="team-phone" href={'tel:' + user.phone}>
+                    <Phone size={13} />
+                    {formatPhone(user.phone)}
+                  </a>
+                  <div className="team-footer">
+                    <span>{date(user.createdAt)}</span>
+                    {user.id !== data.user.id ? (
+                      <button onClick={() => modalRouter.open('worker-status', user.id)}>
+                        {t(user.active ? 'deactivate' : 'activate')}
+                      </button>
+                    ) : (
+                      <button onClick={() => modalRouter.open('profile')}>{t('edit')}</button>
+                    )}
+                  </div>
+                </article>
+              ))}
+            </div>
+          )}
+          {view === 'reports' && (
+            <>
+              <section className="reports-hero">
+                <div>
+                  <span className="eyebrow">
+                    <ShieldCheck size={12} />
+                    XOLT ANALYTICS
+                  </span>
+                  <h2>{t('exportTitle')}</h2>
+                  <p>{t('exportSubtitle')}</p>
+                  <Button onClick={openExport}>
+                    <FileSpreadsheet size={16} />
+                    {t('downloadExcel')}
+                    <ArrowRight size={14} />
+                  </Button>
+                </div>
+                <div className="reports-art">
+                  <FileSpreadsheet size={122} strokeWidth={1} />
+                </div>
+              </section>
+              <StatCards
+                summary={data.summary}
+                onStatus={(status) => navigate('equipment', status === 'all' ? {} : { status })}
+              />
+              <div className="charts-grid">
+                <ReceiptChart summary={data.summary} />
+                <StatusChart
+                  summary={data.summary}
+                  onReady={() => navigate('equipment', { status: 'ready' })}
+                />
+              </div>
+              <section className="panel bottom-activity-panel">
+                <div className="panel-header">
+                  <h2>{t('activity')}</h2>
+                  <span className="subtle-caption">{t('allOrders')}</span>
+                </div>
+                <ActivityList expanded logs={data.activity} onOpen={openEquipment} />
+              </section>
+            </>
+          )}
+          {view === 'settings' && (
+            <SettingsView
+              data={data}
+              onSaved={() => {
+                refresh();
+              }}
+              onProfile={() => modalRouter.open('profile')}
+              onLogout={logout}
+            />
+          )}
+          <footer className="footer">
+            <span>
+              © {new Date().getFullYear()} Xolt. {t('poweredBy')}
+              <Heart size={10} className="footer-heart" />
+            </span>
+            <span>
+              <MapPin size={10} />
+              {data.workspace.city}, O‘zbekiston<span>·</span>
+              <ShieldCheck size={10} />
+              {t('systemOnline')}
+            </span>
+          </footer>
+        </main>
+      </div>
+      {modalRouter.modal && modalRouter.modal !== 'menu' && (
+        <AppModals data={data} refresh={refresh} />
+      )}
+    </div>
+  );
+}

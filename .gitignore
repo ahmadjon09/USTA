@@ -1,0 +1,12 @@
+node_modules/
+.next/
+.open-next/
+.wrangler/
+.data/
+.env*
+!.env.example
+.dev.vars
+pages-artifact/
+playwright-report/
+test-results/
+*.tsbuildinfo

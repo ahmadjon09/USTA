@@ -1,0 +1,190 @@
+'use client';
+import { useEffect, useId, useState, type FormEvent } from 'react';
+import { ChevronRight, Info } from 'lucide-react';
+import type { Equipment, EquipmentInput } from '@/lib/types';
+import { api, ApiError, errorMessage } from '@/lib/client/api';
+import { useI18n, useToast } from '../providers';
+import { Button, Field } from '../ui/primitives';
+import { OrganizationInput } from './organization-input';
+import { UploadField } from './upload-field';
+export function EquipmentForm({
+  record,
+  onSaved,
+  onCancel,
+}: {
+  record?: Equipment;
+  onSaved: (record: Equipment) => void;
+  onCancel: () => void;
+}) {
+  const { t } = useI18n();
+  const toast = useToast();
+  const [busy, setBusy] = useState(false),
+    [uploading, setUploading] = useState(false),
+    [error, setError] = useState(''),
+    [fields, setFields] = useState<Record<string, string>>({});
+  const [values, setValues] = useState<EquipmentInput>({
+    name: record?.name ?? '',
+    serialNumber: record?.serialNumber ?? '',
+    ownerName: record?.ownerName ?? '',
+    phone: record?.phone ?? '',
+    organizationName: record?.organizationName ?? '',
+    issue: record?.issue ?? '',
+    photoId: record?.photoId ?? null,
+  });
+  const [photo, setPhoto] = useState(
+      record?.photoId && record.photoUrl ? { id: record.photoId, url: record.photoUrl } : null,
+    ),
+    [phones, setPhones] = useState<string[]>([]);
+  const phoneId = useId();
+  useEffect(() => {
+    if (values.phone.replace(/\D/g, '').length < 3) {
+      setPhones([]);
+      return;
+    }
+    const c = new AbortController(),
+      timer = setTimeout(
+        () =>
+          api<string[]>('/api/suggestions/phones?q=' + encodeURIComponent(values.phone), {
+            signal: c.signal,
+          })
+            .then(setPhones)
+            .catch(() => {}),
+        220,
+      );
+    return () => {
+      c.abort();
+      clearTimeout(timer);
+    };
+  }, [values.phone]);
+  const set = (key: keyof EquipmentInput, value: string) =>
+    setValues((v) => ({ ...v, [key]: value }));
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (uploading) return;
+    setBusy(true);
+    setError('');
+    setFields({});
+    try {
+      const body = {
+        ...values,
+        photoId: photo?.id ?? null,
+        ...(record ? { version: record.version } : {}),
+      };
+      const saved = await api<Equipment>(
+        record ? '/api/equipment/' + record.id : '/api/equipment',
+        { method: record ? 'PATCH' : 'POST', body: JSON.stringify(body) },
+      );
+      toast(t(record ? 'updated' : 'equipmentSaved'));
+      onSaved(saved);
+    } catch (error) {
+      setError(errorMessage(error));
+      if (error instanceof ApiError)
+        setFields(Object.fromEntries((error.fields ?? []).map((f) => [f.path, f.message])));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <form onSubmit={submit} className="modal-form">
+      <div className="modal-body">
+        <div className="form-section-label">
+          <span>01</span>
+          {t('information')}
+        </div>
+        <div className="form-grid">
+          <Field label={t('equipmentName')} required error={fields.name} className="span-2">
+            <input
+              required
+              minLength={2}
+              maxLength={160}
+              placeholder={t('equipmentPlaceholder')}
+              value={values.name}
+              onChange={(e) => set('name', e.target.value)}
+              autoComplete="off"
+            />
+          </Field>
+          <Field label={t('serialNumber')} required error={fields.serialNumber} className="span-2">
+            <input
+              required
+              minLength={2}
+              maxLength={120}
+              placeholder={t('serialPlaceholder')}
+              value={values.serialNumber}
+              onChange={(e) => set('serialNumber', e.target.value)}
+              autoComplete="off"
+              className="mono-input"
+            />
+          </Field>
+          <Field label={t('ownerName')} required error={fields.ownerName}>
+            <input
+              required
+              minLength={2}
+              maxLength={120}
+              placeholder={t('ownerPlaceholder')}
+              value={values.ownerName}
+              onChange={(e) => set('ownerName', e.target.value)}
+              autoComplete="name"
+            />
+          </Field>
+          <Field label={t('phone')} required error={fields.phone}>
+            <input
+              required
+              type="tel"
+              list={phoneId}
+              placeholder="+998 90 123 45 67"
+              value={values.phone}
+              onChange={(e) => set('phone', e.target.value)}
+              autoComplete="tel"
+            />
+            <datalist id={phoneId}>
+              {phones.map((p) => (
+                <option key={p} value={p} />
+              ))}
+            </datalist>
+          </Field>
+          <Field label={t('organization')} optional={t('optional')} className="span-2">
+            <OrganizationInput
+              value={values.organizationName}
+              onChange={(v) => set('organizationName', v)}
+            />
+          </Field>
+        </div>
+        <div className="form-divider" />
+        <div className="form-section-label">
+          <span>02</span>
+          {t('issue')}
+        </div>
+        <Field label={t('issue')} optional={t('optional')}>
+          <textarea
+            rows={3}
+            maxLength={2000}
+            placeholder={t('issuePlaceholder')}
+            value={values.issue}
+            onChange={(e) => set('issue', e.target.value)}
+          />
+        </Field>
+        <Field label={t('devicePhoto')} optional={t('optional')}>
+          <UploadField value={photo} onChange={setPhoto} onBusy={setUploading} />
+        </Field>
+        {error && (
+          <p className="form-error" role="alert">
+            {error}
+          </p>
+        )}
+        <p className="form-note">
+          <Info size={14} />
+          {t('requiredHint')}
+        </p>
+      </div>
+      <div className="modal-footer">
+        <Button type="button" variant="secondary" onClick={onCancel}>
+          {t('cancel')}
+        </Button>
+        <Button type="submit" loading={busy} disabled={uploading}>
+          {t(record ? 'save' : 'register')}
+          <ChevronRight size={16} />
+        </Button>
+      </div>
+    </form>
+  );
+}

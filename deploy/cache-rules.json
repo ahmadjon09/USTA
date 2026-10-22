@@ -1,0 +1,33 @@
+{
+  "name": "Xolt safe cache policy",
+  "kind": "zone",
+  "phase": "http_request_cache_settings",
+  "rules": [
+    {
+      "description": "Never edge-cache private HTML, RSC, API, QR status or uploads",
+      "enabled": true,
+      "expression": "(http.host eq \"__APP_HOST__\" and not starts_with(http.request.uri.path, \"/_next/static/\") and not starts_with(http.request.uri.path, \"/icons/\") and not (http.request.uri.path in {\"/manifest.json\" \"/offline.html\"}))",
+      "action": "set_cache_settings",
+      "action_parameters": {
+        "cache": false
+      }
+    },
+    {
+      "description": "Immutable, content-hashed Next.js assets only",
+      "enabled": true,
+      "expression": "(http.host eq \"__APP_HOST__\" and starts_with(http.request.uri.path, \"/_next/static/\"))",
+      "action": "set_cache_settings",
+      "action_parameters": {
+        "cache": true,
+        "edge_ttl": {
+          "mode": "override_origin",
+          "default": 31536000
+        },
+        "browser_ttl": {
+          "mode": "override_origin",
+          "default": 31536000
+        }
+      }
+    }
+  ]
+}

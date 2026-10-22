@@ -1,0 +1,57 @@
+import 'server-only';
+import type {
+  Equipment,
+  EquipmentInput,
+  EquipmentUpdate,
+  EquipmentPage,
+  ExportPage,
+  ListQuery,
+  Organization,
+  PublicEquipment,
+  RepairLog,
+  Summary,
+  Upload,
+  User,
+  UserCredential,
+  Workspace,
+} from '@/lib/types';
+export interface Repository {
+  getWorkspace(id: string): Promise<Workspace>;
+  updateWorkspace(id: string, input: Omit<Workspace, 'id' | 'dataVersion'>): Promise<Workspace>;
+  userByPhone(phone: string): Promise<UserCredential | null>;
+  getUser(id: string): Promise<User | null>;
+  session(id: string): Promise<{ user: User; expiresAt: string } | null>;
+  createSession(id: string, userId: string, expiresAt: string): Promise<void>;
+  deleteSession(id: string): Promise<void>;
+  listEquipment(workspaceId: string, query: ListQuery): Promise<EquipmentPage>;
+  getEquipment(workspaceId: string, id: string): Promise<Equipment | null>;
+  findByCode(workspaceId: string, code: string): Promise<Equipment | null>;
+  publicEquipment(
+    token: string,
+  ): Promise<(PublicEquipment & { id: string; workspaceId: string }) | null>;
+  createEquipment(user: User, input: EquipmentInput): Promise<Equipment>;
+  updateEquipment(user: User, id: string, input: EquipmentUpdate): Promise<Equipment>;
+  organizations(workspaceId: string, query?: string): Promise<Organization[]>;
+  renameOrganization(workspaceId: string, id: string, name: string): Promise<void>;
+  phoneSuggestions(workspaceId: string, query: string): Promise<string[]>;
+  summary(workspaceId: string): Promise<Summary>;
+  activity(workspaceId: string): Promise<RepairLog[]>;
+  workers(workspaceId: string): Promise<User[]>;
+  createWorker(
+    workspaceId: string,
+    input: { fullName: string; phone: string; role: 'admin' | 'worker'; passwordHash: string },
+  ): Promise<User>;
+  updateWorker(user: User, id: string, active: boolean): Promise<void>;
+  updateProfile(
+    user: User,
+    input: { fullName: string; phone: string; avatarId?: string | null },
+  ): Promise<User>;
+  saveUpload(upload: Upload): Promise<void>;
+  getUpload(workspaceId: string, id: string): Promise<Upload | null>;
+  exportPage(workspaceId: string, cursor: string | null, snapshot: string): Promise<ExportPage>;
+}
+export async function withRepository<T>(fn: (repository: Repository) => Promise<T>): Promise<T> {
+  const { isDemo } = await import('./env');
+  if (isDemo()) return (await import('./demo-repository')).withDemoRepository(fn);
+  return (await import('./pg-repository')).withPostgresRepository(fn);
+}

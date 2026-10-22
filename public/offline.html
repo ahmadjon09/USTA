@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="uz">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#f7f8f5" />
+    <title>Internet aloqasi yo‘q · Xolt</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: #f7f8f5;
+        color: #344c2b;
+        font-family: var(--font-sans, system-ui, sans-serif);
+        font-weight: var(--body-text-weight, 400);
+        min-height: 100dvh;
+        display: grid;
+        place-items: center;
+        padding: 24px;
+      }
+      .card {
+        max-width: 380px;
+        text-align: center;
+        padding: 35px 28px;
+        border: 1px solid #e1e9d7;
+        border-radius: 16px;
+        background: #fff;
+      }
+      .logo {
+        display: inline-block;
+        width: 57px;
+        height: 57px;
+        border-radius: 15px;
+        background: #c4e99a;
+        padding: 14px;
+        color: #27402d;
+      }
+      h1 {
+        font-size: calc(24px * var(--text-scale, 1));
+        letter-spacing: -0.8px;
+        margin: 23px 0 12px;
+      }
+      p {
+        font-size: calc(13px * var(--text-scale, 1));
+        line-height: 1.85;
+        color: #7a8e69;
+        margin: 0;
+      }
+      button {
+        display: block;
+        width: 100%;
+        margin-top: 25px;
+        padding: 13px;
+        border: 0;
+        border-radius: 7px;
+        background: #2b3b30;
+        color: white;
+        font: inherit;
+        font-size: calc(12px * var(--text-scale, 1));
+        cursor: pointer;
+      }
+      small {
+        display: block;
+        color: #8f9f80;
+        font-size: calc(10px * var(--text-scale, 1));
+        margin-top: 20px;
+        line-height: 1.8;
+      }
+      .language {
+        margin-top: 18px;
+        font-size: calc(11px * var(--text-scale, 1));
+        color: #7c9268;
+      }
+    </style>
+  </head>
+  <body>
+    <main class="card">
+      <span class="logo"
+        ><svg viewBox="0 0 24 24" fill="none">
+          <path
+            d="M6 6l12 12M18 6L6 18"
+            stroke="currentColor"
+            stroke-width="3.8"
+            stroke-linecap="round"
+          /></svg
+      ></span>
+      <h1>Internet aloqasi yo‘q</h1>
+      <p>Ma’lumotlarni ko‘rish va o‘zgarishlarni saqlash uchun internetga ulaning.</p>
+      <p class="language">Интернет алоқаси йўқ. Давом этиш учун тармоққа уланинг.</p>
+      <form action="/" method="get">
+        <button type="submit">Qayta urinish / Қайта уриниш</button>
+      </form>
+      <small
+        >Xavfsizlik uchun mijozlarning shaxsiy ma’lumotlari qurilmangizda oflayn saqlanmaydi.</small
+      >
+    </main>
+    <script>
+      // A network-free shell still honours safe device-local reading preferences.
+      try {
+        const p = JSON.parse(localStorage.getItem('xolt.preferences.v1') || '{}');
+        const root = document.documentElement;
+        const fonts = {
+          inter: "'Inter Variable', Inter, system-ui, sans-serif",
+          system: 'system-ui, Arial, sans-serif',
+          serif: "Georgia, 'Times New Roman', serif",
+        };
+        root.style.setProperty('--font-sans', fonts[p.fontFamily] || fonts.system);
+        root.style.setProperty(
+          '--text-scale',
+          { small: '0.93', medium: '1', large: '1.16' }[p.textSize] || '1',
+        );
+        root.style.setProperty('--body-text-weight', p.textWeight === 'medium' ? '500' : '400');
+        if (p.locale === 'cyrl') {
+          root.lang = 'uz-Cyrl';
+          document.querySelector('h1').textContent = 'Интернет алоқаси йўқ';
+          document.querySelector('p').textContent =
+            'Маълумотларни кўриш ва ўзгаришларни сақлаш учун интернетга уланинг.';
+          document.querySelector('.language').textContent =
+            'Internet aloqasi yo‘q. Davom etish uchun tarmoqqa ulaning.';
+          document.querySelector('small').textContent =
+            'Хавфсизлик учун мижозларнинг шахсий маълумотлари қурилмангизда офлайн сақланмайди.';
+        }
+      } catch (_) {
+        /* Storage is optional in restricted previews. */
+      }
+    </script>
+  </body>
+</html>

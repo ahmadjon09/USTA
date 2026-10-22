@@ -1,0 +1,52 @@
+name = "xolt"
+main = ".open-next/worker.js"
+compatibility_date = "2026-10-01"
+compatibility_flags = ["nodejs_compat", "global_fetch_strictly_public"]
+
+[assets]
+directory = ".open-next/assets"
+binding = "ASSETS"
+
+[vars]
+APP_ORIGIN = "https://service.example.com"
+DEMO_MODE = "false"
+
+[observability]
+enabled = true
+head_sampling_rate = 0.1
+
+[limits]
+cpu_ms = 5000
+
+# Create with: wrangler hyperdrive create xolt-db --connection-string="$DATABASE_URL" --caching-disabled
+# Uncomment and replace with the REAL ID returned by that command.
+# Query caching must be disabled for transactional, read-after-write consistency.
+# [[hyperdrive]]
+# binding = "HYPERDRIVE"
+# id = "<REAL_HYPERDRIVE_ID>"
+
+[[services]]
+binding = "WORKER_SELF_REFERENCE"
+service = "xolt"
+
+[[ratelimits]]
+name = "AUTH_LIMITER"
+namespace_id = "1001"
+simple = { limit = 8, period = 60 }
+
+[[ratelimits]]
+name = "UPLOAD_LIMITER"
+namespace_id = "1002"
+simple = { limit = 20, period = 60 }
+
+[[ratelimits]]
+name = "PUBLIC_LIMITER"
+namespace_id = "1003"
+simple = { limit = 120, period = 60 }
+
+# Secrets, never vars/NEXT_PUBLIC_*:
+# wrangler secret put AUTH_SECRET
+# wrangler secret put IMGBB_API_KEY
+# Optional aggregate-only cache:
+# wrangler secret put UPSTASH_REDIS_REST_URL
+# wrangler secret put UPSTASH_REDIS_REST_TOKEN

@@ -1,0 +1,13 @@
+node_modules
+.next
+.open-next
+.wrangler
+.wrangler-validation
+.data
+pages-artifact
+test-results
+playwright-report
+package-lock.json
+next-env.d.ts
+*.log
+.data-first-response.html

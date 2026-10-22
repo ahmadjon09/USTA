@@ -1,0 +1,143 @@
+'use client';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import dynamic from 'next/dynamic';
+import { Camera, ShieldCheck } from 'lucide-react';
+import type { User } from '@/lib/types';
+import { api, errorMessage } from '@/lib/client/api';
+import { uploadImage } from '@/lib/client/images';
+import { useI18n, useToast } from '../providers';
+import { Avatar, Button, Field } from '../ui/primitives';
+const AvatarCropper = dynamic(() => import('../avatar-cropper'), { ssr: false });
+export function ProfileForm({
+  user,
+  onSaved,
+  onCancel,
+}: {
+  user: User;
+  onSaved: () => void;
+  onCancel: () => void;
+}) {
+  const { t } = useI18n(),
+    toast = useToast(),
+    input = useRef<HTMLInputElement>(null);
+  const [fullName, setFullName] = useState(user.fullName),
+    [phone, setPhone] = useState(user.phone),
+    [cropSource, setCropSource] = useState(''),
+    [photo, setPhoto] = useState<{ id: string; url: string } | null>(null),
+    [busy, setBusy] = useState(false),
+    [uploading, setUploading] = useState(false),
+    [error, setError] = useState('');
+  useEffect(
+    () => () => {
+      if (cropSource) URL.revokeObjectURL(cropSource);
+    },
+    [cropSource],
+  );
+  const cropped = async (blob: Blob) => {
+    setUploading(true);
+    setCropSource('');
+    try {
+      setPhoto(await uploadImage(blob, 'avatar'));
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setUploading(false);
+    }
+  };
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setError('');
+    try {
+      await api('/api/me', {
+        method: 'PATCH',
+        body: JSON.stringify({ fullName, phone, ...(photo ? { avatarId: photo.id } : {}) }),
+      });
+      toast(t('updated'));
+      onSaved();
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <form className="modal-form" onSubmit={submit}>
+      <div className="modal-body">
+        <div className="profile-photo-row">
+          <Avatar name={fullName} url={photo?.url ?? user.avatarUrl} size="xl" />
+          <div>
+            <button
+              type="button"
+              className="text-button"
+              disabled={uploading}
+              onClick={() => input.current?.click()}
+            >
+              <Camera size={13} style={{ display: 'inline', marginRight: 5 }} />
+              {t(uploading ? 'uploading' : 'changeAvatar')}
+            </button>
+            <p>{t('avatarHint')}</p>
+          </div>
+          <input
+            ref={input}
+            className="sr-only"
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              if (file) {
+                if (file.size > 20 * 1024 * 1024) {
+                  setError('Rasm 20 MB dan oshmasin');
+                  return;
+                }
+                setCropSource(URL.createObjectURL(file));
+              }
+              e.target.value = '';
+            }}
+          />
+        </div>
+        {cropSource && (
+          <AvatarCropper source={cropSource} onCrop={cropped} onCancel={() => setCropSource('')} />
+        )}
+        <div className="profile-fields">
+          <Field label={t('fullName')} required>
+            <input
+              value={fullName}
+              onChange={(e) => setFullName(e.target.value)}
+              autoComplete="name"
+              required
+              minLength={2}
+              maxLength={120}
+            />
+          </Field>
+          <Field label={t('phone')} required>
+            <input
+              type="tel"
+              value={phone}
+              onChange={(e) => setPhone(e.target.value)}
+              autoComplete="tel"
+              required
+            />
+          </Field>
+        </div>
+        <p className="form-note">
+          <ShieldCheck size={14} />
+          {t('sessionHint')}
+        </p>
+        {error && (
+          <p className="form-error" role="alert">
+            {error}
+          </p>
+        )}
+      </div>
+      <div className="modal-footer">
+        <Button type="button" variant="secondary" onClick={onCancel}>
+          {t('cancel')}
+        </Button>
+        <Button type="submit" loading={busy} disabled={uploading || !!cropSource}>
+          {t('save')}
+        </Button>
+      </div>
+    </form>
+  );
+}

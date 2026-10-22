@@ -1,0 +1,618 @@
+'use client';
+import { useEffect, useState, useId, type FormEvent, type ReactNode } from 'react';
+import {
+  Building2,
+  ShieldCheck,
+  Smartphone,
+  Bluetooth,
+  LogOut,
+  Save,
+  Download,
+  CalendarClock,
+  Type,
+  SlidersHorizontal,
+  CheckCircle2,
+  RotateCcw,
+  Monitor,
+  Clock3,
+  Info,
+  AlertTriangle,
+  ArrowUpRight,
+  HardDrive,
+  Globe2,
+} from 'lucide-react';
+import type { Bootstrap } from '@/lib/types';
+import { api, errorMessage } from '@/lib/client/api';
+import { DATE_FORMATS, PREFERENCES_KEY, type DisplayPreferences } from '@/lib/display-preferences';
+import { formatDate } from '@/lib/utils';
+import { readLocal, writeLocal } from '@/lib/client/storage';
+import { useLocationParams, updateQuery } from '@/lib/client/navigation';
+import { useI18n, useToast, usePreferences } from './providers';
+import { Button, Field, Brand, StatusBadge } from './ui/primitives';
+import { installApp } from './pwa';
+import styles from './settings-view.module.css';
+
+function ControlGroup({ label, children }: { label: string; children: ReactNode }) {
+  const id = useId();
+  return (
+    <div className="setting-control" role="group" aria-labelledby={id}>
+      <span className="field-label" id={id}>
+        {label}
+      </span>
+      {children}
+    </div>
+  );
+}
+
+const SAMPLE_DATE = '2026-10-22T09:45:30.000Z';
+function Toggle({
+  checked,
+  onChange,
+  title,
+  hint,
+  testId,
+}: {
+  checked: boolean;
+  onChange: () => void;
+  title: string;
+  hint?: string;
+  testId?: string;
+}) {
+  return (
+    <button
+      type="button"
+      className="setting-toggle"
+      role="switch"
+      aria-checked={checked}
+      aria-label={title}
+      onClick={onChange}
+      data-testid={testId}
+    >
+      <span>
+        <strong>{title}</strong>
+        {hint && <small className="toggle-hint">{hint}</small>}
+      </span>
+      <span className={`switch ${checked ? 'on' : ''}`} />
+    </button>
+  );
+}
+
+export function SettingsView({
+  data,
+  onSaved,
+  onProfile,
+  onLogout,
+}: {
+  data: Bootstrap;
+  onSaved: () => void;
+  onProfile: () => void;
+  onLogout: () => void;
+}) {
+  const { t, locale, date, time } = useI18n(),
+    toast = useToast();
+  const { preferences, updatePreferences, resetPreferences, storageAvailable } = usePreferences();
+  const params = useLocationParams();
+  const rawTab = params.get('tab') ?? 'appearance';
+  const tab = ['appearance', 'workspace', 'printer', 'security'].includes(rawTab)
+    ? rawTab
+    : 'appearance';
+  const [name, setName] = useState(data.workspace.name),
+    [city, setCity] = useState(data.workspace.city),
+    [requirePhoto, setRequirePhoto] = useState(data.workspace.requireHandoverPhoto),
+    [busy, setBusy] = useState(false),
+    [error, setError] = useState('');
+  const [service, setService] = useState(''),
+    [characteristic, setCharacteristic] = useState(''),
+    [mode, setMode] = useState('native');
+  useEffect(() => {
+    try {
+      const saved = JSON.parse(readLocal('xolt-printer') ?? readLocal('ustax-printer') ?? 'null');
+      if (saved) {
+        setService(saved.serviceUuid ?? '');
+        setCharacteristic(saved.characteristicUuid ?? '');
+        setMode(saved.qrMode ?? 'native');
+      }
+    } catch {}
+  }, []);
+  const save = async (event: FormEvent) => {
+    event.preventDefault();
+    setBusy(true);
+    setError('');
+    try {
+      await api('/api/settings', {
+        method: 'PATCH',
+        body: JSON.stringify({ name, city, requireHandoverPhoto: requirePhoto }),
+      });
+      toast(t('updated'));
+      onSaved();
+    } catch (error) {
+      setError(errorMessage(error));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const savePrinter = () => {
+    const valid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    if (!valid.test(service) || !valid.test(characteristic)) {
+      toast(t('printerNotConfigured'), true);
+      return;
+    }
+    const saved = writeLocal(
+      'xolt-printer',
+      JSON.stringify({
+        serviceUuid: service,
+        characteristicUuid: characteristic,
+        chunkSize: 20,
+        qrMode: mode,
+      }),
+    );
+    toast(t(saved ? 'localSettingsSaved' : 'sessionOnlySaved'));
+  };
+  const saveAppearance = () => {
+    const saved = writeLocal(PREFERENCES_KEY, JSON.stringify(preferences));
+    toast(t(saved ? 'localSettingsSaved' : 'sessionOnlySaved'));
+  };
+  const tabs = [
+    { key: 'appearance', label: 'appearanceTab', Icon: SlidersHorizontal },
+    { key: 'workspace', label: 'workspaceTab', Icon: Building2 },
+    { key: 'printer', label: 'printerTab', Icon: Bluetooth },
+    { key: 'security', label: 'securityTab', Icon: ShieldCheck },
+  ];
+  return (
+    <div
+      className={`settings-page ${styles.page}`}
+      data-testid="settings-page"
+      data-style-version="2"
+    >
+      <div className="settings-tabs" role="tablist" aria-label={t('settings')}>
+        {tabs.map(({ key, label, Icon }) => (
+          <button
+            type="button"
+            role="tab"
+            tabIndex={tab === key ? 0 : -1}
+            onKeyDown={(event) => {
+              const index = tabs.findIndex((item) => item.key === key);
+              const next =
+                event.key === 'ArrowRight'
+                  ? (index + 1) % tabs.length
+                  : event.key === 'ArrowLeft'
+                    ? (index + tabs.length - 1) % tabs.length
+                    : event.key === 'Home'
+                      ? 0
+                      : event.key === 'End'
+                        ? tabs.length - 1
+                        : -1;
+              if (next < 0) return;
+              event.preventDefault();
+              updateQuery({ tab: tabs[next].key === 'appearance' ? null : tabs[next].key });
+              event.currentTarget.parentElement
+                ?.querySelectorAll<HTMLButtonElement>('[role=tab]')
+                [next]?.focus();
+            }}
+            aria-selected={tab === key}
+            key={key}
+            onClick={() => updateQuery({ tab: key === 'appearance' ? null : key })}
+          >
+            <Icon size={16} />
+            <span>{t(label)}</span>
+            {key === 'appearance' && <span className="settings-tab-dot" />}
+          </button>
+        ))}
+      </div>
+      {!storageAvailable && (
+        <div className="storage-warning" role="status">
+          <AlertTriangle size={19} />
+          <div>
+            <strong>{t('storageRestricted')}</strong>
+            <p>{t('storageRestrictedHint')}</p>
+          </div>
+        </div>
+      )}
+      {tab === 'appearance' && (
+        <div className="settings-appearance-grid">
+          <section className="panel preferences-panel" aria-label={t('displaySettings')}>
+            <div className="preferences-heading">
+              <span className="preferences-icon">
+                <SlidersHorizontal size={21} />
+              </span>
+              <div>
+                <h2>{t('displaySettings')}</h2>
+                <p>{t('displaySubtitle')}</p>
+              </div>
+              <span className="local-scope-badge">
+                <HardDrive size={11} />
+                {t('deviceOnly')}
+              </span>
+            </div>
+            <div className="preferences-section">
+              <div className="settings-section-heading">
+                <span className="settings-section-icon">
+                  <CalendarClock size={19} />
+                </span>
+                <div>
+                  <h3>{t('dateAndTime')}</h3>
+                  <p>{t('formatTimezone')}</p>
+                </div>
+                <span className="section-step">01</span>
+              </div>
+              <div className="preferences-form-grid date-format-controls">
+                <Field label={t('dateFormat')}>
+                  <select
+                    value={preferences.dateFormat}
+                    onChange={(event) =>
+                      updatePreferences({
+                        dateFormat: event.target.value as DisplayPreferences['dateFormat'],
+                      })
+                    }
+                    data-testid="date-format"
+                  >
+                    {DATE_FORMATS.map((format) => (
+                      <option key={format} value={format}>
+                        {formatDate(SAMPLE_DATE, locale, false, {
+                          ...preferences,
+                          dateFormat: format,
+                        })}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+                <Field label={t('timeFormat')}>
+                  <select
+                    value={preferences.timeFormat}
+                    onChange={(event) =>
+                      updatePreferences({ timeFormat: event.target.value as '24h' | '12h' })
+                    }
+                    data-testid="time-format"
+                  >
+                    <option value="24h">{t('clock24')}</option>
+                    <option value="12h">{t('clock12')}</option>
+                  </select>
+                </Field>
+              </div>
+              <div className="preferences-toggles">
+                <Toggle
+                  checked={preferences.showSeconds}
+                  onChange={() => updatePreferences({ showSeconds: !preferences.showSeconds })}
+                  title={t('showSeconds')}
+                  hint={t('showSecondsHint')}
+                  testId="show-seconds"
+                />
+                <Toggle
+                  checked={preferences.relativeTime}
+                  onChange={() => updatePreferences({ relativeTime: !preferences.relativeTime })}
+                  title={t('relativeTime')}
+                  hint={t('relativeTimeHint')}
+                  testId="relative-time"
+                />
+              </div>
+            </div>
+            <div className="preferences-section">
+              <div className="settings-section-heading">
+                <span className="settings-section-icon">
+                  <Type size={19} />
+                </span>
+                <div>
+                  <h3>{t('textAppearance')}</h3>
+                  <p>{t('textAppearanceHint')}</p>
+                </div>
+                <span className="section-step">02</span>
+              </div>
+              <ControlGroup label={t('fontFamily')}>
+                <div className="font-options">
+                  {(
+                    [
+                      { value: 'inter', name: 'Inter', sample: "'Inter Variable', sans-serif" },
+                      { value: 'system', name: t('systemFont'), sample: 'Arial, sans-serif' },
+                      { value: 'serif', name: t('serifFont'), sample: 'Georgia, serif' },
+                    ] as const
+                  ).map((font) => (
+                    <button
+                      type="button"
+                      key={font.value}
+                      aria-pressed={preferences.fontFamily === font.value}
+                      className={preferences.fontFamily === font.value ? 'selected' : ''}
+                      onClick={() => updatePreferences({ fontFamily: font.value })}
+                      data-testid={`font-${font.value}`}
+                    >
+                      <span className="font-sample" style={{ fontFamily: font.sample }}>
+                        Aa
+                      </span>
+                      <span>{font.name}</span>
+                      {preferences.fontFamily === font.value && <CheckCircle2 size={14} />}
+                    </button>
+                  ))}
+                </div>
+              </ControlGroup>
+              <div className="preferences-form-grid appearance-secondary-controls">
+                <ControlGroup label={t('textSize')}>
+                  <div className="size-options">
+                    {(['small', 'medium', 'large'] as const).map((size) => (
+                      <button
+                        type="button"
+                        key={size}
+                        aria-pressed={preferences.textSize === size}
+                        className={preferences.textSize === size ? 'selected' : ''}
+                        onClick={() => updatePreferences({ textSize: size })}
+                        data-testid={`text-size-${size}`}
+                      >
+                        {t(size + 'Text')}
+                      </button>
+                    ))}
+                  </div>
+                </ControlGroup>
+                <Field label={t('textWeight')}>
+                  <select
+                    value={preferences.textWeight}
+                    onChange={(event) =>
+                      updatePreferences({ textWeight: event.target.value as 'regular' | 'medium' })
+                    }
+                    data-testid="text-weight"
+                  >
+                    <option value="regular">{t('regularWeight')}</option>
+                    <option value="medium">{t('mediumWeight')}</option>
+                  </select>
+                </Field>
+                <Field label={t('density')}>
+                  <select
+                    value={preferences.density}
+                    onChange={(event) =>
+                      updatePreferences({
+                        density: event.target.value as 'comfortable' | 'compact',
+                      })
+                    }
+                    data-testid="density"
+                  >
+                    <option value="comfortable">{t('comfortableDensity')}</option>
+                    <option value="compact">{t('compactDensity')}</option>
+                  </select>
+                </Field>
+                <Field label={t('language')}>
+                  <select
+                    value={preferences.locale}
+                    onChange={(event) =>
+                      updatePreferences({ locale: event.target.value as 'latn' | 'cyrl' })
+                    }
+                    data-testid="settings-language"
+                  >
+                    <option value="latn">O‘zbekcha — Lotin</option>
+                    <option value="cyrl">Ўзбекча — Кирилл</option>
+                  </select>
+                </Field>
+              </div>
+            </div>
+            <div className="preferences-bottom">
+              <span>
+                <CheckCircle2 size={14} />
+                {t(storageAvailable ? 'savedAutomatically' : 'sessionOnlySaved')}
+              </span>
+              <div>
+                <Button
+                  variant="ghost"
+                  onClick={() => {
+                    resetPreferences();
+                    toast(t('preferencesReset'));
+                  }}
+                >
+                  <RotateCcw size={14} />
+                  {t('resetPreferences')}
+                </Button>
+                <Button onClick={saveAppearance}>
+                  <Save size={14} />
+                  {t('saveLocalSettings')}
+                </Button>
+              </div>
+            </div>
+          </section>
+          <aside className="preferences-preview-column">
+            <section className="panel preferences-live-preview">
+              <div className="preview-card-heading">
+                <span>
+                  <i />
+                  {t('livePreview')}
+                </span>
+                <Monitor size={15} />
+              </div>
+              <div className="preview-card-content">
+                <Brand />
+                <h3>{t('settingsSample')}</h3>
+                <p>{t('settingsDeviceHint')}</p>
+                <div className="preview-order-row">
+                  <span>#000036</span>
+                  <StatusBadge status="ready" />
+                </div>
+                <div className="preview-equipment-row">
+                  <span className="preview-device-icon">
+                    <Smartphone size={21} strokeWidth={1.5} />
+                  </span>
+                  <span className="preview-equipment-name">iPhone 13 Pro</span>
+                </div>
+                <dl>
+                  <div>
+                    <dt>{t('acceptedDate')}</dt>
+                    <dd data-testid="date-preview">{date(SAMPLE_DATE)}</dd>
+                  </div>
+                  <div>
+                    <dt>{t('timeFormat')}</dt>
+                    <dd data-testid="time-preview">{time(SAMPLE_DATE)}</dd>
+                  </div>
+                </dl>
+                <span className="preview-phone">+998 90 123 45 67</span>
+              </div>
+              <div className="preview-card-footer">
+                <Globe2 size={13} />
+                {t('allPages')}
+              </div>
+            </section>
+            <section className="local-preferences-note">
+              <ShieldCheck size={21} />
+              <h3>{t('deviceOnly')}</h3>
+              <p>{t('localSettingsNote')}</p>
+              <p>{t('livePreviewHint')}</p>
+              <div className="settings-summary-chips">
+                <span>{preferences.dateFormat}</span>
+                <span>{preferences.timeFormat === '24h' ? '24h' : '12h'}</span>
+                <span>
+                  {preferences.fontFamily === 'inter'
+                    ? 'Inter'
+                    : preferences.fontFamily === 'serif'
+                      ? 'Georgia'
+                      : t('systemFont')}
+                </span>
+              </div>
+            </section>
+          </aside>
+        </div>
+      )}
+      {tab === 'workspace' && (
+        <div className="settings-grid">
+          <section className="panel settings-panel">
+            {data.user.role === 'admin' ? (
+              <form onSubmit={save}>
+                <h2>
+                  <Building2 size={18} />
+                  {t('workspaceSettings')}
+                </h2>
+                <Field label={t('centerName')} required>
+                  <input
+                    required
+                    value={name}
+                    onChange={(event) => setName(event.target.value)}
+                    minLength={2}
+                    maxLength={120}
+                  />
+                </Field>
+                <Field label={t('city')} required>
+                  <input
+                    required
+                    value={city}
+                    onChange={(event) => setCity(event.target.value)}
+                    minLength={2}
+                    maxLength={80}
+                  />
+                </Field>
+                <Toggle
+                  checked={requirePhoto}
+                  onChange={() => setRequirePhoto(!requirePhoto)}
+                  title={t('receiptSetting')}
+                  hint={t('receiptSettingHint')}
+                />
+                {error && <p className="form-error">{error}</p>}
+                <div className="settings-save">
+                  <Button type="submit" loading={busy}>
+                    <Save size={15} />
+                    {t('save')}
+                  </Button>
+                </div>
+              </form>
+            ) : (
+              <>
+                <h2>{t('profile')}</h2>
+                <p className="muted">{t('permissionNotice')}</p>
+                <Button variant="secondary" onClick={onProfile}>
+                  {t('profile')}
+                </Button>
+              </>
+            )}
+          </section>
+          <section className="panel settings-info">
+            <span className="info-icon">
+              <Building2 size={19} />
+            </span>
+            <h3>{t('dataNotice')}</h3>
+            <p>{t('dataNoticeHint')}</p>
+          </section>
+        </div>
+      )}
+      {tab === 'printer' && (
+        <div className="settings-grid">
+          <section className="panel settings-panel">
+            <h2>
+              <Bluetooth size={18} />
+              {t('printerSettings')}
+            </h2>
+            <p className="settings-panel-description">{t('printerHint')}</p>
+            <Field label={t('serviceUuid')}>
+              <input
+                value={service}
+                onChange={(event) => setService(event.target.value.trim())}
+                placeholder="0000ffff-0000-1000-8000-00805f9b34fb"
+                maxLength={36}
+                autoComplete="off"
+              />
+            </Field>
+            <Field label={t('characteristicUuid')}>
+              <input
+                value={characteristic}
+                onChange={(event) => setCharacteristic(event.target.value.trim())}
+                placeholder="0000ff02-0000-1000-8000-00805f9b34fb"
+                maxLength={36}
+                autoComplete="off"
+              />
+            </Field>
+            <Field label="QR / ESC-POS">
+              <select value={mode} onChange={(event) => setMode(event.target.value)}>
+                <option value="native">ESC/POS QR (native)</option>
+                <option value="raster">ESC/POS GS v 0 (raster)</option>
+              </select>
+            </Field>
+            <div className="settings-save">
+              <Button onClick={savePrinter}>
+                <Save size={15} />
+                {t('savePrinter')}
+              </Button>
+            </div>
+          </section>
+          <section className="panel settings-info">
+            <span className="info-icon">
+              <Info size={20} />
+            </span>
+            <h3>{t('deviceOnly')}</h3>
+            <p>{t('printerHint')}</p>
+            <p style={{ marginTop: 12 }}>{t('printFallback')}</p>
+          </section>
+        </div>
+      )}
+      {tab === 'security' && (
+        <div className="settings-grid">
+          <section className="panel settings-info">
+            <span className="info-icon">
+              <ShieldCheck size={20} />
+            </span>
+            <h3>{t('sessionDuration')}</h3>
+            <p>{t('sessionHint')}</p>
+            <div className="settings-security-actions">
+              <Button variant="secondary" onClick={onProfile}>
+                {t('profile')}
+                <ArrowUpRight size={14} />
+              </Button>
+              <Button variant="secondary" onClick={onLogout}>
+                <LogOut size={14} />
+                {t('signOut')}
+              </Button>
+            </div>
+          </section>
+          <section className="panel settings-info">
+            <span className="info-icon">
+              <Smartphone size={20} />
+            </span>
+            <h3>{t('installApp')}</h3>
+            <p>{t('installHint')}</p>
+            <Button
+              variant="secondary"
+              onClick={async () => {
+                try {
+                  if (!(await installApp())) toast(t('installManual'));
+                } catch (error) {
+                  toast(errorMessage(error), true);
+                }
+              }}
+            >
+              <Download size={14} />
+              {t('install')}
+            </Button>
+          </section>
+        </div>
+      )}
+    </div>
+  );
+}

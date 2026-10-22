@@ -1,0 +1,399 @@
+'use client';
+import { useEffect, useState, type FormEvent } from 'react';
+import {
+  LoaderCircle,
+  UserPlus,
+  CheckCircle2,
+  PackagePlus,
+  Wrench,
+  PackageCheck,
+  ArrowRight,
+} from 'lucide-react';
+import type { Bootstrap, Equipment, User } from '@/lib/types';
+import { api, errorMessage } from '@/lib/client/api';
+import { useI18n, useToast } from './providers';
+import { URLDrivenModal, useModalRouter } from './url-modal';
+import { Avatar, Button, Field } from './ui/primitives';
+import { EquipmentForm } from './forms/equipment-form';
+import { ProfileForm } from './forms/profile-form';
+import { ExportForm } from './forms/export-form';
+import { QRScanner } from './forms/qr-scanner';
+import { EquipmentDetails } from './equipment-details';
+import { ActivityList } from './dashboard-charts';
+function EditEquipment({
+  id,
+  onSaved,
+  onCancel,
+}: {
+  id: string;
+  onSaved: (r: Equipment) => void;
+  onCancel: () => void;
+}) {
+  const { t } = useI18n();
+  const [record, setRecord] = useState<Equipment | null>(null),
+    [error, setError] = useState('');
+  useEffect(() => {
+    const c = new AbortController();
+    api<Equipment>('/api/equipment/' + id, { signal: c.signal })
+      .then(setRecord)
+      .catch((e) => {
+        if (e.name !== 'AbortError') setError(errorMessage(e));
+      });
+    return () => c.abort();
+  }, [id]);
+  return record ? (
+    <EquipmentForm record={record} onSaved={onSaved} onCancel={onCancel} />
+  ) : (
+    <div className="loading-panel">
+      {error || (
+        <>
+          <LoaderCircle size={18} className="spin" />
+          {t('loading')}
+        </>
+      )}
+    </div>
+  );
+}
+function WorkerForm({ onSaved, onCancel }: { onSaved: () => void; onCancel: () => void }) {
+  const { t } = useI18n(),
+    toast = useToast();
+  const [busy, setBusy] = useState(false),
+    [error, setError] = useState('');
+  const submit = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const data = new FormData(e.currentTarget);
+    setBusy(true);
+    setError('');
+    try {
+      await api('/api/workers', {
+        method: 'POST',
+        body: JSON.stringify({
+          fullName: data.get('fullName'),
+          phone: data.get('phone'),
+          password: data.get('password'),
+          role: data.get('role'),
+        }),
+      });
+      toast(t('workerAdded'));
+      onSaved();
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <form onSubmit={submit} className="modal-form">
+      <div className="modal-body">
+        <div className="profile-fields">
+          <Field label={t('fullName')} required>
+            <input
+              name="fullName"
+              required
+              minLength={2}
+              maxLength={120}
+              placeholder={t('ownerPlaceholder')}
+              autoComplete="off"
+            />
+          </Field>
+          <Field label={t('phone')} required>
+            <input
+              name="phone"
+              type="tel"
+              placeholder="+998 90 123 45 67"
+              required
+              autoComplete="off"
+            />
+          </Field>
+          <Field label={t('password')} required hint={t('passwordHint')}>
+            <input
+              name="password"
+              type="password"
+              required
+              minLength={10}
+              maxLength={72}
+              autoComplete="new-password"
+            />
+          </Field>
+          <Field label={t('role')}>
+            <select name="role" defaultValue="worker">
+              <option value="worker">{t('worker')}</option>
+              <option value="admin">{t('admin')}</option>
+            </select>
+          </Field>
+        </div>
+        {error && (
+          <p className="form-error" role="alert">
+            {error}
+          </p>
+        )}
+      </div>
+      <div className="modal-footer">
+        <Button type="button" variant="secondary" onClick={onCancel}>
+          {t('cancel')}
+        </Button>
+        <Button type="submit" loading={busy}>
+          <UserPlus size={15} />
+          {t('addWorker')}
+        </Button>
+      </div>
+    </form>
+  );
+}
+function RenameOrganization({
+  id,
+  name,
+  onSaved,
+  onCancel,
+}: {
+  id: string;
+  name: string;
+  onSaved: () => void;
+  onCancel: () => void;
+}) {
+  const { t } = useI18n();
+  const [value, setValue] = useState(name),
+    [busy, setBusy] = useState(false),
+    [error, setError] = useState('');
+  const save = async (e: FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      await api('/api/organizations/' + id, {
+        method: 'PATCH',
+        body: JSON.stringify({ name: value }),
+      });
+      onSaved();
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <form onSubmit={save} className="modal-form">
+      <div className="modal-body">
+        <Field label={t('companyName')} required>
+          <input
+            value={value}
+            onChange={(e) => setValue(e.target.value)}
+            required
+            minLength={2}
+            maxLength={160}
+          />
+        </Field>
+        {error && <p className="form-error">{error}</p>}
+      </div>
+      <div className="modal-footer">
+        <Button type="button" variant="secondary" onClick={onCancel}>
+          {t('cancel')}
+        </Button>
+        <Button loading={busy} type="submit">
+          {t('save')}
+        </Button>
+      </div>
+    </form>
+  );
+}
+function WorkerStatus({
+  user,
+  onSaved,
+  onCancel,
+}: {
+  user: User;
+  onSaved: () => void;
+  onCancel: () => void;
+}) {
+  const { t } = useI18n();
+  const [busy, setBusy] = useState(false),
+    [error, setError] = useState('');
+  const save = async () => {
+    setBusy(true);
+    try {
+      await api('/api/workers/' + user.id, {
+        method: 'PATCH',
+        body: JSON.stringify({ active: !user.active }),
+      });
+      onSaved();
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <>
+      <div className="confirm-body">
+        <p>{t('workerStatusHint')}</p>
+        <div className="confirm-user">
+          <Avatar name={user.fullName} url={user.avatarUrl} />
+          <strong>{user.fullName}</strong>
+        </div>
+        {error && <p className="form-error">{error}</p>}
+      </div>
+      <div className="modal-footer">
+        <Button variant="secondary" onClick={onCancel}>
+          {t('cancel')}
+        </Button>
+        <Button variant={user.active ? 'danger' : 'primary'} loading={busy} onClick={save}>
+          {t(user.active ? 'deactivate' : 'activate')}
+        </Button>
+      </div>
+    </>
+  );
+}
+export default function AppModals({
+  data,
+  refresh,
+}: {
+  data: Bootstrap;
+  refresh: () => Promise<void>;
+}) {
+  const { t } = useI18n(),
+    toast = useToast();
+  const { modal, id, close, replace } = useModalRouter();
+  if (!modal || modal === 'menu') return null;
+  const afterSave = () => {
+    refresh();
+    close();
+  };
+  const savedRecord = (r: Equipment) => {
+    refresh();
+    replace('equipment', r.id);
+  };
+  if (modal === 'add')
+    return (
+      <URLDrivenModal title={t('addTitle')} subtitle={t('addSubtitle')} onClose={close} drawer wide>
+        <EquipmentForm onSaved={savedRecord} onCancel={close} />
+      </URLDrivenModal>
+    );
+  if (modal === 'equipment' && id)
+    return (
+      <URLDrivenModal title={t('details')} onClose={close} drawer>
+        <EquipmentDetails
+          key={id}
+          id={id}
+          workspace={data.workspace}
+          onEdit={() => replace('edit', id)}
+          onUpdated={() => {
+            refresh();
+          }}
+        />
+      </URLDrivenModal>
+    );
+  if (modal === 'edit' && id)
+    return (
+      <URLDrivenModal title={t('edit')} subtitle={t('addSubtitle')} onClose={close} drawer>
+        <EditEquipment id={id} onSaved={savedRecord} onCancel={() => replace('equipment', id)} />
+      </URLDrivenModal>
+    );
+  if (modal === 'profile')
+    return (
+      <URLDrivenModal title={t('profileTitle')} subtitle={t('profileSubtitle')} onClose={close}>
+        <ProfileForm user={data.user} onSaved={afterSave} onCancel={close} />
+      </URLDrivenModal>
+    );
+  if (modal === 'scan')
+    return (
+      <URLDrivenModal title={t('scannerTitle')} subtitle={t('scannerSubtitle')} onClose={close}>
+        <QRScanner onFound={(id) => replace('equipment', id)} />
+      </URLDrivenModal>
+    );
+  if (modal === 'export')
+    return (
+      <URLDrivenModal title={t('exportTitle')} subtitle={t('exportSubtitle')} onClose={close}>
+        <ExportForm onDone={close} onCancel={close} />
+      </URLDrivenModal>
+    );
+  if (modal === 'worker' && data.user.role === 'admin')
+    return (
+      <URLDrivenModal title={t('newWorker')} subtitle={t('workerSubtitle')} onClose={close}>
+        <WorkerForm onSaved={afterSave} onCancel={close} />
+      </URLDrivenModal>
+    );
+  if (modal === 'worker-status' && id && data.user.role === 'admin') {
+    const user = data.workers.find((u) => u.id === id);
+    if (user)
+      return (
+        <URLDrivenModal title={t('workerStatusTitle')} onClose={close}>
+          <WorkerStatus user={user} onSaved={afterSave} onCancel={close} />
+        </URLDrivenModal>
+      );
+  }
+  if (modal === 'organization' && id) {
+    const org = data.organizations.find((o) => o.id === id);
+    if (org)
+      return (
+        <URLDrivenModal
+          title={t('renameOrganization')}
+          subtitle={t('renameOrganizationHint')}
+          onClose={close}
+        >
+          <RenameOrganization
+            id={id}
+            name={org.name}
+            onSaved={() => {
+              toast(t('updated'));
+              afterSave();
+            }}
+            onCancel={close}
+          />
+        </URLDrivenModal>
+      );
+  }
+  if (modal === 'notifications')
+    return (
+      <URLDrivenModal title={t('notifications')} onClose={close}>
+        <div className="modal-body">
+          <div className="notification-summary">
+            <CheckCircle2 size={23} />
+            <div>
+              <strong>
+                {data.summary.ready} {t('readyHint')}
+              </strong>
+              <p>{t('notificationHint')}</p>
+            </div>
+          </div>
+          <ActivityList
+            logs={data.activity.slice(0, 6)}
+            onOpen={(id) => replace('equipment', id)}
+          />
+        </div>
+      </URLDrivenModal>
+    );
+  if (modal === 'help')
+    return (
+      <URLDrivenModal title={t('helpTitle')} onClose={close}>
+        <div className="modal-body">
+          <div className="help-steps">
+            {[PackagePlus, Wrench, PackageCheck].map((Icon, i) => (
+              <div className="help-step" key={i}>
+                <span>
+                  <Icon size={19} />
+                </span>
+                <div>
+                  <h3>{t(`help${i + 1}Title`)}</h3>
+                  <p>{t(`help${i + 1}`)}</p>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+        <div className="modal-footer">
+          <Button onClick={close}>
+            {t('understood')}
+            <ArrowRight size={15} />
+          </Button>
+        </div>
+      </URLDrivenModal>
+    );
+  return (
+    <URLDrivenModal title={t('noResults')} onClose={close}>
+      <div className="modal-body">
+        <Button variant="secondary" onClick={close}>
+          {t('close')}
+        </Button>
+      </div>
+    </URLDrivenModal>
+  );
+}

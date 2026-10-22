@@ -1,0 +1,288 @@
+'use client';
+import { useEffect, useState } from 'react';
+import {
+  Pencil,
+  History,
+  UserRound,
+  Phone,
+  Building2,
+  CalendarDays,
+  Hash,
+  ClipboardList,
+  LoaderCircle,
+  CheckCircle2,
+} from 'lucide-react';
+import type { Equipment, Workspace } from '@/lib/types';
+import { api, errorMessage } from '@/lib/client/api';
+import { formatPhone } from '@/lib/utils';
+import { useI18n, useToast } from './providers';
+import { Button, DeviceArtwork, StatusBadge } from './ui/primitives';
+import { UploadField } from './forms/upload-field';
+import { QRLabel } from './qr-label';
+export function EquipmentDetails({
+  id,
+  workspace,
+  onEdit,
+  onUpdated,
+}: {
+  id: string;
+  workspace: Workspace;
+  onEdit: () => void;
+  onUpdated: () => void;
+}) {
+  const { t, date } = useI18n(),
+    toast = useToast();
+  const [record, setRecord] = useState<Equipment | null>(null),
+    [error, setError] = useState(''),
+    [tab, setTab] = useState<'information' | 'history'>('information'),
+    [busy, setBusy] = useState(false),
+    [uploading, setUploading] = useState(false),
+    [repaired, setRepaired] = useState(false),
+    [returned, setReturned] = useState(false),
+    [receipt, setReceipt] = useState<{ id: string; url: string } | null>(null),
+    [retry, setRetry] = useState(0);
+  const hydrate = (e: Equipment) => {
+    setRecord(e);
+    setRepaired(e.status !== 'repairing');
+    setReturned(e.status === 'returned');
+    setReceipt(e.receiptId && e.receiptUrl ? { id: e.receiptId, url: e.receiptUrl } : null);
+  };
+  useEffect(() => {
+    const c = new AbortController();
+    setError('');
+    api<Equipment>('/api/equipment/' + id, { signal: c.signal })
+      .then(hydrate)
+      .catch((e) => {
+        if (e.name !== 'AbortError') setError(errorMessage(e));
+      });
+    return () => c.abort();
+  }, [id, retry]);
+  const nextStatus = returned ? 'returned' : repaired ? 'ready' : 'repairing';
+  const dirty =
+    record && (nextStatus !== record.status || (receipt?.id ?? null) !== record.receiptId);
+  const update = async () => {
+    if (!record) return;
+    setBusy(true);
+    setError('');
+    try {
+      const updated = await api<Equipment>('/api/equipment/' + id, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          version: record.version,
+          status: nextStatus,
+          receiptId: receipt?.id ?? null,
+        }),
+      });
+      hydrate(updated);
+      toast(t('statusUpdated'));
+      onUpdated();
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  if (!record)
+    return (
+      <div className="modal-body">
+        {error ? (
+          <div className="table-error">
+            <p>{error}</p>
+            <Button variant="secondary" onClick={() => setRetry((v) => v + 1)}>
+              {t('retry')}
+            </Button>
+          </div>
+        ) : (
+          <div className="loading-panel">
+            <LoaderCircle className="spin" size={18} />
+            {t('loading')}
+          </div>
+        )}
+      </div>
+    );
+  return (
+    <div className="details-body">
+      <div className="detail-hero">
+        {record.photoUrl ? (
+          <img className="detail-photo" src={record.photoUrl} alt={record.name} />
+        ) : (
+          <DeviceArtwork kind={record.kind} large />
+        )}
+        <div>
+          <span className="detail-order">
+            #{record.orderNumber}
+            <i />
+            {record.shortId}
+          </span>
+          <h3>{record.name}</h3>
+          <StatusBadge status={record.status} />
+        </div>
+      </div>
+      <div className="detail-tabs">
+        <button
+          className={tab === 'information' ? 'active' : ''}
+          onClick={() => setTab('information')}
+        >
+          <ClipboardList size={13} />
+          {t('information')}
+        </button>
+        <button className={tab === 'history' ? 'active' : ''} onClick={() => setTab('history')}>
+          <History size={13} />
+          {t('history')}
+        </button>
+        <button className="detail-edit" onClick={onEdit}>
+          <Pencil size={12} />
+          {t('edit')}
+        </button>
+      </div>
+      {tab === 'information' ? (
+        <>
+          <dl className="detail-data-grid">
+            <div>
+              <dt>
+                <UserRound size={12} />
+                {t('ownerName')}
+              </dt>
+              <dd>{record.ownerName}</dd>
+            </div>
+            <div>
+              <dt>
+                <Phone size={12} />
+                {t('phone')}
+              </dt>
+              <dd>
+                <a href={'tel:' + record.phone}>{formatPhone(record.phone)}</a>
+              </dd>
+            </div>
+            <div>
+              <dt>
+                <Hash size={12} />
+                {t('serialNumber')}
+              </dt>
+              <dd>{record.serialNumber}</dd>
+            </div>
+            <div>
+              <dt>
+                <Building2 size={12} />
+                {t('organization')}
+              </dt>
+              <dd>{record.organizationName || t('privateClient')}</dd>
+            </div>
+            <div>
+              <dt>
+                <CalendarDays size={12} />
+                {t('acceptedDate')}
+              </dt>
+              <dd>{date(record.createdAt, true)}</dd>
+            </div>
+            <div>
+              <dt>
+                <CalendarDays size={12} />
+                {t('breakdownDate')}
+              </dt>
+              <dd>{date(record.breakdownAt, true)}</dd>
+            </div>
+          </dl>
+          <div className="detail-issue">
+            <h4>{t('issue')}</h4>
+            <p>{record.issue || t('issueEmpty')}</p>
+          </div>
+          <section className="status-editor">
+            <h3>{t('updateStatus')}</h3>
+            <label className={`check-option ${repaired ? 'checked' : ''}`}>
+              <input
+                type="checkbox"
+                checked={repaired}
+                onChange={(e) => {
+                  setRepaired(e.target.checked);
+                  if (!e.target.checked) setReturned(false);
+                }}
+              />
+              <span>
+                <strong>{t('repairedCheck')}</strong>
+                <small>{t('repairedHint')}</small>
+              </span>
+            </label>
+            <label className={`check-option ${returned ? 'checked' : ''}`}>
+              <input
+                type="checkbox"
+                checked={returned}
+                onChange={(e) => {
+                  setReturned(e.target.checked);
+                  if (e.target.checked) setRepaired(true);
+                }}
+              />
+              <span>
+                <strong>{t('returnedCheck')}</strong>
+                <small>{t('returnedHint')}</small>
+              </span>
+            </label>
+            {returned && (
+              <div className="handover-field">
+                <label className="field">
+                  <span className="field-label">
+                    {t('handoverPhoto')}
+                    <span className="optional">
+                      {t(workspace.requireHandoverPhoto ? 'photoRequired' : 'optional')}
+                    </span>
+                  </span>
+                  <UploadField
+                    kind="receipt"
+                    value={receipt}
+                    onChange={setReceipt}
+                    onBusy={setUploading}
+                  />
+                  <span className="field-hint">{t('handoverHint')}</span>
+                </label>
+              </div>
+            )}
+            {error && (
+              <p className="form-error" role="alert">
+                {error}
+              </p>
+            )}
+            <div className="status-save-row">
+              <Button
+                onClick={update}
+                loading={busy}
+                disabled={
+                  !dirty || uploading || (returned && workspace.requireHandoverPhoto && !receipt)
+                }
+              >
+                <CheckCircle2 size={15} />
+                {t('saveStatus')}
+              </Button>
+            </div>
+          </section>
+        </>
+      ) : (
+        <ol className="detail-history">
+          {record.logs?.map((log) => (
+            <li className="history-item" key={log.id}>
+              <span className="history-dot" />
+              <h4>
+                {t(
+                  log.action === 'created'
+                    ? 'received'
+                    : log.action === 'updated'
+                      ? 'updated'
+                      : log.toStatus,
+                )}
+              </h4>
+              <p>
+                {log.actorName}
+                <time>· {date(log.createdAt, true)}</time>
+              </p>
+              {log.action === 'status_changed' && (
+                <small>
+                  {t(log.fromStatus ?? 'repairing')} → {t(log.toStatus)}
+                </small>
+              )}
+            </li>
+          ))}
+        </ol>
+      )}
+      <QRLabel record={record} />
+    </div>
+  );
+}
