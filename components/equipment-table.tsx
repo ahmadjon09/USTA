@@ -18,7 +18,7 @@ import {
 import type { Equipment, EquipmentPage, Summary } from '@/lib/types';
 import { errorMessage } from '@/lib/client/api';
 import { printBrowserLabelSheet } from '@/lib/client/printer';
-import { useI18n, useToast } from './providers';
+import { useI18n, useImageViewer, useToast } from './providers';
 import { Button, DeviceArtwork, EmptyState, StatusBadge } from './ui/primitives';
 import { formatPhone } from '@/lib/utils';
 const setQuery = updateQuery;
@@ -41,6 +41,7 @@ export function EquipmentTable({
 }) {
   const { t, date, time } = useI18n();
   const toast = useToast();
+  const viewImage = useImageViewer();
   const params = useLocationParams();
   const q = params.get('q') ?? '',
     status = params.get('status') ?? '',
@@ -320,6 +321,11 @@ export function EquipmentTable({
                             src={e.photoUrl}
                             alt=""
                             loading="lazy"
+                            title={t('viewPhoto')}
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              viewImage(e.photoUrl!, `${e.name} · #${e.orderNumber}`);
+                            }}
                           />
                         ) : (
                           <DeviceArtwork kind={e.kind} />

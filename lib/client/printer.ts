@@ -116,7 +116,11 @@ export async function printBluetooth(profile: PrinterProfile, data: Uint8Array) 
     device.gatt?.disconnect();
   }
 }
-export function printBrowserLabel(canvas: HTMLCanvasElement, orderNumber: string, shortId: string) {
+export async function printBrowserLabel(
+  canvas: HTMLCanvasElement,
+  orderNumber: string,
+  shortId: string,
+) {
   document.getElementById('thermal-print-root')?.remove();
   const root = document.createElement('div');
   root.id = 'thermal-print-root';
@@ -133,6 +137,9 @@ export function printBrowserLabel(canvas: HTMLCanvasElement, orderNumber: string
   document.body.append(root);
   const clean = () => root.remove();
   window.addEventListener('afterprint', clean, { once: true });
+  // Wait until the QR data URL is actually paintable: printing right after
+  // setting `src` could produce a label without the QR code on slow devices.
+  await image.decode().catch(() => undefined);
   window.print();
   setTimeout(clean, 30000);
 }
@@ -154,8 +161,8 @@ export interface LabelSheetText {
 
 /**
  * Print several device labels on A4 (browser print → paper or "Save as
- * PDF"). The sheet is a 2×2 equal grid per page with dashed cut guides and
- * gaps between labels; extra devices flow onto following pages. Layout
+ * PDF"). The sheet is a 2×4 equal grid per page (8 labels) with dashed cut
+ * guides and gaps between labels; extra devices flow onto following pages. Layout
  * lives in globals.css under `#a4-label-print-root` (named @page), this
  * only builds the DOM — with textContent throughout, like the thermal path.
  */
@@ -202,7 +209,18 @@ export async function printBrowserLabelSheet(items: LabelSheetItem[], text: Labe
     const hint = document.createElement('p');
     hint.className = 'a4-label-hint';
     hint.textContent = text.scanHint;
-    cell.append(head, name, meta, image, short, hint);
+    // Compact row layout so eight labels fit a page: text on the left,
+    // QR (with the short code under it) on the right.
+    const info = document.createElement('div');
+    info.className = 'a4-label-info';
+    info.append(name, meta);
+    const qrBox = document.createElement('div');
+    qrBox.className = 'a4-label-qr';
+    qrBox.append(image, short);
+    const body = document.createElement('div');
+    body.className = 'a4-label-body';
+    body.append(info, qrBox);
+    cell.append(head, body, hint);
     root.append(cell);
     images.push(image);
   }

@@ -16,7 +16,7 @@ import {
 import type { Equipment, Workspace } from '@/lib/types';
 import { api, errorMessage } from '@/lib/client/api';
 import { formatPhone } from '@/lib/utils';
-import { useI18n, useToast } from './providers';
+import { useI18n, useImageViewer, useToast } from './providers';
 import { Button, DeviceArtwork, StatusBadge } from './ui/primitives';
 import { UploadField } from './forms/upload-field';
 import { QRLabel } from './qr-label';
@@ -32,7 +32,8 @@ export function EquipmentDetails({
   onUpdated: () => void;
 }) {
   const { t, date } = useI18n(),
-    toast = useToast();
+    toast = useToast(),
+    viewImage = useImageViewer();
   const {
     data: fetched,
     error: fetchError,
@@ -114,7 +115,13 @@ export function EquipmentDetails({
     <div className="details-body">
       <div className="detail-hero">
         {record.photoUrl ? (
-          <img className="detail-photo" src={record.photoUrl} alt={record.name} />
+          <img
+            className="detail-photo"
+            src={record.photoUrl}
+            alt={record.name}
+            title={t('viewPhoto')}
+            onClick={() => viewImage(record.photoUrl!, `${record.name} · #${record.orderNumber}`)}
+          />
         ) : (
           <DeviceArtwork kind={record.kind} large />
         )}

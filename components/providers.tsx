@@ -62,6 +62,9 @@ const PreferencesContext = createContext<PreferencesContextValue>({
 export const usePreferences = () => useContext(PreferencesContext);
 const ToastContext = createContext<(message: string, error?: boolean) => void>(() => {});
 export const useToast = () => useContext(ToastContext);
+const ImageViewerContext = createContext<(url: string, alt?: string) => void>(() => {});
+/** Open any photo (device, handover receipt, table thumbnail) full-size. */
+export const useImageViewer = () => useContext(ImageViewerContext);
 
 export function Providers({
   children,
@@ -78,6 +81,21 @@ export function Providers({
   const [hydrated, setHydrated] = useState(false);
   const [storageAvailable, setStorageAvailable] = useState(true);
   const [toasts, setToasts] = useState<{ id: number; message: string; error: boolean }[]>([]);
+  const [viewing, setViewing] = useState<{ url: string; alt: string } | null>(null);
+  const viewImage = useCallback((url: string, alt = '') => setViewing({ url, alt }), []);
+  useEffect(() => {
+    if (!viewing) return;
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const key = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setViewing(null);
+    };
+    document.addEventListener('keydown', key);
+    return () => {
+      document.body.style.overflow = overflow;
+      document.removeEventListener('keydown', key);
+    };
+  }, [viewing]);
   useEffect(() => {
     setStorageAvailable(localStorageAvailable());
     const read = () => {
@@ -186,7 +204,32 @@ export function Providers({
     >
       <LocaleContext.Provider value={localeValue}>
         <ToastContext.Provider value={toast}>
-          {children}
+          <ImageViewerContext.Provider value={viewImage}>{children}</ImageViewerContext.Provider>
+          {viewing && (
+            <div
+              className="image-viewer-overlay"
+              role="dialog"
+              aria-modal="true"
+              aria-label={viewing.alt || translate(preferences.locale, 'viewPhoto')}
+              onClick={() => setViewing(null)}
+            >
+              <button
+                type="button"
+                className="icon-button image-viewer-close"
+                aria-label={translate(preferences.locale, 'close')}
+                onClick={() => setViewing(null)}
+              >
+                <X size={20} />
+              </button>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={viewing.url}
+                alt={viewing.alt}
+                onClick={(e) => e.stopPropagation()}
+              />
+              {viewing.alt && <p className="image-viewer-caption">{viewing.alt}</p>}
+            </div>
+          )}
           <div className="toast-stack" aria-live="polite">
             {toasts.map((item) => (
               <div key={item.id} className={`toast ${item.error ? 'toast-error' : ''}`}>

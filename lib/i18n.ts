@@ -225,6 +225,8 @@ export const words: Record<string, string> = {
   findEquipment: 'Qurilmani topish',
   or: 'yoki',
   scanning: 'QR kod qidirilmoqda…',
+  invalidQr: 'Noto‘g‘ri QR kod',
+  viewPhoto: 'Rasmni kattalashtirib ko‘rish',
   stopCamera: 'Kamerani to‘xtatish',
   exportTitle: 'Hisobotingiz bir necha soniyada',
   exportSubtitle: 'Barcha qurilmalar, mijozlar va ta’mirlash holatlari bitta Excel faylda.',

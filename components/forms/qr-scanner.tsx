@@ -13,7 +13,11 @@ export function QRScanner({ onFound }: { onFound: (id: string) => void }) {
     stream = useRef<MediaStream | null>(null),
     stopped = useRef(false),
     scanTimer = useRef<ReturnType<typeof setTimeout> | null>(null),
-    zxing = useRef<{ stop: () => void } | null>(null);
+    zxing = useRef<{ stop: () => void } | null>(null),
+    // Last scanned value whose resolve failed: the camera keeps seeing the
+    // same code many times per second, and re-resolving it would spam the
+    // API (and previously the failure was swallowed without any feedback).
+    failedCode = useRef('');
   const [camera, setCamera] = useState(false),
     [starting, setStarting] = useState(false),
     [code, setCode] = useState(''),
@@ -42,7 +46,7 @@ export function QRScanner({ onFound }: { onFound: (id: string) => void }) {
     try {
       const url = new URL(raw);
       const match = url.pathname.match(/^\/q\/([a-zA-Z0-9_-]{32})$/);
-      if (!match) throw new Error('Noto‘g‘ri QR kod');
+      if (!match) throw new Error(t('invalidQr'));
       raw = match[1];
     } catch (e) {
       if (raw.includes('://')) throw e;
@@ -55,6 +59,7 @@ export function QRScanner({ onFound }: { onFound: (id: string) => void }) {
     setError('');
     setStarting(true);
     stopped.current = false;
+    failedCode.current = '';
     try {
       if (!navigator.mediaDevices?.getUserMedia) throw new Error(t('cameraNotSupported'));
       const Detector = (
@@ -83,13 +88,28 @@ export function QRScanner({ onFound }: { onFound: (id: string) => void }) {
         const detector = new Detector({ formats: ['qr_code'] });
         const scan = async () => {
           if (stopped.current || !video.current) return;
+          let value = '';
           try {
             const codes = await detector.detect(video.current);
-            if (codes[0]?.rawValue) {
-              await resolve(codes[0].rawValue);
+            value = codes[0]?.rawValue ?? '';
+          } catch {
+            /* frame not decodable yet — try the next one */
+          }
+          if (stopped.current) return;
+          if (!value) failedCode.current = '';
+          else if (value !== failedCode.current) {
+            try {
+              await resolve(value);
               return;
+            } catch (e) {
+              // The old loop swallowed resolve errors in the same catch as
+              // detect errors, so scanning a code appeared to do nothing:
+              // no error, no result, endless "scanning". Show the error,
+              // then keep scanning — a different code can still succeed.
+              failedCode.current = value;
+              setError(errorMessage(e));
             }
-          } catch {}
+          }
           if (!stopped.current) scanTimer.current = setTimeout(scan, 350);
         };
         scan();
@@ -102,10 +122,13 @@ export function QRScanner({ onFound }: { onFound: (id: string) => void }) {
           video.current!,
           async (result) => {
             if (result && !stopped.current) {
+              const value = result.getText();
+              if (value === failedCode.current) return;
               stopped.current = true;
               try {
-                await resolve(result.getText());
+                await resolve(value);
               } catch (e) {
+                failedCode.current = value;
                 setError(errorMessage(e));
                 stopped.current = false;
               }

@@ -19,42 +19,62 @@ export async function exportEquipment(
   workbook.creator = 'Xolt';
   workbook.created = new Date();
   const t = (key: string) => translate(locale, key);
+  // Generous geometry — wide columns, tall rows and centered content keep
+  // text off the cell borders (the old sheet felt cramped). Photo cells get
+  // a fixed pixel box so embedded images can be fitted and centered:
+  // ExcelJS column width 29 ≈ 29*7+5 = 208px; row height is set in points
+  // (128px ≈ 96pt).
+  const PHOTO_COL_PX = 208,
+    PHOTO_ROW_PX = 128;
   const sheet = workbook.addWorksheet(t('equipment'), {
     views: [{ state: 'frozen', ySplit: 1 }],
     properties: {
       defaultRowHeight:
-        preferences.textSize === 'large' ? 27 : preferences.density === 'compact' ? 20 : 23,
+        preferences.textSize === 'large' ? 30 : preferences.density === 'compact' ? 23 : 26,
+    },
+    pageSetup: {
+      orientation: 'landscape',
+      paperSize: 9, // A4
+      fitToPage: true,
+      fitToWidth: 1,
+      fitToHeight: 0,
     },
   });
   const columns = [
-    ['order', 13],
-    ['shortId', 15],
-    ['equipmentName', 27],
-    ['serialNumber', 22],
-    ['ownerName', 24],
-    ['phone', 23],
-    ['organization', 25],
-    ['status', 22],
-    ['issue', 42],
-    ['acceptedDate', 23],
-    ['breakdownDate', 23],
-    ['devicePhoto', 35],
-    ['handoverPhoto', 35],
-    ['repairedDate', 23],
-    ['returnedDate', 23],
-    ['acceptedBy', 24],
-    ['publicPage', 45],
+    ['order', 14],
+    ['shortId', 16],
+    ['equipmentName', 34],
+    ['serialNumber', 25],
+    ['ownerName', 28],
+    ['phone', 24],
+    ['organization', 30],
+    ['status', 24],
+    ['issue', 52],
+    ['acceptedDate', 24],
+    ['breakdownDate', 24],
+    ['devicePhoto', 38],
+    ['handoverPhoto', 38],
+    ['repairedDate', 24],
+    ['returnedDate', 24],
+    ['acceptedBy', 27],
+    ['publicPage', 50],
   ] as const;
   sheet.columns = columns.map(([key, width]) => ({ header: t(key), key, width }));
   if (withImages) {
-    sheet.getColumn(12).width = 24;
-    sheet.getColumn(13).width = 24;
+    sheet.getColumn(12).width = 29;
+    sheet.getColumn(13).width = 29;
   }
-  sheet.getRow(1).height = 31;
+  const thin: { style: 'thin'; color: { argb: string } } = {
+    style: 'thin',
+    color: { argb: 'FFD9DFCE' },
+  };
+  const cellBorder = { top: thin, left: thin, bottom: thin, right: thin };
+  sheet.getRow(1).height = 34;
   sheet.getRow(1).eachCell((cell) => {
     cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF2B3B30' } };
     cell.font = { color: { argb: 'FFFFFFFF' }, bold: true, size: 10 };
-    cell.alignment = { vertical: 'middle' };
+    cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+    cell.border = cellBorder;
   });
   sheet.autoFilter = { from: 'A1', to: 'Q1' };
   let cursor: string | null = null,
@@ -95,22 +115,23 @@ export async function exportEquipment(
         size: preferences.textSize === 'large' ? 12 : preferences.textSize === 'small' ? 9 : 10,
         color: { argb: 'FF364631' },
       };
-      row.alignment = { vertical: 'middle', wrapText: true };
+      row.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
       row.getCell(10).numFmt = excelDateFormat(preferences, true);
       row.getCell(11).numFmt = excelDateFormat(preferences, true);
       row.getCell(6).numFmt = '@';
       row.getCell(14).numFmt = excelDateFormat(preferences, true);
       row.getCell(15).numFmt = excelDateFormat(preferences, true);
-      if (count % 2 === 0)
-        row.eachCell((cell) => {
+      row.eachCell({ includeEmpty: true }, (cell) => {
+        cell.border = cellBorder;
+        if (count % 2 === 0)
           cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF5F8EF' } };
-        });
+      });
       if (withImages) {
         const photos: [string | null, number][] = [
           [e.photoId, 11],
           [e.receiptId, 12],
         ];
-        if (photos.some(([id]) => !!id)) row.height = 82;
+        if (photos.some(([id]) => !!id)) row.height = PHOTO_ROW_PX * 0.75; // px → pt
         for (const [id, col] of photos) {
           if (!id) continue;
           try {
@@ -120,12 +141,28 @@ export async function exportEquipment(
               signal: AbortSignal.timeout(12000),
             });
             if (!response.ok) throw new Error('Image unavailable');
-            const blob = await optimizeImage(await response.blob(), 180, 0.65);
+            const blob = await optimizeImage(await response.blob(), 320, 0.72);
+            // Fit inside the photo cell preserving aspect ratio (the old
+            // fixed 132×98 box stretched every image), then center it:
+            // fractional anchors are relative to the cell, so half of the
+            // leftover space becomes the offset on each axis.
+            const bitmap = await createImageBitmap(blob);
+            const scale = Math.min(
+              (PHOTO_COL_PX - 12) / bitmap.width,
+              (PHOTO_ROW_PX - 12) / bitmap.height,
+              1,
+            );
+            const width = Math.max(1, Math.round(bitmap.width * scale)),
+              height = Math.max(1, Math.round(bitmap.height * scale));
+            bitmap.close();
             const bytes = await blob.arrayBuffer();
             const image = workbook.addImage({ buffer: bytes as never, extension: 'jpeg' });
             sheet.addImage(image, {
-              tl: { col: col + 0.08, row: row.number - 1 + 0.06 },
-              ext: { width: 132, height: 98 },
+              tl: {
+                col: col + (PHOTO_COL_PX - width) / 2 / PHOTO_COL_PX,
+                row: row.number - 1 + (PHOTO_ROW_PX - height) / 2 / PHOTO_ROW_PX,
+              },
+              ext: { width, height },
               editAs: 'oneCell',
             });
           } catch {
