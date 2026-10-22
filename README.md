@@ -287,7 +287,7 @@ TEST_DATABASE_URL="$DISPOSABLE_TEST_DB" npm test
 npx playwright install chromium
 npx playwright install-deps chromium  # Linux CI, if required
 npm run test:e2e                # use a disposable demo, never a live customer workspace
-npm run cf:build
+npm run build                   # Next build + OpenNext Worker bundle (npm run build:next for Next only)
 ```
 
 Not verified against external credentials or hardware: live imgbb API, live Hyperdrive/Cloudflare deployment, real Bluetooth printer, and an actual Redmi 5 Plus. Mobile viewport behavior was browser-tested; no claim of a hardware-specific benchmark is made.
