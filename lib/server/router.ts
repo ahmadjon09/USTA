@@ -7,7 +7,7 @@ import { checkOrigin, rateLimit, readJson, readBounded, safeImgbbUrl } from './s
 import { sniffImage, uploadToImgbb } from './imgbb';
 import { bootstrap } from './bootstrap';
 import { assert, AppError } from './errors';
-import { isDemo, runtimeEnv } from './env';
+import { isDemo } from './env';
 import { DUMMY_PASSWORD_HASH, hashPassword, verifyPassword } from './password';
 import {
   equipmentSchema,
@@ -244,18 +244,14 @@ async function dispatch(request: Request, repo: Repository): Promise<Response> {
       upload.url = 'https://i.ibb.co/local/' + id + '.jpg';
       upload.data = Buffer.from(image).toString('base64');
     };
-    // imgbb stays the preferred host when it is configured, but a deployment
-    // without credentials (or a temporary imgbb failure) must still accept
-    // photos, so the bytes are stored in D1 and served by /api/images/<id>.
-    if (isDemo() || !runtimeEnv().IMGBB_API_KEY) storeLocally();
-    else {
-      try {
-        upload.url = await uploadToImgbb(image, mime, `${kind}-${id}`);
-      } catch (error) {
-        console.error('imgbb upload failed; storing the image in D1 instead', error);
-        storeLocally();
-      }
-    }
+    // Images live on imgbb only (product decision, 1.4): a missing
+    // IMGBB_API_KEY is a configuration error (503) and an imgbb failure
+    // surfaces as an error instead of silently storing bytes in D1. The
+    // local demo has no external accounts, so it keeps the file-backed
+    // bytes; rows written to D1 before 1.4 are still served by the
+    // /api/images/<id> proxy below.
+    if (isDemo()) storeLocally();
+    else upload.url = await uploadToImgbb(image, mime, `${kind}-${id}`);
     await repo.saveUpload(upload);
     return NextResponse.json({ id, url: upload.path ?? upload.url }, { status: 201 });
   }

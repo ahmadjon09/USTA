@@ -1172,6 +1172,40 @@ textarea::placeholder {
 .equipment-table tbody tr:hover {
   background: #fafcf7;
 }
+.equipment-table tbody tr.row-selected {
+  background: #f1f6e9;
+}
+.equipment-table .select-col {
+  width: 36px;
+  padding-right: 0;
+}
+.equipment-table .select-col input[type='checkbox'] {
+  width: 16px;
+  height: 16px;
+  accent-color: #2b3b30;
+  cursor: pointer;
+  vertical-align: middle;
+}
+.label-select-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin: 0 20px 14px;
+  padding: 10px 12px 10px 14px;
+  border: 1px solid #dde5d2;
+  border-radius: 8px;
+  background: #f5f9ef;
+  font-size: calc(11px * var(--text-scale, 1));
+  font-weight: 600;
+  color: #33402f;
+}
+.label-select-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
 .order-number {
   font-size: calc(10px * var(--text-scale, 1));
   font-weight: 550;
@@ -3390,7 +3424,8 @@ textarea::placeholder {
   align-items: center;
   gap: 20px;
 }
-#thermal-print-root {
+#thermal-print-root,
+#a4-label-print-root {
   display: none;
 }
 @keyframes fade-in {
@@ -4705,10 +4740,17 @@ textarea::placeholder {
     size: 58mm auto;
     margin: 3mm;
   }
+  @page a4labels {
+    size: A4 portrait;
+    margin: 10mm;
+  }
   body {
     background: white !important;
   }
-  body > *:not(#thermal-print-root) {
+  body:not(.printing-a4-labels) > *:not(#thermal-print-root) {
+    display: none !important;
+  }
+  body.printing-a4-labels > *:not(#a4-label-print-root) {
     display: none !important;
   }
   #thermal-print-root {
@@ -4738,6 +4780,87 @@ textarea::placeholder {
   #thermal-print-root p {
     font-size: calc(12px * var(--text-scale, 1));
     margin-top: 6px;
+  }
+  /* A4 label sheet: an equal 2×2 grid per page (190×277mm inside the 10mm
+     margins), dashed borders as cut guides, gaps so labels never touch. */
+  #a4-label-print-root {
+    page: a4labels;
+  }
+  body.printing-a4-labels #a4-label-print-root {
+    display: grid !important;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 6mm;
+    color: #000;
+    background: #fff;
+    font-family: Arial, Helvetica, sans-serif;
+  }
+  .a4-label {
+    height: 134mm;
+    border: 0.35mm dashed #a8a8a8;
+    border-radius: 3mm;
+    padding: 6mm;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    overflow: hidden;
+    break-inside: avoid;
+  }
+  .a4-label header {
+    width: 100%;
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    border-bottom: 0.3mm solid #ddd;
+    padding-bottom: 3mm;
+  }
+  .a4-label header strong {
+    font-size: 16pt;
+    letter-spacing: 0.25em;
+  }
+  .a4-label header span {
+    font-size: 14pt;
+    font-weight: 700;
+  }
+  .a4-label h3 {
+    font-size: 15pt;
+    margin: 5mm 0 3mm;
+    line-height: 1.25;
+  }
+  .a4-label dl {
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2mm;
+  }
+  .a4-label dl div {
+    display: flex;
+    gap: 2mm;
+    justify-content: center;
+    font-size: 11.5pt;
+  }
+  .a4-label dt {
+    color: #555;
+  }
+  .a4-label dd {
+    margin: 0;
+    font-weight: 600;
+  }
+  .a4-label img {
+    width: 44mm;
+    height: 44mm;
+    image-rendering: pixelated;
+    margin-top: auto;
+  }
+  .a4-label-short {
+    font-family: monospace;
+    font-size: 11pt;
+    margin: 2mm 0 0;
+  }
+  .a4-label-hint {
+    font-size: 9pt;
+    color: #666;
+    margin: 1.5mm 0 0;
   }
 }
 

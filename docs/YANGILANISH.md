@@ -1,3 +1,53 @@
+# xolt · 1.4 — A4 yorliqlar, kesh va imgbb
+
+2026-10-22.
+
+## 1. Bir nechta qurilma yorlig'ini A4 da chop etish
+
+Qurilmalar jadvalida har bir qator oldida tanlash katakchasi (checkbox) paydo
+bo'ldi; sarlavhadagi katakcha sahifadagi hammasini tanlaydi. Qurilmalarni
+turli sahifalardan ham yig'ib borsangiz bo'ladi — tanlov sahifa almashganda
+yo'qolmaydi. Tanlanganlar soni chiqib turgan panelda **«Yorliqlarni chop
+etish (A4)»** tugmasi bor: brauzerning chop etish oynasi ochiladi (printerga
+ham, «Save as PDF» qilsa ham bo'ladi).
+
+- A4 varaq 2×2 qilib **teng to'rt bo'lakka** bo'linadi (orada 6 mm bo'shliq),
+  har bir yorliqda **mijoz ismi, telefon raqami va QR kod** (buyurtma raqami
+  va qurilma nomi bilan) chiqadi.
+- Yorliqlar chegarasi kesishga qulay qilib **uzuq-uzuq (dashed) chiziq**
+  bilan chizilgan — bir-biriga yopishmaydi.
+- 4 tadan ko'p tanlansa, keyingilari ikkinchi varaqqa o'tadi. QR kod
+  mijozning kuzatuv sahifasiga (`/q/…`) olib boradi — avvalgi bitta yorliq
+  chop etishdagi kabi.
+
+## 2. Keshlash: modal ochish/yopishda ortiqcha so'rovlar bo'lmaydi
+
+Barcha API so'rovlar endi **axios** asosidagi yagona mijoz (`lib/client/api.ts`)
+orqali ketadi, o'qishlar esa **SWR** keshida saqlanadi:
+
+- Qurilma tafsilotlari (modal) bir marta ochilgach, qayta ochishda keshdan
+  darhol chiqadi — serverga yangi so'rov bormaydi; «Tahrirlash» ham shu
+  keshni ishlatadi.
+- Jadval sahifalari/filtrlari ham keshlanadi: oldinga-orqaga o'tishda
+  qayta yuklanmaydi. Ma'lumot o'zgarganda (qo'shish, status, tahrir)
+  ro'yxat odatdagidek yangilanadi.
+- Sozlamalar: kesh 20 soniya ichidagi takroriy so'rovlarni bitta qiladi,
+  oyna fokusga qaytganda avtomatik qayta so'rov bo'lmaydi.
+
+## 3. Rasmlar endi faqat imgbb'ga saqlanadi
+
+**Talab:** production Worker'da `IMGBB_API_KEY` secret qo'yilgan bo'lishi
+shart (`npm run wr -- secret put IMGBB_API_KEY`). 1.3 dagi «kalit bo'lmasa
+D1 ga saqlash» rejimi olib tashlandi:
+
+- Kalit bo'lsa — rasm imgbb'ga yuklanadi (`i.ibb.co` manzil).
+- Kalit yo'q bo'lsa — yuklash `503 UPLOAD_NOT_CONFIGURED` xatosi bilan to'xtaydi.
+- imgbb rad etsa — xato chiqadi, rasm jimgina D1 ga yashirib qo'yilmaydi.
+- 1.3 da D1 ga saqlangan eski rasmlar `/api/images/<id>` orqali ishlab
+  turaveradi. Demo rejimi o'zgarmaydi (imgbb chaqirilmaydi).
+
+---
+
 # xolt · 1.3 — rasmlar, parollar va telefon maydonlari
 
 2026-10-22. Bu versiya uchta amaliy muammoni hal qiladi.

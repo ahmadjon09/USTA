@@ -12,7 +12,8 @@ import {
   localStorageAvailable,
   setLocaleCookie,
 } from '@/lib/client/storage';
-import { api } from '@/lib/client/api';
+import { AxiosError, type AxiosAdapter, type AxiosResponse } from 'axios';
+import { api, apiClient } from '@/lib/client/api';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -119,32 +120,38 @@ describe('restricted browser storage', () => {
   });
 });
 describe('preview network errors', () => {
+  // `api()` runs on the shared axios instance; stub its transport adapter
+  // instead of global fetch. The original adapter is restored per test.
+  const originalAdapter = apiClient.defaults.adapter;
+  afterEach(() => {
+    apiClient.defaults.adapter = originalAdapter;
+  });
+  const reply =
+    (data: string, status: number, contentType: string): AxiosAdapter =>
+    async (config) =>
+      ({
+        data,
+        status,
+        statusText: '',
+        headers: { 'content-type': contentType },
+        config,
+      }) as AxiosResponse;
   it('identifies a proxy HTML block instead of failing to parse JSON', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn().mockResolvedValue(
-        new Response('<h1>Missing traffic access token</h1>', {
-          status: 403,
-          headers: { 'Content-Type': 'text/html' },
-        }),
-      ),
-    );
+    apiClient.defaults.adapter = reply('<h1>Missing traffic access token</h1>', 403, 'text/html');
     await expect(api('/api/bootstrap')).rejects.toMatchObject({
       status: 403,
       code: 'NON_JSON_RESPONSE',
     });
   });
   it('reports a network failure and keeps the original API error code', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')));
+    apiClient.defaults.adapter = async (config) => {
+      throw new AxiosError('Network Error', 'ERR_NETWORK', config);
+    };
     await expect(api('/api/bootstrap')).rejects.toMatchObject({ code: 'NETWORK_ERROR' });
-    vi.stubGlobal(
-      'fetch',
-      vi.fn().mockResolvedValue(
-        new Response(JSON.stringify({ error: 'Forbidden', code: 'FORBIDDEN' }), {
-          status: 403,
-          headers: { 'Content-Type': 'application/json' },
-        }),
-      ),
+    apiClient.defaults.adapter = reply(
+      JSON.stringify({ error: 'Forbidden', code: 'FORBIDDEN' }),
+      403,
+      'application/json',
     );
     await expect(api('/api/settings')).rejects.toMatchObject({
       code: 'FORBIDDEN',

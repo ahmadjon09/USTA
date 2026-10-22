@@ -10,7 +10,9 @@ import {
   type ReactNode,
 } from 'react';
 import { CheckCircle2, AlertCircle, X } from 'lucide-react';
+import { SWRConfig } from 'swr';
 import type { Locale } from '@/lib/types';
+import { fetcher } from '@/lib/client/api';
 import { translate } from '@/lib/i18n';
 import { formatDate, formatTime, weekDay } from '@/lib/utils';
 import {
@@ -168,6 +170,17 @@ export function Providers({
     window.setTimeout(() => setToasts((old) => old.filter((t) => t.id !== id)), 5500);
   }, []);
   return (
+    <SWRConfig
+      value={{
+        fetcher,
+        // Workshop data changes through explicit mutations (which refresh on
+        // their own), so focus/reopen must not spam the Worker: cached reads
+        // are reused for 20 s and windows refocusing never revalidates.
+        revalidateOnFocus: false,
+        dedupingInterval: 20000,
+        errorRetryCount: 2,
+      }}
+    >
     <PreferencesContext.Provider
       value={{ preferences, updatePreferences, resetPreferences, storageAvailable, hydrated }}
     >
@@ -193,5 +206,6 @@ export function Providers({
         </ToastContext.Provider>
       </LocaleContext.Provider>
     </PreferencesContext.Provider>
+    </SWRConfig>
   );
 }

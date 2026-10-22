@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
+import useSWR from 'swr';
 import { useLocationParams, updateQuery } from '@/lib/client/navigation';
 import {
   Search,
@@ -12,10 +13,12 @@ import {
   Plus,
   X,
   LoaderCircle,
+  Printer,
 } from 'lucide-react';
-import type { EquipmentPage, Summary } from '@/lib/types';
-import { api, errorMessage } from '@/lib/client/api';
-import { useI18n } from './providers';
+import type { Equipment, EquipmentPage, Summary } from '@/lib/types';
+import { errorMessage } from '@/lib/client/api';
+import { printBrowserLabelSheet } from '@/lib/client/printer';
+import { useI18n, useToast } from './providers';
 import { Button, DeviceArtwork, EmptyState, StatusBadge } from './ui/primitives';
 import { formatPhone } from '@/lib/utils';
 const setQuery = updateQuery;
@@ -37,46 +40,93 @@ export function EquipmentTable({
   full?: boolean;
 }) {
   const { t, date, time } = useI18n();
+  const toast = useToast();
   const params = useLocationParams();
   const q = params.get('q') ?? '',
     status = params.get('status') ?? '',
     page = Number(params.get('page') ?? 1),
     sort = params.get('sort') ?? 'newest';
   const [search, setSearch] = useState(q),
-    [result, setResult] = useState(initialPage),
-    [loading, setLoading] = useState(false),
-    [error, setError] = useState(''),
     [showSort, setShowSort] = useState(false),
-    [retry, setRetry] = useState(0);
-  const first = useRef(true);
+    // Label-print selection. Records (not just ids) are kept so devices can
+    // be picked across several pages and printed without extra requests.
+    [selected, setSelected] = useState<Map<string, Equipment>>(new Map()),
+    [printing, setPrinting] = useState(false);
   useEffect(() => setSearch(q), [q]);
   useEffect(() => {
     if (search === q) return;
     const timeout = setTimeout(() => setQuery({ q: search || null, page: null }), 280);
     return () => clearTimeout(timeout);
   }, [search, q]);
+  const query = new URLSearchParams({ page: String(page), limit: '8', sort });
+  if (q) query.set('search', q);
+  if (status) query.set('status', status);
+  const isDefaultPage = !q && !status && page === 1 && sort === 'newest';
+  const {
+    data,
+    error: fetchError,
+    isValidating,
+    mutate,
+  } = useSWR<EquipmentPage>('/api/equipment?' + query.toString(), {
+    // The first page arrives inside the bootstrap payload: render it
+    // immediately instead of requesting it again on first paint. Later
+    // visits to an already-seen page/filter come from the SWR cache as-is;
+    // refreshes happen through refreshKey after mutations, not on mount.
+    fallbackData: isDefaultPage ? initialPage : undefined,
+    keepPreviousData: true,
+    revalidateIfStale: false,
+  });
+  const result = data ?? initialPage,
+    loading = isValidating,
+    error = fetchError ? errorMessage(fetchError) : '';
+  // Mutations elsewhere (add/edit/status) bump refreshKey via the parent's
+  // bootstrap refresh; revalidate the visible page when that happens.
+  const seenRefresh = useRef(refreshKey);
   useEffect(() => {
-    if (first.current && !q && !status && page === 1 && sort === 'newest' && refreshKey === 0) {
-      first.current = false;
-      return;
+    if (seenRefresh.current === refreshKey) return;
+    seenRefresh.current = refreshKey;
+    mutate();
+  }, [refreshKey, mutate]);
+  const toggleSelected = (record: Equipment, checked: boolean) =>
+    setSelected((prev) => {
+      const next = new Map(prev);
+      if (checked) next.set(record.id, record);
+      else next.delete(record.id);
+      return next;
+    });
+  const pageAllSelected =
+    result.items.length > 0 && result.items.every((e) => selected.has(e.id));
+  const pageSomeSelected = result.items.some((e) => selected.has(e.id));
+  const togglePage = (checked: boolean) =>
+    setSelected((prev) => {
+      const next = new Map(prev);
+      for (const e of result.items) {
+        if (checked) next.set(e.id, e);
+        else next.delete(e.id);
+      }
+      return next;
+    });
+  const printLabels = async () => {
+    if (!selected.size || printing) return;
+    setPrinting(true);
+    try {
+      await printBrowserLabelSheet(
+        [...selected.values()].map((e) => ({
+          orderNumber: e.orderNumber,
+          shortId: e.shortId,
+          name: e.name,
+          ownerName: e.ownerName,
+          phone: formatPhone(e.phone),
+          publicUrl: window.location.origin + '/q/' + e.publicToken,
+        })),
+        { client: t('client'), phone: t('phone'), scanHint: t('qrHint') },
+      );
+    } catch (err) {
+      toast(errorMessage(err), true);
+    } finally {
+      setPrinting(false);
     }
-    first.current = false;
-    const controller = new AbortController();
-    setLoading(true);
-    setError('');
-    const query = new URLSearchParams({ page: String(page), limit: '8', sort });
-    if (q) query.set('search', q);
-    if (status) query.set('status', status);
-    api<EquipmentPage>('/api/equipment?' + query, { signal: controller.signal })
-      .then(setResult)
-      .catch((e) => {
-        if (e.name !== 'AbortError') setError(errorMessage(e));
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setLoading(false);
-      });
-    return () => controller.abort();
-  }, [q, status, page, sort, refreshKey, retry]);
+  };
   const tabs = [
     { key: '', label: 'all', count: summary.total },
     { key: 'repairing', label: 'inRepair', count: summary.repairing },
@@ -96,6 +146,26 @@ export function EquipmentTable({
           <span>{t('export')}</span>
         </Button>
       </div>
+      {selected.size > 0 && (
+        <div className="label-select-bar" role="status">
+          <span>
+            {selected.size} {t('selectedDevices')}
+          </span>
+          <div className="label-select-actions">
+            <Button onClick={printLabels} loading={printing}>
+              <Printer size={15} />
+              {t('printLabelsA4')}
+            </Button>
+            <Button
+              variant="secondary"
+              onClick={() => setSelected(new Map())}
+              disabled={printing}
+            >
+              {t('clearSelection')}
+            </Button>
+          </div>
+        </div>
+      )}
       <div className="table-toolbar">
         <div className="status-tabs" aria-label={t('status')}>
           {tabs.map((tab) => (
@@ -165,7 +235,7 @@ export function EquipmentTable({
       {error ? (
         <div className="table-error">
           <p>{error}</p>
-          <Button variant="secondary" onClick={() => setRetry((v) => v + 1)}>
+          <Button variant="secondary" onClick={() => mutate()}>
             {t('retry')}
           </Button>
         </div>
@@ -195,6 +265,17 @@ export function EquipmentTable({
             <table className="equipment-table">
               <thead>
                 <tr>
+                  <th className="select-col">
+                    <input
+                      type="checkbox"
+                      checked={pageAllSelected}
+                      ref={(el) => {
+                        if (el) el.indeterminate = !pageAllSelected && pageSomeSelected;
+                      }}
+                      onChange={(e) => togglePage(e.target.checked)}
+                      aria-label={t('selectPageDevices')}
+                    />
+                  </th>
                   <th>{t('order')}</th>
                   <th>{t('device')}</th>
                   <th>{t('client')}</th>
@@ -210,6 +291,7 @@ export function EquipmentTable({
                 {result.items.map((e) => (
                   <tr
                     key={e.id}
+                    className={selected.has(e.id) ? 'row-selected' : ''}
                     onClick={() => onOpen(e.id)}
                     tabIndex={0}
                     onKeyDown={(event) => {
@@ -217,6 +299,15 @@ export function EquipmentTable({
                     }}
                     aria-label={`${e.name}, ${e.orderNumber}`}
                   >
+                    <td className="select-col" onClick={(event) => event.stopPropagation()}>
+                      <input
+                        type="checkbox"
+                        checked={selected.has(e.id)}
+                        onChange={(event) => toggleSelected(e, event.target.checked)}
+                        onKeyDown={(event) => event.stopPropagation()}
+                        aria-label={`${t('selectDevice')}: ${e.name}`}
+                      />
+                    </td>
                     <td>
                       <span className="order-number">#{e.orderNumber}</span>
                       <span className="table-secondary mono">{e.shortId}</span>

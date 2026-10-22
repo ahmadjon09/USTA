@@ -1,5 +1,6 @@
 'use client';
-import { useEffect, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
+import useSWR from 'swr';
 import {
   LoaderCircle,
   UserPlus,
@@ -32,22 +33,16 @@ function EditEquipment({
   onCancel: () => void;
 }) {
   const { t } = useI18n();
-  const [record, setRecord] = useState<Equipment | null>(null),
-    [error, setError] = useState('');
-  useEffect(() => {
-    const c = new AbortController();
-    api<Equipment>('/api/equipment/' + id, { signal: c.signal })
-      .then(setRecord)
-      .catch((e) => {
-        if (e.name !== 'AbortError') setError(errorMessage(e));
-      });
-    return () => c.abort();
-  }, [id]);
+  // Same SWR key as EquipmentDetails: opening "edit" right after the
+  // details drawer renders from cache with no extra request.
+  const { data: record, error } = useSWR<Equipment>('/api/equipment/' + id);
   return record ? (
     <EquipmentForm record={record} onSaved={onSaved} onCancel={onCancel} />
   ) : (
     <div className="loading-panel">
-      {error || (
+      {error ? (
+        errorMessage(error)
+      ) : (
         <>
           <LoaderCircle size={18} className="spin" />
           {t('loading')}
