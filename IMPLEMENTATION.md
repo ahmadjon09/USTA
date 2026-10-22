@@ -4,6 +4,27 @@ The complete configurations, D1 (SQLite) DDL, and core code requested in the bri
 
 Production credentials, real resource IDs, domain setup, and printer hardware are intentionally not invented. The workspace preview is a development-only demo.
 
+> **1.3 changes to the reference below.** The code excerpts in this document are
+> the 1.2 baseline. The current source is authoritative for these files, which
+> changed in 1.3:
+>
+> - `db/d1/migrations/0002_upload_storage.sql` (new): `uploads.path` and
+>   `uploads.data`; no table rebuild, because `equipment` references `uploads`
+>   with `ON DELETE RESTRICT`. Run `npm run d1:migrate`.
+> - `lib/client/images.ts`: decode-based validation (empty MIME / HEIC),
+>   EXIF-aware resize, iterative compression to ~850 KB, 1600 px / 512 px caps.
+> - `lib/server/router.ts`: `/api/uploads` falls back to D1 when imgbb is not
+>   configured or fails; `/api/images/<id>` serves those bytes; new
+>   `POST /api/me/password`.
+> - `lib/server/d1-repository.ts`: `coalesce(path,url)` for photo/avatar URLs,
+>   `updatePassword`, `deleteUserSessions`.
+> - `lib/server/security.ts`: `APP_ORIGIN` accepts a comma-separated list.
+> - `components/forms/phone-field.tsx` (new): `react-phone-number-input` widget
+>   with an UZ default, E.164 values, paste repair and code-based flag badges.
+> - `components/forms/password-form.tsx` (new) and the Settings → Security tab.
+> - Login, intake, edit, profile and worker forms now use `PhoneField`; upload
+>   errors are inline.
+
 ## 1. Project directory structure
 
 ```text

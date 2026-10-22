@@ -140,6 +140,11 @@ export interface Upload {
   mime: string;
   size: number;
   ownerId: string;
+  /** Proxy URL for images stored in D1; `url` remains the external host URL. */
+  path?: string | null;
+  /** Base64 image bytes when the image lives in D1 (`/api/images/<id>`). */
+  data?: string;
+  /** Legacy field name used by demo data written before 0002. */
   demoData?: string;
 }
 export interface ExportPage {

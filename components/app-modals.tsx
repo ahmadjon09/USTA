@@ -15,7 +15,9 @@ import { useI18n, useToast } from './providers';
 import { URLDrivenModal, useModalRouter } from './url-modal';
 import { Avatar, Button, Field } from './ui/primitives';
 import { EquipmentForm } from './forms/equipment-form';
+import { isValidPhoneNumber, PhoneField } from './forms/phone-field';
 import { ProfileForm } from './forms/profile-form';
+import { PasswordForm } from './forms/password-form';
 import { ExportForm } from './forms/export-form';
 import { QRScanner } from './forms/qr-scanner';
 import { EquipmentDetails } from './equipment-details';
@@ -57,22 +59,24 @@ function EditEquipment({
 function WorkerForm({ onSaved, onCancel }: { onSaved: () => void; onCancel: () => void }) {
   const { t } = useI18n(),
     toast = useToast();
-  const [busy, setBusy] = useState(false),
+  const [fullName, setFullName] = useState(''),
+    [phone, setPhone] = useState(''),
+    [password, setPassword] = useState(''),
+    [role, setRole] = useState('worker'),
+    [busy, setBusy] = useState(false),
     [error, setError] = useState('');
   const submit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    const data = new FormData(e.currentTarget);
+    if (!isValidPhoneNumber(phone)) {
+      setError(t('invalidPhone'));
+      return;
+    }
     setBusy(true);
     setError('');
     try {
       await api('/api/workers', {
         method: 'POST',
-        body: JSON.stringify({
-          fullName: data.get('fullName'),
-          phone: data.get('phone'),
-          password: data.get('password'),
-          role: data.get('role'),
-        }),
+        body: JSON.stringify({ fullName, phone, password, role }),
       });
       toast(t('workerAdded'));
       onSaved();
@@ -88,7 +92,8 @@ function WorkerForm({ onSaved, onCancel }: { onSaved: () => void; onCancel: () =
         <div className="profile-fields">
           <Field label={t('fullName')} required>
             <input
-              name="fullName"
+              value={fullName}
+              onChange={(e) => setFullName(e.target.value)}
               required
               minLength={2}
               maxLength={120}
@@ -97,17 +102,12 @@ function WorkerForm({ onSaved, onCancel }: { onSaved: () => void; onCancel: () =
             />
           </Field>
           <Field label={t('phone')} required>
-            <input
-              name="phone"
-              type="tel"
-              placeholder="+998 90 123 45 67"
-              required
-              autoComplete="off"
-            />
+            <PhoneField value={phone} onChange={setPhone} required autoComplete="off" />
           </Field>
           <Field label={t('password')} required hint={t('passwordHint')}>
             <input
-              name="password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
               type="password"
               required
               minLength={10}
@@ -116,7 +116,7 @@ function WorkerForm({ onSaved, onCancel }: { onSaved: () => void; onCancel: () =
             />
           </Field>
           <Field label={t('role')}>
-            <select name="role" defaultValue="worker">
+            <select value={role} onChange={(e) => setRole(e.target.value)}>
               <option value="worker">{t('worker')}</option>
               <option value="admin">{t('admin')}</option>
             </select>
@@ -290,7 +290,24 @@ export default function AppModals({
   if (modal === 'profile')
     return (
       <URLDrivenModal title={t('profileTitle')} subtitle={t('profileSubtitle')} onClose={close}>
-        <ProfileForm user={data.user} onSaved={afterSave} onCancel={close} />
+        <ProfileForm
+          user={data.user}
+          onSaved={afterSave}
+          onCancel={close}
+          onChangePassword={() => replace('password')}
+        />
+      </URLDrivenModal>
+    );
+  if (modal === 'password')
+    return (
+      <URLDrivenModal
+        title={t('passwordSection')}
+        subtitle={t('passwordSectionHint')}
+        onClose={close}
+      >
+        <div className="modal-body">
+          <PasswordForm onDone={close} />
+        </div>
       </URLDrivenModal>
     );
   if (modal === 'scan')

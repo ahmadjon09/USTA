@@ -47,6 +47,16 @@ export const profileSchema = z
     avatarId: z.string().uuid().nullable().optional(),
   })
   .strict();
+export const passwordChangeSchema = z
+  .object({
+    currentPassword: z.string().min(1, 'Joriy parolni kiriting').max(128),
+    newPassword: passwordSchema,
+  })
+  .strict()
+  .refine((value) => value.currentPassword !== value.newPassword, {
+    message: 'Yangi parol joriy paroldan farq qilsin',
+    path: ['newPassword'],
+  });
 export const workerSchema = z
   .object({
     fullName: text(120).min(2),

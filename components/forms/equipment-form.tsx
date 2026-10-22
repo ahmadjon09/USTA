@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useId, useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { ChevronRight, Info } from 'lucide-react';
 import type { Equipment, EquipmentInput } from '@/lib/types';
 import { api, ApiError, errorMessage } from '@/lib/client/api';
@@ -7,6 +7,7 @@ import { useI18n, useToast } from '../providers';
 import { Button, Field } from '../ui/primitives';
 import { OrganizationInput } from './organization-input';
 import { UploadField } from './upload-field';
+import { isValidPhoneNumber, PhoneField } from './phone-field';
 export function EquipmentForm({
   record,
   onSaved,
@@ -35,7 +36,6 @@ export function EquipmentForm({
       record?.photoId && record.photoUrl ? { id: record.photoId, url: record.photoUrl } : null,
     ),
     [phones, setPhones] = useState<string[]>([]);
-  const phoneId = useId();
   useEffect(() => {
     if (values.phone.replace(/\D/g, '').length < 3) {
       setPhones([]);
@@ -61,6 +61,11 @@ export function EquipmentForm({
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (uploading) return;
+    if (!isValidPhoneNumber(values.phone)) {
+      setError(t('invalidPhone'));
+      setFields({ phone: t('invalidPhone') });
+      return;
+    }
     setBusy(true);
     setError('');
     setFields({});
@@ -127,20 +132,12 @@ export function EquipmentForm({
             />
           </Field>
           <Field label={t('phone')} required error={fields.phone}>
-            <input
-              required
-              type="tel"
-              list={phoneId}
-              placeholder="+998 90 123 45 67"
+            <PhoneField
               value={values.phone}
-              onChange={(e) => set('phone', e.target.value)}
-              autoComplete="tel"
+              onChange={(phone) => set('phone', phone)}
+              required
+              suggestions={phones}
             />
-            <datalist id={phoneId}>
-              {phones.map((p) => (
-                <option key={p} value={p} />
-              ))}
-            </datalist>
           </Field>
           <Field label={t('organization')} optional={t('optional')} className="span-2">
             <OrganizationInput

@@ -7,12 +7,13 @@ import { checkOrigin, rateLimit, readJson, readBounded, safeImgbbUrl } from './s
 import { sniffImage, uploadToImgbb } from './imgbb';
 import { bootstrap } from './bootstrap';
 import { assert, AppError } from './errors';
-import { isDemo } from './env';
+import { isDemo, runtimeEnv } from './env';
 import { DUMMY_PASSWORD_HASH, hashPassword, verifyPassword } from './password';
 import {
   equipmentSchema,
   equipmentUpdateSchema,
   phoneSchema,
+  passwordChangeSchema,
   profileSchema,
   workerSchema,
   settingsSchema,
@@ -67,6 +68,22 @@ async function dispatch(request: Request, repo: Repository): Promise<Response> {
     return NextResponse.json(
       await repo.updateProfile(user, profileSchema.parse(await readJson(request))),
     );
+  if (path === '/api/me/password' && method === 'POST') {
+    const { currentPassword, newPassword } = passwordChangeSchema.parse(await readJson(request));
+    await rateLimit(request, 'AUTH_LIMITER', 'account:' + user.phone);
+    const credential = await repo.userByPhone(user.phone);
+    assert(credential, 404, 'Foydalanuvchi topilmadi');
+    assert(
+      await verifyPassword(currentPassword, credential.passwordHash),
+      400,
+      'Joriy parol noto‘g‘ri',
+      'INVALID_PASSWORD',
+    );
+    await repo.updatePassword(user.id, await hashPassword(newPassword));
+    const currentSession = await verifiedSessionId(request);
+    await repo.deleteUserSessions(user.id, currentSession ?? undefined);
+    return NextResponse.json({ ok: true });
+  }
   if (path === '/api/equipment' && method === 'GET') {
     const page = z.coerce
         .number()
@@ -210,20 +227,46 @@ async function dispatch(request: Request, repo: Repository): Promise<Response> {
       size: file.size,
       url: '',
     };
-    if (isDemo()) {
-      upload.url = '/api/images/' + id;
-      upload.demoData = Buffer.from(image).toString('base64');
-    } else upload.url = await uploadToImgbb(image, mime, `${kind}-${id}`);
+    // D1 enforces a 2 MB row limit; base64 adds ~33%, so keep the binary under
+    // 1.4 MB. The browser compresses to well below that before uploading.
+    const storeLocally = () => {
+      // D1 caps a row at 2 MB and base64 adds ~33%, so keep the binary under
+      // 1.4 MB. The browser compresses well below that before uploading.
+      assert(
+        image.length <= 1_400_000,
+        413,
+        'Rasm hajmi juda katta. Kichikroq rasm tanlang.',
+        'IMAGE_TOO_LARGE',
+      );
+      upload.path = '/api/images/' + id;
+      // `url` keeps the legacy NOT NULL/CHECK form (see 0002); `path` is the
+      // authoritative, fetchable address and is what every query returns.
+      upload.url = 'https://i.ibb.co/local/' + id + '.jpg';
+      upload.data = Buffer.from(image).toString('base64');
+    };
+    // imgbb stays the preferred host when it is configured, but a deployment
+    // without credentials (or a temporary imgbb failure) must still accept
+    // photos, so the bytes are stored in D1 and served by /api/images/<id>.
+    if (isDemo() || !runtimeEnv().IMGBB_API_KEY) storeLocally();
+    else {
+      try {
+        upload.url = await uploadToImgbb(image, mime, `${kind}-${id}`);
+      } catch (error) {
+        console.error('imgbb upload failed; storing the image in D1 instead', error);
+        storeLocally();
+      }
+    }
     await repo.saveUpload(upload);
-    return NextResponse.json({ id, url: upload.url }, { status: 201 });
+    return NextResponse.json({ id, url: upload.path ?? upload.url }, { status: 201 });
   }
   const image = path.match(/^\/api\/images\/([^/]+)$/);
   if (image && method === 'GET') {
     const upload = await repo.getUpload(wid, uuid.parse(image[1]));
     assert(upload, 404, 'Rasm topilmadi');
-    if (isDemo() && upload.demoData)
-      return new Response(Buffer.from(upload.demoData, 'base64'), {
-        headers: { 'Content-Type': upload.mime },
+    const stored = upload.data ?? upload.demoData;
+    if (stored)
+      return new Response(Buffer.from(stored, 'base64') as BodyInit, {
+        headers: { 'Content-Type': upload.mime, 'X-Content-Type-Options': 'nosniff' },
       });
     assert(safeImgbbUrl(upload.url), 400, 'Rasm manzili noto‘g‘ri');
     const remote = await fetch(upload.url, {

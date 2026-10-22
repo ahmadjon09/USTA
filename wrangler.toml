@@ -8,7 +8,7 @@ directory = ".open-next/assets"
 binding = "ASSETS"
 
 [vars]
-APP_ORIGIN = "https://xolt.uz,xolt.youtobe83a61a.workers.dev"
+APP_ORIGIN = "https://xolt.uz,https://xolt.youtobe83a61a.workers.dev"
 DEMO_MODE = "false"
 
 PASSWORD_ITERATIONS = "100000"

@@ -1,21 +1,24 @@
 'use client';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import dynamic from 'next/dynamic';
-import { Camera, ShieldCheck } from 'lucide-react';
+import { Camera, KeyRound, ShieldCheck } from 'lucide-react';
 import type { User } from '@/lib/types';
 import { api, errorMessage } from '@/lib/client/api';
-import { uploadImage } from '@/lib/client/images';
+import { uploadImage, validateImageFile } from '@/lib/client/images';
 import { useI18n, useToast } from '../providers';
 import { Avatar, Button, Field } from '../ui/primitives';
+import { isValidPhoneNumber, PhoneField } from './phone-field';
 const AvatarCropper = dynamic(() => import('../avatar-cropper'), { ssr: false });
 export function ProfileForm({
   user,
   onSaved,
   onCancel,
+  onChangePassword,
 }: {
   user: User;
   onSaved: () => void;
   onCancel: () => void;
+  onChangePassword?: () => void;
 }) {
   const { t } = useI18n(),
     toast = useToast(),
@@ -46,6 +49,10 @@ export function ProfileForm({
   };
   const submit = async (e: FormEvent) => {
     e.preventDefault();
+    if (!isValidPhoneNumber(phone)) {
+      setError(t('invalidPhone'));
+      return;
+    }
     setBusy(true);
     setError('');
     try {
@@ -83,16 +90,19 @@ export function ProfileForm({
             className="sr-only"
             type="file"
             accept="image/jpeg,image/png,image/webp"
-            onChange={(e) => {
+            onChange={async (e) => {
               const file = e.target.files?.[0];
-              if (file) {
-                if (file.size > 20 * 1024 * 1024) {
-                  setError('Rasm 20 MB dan oshmasin');
-                  return;
-                }
-                setCropSource(URL.createObjectURL(file));
-              }
               e.target.value = '';
+              if (!file) return;
+              setError('');
+              try {
+                // Decoding first catches HEIC/unsupported files with a clear
+                // message instead of an empty cropper.
+                await validateImageFile(file);
+                setCropSource(URL.createObjectURL(file));
+              } catch (caught) {
+                setError(errorMessage(caught));
+              }
             }}
           />
         </div>
@@ -111,19 +121,23 @@ export function ProfileForm({
             />
           </Field>
           <Field label={t('phone')} required>
-            <input
-              type="tel"
-              value={phone}
-              onChange={(e) => setPhone(e.target.value)}
-              autoComplete="tel"
-              required
-            />
+            <PhoneField value={phone} onChange={setPhone} required />
           </Field>
         </div>
         <p className="form-note">
           <ShieldCheck size={14} />
           {t('sessionHint')}
         </p>
+        {onChangePassword && (
+          <button
+            type="button"
+            className="text-button password-shortcut"
+            onClick={onChangePassword}
+          >
+            <KeyRound size={13} />
+            {t('changePassword')}
+          </button>
+        )}
         {error && (
           <p className="form-error" role="alert">
             {error}

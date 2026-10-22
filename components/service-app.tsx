@@ -215,7 +215,7 @@ export default function ServiceApp({ initialData }: { initialData: Bootstrap }) 
               <i />
               {data.demo ? t('demo') : 'Xolt Workspace'}
             </span>
-            <span>v1.1</span>
+            <span>v1.3</span>
           </div>
         </div>
       </aside>

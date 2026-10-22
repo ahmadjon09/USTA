@@ -1976,6 +1976,109 @@ textarea::placeholder {
   color: #9a6855;
   font-size: calc(10px * var(--text-scale, 1));
 }
+/* react-phone-number-input: one bordered control with a country selector. */
+.phone-field {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 41px;
+  padding: 0 11px;
+  border: 1px solid #e3ead9;
+  border-radius: 7px;
+  background: #fff;
+  transition:
+    border-color 0.15s,
+    box-shadow 0.15s;
+}
+.phone-field:focus-within {
+  border-color: #a9c488;
+  box-shadow: 0 0 0 3px #d6e6bf3d;
+}
+.phone-field.phone-field-invalid {
+  border-color: #d5b6a8;
+}
+.phone-field .PhoneInput {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  min-width: 0;
+}
+.phone-field .PhoneInputInput {
+  width: 100%;
+  min-width: 0;
+  min-height: 39px;
+  margin: 0;
+  padding: 10px 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  color: #667a56;
+  font-size: calc(11px * var(--text-scale, 1));
+  line-height: 1.6;
+}
+.phone-field .PhoneInputInput:focus {
+  border: 0;
+  box-shadow: none;
+}
+.phone-field .PhoneInputInput::placeholder {
+  color: #6b7867;
+  font-size: calc(10px * var(--text-scale, 1));
+}
+.phone-field .PhoneInputCountry {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-right: 0;
+  flex-shrink: 0;
+}
+.phone-field .PhoneInputCountryIcon {
+  display: grid;
+  place-items: center;
+  width: auto;
+  height: auto;
+  box-shadow: none;
+}
+.phone-country-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 27px;
+  padding: 2px 5px;
+  border-radius: 4px;
+  background: #f2f7ea;
+  border: 1px solid #e2ecd6;
+  color: #5d7350;
+  font-size: calc(9px * var(--text-scale, 1));
+  font-weight: 600;
+  letter-spacing: 0.4px;
+  line-height: 1.4;
+}
+.phone-field .PhoneInputCountryIcon--border {
+  background: transparent;
+  box-shadow: 0 0 0 1px #dfe6d5;
+}
+.phone-field .PhoneInputCountrySelectArrow {
+  width: 5px;
+  height: 5px;
+  margin-left: 3px;
+  border-color: #7a8a70;
+  opacity: 0.8;
+}
+.phone-field .PhoneInputCountrySelect {
+  cursor: pointer;
+}
+.phone-field.phone-field-invalid .PhoneInputInput {
+  color: #9a6855;
+}
+.phone-suggestions {
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+}
 .span-2 {
   grid-column: span 2;
 }
@@ -2142,6 +2245,22 @@ textarea::placeholder {
 }
 .upload-arrow {
   color: #697863;
+}
+.upload-field-error {
+  border-color: #dcc3b6;
+  background: #fdf9f6;
+}
+.upload-error {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin-top: 7px;
+  color: #9a6855;
+  font-size: calc(10px * var(--text-scale, 1));
+  line-height: 1.6;
+}
+.upload-error svg {
+  margin-top: 2px;
 }
 .upload-field.has-image {
   padding: 10px;
@@ -2977,6 +3096,37 @@ textarea::placeholder {
 }
 .login-form .field {
   margin-bottom: 19px;
+}
+.password-form .field {
+  margin-bottom: 15px;
+}
+.password-input {
+  position: relative;
+  display: block;
+}
+.password-input input {
+  padding-right: 40px;
+}
+.password-input .icon-button {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: #697864;
+}
+.password-form-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 18px;
+}
+.password-form .form-note {
+  margin-top: 4px;
+}
+.password-shortcut {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 14px;
 }
 .login-password {
   position: relative;

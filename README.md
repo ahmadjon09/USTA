@@ -2,7 +2,50 @@
 
 A working Next.js 16 / React / TypeScript application with an Uzbek Latin/Cyrillic interface. Built for a small, fast initial mobile experience, with heavier tools loaded on demand.
 
-**This is tested application source, not a deployed production account.** The live workspace preview uses an explicitly labeled local demo. Production requires a Cloudflare **D1** database, a **KV** namespace, an HTTPS origin, an `AUTH_SECRET`, and imgbb credentials — no PostgreSQL, no Hyperdrive, no Redis/Upstash, and nothing that needs a paid Workers plan. No Cloudflare resources or external image-storage account have been created on your behalf.
+**This is tested application source, not a deployed production account.** The live workspace preview uses an explicitly labeled local demo. Production requires a Cloudflare **D1** database, a **KV** namespace, an HTTPS origin and an `AUTH_SECRET`. imgbb credentials are optional: without them images are stored in D1 (see the 1.3 notes). No PostgreSQL, no Hyperdrive, no Redis/Upstash, and nothing that needs a paid Workers plan. No Cloudflare resources or external image-storage account have been created on your behalf.
+
+## 1.3 update — image uploads that work without imgbb, self-service passwords, real phone inputs
+
+**Image uploads.** Photos no longer depend on imgbb being configured. `/api/uploads`
+still prefers imgbb when `IMGBB_API_KEY` is set, but a missing key, an imgbb
+rejection or a network failure now falls back to storing the compressed image in
+D1 and serving it from the authenticated `/api/images/<id>` proxy. Migration
+`0002_upload_storage.sql` adds the two nullable columns this needs (`path`, `data`)
+without rebuilding `uploads`, because `equipment` references that table with
+`ON DELETE RESTRICT`. Images are compressed in the browser to fit the D1 row
+limit (2 MB) and the 5 MB API limit: dimensions are capped at 1600 px (512 px for
+avatars), quality is reduced iteratively, EXIF orientation is honoured, and
+files that the browser cannot decode now produce a precise message instead of
+a silent failure. Validation is based on the decoded bytes, so photos that
+arrive with an empty MIME type or `image/heic` no longer bounce, and any
+`image/*` (plus `.heic`/`.heif`) can be selected or dropped. Upload errors are
+shown inline under the field as well as in a toast. **Run `npm run d1:migrate`
+after pulling this version.**
+
+**Self-service passwords.** Every signed-in user — administrator or worker —
+can change their own password in **Sozlamalar → Xavfsizlik → Parolni
+o‘zgartirish**, or from **Profil → Parolni o‘zgartirish**. The server verifies
+the current password with the same PBKDF2 path as login, rate-limits the attempt
+per account, rejects a new password that is shorter than 10 characters or equal
+to the old one, and revokes every other session while keeping the current device
+signed in.
+
+**Phone inputs.** All phone fields (login, intake, edit, profile, new worker) now
+use [`react-phone-number-input`](https://www.npmjs.com/package/react-phone-number-input)
+with Uzbekistan as the default country: a country selector, the `+998` prefix,
+and formatting while typing. The value sent to the API is always E.164
+(`+998901234567`). Numbers typed or pasted with their own international prefix
+are accepted, pasting a full number works, previously used numbers from intake
+history are still offered for the customer field, and the form blocks an
+invalid number with a field-level message before the request is sent. Country
+flags are rendered as a small ISO badge instead of remote images, so the strict
+CSP stays closed and the PWA keeps working offline.
+
+The full suite passes: **70 unit/integration tests** (14 of them against the
+real D1 migrations on SQLite), **21 Playwright workflows** (three new ones cover
+password change, phone validation and an upload with an empty MIME type),
+`npm run typecheck`, `next build`, and `npm run d1:migrate:local` applies both
+migrations.
 
 ## 1.2 update — Cloudflare Free plan: D1 + KV, no PostgreSQL, no Redis
 
@@ -55,14 +98,14 @@ Demo changes persist in `.data/demo.json`, which is never used in production. De
 
 | Feature              | Implementation                                                                                             |
 | -------------------- | ---------------------------------------------------------------------------------------------------------- |
-| Equipment intake     | Required fields, optional problem/photo, automatic order number, short ID, and QR                          |
+| Equipment intake     | Required fields, optional problem/photo, automatic order number, short ID, and QR; photos are compressed client-side and stored in imgbb or D1 |
 | Organizations        | Debounced, keyboard-accessible suggestions; new names saved in the same transaction as intake              |
 | Equipment management | Search, status filters, sorting, pagination, version-checked edits                                         |
 | Repair / return      | Two checkboxes, timestamps, optional/required handover photo, permanent append-only audit history          |
 | QR access            | Public privacy-safe status page; authenticated same-workspace scans open the staff detail drawer           |
-| Authentication       | Phone/password, PBKDF2-SHA256 (WebCrypto), signed JWT in an httpOnly cookie, six calendar months, revocable database sessions |
+| Authentication       | Phone/password, PBKDF2-SHA256 (WebCrypto), signed JWT in an httpOnly cookie, six calendar months, revocable database sessions, self-service password change that signs out other devices |
 | Permissions          | Server-enforced tenant scoping and administrator checks; both staff roles can export, per requirement 6    |
-| Profiles             | Own name/phone/avatar editing, lazy React Cropper, client-side resize and metadata stripping               |
+| Profiles             | Own name/phone/avatar editing, lazy React Cropper, client-side resize and metadata stripping, password change shortcut |
 | Workers              | Administrator creation, active/inactive management, immediate session revocation on deactivation           |
 | Display preferences  | Device-local all-page date/time, fonts, sizes/weight, spacing, live preview, reset and cross-tab sync      |
 | Localization         | Instant Latin/Cyrillic switch, persistent locale, deterministic dates on older browsers                    |
@@ -104,7 +147,7 @@ lib/
     ├── password.ts             # PBKDF2-SHA256 (WebCrypto) hashing and verification
     ├── demo-repository.ts      # development-only persistent demo
     ├── cache.ts                # optional revision-keyed KV aggregate cache
-    └── imgbb.ts                # server-only upload key
+    └── imgbb.ts                # server-only upload key (optional, D1 fallback)
 public/                        # manifest, SW, offline shell, icons, _headers
 middleware.ts                  # edge-compatible CSP nonce and security headers
 wrangler.toml                  # OpenNext Worker + assets + D1/KV + rate-limit bindings
@@ -235,12 +278,14 @@ closeUrlModal(); // immediate close + Back for app-created entries
 
 Do not copy Next's private `__NA` state into a native history call. App-created entries carry their parent URL; Close uses Back with a bounded replacement fallback. Deep links replace only the modal parameters. If the browser denies History APIs, this tab remains interactive via virtual search state, but cannot override the browser's URL/Back restrictions. Escape, focus trapping, focus restoration, and scroll locking are implemented.
 
-### imgbb upload service and avatar cropping
+### Image upload, storage fallback and avatar cropping
 
-- [`lib/client/images.ts`](lib/client/images.ts): canvas downscaling, JPEG compression, EXIF/metadata stripping, bounded image dimensions.
-- [`components/avatar-cropper.tsx`](components/avatar-cropper.tsx): `react-cropper`, square avatar crop, 512 px output.
+- [`lib/client/images.ts`](lib/client/images.ts): decode-based validation (any browser-readable format, empty MIME included), EXIF-aware canvas downscaling, iterative JPEG compression to ~850 KB, bounded dimensions.
+- [`components/forms/upload-field.tsx`](components/forms/upload-field.tsx): selection, drag-and-drop, progress, inline error, replace and remove.
+- [`components/avatar-cropper.tsx`](components/avatar-cropper.tsx): lazy `react-cropper`, square avatar crop, 512 px output.
 - [`lib/server/imgbb.ts`](lib/server/imgbb.ts): server-only key, bounded upload, timeout, response URL allowlist.
-- [`lib/server/router.ts`](lib/server/router.ts): session checks, tenant-owned upload IDs, magic-byte validation, size limits, and protected export-image proxy.
+- [`lib/server/router.ts`](lib/server/router.ts): session checks, tenant-owned upload IDs, magic-byte validation, size limits, the protected export-image proxy, and the D1 fallback used when imgbb is not configured or fails.
+- [`db/d1/migrations/0002_upload_storage.sql`](db/d1/migrations/0002_upload_storage.sql): nullable `path`/`data` columns for locally stored images.
 
 ```ts
 const form = new FormData();
@@ -252,7 +297,7 @@ const upload = await api<{ id: string; url: string }>('/api/uploads', {
 });
 ```
 
-imgbb images are public-by-URL third-party objects, **not private storage**. Authentication controls app records/proxy access, not the underlying imgbb URL. Obtain consent and never upload sensitive identity documents. Use access-controlled object storage instead if receipts require actual privacy or regulated retention. No provider expiration is requested, but permanent PostgreSQL logs cannot guarantee third-party image availability.
+imgbb images are public-by-URL third-party objects, **not private storage**. Authentication controls app records/proxy access, not the underlying imgbb URL. Obtain consent and never upload sensitive identity documents. If you leave `IMGBB_API_KEY` unset, images stay inside D1 and are only reachable through the authenticated `/api/images/<id>` proxy — closer to private, but they count against the Free-plan 500 MB database and the 2 MB row limit (each stored photo is under 1 MB). Access-controlled object storage is still the right answer for regulated receipts.
 
 ## 5. API / server actions
 
