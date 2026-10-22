@@ -1,7 +1,6 @@
 import 'server-only';
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
-import { hash } from 'bcryptjs';
 import type { Repository } from './repository';
 import type {
   Equipment,
@@ -17,6 +16,7 @@ import type {
   Workspace,
 } from '@/lib/types';
 import { inferKind, publicRecord } from '@/lib/utils';
+import { hashPassword } from './password';
 import { assert } from './errors';
 import { randomId, shortId } from './ids';
 interface DemoData {
@@ -38,7 +38,7 @@ const safeUser = (u: UserCredential): User => {
 };
 async function seed(): Promise<DemoData> {
   const now = new Date();
-  const passwordHash = await hash('XoltDemo2026!', 10);
+  const passwordHash = await hashPassword('XoltDemo2026!');
   const users: UserCredential[] = [
     {
       id: DEMO_ADMIN_ID,

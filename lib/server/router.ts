@@ -1,6 +1,5 @@
 import 'server-only';
 import { NextResponse } from 'next/server';
-import { compare, hash } from 'bcryptjs';
 import { z } from 'zod';
 import { withRepository, type Repository } from './repository';
 import { authenticatedUser, issueSession, signedOutResponse, verifiedSessionId } from './auth';
@@ -9,6 +8,7 @@ import { sniffImage, uploadToImgbb } from './imgbb';
 import { bootstrap } from './bootstrap';
 import { assert, AppError } from './errors';
 import { isDemo } from './env';
+import { DUMMY_PASSWORD_HASH, hashPassword, verifyPassword } from './password';
 import {
   equipmentSchema,
   equipmentUpdateSchema,
@@ -20,7 +20,6 @@ import {
 } from '@/lib/validation';
 import type { EquipmentStatus, Upload, User } from '@/lib/types';
 const uuid = z.string().uuid();
-const dummyHash = '$2b$12$yqCwJM41lP9ZGwwzP0CN2upj6MIOJQkUsAX1YgWaQst2YPWkxXO0y';
 function admin(user: User) {
   assert(user.role === 'admin', 403, 'Bu amal faqat administrator uchun', 'FORBIDDEN');
 }
@@ -35,7 +34,7 @@ async function dispatch(request: Request, repo: Repository): Promise<Response> {
       .parse(await readJson(request));
     await rateLimit(request, 'AUTH_LIMITER', 'account:' + input.phone);
     const found = await repo.userByPhone(input.phone);
-    const valid = await compare(input.password, found?.passwordHash ?? dummyHash);
+    const valid = await verifyPassword(input.password, found?.passwordHash ?? DUMMY_PASSWORD_HASH);
     assert(
       found && valid && found.active,
       401,
@@ -150,7 +149,7 @@ async function dispatch(request: Request, repo: Repository): Promise<Response> {
     admin(user);
     const { password, ...input } = workerSchema.parse(await readJson(request));
     return NextResponse.json(
-      await repo.createWorker(wid, { ...input, passwordHash: await hash(password, 12) }),
+      await repo.createWorker(wid, { ...input, passwordHash: await hashPassword(password) }),
       { status: 201 },
     );
   }
@@ -238,6 +237,17 @@ async function dispatch(request: Request, repo: Repository): Promise<Response> {
   }
   throw new AppError(404, 'API yo‘li topilmadi', 'NOT_FOUND');
 }
+/**
+ * Map D1/SQLite constraint failures onto API responses. D1 surfaces trigger
+ * `RAISE(ABORT, 'CODE')` messages and UNIQUE violations as plain error text.
+ */
+function dbFailure(error: unknown): 'LAST_ADMIN' | 'HANDOVER_PHOTO_REQUIRED' | 'DUPLICATE' | null {
+  const message = String((error as { message?: string })?.message ?? '');
+  if (message.includes('LAST_ADMIN')) return 'LAST_ADMIN';
+  if (message.includes('HANDOVER_PHOTO_REQUIRED')) return 'HANDOVER_PHOTO_REQUIRED';
+  if (/UNIQUE constraint failed/i.test(message)) return 'DUPLICATE';
+  return null;
+}
 export async function handleRequest(request: Request): Promise<Response> {
   const requestId = crypto.randomUUID();
   let response: Response;
@@ -263,7 +273,7 @@ export async function handleRequest(request: Request): Promise<Response> {
         { error: error.message, code: error.code },
         { status: error.status },
       );
-    else if ((error as { code?: string }).code === '23514')
+    else if (dbFailure(error) === 'LAST_ADMIN')
       response = NextResponse.json(
         {
           error: 'Bu amal cheklangan. Oxirgi administratorni o‘chirish mumkin emas.',
@@ -271,7 +281,12 @@ export async function handleRequest(request: Request): Promise<Response> {
         },
         { status: 409 },
       );
-    else if ((error as { code?: string }).code === '23505')
+    else if (dbFailure(error) === 'HANDOVER_PHOTO_REQUIRED')
+      response = NextResponse.json(
+        { error: 'Topshirish rasmi majburiy', code: 'HANDOVER_PHOTO_REQUIRED' },
+        { status: 400 },
+      );
+    else if (dbFailure(error) === 'DUPLICATE')
       response = NextResponse.json(
         { error: 'Bu ma’lumot allaqachon mavjud', code: 'DUPLICATE' },
         { status: 409 },

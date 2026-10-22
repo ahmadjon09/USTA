@@ -15,6 +15,7 @@ import type {
   UserCredential,
   Workspace,
 } from '@/lib/types';
+import { assert } from './errors';
 export interface Repository {
   getWorkspace(id: string): Promise<Workspace>;
   updateWorkspace(id: string, input: Omit<Workspace, 'id' | 'dataVersion'>): Promise<Workspace>;
@@ -50,8 +51,26 @@ export interface Repository {
   getUpload(workspaceId: string, id: string): Promise<Upload | null>;
   exportPage(workspaceId: string, cursor: string | null, snapshot: string): Promise<ExportPage>;
 }
+/**
+ * The only production data store is Cloudflare D1 (SQLite). There is no
+ * PostgreSQL/Hyperdrive path and no external Redis/Upstash dependency:
+ *   * database → the `DB` D1 binding,
+ *   * aggregate cache → the `CACHE` KV namespace,
+ *   * rate limiting → the Workers rate-limit bindings.
+ *
+ * The in-memory demo (npm run demo) is the only other implementation and it is
+ * explicitly disabled when NODE_ENV === 'production'.
+ */
 export async function withRepository<T>(fn: (repository: Repository) => Promise<T>): Promise<T> {
-  const { isDemo } = await import('./env');
+  const { isDemo, d1Database } = await import('./env');
   if (isDemo()) return (await import('./demo-repository')).withDemoRepository(fn);
-  return (await import('./pg-repository')).withPostgresRepository(fn);
+  const db = d1Database();
+  assert(
+    db,
+    503,
+    'D1 ma’lumotlar bazasi ulanmagan. wrangler.toml ga [[d1_databases]] qo‘shing.',
+    'DATABASE_NOT_CONFIGURED',
+  );
+  const { createD1Repository } = await import('./d1-repository');
+  return fn(createD1Repository(db));
 }

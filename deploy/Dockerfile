@@ -1,5 +1,7 @@
-# Alternative Node backend. Put a trusted reverse proxy/CDN in front; use Redis
-# rate limiting and DATABASE_URL with a managed pooler when not using Hyperdrive.
+# UI-only preview image. The application's data layer is Cloudflare D1 + KV, so a
+# plain Node container has no DB/CACHE binding and API routes return
+# 503 DATABASE_NOT_CONFIGURED. Production runs on Cloudflare Workers (see
+# docs/DEPLOYMENT.md); this image is kept for local UI inspection only.
 FROM node:22-alpine AS deps
 WORKDIR /app
 COPY package*.json ./

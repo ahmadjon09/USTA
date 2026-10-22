@@ -1,20 +1,46 @@
 import 'server-only';
 import { getCloudflareContext } from '@opennextjs/cloudflare';
+
 export interface RateBinding {
   limit(input: { key: string }): Promise<{ success: boolean }>;
 }
+
+// Minimal structural types for the Cloudflare bindings this app uses. Declaring
+// them here keeps `tsc --noEmit` working without generated `cloudflare-env.d.ts`.
+export interface D1Result<T = unknown> {
+  results: T[];
+  success: boolean;
+  meta: { changes: number; last_row_id: number; duration: number };
+}
+export interface D1PreparedStatement {
+  bind(...values: unknown[]): D1PreparedStatement;
+  first<T = Record<string, unknown>>(): Promise<T | null>;
+  all<T = Record<string, unknown>>(): Promise<D1Result<T>>;
+  run<T = unknown>(): Promise<D1Result<T>>;
+}
+export interface D1Database {
+  prepare(sql: string): D1PreparedStatement;
+  batch<T = unknown>(statements: D1PreparedStatement[]): Promise<D1Result<T>[]>;
+  exec(sql: string): Promise<{ count: number; duration: number }>;
+}
+export interface KVNamespace {
+  get(key: string): Promise<string | null>;
+  put(key: string, value: string, options?: { expirationTtl?: number }): Promise<void>;
+  delete(key: string): Promise<void>;
+}
+
 export interface RuntimeEnv {
   APP_ORIGIN?: string;
   AUTH_SECRET?: string;
   IMGBB_API_KEY?: string;
-  DATABASE_URL?: string;
-  UPSTASH_REDIS_REST_URL?: string;
-  UPSTASH_REDIS_REST_TOKEN?: string;
-  HYPERDRIVE?: { connectionString: string };
+  PASSWORD_ITERATIONS?: string;
   AUTH_LIMITER?: RateBinding;
   UPLOAD_LIMITER?: RateBinding;
   PUBLIC_LIMITER?: RateBinding;
+  [key: string]: unknown;
 }
+
+/** All Cloudflare bindings and vars, merged over the process environment. */
 export function runtimeEnv(): RuntimeEnv {
   try {
     return { ...process.env, ...getCloudflareContext().env } as RuntimeEnv;
@@ -22,6 +48,22 @@ export function runtimeEnv(): RuntimeEnv {
     return process.env as RuntimeEnv;
   }
 }
+
+export function binding<T>(name: string): T | undefined {
+  try {
+    const value = (getCloudflareContext().env as Record<string, unknown>)[name];
+    return value as T | undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** D1 database binding (SQLite). Present on Workers; absent in plain Node. */
+export const d1Database = () => binding<D1Database>('DB');
+
+/** KV namespace used for the 30-second aggregate summary cache. */
+export const kvCache = () => binding<KVNamespace>('CACHE');
+
 export const isDemo = () =>
   process.env.NODE_ENV !== 'production' && process.env.DEMO_MODE === 'true';
 

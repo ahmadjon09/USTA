@@ -4,15 +4,6 @@ const config: NextConfig = {
   devIndicators: false,
   reactStrictMode: true,
   allowedDevOrigins: ['*.e2b.app', 'localhost'],
-  serverExternalPackages: ['pg'],
-  // Next's Node tracer otherwise keeps only pg-cloudflare's empty Node export.
-  // The Worker bundle must also contain its workerd/TCP implementation.
-  outputFileTracingIncludes: {
-    '/*': [
-      './node_modules/pg-cloudflare/dist/**/*.js',
-      './node_modules/pg-cloudflare/esm/**/*.mjs',
-    ],
-  },
   experimental: { optimizePackageImports: ['lucide-react'] },
   async headers() {
     return [

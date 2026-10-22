@@ -3,52 +3,67 @@
 ## 0. Before deploying
 
 - Use Node 22 (`nvm use`) and the committed lockfile (`npm ci`).
-- Provision PostgreSQL with TLS and backups / point-in-time recovery. The schema was tested on PostgreSQL 17.
-- Provision the least-privilege application role documented at the end of `db/001_schema.sql`. Keep the DDL role out of the running application.
+- Everything below fits the **Workers Free** plan: D1 (SQLite), a KV namespace, Workers rate-limit bindings, static assets. No PostgreSQL, no Hyperdrive, no Redis/Upstash, no paid add-ons.
 - Select one canonical HTTPS origin. This must be the exact `APP_ORIGIN` used by browser requests; do not use a wildcard CORS policy.
 - Generate a fresh secret: `openssl rand -base64 48`.
 - Obtain an imgbb API key. The key stays on the server and must never use a `NEXT_PUBLIC_` name.
 - Decide whether public-by-URL third-party storage is appropriate for equipment/receipt/avatar images. Use genuinely private storage if it is not.
 
-## 1. Initialize PostgreSQL
+### Free-plan quotas that shape the design
 
-Use a privileged local environment file or your secret manager, not committed credentials:
+| Resource | Workers Free limit | How this app stays inside it |
+| --- | --- | --- |
+| CPU per request | 10 ms (not configurable) | PBKDF2 instead of bcrypt; no per-row JS loops; every list is paginated |
+| D1 rows read | 5M / day | indexed lookups; no table scans on hot routes |
+| D1 rows written | 100k / day | one batch per write; audit row + equipment row |
+| D1 queries per invocation | 50 | the heaviest route (`/api/bootstrap`) uses 9 |
+| D1 database size | 500 MB | text-only rows; images live in imgbb |
+| KV | 100k reads / 1k writes per day | summary cache only, 30 s TTL, revision-keyed; failure falls back to D1 |
+| Worker bundle | 64 MiB uncompressed | currently ~6 MiB |
+
+`[limits] cpu_ms` is deliberately commented out in `wrangler.toml`: Cloudflare rejects it on Free with API error 100328 and fails the whole deploy.
+
+## 1. Provision D1 + KV
+
+Wrangler must be authenticated first (`wrangler login`, or `CLOUDFLARE_API_TOKEN` + `CLOUDFLARE_ACCOUNT_ID` in CI).
 
 ```bash
-export MIGRATION_DATABASE_URL='postgresql://DDL_ROLE:SECRET@DB_HOST/DB_NAME?sslmode=verify-full'
-npm run db:migrate
+npm run d1:setup
+```
+
+This is idempotent and does three things:
+
+1. `wrangler d1 create xolt-db` (or reuses the existing database) and reads its real id.
+2. `wrangler kv namespace create xolt-cache` (or reuses it).
+3. Writes both binding blocks into `wrangler.toml`, marked `managed by npm run d1:setup`.
+
+Then apply the schema and create the first administrator:
+
+```bash
+npm run d1:migrate          # remote; use d1:migrate:local for the local miniflare DB
 
 export ADMIN_NAME='Service Administrator'
 export ADMIN_PHONE='+998901234567'
-# Set ADMIN_PASSWORD using secret input or your secret manager.
+# Set ADMIN_PASSWORD via secret input or your secret manager (min 10 characters).
 export WORKSPACE_NAME='Your service center'
 export WORKSPACE_CITY='Toshkent'
-npm run db:admin
-unset ADMIN_PASSWORD MIGRATION_DATABASE_URL
+npm run d1:admin
+unset ADMIN_PASSWORD
 ```
 
-The migration runner uses an advisory lock and checksums. Do not edit an already applied migration; add a new numbered SQL file. The first-admin script creates a new workspace, counter, and bcrypt-hashed administrator; it is not a public signup endpoint.
+Migrations are tracked by Wrangler in `d1_migrations`. Never edit an applied file: add `0002_*.sql` and run `npm run d1:migrate` again. `npm run d1:admin` hashes the password locally with the same PBKDF2 parameters as the Worker and sends a single `wrangler d1 execute` invocation (workspace + counter + admin); it is not a public signup endpoint.
 
-Apply the documented GRANT statements for your real application role and database name. Run routine expired-session cleanup with a maintenance role. No equipment/history deletion endpoint is exposed.
+Backups: D1 Time Travel gives 7 days of point-in-time restore on the Free plan. Use `wrangler d1 export xolt-db --remote --output backup.sql` before destructive maintenance.
 
 ## 2. Configure Cloudflare Workers
 
-The primary deployment is Next.js + OpenNext on Workers with Static Assets. The application keeps real Next.js APIs. Cloudflare's Pages guide distinguishes static export deployment from full-stack Next hosting. [5](https://developers.cloudflare.com/pages/framework-guides/nextjs/)
-
-```bash
-wrangler login
-wrangler hyperdrive create xolt-db \
-  --connection-string="$DATABASE_URL" \
-  --caching-disabled
-```
-
-Use the direct TLS-enabled database endpoint behind Hyperdrive, rather than stacking a second incompatible transaction pooler. PostgreSQL drivers and Hyperdrive requirements are documented by Cloudflare. [2](https://developers.cloudflare.com/hyperdrive/examples/connect-to-postgres/)
+The primary deployment is Next.js + OpenNext on Workers with Static Assets. The application keeps real Next.js APIs.
 
 In `wrangler.toml`:
 
 1. Set `APP_ORIGIN` to the real public HTTPS origin.
-2. Uncomment `[[hyperdrive]]`, use binding `HYPERDRIVE`, and insert the real ID returned by the command.
-3. Keep `DEMO_MODE = "false"`.
+2. Keep `DEMO_MODE = "false"`.
+3. Leave `PASSWORD_ITERATIONS` at `100000`, or lower it deliberately (see below).
 4. Keep the self-service binding's service name equal to the Worker's name.
 5. Configure an appropriate custom domain in your Cloudflare account.
 
@@ -57,14 +72,19 @@ Store secrets in Cloudflare, not in the TOML:
 ```bash
 wrangler secret put AUTH_SECRET
 wrangler secret put IMGBB_API_KEY
-# Optional aggregate cache:
-wrangler secret put UPSTASH_REDIS_REST_URL
-wrangler secret put UPSTASH_REDIS_REST_TOKEN
 ```
 
-Use a Workers plan that supports the configured CPU budget. Password hashing is deliberately expensive; measure bcrypt login CPU on the chosen plan rather than weakening its cost to fit a very small free CPU allowance.
+There is no Redis secret to set: the KV binding replaces it.
 
-The rate limiter bindings are already declared. In production, a missing limiter fails closed on protected rate-limited endpoints rather than quietly using an unbounded in-memory map.
+### Free plan and password hashing
+
+`lib/server/password.ts` uses PBKDF2-SHA256 through WebCrypto, with the work factor in `PASSWORD_ITERATIONS` (default 100000, allowed range 10000–1000000). It replaces bcryptjs, which cost 60–250 ms of CPU per login and could never fit the 10 ms budget.
+
+- 100000 iterations is the recommended baseline; on Free, login may still exceed 10 ms on a cold isolate.
+- Lowering to 25000–50000 measurably reduces CPU at a real security cost. Only do it deliberately, and raise it again on Workers Paid.
+- If any route returns **error 1102 (Worker exceeded resource limits)**, the honest fix is Workers Paid ($5/month), which raises the ceiling to 30 s. No code change is required.
+
+The rate limiter bindings are declared in `wrangler.toml`. In production a missing limiter fails closed on protected endpoints rather than quietly using an unbounded in-memory map.
 
 ```bash
 npm run build        # = npm run cf:build: Next build + OpenNext Worker bundle
@@ -80,23 +100,21 @@ not create it, so a deploy after only `next build` fails with
 the plain Next build (used by the Docker/Node path). To avoid recursion,
 `open-next.config.ts` pins `buildCommand: 'next build'`.
 
-Cloudflare rejects custom `[limits] cpu_ms` on the Workers Free plan (API error
-100328), so that block is commented out in `wrangler.toml`. Re-enable it after moving
-to Workers Paid; bcrypt password hashing needs well above the Free plan's 10 ms.
-
 `cf:deploy` rebuilds before deploying. Avoid running a memory-heavy production build concurrently with a dev server on a 2 GB machine. The supplied source was validated with Next.js 16.4.2 and OpenNext 1.20.13.
 
 **Middleware note:** the file deliberately uses the edge-compatible `middleware.ts` convention. Next 16 emits a deprecation warning suggesting the Node `proxy.ts` convention. Do not blindly migrate it without checking your adapter's Node middleware/proxy support. The supplied OpenNext production bundle and Wrangler dry run pass with this configuration.
 
 ### Local Workers preview
 
-After adding a real binding configuration, configure a local development database using `WRANGLER_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE` or Wrangler's documented local connection configuration. Put local secrets in `.dev.vars`, never commit them.
+`wrangler dev` serves the real Worker with a local D1 database and a local KV namespace — no remote resources and no extra configuration.
 
 ```bash
-npm run cf:preview
+npm run d1:migrate:local    # once, applies the schema to .wrangler/state
+npm run cf:build
+npx wrangler dev            # or: npm run cf:preview
 ```
 
-A plain `next dev` process uses `DATABASE_URL` instead. The development demo is a separate command and never accesses PostgreSQL.
+Put local secrets in `.dev.vars`, never commit them. The development demo (`npm run demo`) is a separate, in-memory/file implementation and never touches D1.
 
 ## 3. Optional Pages frontend
 
@@ -133,11 +151,11 @@ Import/merge `deploy/cache-rules.json` into your zone's `http_request_cache_sett
 | All business APIs and exports       | Private, no store                                  |
 | Public equipment status             | Fresh, no store; explicit minimal field projection |
 | User/equipment/receipt images in SW | Never cached                                       |
-| Summary counts in optional Redis    | 30-second TTL, workspace + data revision key       |
+| Summary counts in KV                | 30-second TTL, workspace + data revision key       |
 
-A database trigger bumps the workspace revision in the same transaction as equipment/organization writes. A cached old revision is no longer selected after a committed edit. Sessions and customer records are not cached in Redis or Hyperdrive query cache.
+A SQLite trigger bumps the workspace revision in the same `db.batch()` transaction as equipment/organization writes. A cached old revision is no longer selected after a committed edit. Sessions and customer records are never cached in KV.
 
-Cloudflare rate limit bindings are location-scoped, best-effort protection, not a globally transactional account counter. Use the provided Redis-backed fixed-window option when a global counter is needed, and consider account-level WAF/bot protection. Correctly secure the origin against header spoofing if using the Node-container alternative.
+Cloudflare rate limit bindings are location-scoped, best-effort protection, not a globally transactional account counter. If a single global counter becomes a requirement, add a Durable Object; do not add a second database. Consider account-level WAF/bot protection as well.
 
 ## 5. PWA and permissions
 
@@ -169,21 +187,14 @@ ASCII order numbers/short IDs are printed. Uzbek text on ESC/POS printers requir
 - A creation watermark is not a transactional snapshot of edits happening during a long export.
 - Very large, image-heavy reports require an asynchronous server job on the Node backend and short-lived private download storage. Recommend image-free exports on old low-memory devices.
 
-## 8. Node container alternative
+## 8. Node/Docker container (no longer the supported target)
 
-```bash
-docker build -f deploy/Dockerfile -t xolt .
-# Supply APP_ORIGIN, AUTH_SECRET, DATABASE_URL, IMGBB_API_KEY,
-# UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN securely at runtime.
-docker run --env-file /secure/path/xolt.env -p 3000:3000 xolt
-```
-
-Terminate HTTPS at a trusted Cloudflare/reverse-proxy layer. Deny direct untrusted access to the origin, strip spoofed forwarding/client-IP headers, and keep browser API URLs relative. Scale the bounded `pg` pool against your database's connection budget. No Cloudflare bindings are assumed in the container, so Redis supplies the production rate limiter.
+The application now depends on Cloudflare bindings (`DB` D1, `CACHE` KV, the three rate limiters) and has no PostgreSQL or Redis fallback. `deploy/Dockerfile` still builds the plain Next.js server (`npm run build:next`), but without the Workers runtime there is no `DB` binding, so every API call correctly returns `503 DATABASE_NOT_CONFIGURED`. Treat the Docker image as a UI-only preview, not a deployment target.
 
 ## 9. Production acceptance checklist
 
 - [ ] Replace demo/sample domain and every credential; confirm no demo fallback is possible.
-- [ ] Apply migrations and verify the restricted database role and backup restores.
+- [ ] Apply D1 migrations and verify a Time Travel restore (7-day window on Free).
 - [ ] Check six-month cookie flags and session revocation on the real HTTPS domain.
 - [ ] Verify worker/admin and tenant boundaries with two real workspaces.
 - [ ] Test imgbb success/failure paths with your key and approve third-party image privacy/retention.

@@ -93,26 +93,10 @@ export async function rateLimit(
   const key = kind + ':' + hashed;
   const limit = kind === 'AUTH_LIMITER' ? 8 : kind === 'UPLOAD_LIMITER' ? 20 : 120;
   let success = false;
-  if (env[kind]) success = (await env[kind]!.limit({ key })).success;
-  else if (env.UPSTASH_REDIS_REST_URL && env.UPSTASH_REDIS_REST_TOKEN) {
-    const result = await fetch(env.UPSTASH_REDIS_REST_URL, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${env.UPSTASH_REDIS_REST_TOKEN}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify([
-        'EVAL',
-        "local n=redis.call('INCR',KEYS[1]);if n==1 then redis.call('EXPIRE',KEYS[1],60) end;return n",
-        '1',
-        key,
-      ]),
-      signal: AbortSignal.timeout(3000),
-    });
-    assert(result.ok, 503, 'Himoya xizmati vaqtincha ishlamayapti');
-    const data = (await result.json()) as { result?: number };
-    assert(typeof data.result === 'number', 503, 'Himoya xizmati vaqtincha ishlamayapti');
-    success = data.result <= limit;
+  if (env[kind]) {
+    // Workers rate-limit binding: free, per-location, best effort. In production
+    // a missing binding fails closed instead of silently allowing everything.
+    success = (await env[kind]!.limit({ key })).success;
   } else {
     assert(process.env.NODE_ENV !== 'production', 503, 'Rate limiter sozlanmagan');
     const now = Date.now();
