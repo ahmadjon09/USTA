@@ -24,7 +24,7 @@
 import { pbkdf2Sync, randomBytes, randomUUID } from 'node:crypto';
 import readline from 'node:readline';
 import { runWrangler, wranglerMode } from './lib/wrangler.mjs';
-
+import "dotenv/config"
 const DB_NAME = process.env.D1_DATABASE_NAME ?? 'xolt-db';
 const local = process.argv.includes('--local');
 const iterations = Math.min(

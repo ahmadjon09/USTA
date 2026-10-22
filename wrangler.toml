@@ -8,38 +8,15 @@ directory = ".open-next/assets"
 binding = "ASSETS"
 
 [vars]
-APP_ORIGIN = "https://xolt.uz"
+APP_ORIGIN = "https://xolt.uz,xolt.youtobe83a61a.workers.dev"
 DEMO_MODE = "false"
-# PBKDF2 work factor for password hashing. 100000 is the secure default; the
-# Workers Free plan allows only 10 ms of CPU per request, so login is the most
-# CPU-expensive route. See docs/DEPLOYMENT.md §"Free plan" before lowering it.
+
 PASSWORD_ITERATIONS = "100000"
 
 [observability]
 enabled = true
 head_sampling_rate = 0.1
 
-# CPU time limit is a Workers Paid feature. On the Workers Free plan Cloudflare
-# rejects the upload outright (API error 100328, "CPU limits are not supported
-# for the Free plan"), which fails the whole deploy. Keep this block commented
-# out until the account is on Workers Paid; then re-enable it.
-# [limits]
-# cpu_ms = 5000
-
-# ---------------------------------------------------------------------------
-# Database: Cloudflare D1 (SQLite). No PostgreSQL, no Hyperdrive, no external DB.
-# The `[[d1_databases]]` and `[[kv_namespaces]]` blocks at the END of this file
-# are generated/maintained by `npm run d1:setup` (idempotent).
-#
-#   npm run d1:check          # report what exists, change nothing
-#   npm run d1:setup          # create/reuse the resources, rewrite bindings
-#   npm run d1:migrate        # apply db/d1/migrations to the remote database
-#   npm run d1:admin          # first workspace + administrator
-#
-# Never hand-edit the managed blocks; run the script instead. A commented-out
-# example block left over from a manual edit is detected and normalised to the
-# binding names the code requires: DB and CACHE.
-# ---------------------------------------------------------------------------
 [[services]]
 binding = "WORKER_SELF_REFERENCE"
 service = "xolt"
@@ -59,3 +36,14 @@ name = "PUBLIC_LIMITER"
 namespace_id = "1003"
 simple = { limit = 120, period = 60 }
 
+# D1 (SQLite database): managed by npm run d1:setup
+[[d1_databases]]
+binding = "DB"
+database_name = "xolt-db"
+database_id = "c119d106-5da5-4744-b392-cd8f153b7db5"
+migrations_dir = "db/d1/migrations"
+
+# KV (summary cache): managed by npm run d1:setup
+[[kv_namespaces]]
+binding = "CACHE"
+id = "d48362ed3769440c86b4ef9619f2ff37"
