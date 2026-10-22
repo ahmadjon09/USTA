@@ -144,6 +144,41 @@ limit; a busy shop uploading 1 MB receipts will consume it. For a long-lived
 deployment with many photos, keep imgbb configured or move to private object
 storage (R2) and keep only the URL in D1.
 
+### Updating production (every release)
+
+`wrangler deploy` uploads code only — it **never** applies D1 migrations.
+When a release adds a file under `db/d1/migrations/`, the new code queries
+columns that do not exist yet, so requests fail with `no such column` (login
+included) until the migration runs. Always update in this order:
+
+```bash
+git pull
+npm ci
+npm run d1:migrate      # remote D1; a no-op when everything is applied
+npm run cf:deploy       # build + deploy — never bare `wrangler deploy` (below)
+```
+
+Migrating first is safe: migrations here are additive (new nullable columns),
+so the still-running previous release keeps working against the migrated
+schema during the deploy window. The reverse order (deploy, then migrate)
+leaves production broken in between.
+
+> ⚠️ **Never release with bare `wrangler deploy`.** Wrangler detects OpenNext
+> and delegates to `opennextjs-cloudflare deploy`, which uploads the existing
+> `.open-next/` output **without rebuilding**. `.open-next/` is gitignored,
+> so after a `git pull` it still contains the *previous* release's build:
+> the deploy reports success — watch for `No updated asset files to upload` —
+> while production keeps serving the old UI (this is exactly what happened
+> to the 1.3 rollout on 2026-10-22). `npm run cf:deploy` builds first; a
+> real release shows the Next.js/OpenNext build output and uploads new
+> hashed assets.
+
+The `xolt.uz` custom domain is declared in `wrangler.toml` (`[[routes]]`,
+with `workers_dev = true` keeping the workers.dev URL alive). If Wrangler
+warns that the local configuration differs from the remote one set via the
+Cloudflare Dashboard, do not re-apply settings in the dashboard — reconcile
+them into `wrangler.toml` instead, so the next deploy stops overriding them.
+
 ### Free plan and password hashing
 
 `lib/server/password.ts` uses PBKDF2-SHA256 through WebCrypto, with the work factor in `PASSWORD_ITERATIONS` (default 100000, allowed range 10000–1000000). It replaces bcryptjs, which cost 60–250 ms of CPU per login and could never fit the 10 ms budget.
