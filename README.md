@@ -167,26 +167,26 @@ Key properties:
 - Suggestions are derived from current records; obsolete, unused organizations and old phone numbers do not remain in suggestions.
 
 ```bash
-# 1. Create the D1 database + KV namespace and patch wrangler.toml with the ids.
-npm run d1:setup
-
-# 2. Apply the SQLite schema (remote database).
-npm run d1:migrate
-
-# 3. Create the first workspace + administrator. Supply the password through the
-#    environment, never as a CLI argument.
-ADMIN_NAME='Your Name' ADMIN_PHONE='+998901234567' \
-  ADMIN_PASSWORD="$INITIAL_ADMIN_PASSWORD" \
-  WORKSPACE_NAME='Your service center' npm run d1:admin
-
-# 4. Session signing secret, then deploy.
-wrangler secret put AUTH_SECRET
-npm run cf:deploy
+npm run d1:check      # what exists already? changes nothing
+npm run d1:setup      # create/reuse xolt-db + xolt-cache, activate the bindings
+npm run d1:migrate    # apply the SQLite schema to the remote database
+npm run d1:admin      # first workspace + administrator
+npm run wr -- secret put AUTH_SECRET
+npm run cf:deploy     # build + deploy
 ```
+
+`d1:setup` is idempotent and safe to re-run: it reuses ids already present in
+`wrangler.toml` (including a commented-out example block left by a manual edit),
+then falls back to the account (`d1 list` / `kv namespace list`), and only then
+creates anything. "A database with that name already exists" is treated as
+success, not as an error. PowerShell users can set the admin values with
+`$env:ADMIN_NAME="…"`; if `ADMIN_PASSWORD` is missing the script prompts for it
+without echoing. `npm run d1:admin` also accepts `--name`, `--phone`,
+`--workspace`, `--city` and `--local`.
 
 `npm run d1:setup` is idempotent: it reuses an existing `xolt-db` database or `xolt-cache` namespace and rewrites only the binding blocks it owns. Everything stays inside the Workers Free plan quotas.
 
-The setup scripts run Wrangler through the project's own copy (`node node_modules/wrangler/bin/wrangler.js`) instead of an `npx`/`.cmd` shim, so they work in **PowerShell** and cmd.exe as well as macOS/Linux — Node ≥ 20 rejects spawning `npx.cmd` with `EINVAL`. The first line they print (`Using Wrangler via: …`) confirms the path; run `npm ci` if it is missing.
+Every script runs the installed CLI directly (`node node_modules/wrangler/bin/wrangler.js`, `node node_modules/@opennextjs/cloudflare/dist/cli/index.js`) instead of an `npx`/`.cmd` shim, so `d1:*`, `cf:*` and `npm run wr -- …` behave the same in **PowerShell**, cmd.exe, Git Bash, macOS and Linux — Node ≥ 20 rejects spawning `npx.cmd` with `EINVAL`, and the OpenNext shim is what caused `"opennextjs-cloudflare" is not recognized`. The first line of the setup scripts (`Using Wrangler via: …`) confirms the resolved path; run `npm ci` if it is missing.
 
 ## 4. Core components & code snippets
 
