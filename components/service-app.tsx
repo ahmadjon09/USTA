@@ -142,7 +142,7 @@ export default function ServiceApp({ initialData }: { initialData: Bootstrap }) 
             <X size={18} />
           </button>
         </div>
-        <button
+        {/* <button
           className="workspace-switcher"
           onClick={() => navigate('settings')}
           aria-label={t('workspaceSettings')}
@@ -157,7 +157,7 @@ export default function ServiceApp({ initialData }: { initialData: Bootstrap }) 
             </small>
           </span>
           <ChevronsUpDown size={12} className="workspace-chevrons" />
-        </button>
+        </button> */}
         <div className="nav-group-label">{t('mainMenu')}</div>
         <nav className="sidebar-nav" aria-label={t('mainMenu')}>
           {navItems.map(({ key, Icon }) => (
