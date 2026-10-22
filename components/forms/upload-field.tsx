@@ -3,7 +3,7 @@ import { useRef, useState } from 'react';
 import { ImagePlus, LoaderCircle, X, Upload, AlertCircle } from 'lucide-react';
 import { uploadImage } from '@/lib/client/images';
 import { errorMessage } from '@/lib/client/api';
-import { useI18n, useToast } from '../providers';
+import { useI18n, useImageViewer, useToast } from '../providers';
 
 export function UploadField({
   value,
@@ -18,6 +18,7 @@ export function UploadField({
 }) {
   const { t } = useI18n();
   const toast = useToast();
+  const viewImage = useImageViewer();
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -65,7 +66,15 @@ export function UploadField({
         />
         {value && !broken ? (
           <>
-            <img src={value.url} alt={t('devicePhoto')} onError={() => setBroken(true)} />
+            <img
+              src={value.url}
+              alt={t('devicePhoto')}
+              title={t('viewPhoto')}
+              onError={() => setBroken(true)}
+              onClick={() =>
+                viewImage(value.url, t(kind === 'receipt' ? 'handoverPhoto' : 'devicePhoto'))
+              }
+            />
             <div>
               <strong>{t(kind === 'receipt' ? 'handoverPhoto' : 'devicePhoto')}</strong>
               <button

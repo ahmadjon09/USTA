@@ -6,7 +6,7 @@
 - Everything below fits the **Workers Free** plan: D1 (SQLite), a KV namespace, Workers rate-limit bindings, static assets. No PostgreSQL, no Hyperdrive, no Redis/Upstash, no paid add-ons.
 - Select one canonical HTTPS origin. This must be the exact `APP_ORIGIN` used by browser requests; do not use a wildcard CORS policy. `APP_ORIGIN` may list several full origins separated by commas (for example a custom domain plus `https://name.workers.dev`); every mutation must match one of them. A bare hostname is treated as `https://` + hostname.
 - Generate a fresh secret: `openssl rand -base64 48`.
-- imgbb is **optional**. With `IMGBB_API_KEY` set, uploads go to imgbb exactly as before; without it (or when imgbb rejects a request) the compressed image is stored in D1 and served by the authenticated `/api/images/<id>` proxy. Decide whether public-by-URL third-party storage is appropriate for equipment/receipt/avatar images. If it is not, simply omit the key: no image then leaves your Cloudflare account, and no external account is needed.
+- Since 1.4, production image uploads go to **imgbb only**: `IMGBB_API_KEY` is required. Without the secret, `POST /api/uploads` fails with `503 UPLOAD_NOT_CONFIGURED`; if imgbb rejects an upload the client sees a `502` error — image bytes are never silently stored in D1 any more. (In 1.3 imgbb was optional and uploads fell back to D1; rows written back then are still served by the authenticated `/api/images/<id>` proxy.) imgbb images are public-by-URL, so keep that in mind for equipment/receipt/avatar photos. The local demo is unaffected and never calls imgbb.
 - Photos are compressed in the browser (max 1600 px, 512 px for avatars) and iteratively re-encoded until they fit ~850 KB. Locally stored images are capped at 1.4 MB of binary data because base64 plus D1's 2 MB row limit leave no more room. Adjust the budget in `lib/client/images.ts` and the `1_400_000` guard in `lib/server/router.ts` together if you change it.
 
 ### Free-plan quotas that shape the design
@@ -17,7 +17,7 @@
 | D1 rows read | 5M / day | indexed lookups; no table scans on hot routes |
 | D1 rows written | 100k / day | one batch per write; audit row + equipment row |
 | D1 queries per invocation | 50 | the heaviest route (`/api/bootstrap`) uses 9 |
-| D1 database size | 500 MB | text-only rows; images live in imgbb, or in D1 only when imgbb is not configured (each photo < 1 MB, ~1.4 MB of base64) |
+| D1 database size | 500 MB | text-only rows; images live in imgbb (pre-1.4 rows may still hold image bytes in `uploads.data`) |
 | KV | 100k reads / 1k writes per day | summary cache only, 30 s TTL, revision-keyed; failure falls back to D1 |
 | Worker bundle | 64 MiB uncompressed | currently ~6 MiB |
 
@@ -110,7 +110,7 @@ Store secrets in Cloudflare, not in the TOML:
 
 ```bash
 npm run wr -- secret put AUTH_SECRET
-npm run wr -- secret put IMGBB_API_KEY   # optional: without it images are stored in D1
+npm run wr -- secret put IMGBB_API_KEY   # required since 1.4: uploads fail without it
 ```
 
 There is no Redis secret to set: the KV binding replaces it.
@@ -133,16 +133,17 @@ reads `coalesce(path, url)`). `url` keeps its original `https://i.ibb.co/%`
 CHECK, so a locally stored row writes a non-fetchable placeholder there and the
 real, authenticated address in `path`. Storage is per the table below:
 
-| `IMGBB_API_KEY` | Upload behaviour |
+| `IMGBB_API_KEY` | Upload behaviour (since 1.4) |
 | --- | --- |
-| set | imgbb is used; on a rejected upload the image is stored in D1 instead |
-| unset | every image is stored in D1 and proxied from `/api/images/<id>` |
+| set | the image is uploaded to imgbb; a rejection returns `502` to the client |
+| unset | uploads fail with `503 UPLOAD_NOT_CONFIGURED` — D1 fallback removed |
 | demo (`npm run demo`) | file-backed `.data/demo.json`, never D1, never imgbb |
 
-Image bytes in D1 count against the Free-plan 500 MB database and the 2 MB row
-limit; a busy shop uploading 1 MB receipts will consume it. For a long-lived
-deployment with many photos, keep imgbb configured or move to private object
-storage (R2) and keep only the URL in D1.
+(The 1.3 behaviour stored images in D1 whenever imgbb was unset or failed;
+those rows keep working through `/api/images/<id>`.) If public-by-URL hosting
+ever stops being acceptable, the migration path is private object storage
+(R2) with only the URL in D1 — the `uploads.path` column already separates
+the public address from the stored location.
 
 ### Updating production (every release)
 
@@ -300,7 +301,7 @@ The application now depends on Cloudflare bindings (`DB` D1, `CACHE` KV, the thr
 - [ ] Apply D1 migrations and verify a Time Travel restore (7-day window on Free).
 - [ ] Check six-month cookie flags and session revocation on the real HTTPS domain.
 - [ ] Verify worker/admin and tenant boundaries with two real workspaces.
-- [ ] Decide between imgbb and D1 image storage; test both the success and the failure path and approve the privacy/retention implications of the one you choose.
+- [ ] Verify `IMGBB_API_KEY` is set on the Worker and a real photo upload lands on imgbb (`i.ibb.co` URL); uploads fail closed without the secret since 1.4.
 - [ ] Confirm private HTML/API/RSC responses are never edge/SW cached.
 - [ ] Test required handover photo policy, concurrent status edits, and audit log persistence.
 - [ ] Verify Pages binding/custom-domain routing if using the optional split deployment.

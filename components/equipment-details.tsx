@@ -1,5 +1,6 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import useSWR from 'swr';
 import {
   Pencil,
   History,
@@ -15,7 +16,7 @@ import {
 import type { Equipment, Workspace } from '@/lib/types';
 import { api, errorMessage } from '@/lib/client/api';
 import { formatPhone } from '@/lib/utils';
-import { useI18n, useToast } from './providers';
+import { useI18n, useImageViewer, useToast } from './providers';
 import { Button, DeviceArtwork, StatusBadge } from './ui/primitives';
 import { UploadField } from './forms/upload-field';
 import { QRLabel } from './qr-label';
@@ -31,7 +32,13 @@ export function EquipmentDetails({
   onUpdated: () => void;
 }) {
   const { t, date } = useI18n(),
-    toast = useToast();
+    toast = useToast(),
+    viewImage = useImageViewer();
+  const {
+    data: fetched,
+    error: fetchError,
+    mutate,
+  } = useSWR<Equipment>('/api/equipment/' + id);
   const [record, setRecord] = useState<Equipment | null>(null),
     [error, setError] = useState(''),
     [tab, setTab] = useState<'information' | 'history'>('information'),
@@ -39,24 +46,24 @@ export function EquipmentDetails({
     [uploading, setUploading] = useState(false),
     [repaired, setRepaired] = useState(false),
     [returned, setReturned] = useState(false),
-    [receipt, setReceipt] = useState<{ id: string; url: string } | null>(null),
-    [retry, setRetry] = useState(0);
+    [receipt, setReceipt] = useState<{ id: string; url: string } | null>(null);
+  const hydratedFor = useRef('');
   const hydrate = (e: Equipment) => {
     setRecord(e);
     setRepaired(e.status !== 'repairing');
     setReturned(e.status === 'returned');
     setReceipt(e.receiptId && e.receiptUrl ? { id: e.receiptId, url: e.receiptUrl } : null);
   };
+  // Reopening the drawer reuses the SWR cache instead of refetching. The
+  // editable checkbox state re-hydrates only when the record actually
+  // changed on the server (version/updatedAt), never under the user's hands.
   useEffect(() => {
-    const c = new AbortController();
-    setError('');
-    api<Equipment>('/api/equipment/' + id, { signal: c.signal })
-      .then(hydrate)
-      .catch((e) => {
-        if (e.name !== 'AbortError') setError(errorMessage(e));
-      });
-    return () => c.abort();
-  }, [id, retry]);
+    if (!fetched) return;
+    const stamp = `${fetched.id}:${fetched.version}:${fetched.updatedAt}`;
+    if (hydratedFor.current === stamp) return;
+    hydratedFor.current = stamp;
+    hydrate(fetched);
+  }, [fetched]);
   const nextStatus = returned ? 'returned' : repaired ? 'ready' : 'repairing';
   const dirty =
     record && (nextStatus !== record.status || (receipt?.id ?? null) !== record.receiptId);
@@ -73,7 +80,9 @@ export function EquipmentDetails({
           receiptId: receipt?.id ?? null,
         }),
       });
-      hydrate(updated);
+      // Seed the SWR cache with the saved record: the hydrate effect picks
+      // it up, and the next open renders instantly without a request.
+      await mutate(updated, { revalidate: false });
       toast(t('statusUpdated'));
       onUpdated();
     } catch (e) {
@@ -82,13 +91,14 @@ export function EquipmentDetails({
       setBusy(false);
     }
   };
-  if (!record)
+  if (!record) {
+    const shownError = error || (fetchError ? errorMessage(fetchError) : '');
     return (
       <div className="modal-body">
-        {error ? (
+        {shownError ? (
           <div className="table-error">
-            <p>{error}</p>
-            <Button variant="secondary" onClick={() => setRetry((v) => v + 1)}>
+            <p>{shownError}</p>
+            <Button variant="secondary" onClick={() => mutate()}>
               {t('retry')}
             </Button>
           </div>
@@ -100,11 +110,18 @@ export function EquipmentDetails({
         )}
       </div>
     );
+  }
   return (
     <div className="details-body">
       <div className="detail-hero">
         {record.photoUrl ? (
-          <img className="detail-photo" src={record.photoUrl} alt={record.name} />
+          <img
+            className="detail-photo"
+            src={record.photoUrl}
+            alt={record.name}
+            title={t('viewPhoto')}
+            onClick={() => viewImage(record.photoUrl!, `${record.name} · #${record.orderNumber}`)}
+          />
         ) : (
           <DeviceArtwork kind={record.kind} large />
         )}

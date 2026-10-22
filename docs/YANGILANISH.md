@@ -1,3 +1,77 @@
+# xolt · 1.4 — A4 yorliqlar, kesh va imgbb
+
+2026-10-22.
+
+## 1. Bir nechta qurilma yorlig'ini A4 da chop etish
+
+Qurilmalar jadvalida har bir qator oldida tanlash katakchasi (checkbox) paydo
+bo'ldi; sarlavhadagi katakcha sahifadagi hammasini tanlaydi. Qurilmalarni
+turli sahifalardan ham yig'ib borsangiz bo'ladi — tanlov sahifa almashganda
+yo'qolmaydi. Tanlanganlar soni chiqib turgan panelda **«Yorliqlarni chop
+etish (A4)»** tugmasi bor: brauzerning chop etish oynasi ochiladi (printerga
+ham, «Save as PDF» qilsa ham bo'ladi).
+
+- A4 varaq 2×4 qilib **teng sakkiz bo'lakka** bo'linadi — **bitta varaqda
+  8 ta yorliq** (orada 5 mm bo'shliq). Har bir yorliqda **mijoz ismi,
+  telefon raqami va QR kod** (buyurtma raqami va qurilma nomi bilan) chiqadi;
+  matn chapda, QR o'ngda joylashadi.
+- Yorliqlar chegarasi kesishga qulay qilib **uzuq-uzuq (dashed) chiziq**
+  bilan chizilgan — bir-biriga yopishmaydi.
+- 8 tadan ko'p tanlansa, keyingilari ikkinchi varaqqa o'tadi. QR kod
+  mijozning kuzatuv sahifasiga (`/q/…`) olib boradi — avvalgi bitta yorliq
+  chop etishdagi kabi. Bitta yorliq chop etishda QR endi rasm tayyor
+  bo'lgachgina chiqariladi (bo'sh QR bilan chiqib ketmaydi).
+
+## 2. Keshlash: modal ochish/yopishda ortiqcha so'rovlar bo'lmaydi
+
+Barcha API so'rovlar endi **axios** asosidagi yagona mijoz (`lib/client/api.ts`)
+orqali ketadi, o'qishlar esa **SWR** keshida saqlanadi:
+
+- Qurilma tafsilotlari (modal) bir marta ochilgach, qayta ochishda keshdan
+  darhol chiqadi — serverga yangi so'rov bormaydi; «Tahrirlash» ham shu
+  keshni ishlatadi.
+- Jadval sahifalari/filtrlari ham keshlanadi: oldinga-orqaga o'tishda
+  qayta yuklanmaydi. Ma'lumot o'zgarganda (qo'shish, status, tahrir)
+  ro'yxat odatdagidek yangilanadi.
+- Sozlamalar: kesh 20 soniya ichidagi takroriy so'rovlarni bitta qiladi,
+  oyna fokusga qaytganda avtomatik qayta so'rov bo'lmaydi.
+
+## 3. Rasmlar endi faqat imgbb'ga saqlanadi
+
+**Talab:** production Worker'da `IMGBB_API_KEY` secret qo'yilgan bo'lishi
+shart (`npm run wr -- secret put IMGBB_API_KEY`). 1.3 dagi «kalit bo'lmasa
+D1 ga saqlash» rejimi olib tashlandi:
+
+- Kalit bo'lsa — rasm imgbb'ga yuklanadi (`i.ibb.co` manzil).
+- Kalit yo'q bo'lsa — yuklash `503 UPLOAD_NOT_CONFIGURED` xatosi bilan to'xtaydi.
+- imgbb rad etsa — xato chiqadi, rasm jimgina D1 ga yashirib qo'yilmaydi.
+- 1.3 da D1 ga saqlangan eski rasmlar `/api/images/<id>` orqali ishlab
+  turaveradi. Demo rejimi o'zgarmaydi (imgbb chaqirilmaydi).
+
+## 4. Excel eksporti tartibga keltirildi
+
+- Ustunlar kengaytirildi, qatorlar balandroq; **barcha katakchalar markazda**
+  (gorizontal + vertikal) — matn endi chiziqlarga yopishib qolmaydi.
+  Katakchalarga chegaralar (border) qo'shildi, varaq A4 landscape chop
+  etishga moslangan.
+- Rasmlar katakka **proporsiyani saqlab, markazda** joylashadi (avval
+  132×98 qutiga majburan cho'zilardi — suratlar ezilib chiqardi).
+
+## 5. Har bir rasmni kattalashtirib ko'rish (viewer)
+
+Qurilma rasmini (jadvaldagi kichik rasm, tafsilotlardagi rasm yoki forma
+previewsi) bossangiz — rasm butun ekranga katta bo'lib ochiladi. Yopish:
+orqa fonni bosish, ✕ tugma yoki `Esc`.
+
+## 6. QR skaner tuzatildi
+
+Kamera bilan skaner qilganda xatolar (topilmadi, noto'g'ri kod) endi ekranda
+ko'rinadi. Avval BarcodeDetector rejimida xato «yutilib» ketib, skaner
+jim-jit qidirishda qolib ketardi — qurilma hech qachon ochilmasdi. Bir xil
+o'qilmagan kod endi API'ni har kadrda qayta so'rab bezovta qilmaydi.
+
+---
+
 # xolt · 1.3 — rasmlar, parollar va telefon maydonlari
 
 2026-10-22. Bu versiya uchta amaliy muammoni hal qiladi.

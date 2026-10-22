@@ -116,7 +116,11 @@ export async function printBluetooth(profile: PrinterProfile, data: Uint8Array) 
     device.gatt?.disconnect();
   }
 }
-export function printBrowserLabel(canvas: HTMLCanvasElement, orderNumber: string, shortId: string) {
+export async function printBrowserLabel(
+  canvas: HTMLCanvasElement,
+  orderNumber: string,
+  shortId: string,
+) {
   document.getElementById('thermal-print-root')?.remove();
   const root = document.createElement('div');
   root.id = 'thermal-print-root';
@@ -133,6 +137,103 @@ export function printBrowserLabel(canvas: HTMLCanvasElement, orderNumber: string
   document.body.append(root);
   const clean = () => root.remove();
   window.addEventListener('afterprint', clean, { once: true });
+  // Wait until the QR data URL is actually paintable: printing right after
+  // setting `src` could produce a label without the QR code on slow devices.
+  await image.decode().catch(() => undefined);
+  window.print();
+  setTimeout(clean, 30000);
+}
+
+export interface LabelSheetItem {
+  orderNumber: string;
+  shortId: string;
+  name: string;
+  ownerName: string;
+  /** Pre-formatted for display. */
+  phone: string;
+  publicUrl: string;
+}
+export interface LabelSheetText {
+  client: string;
+  phone: string;
+  scanHint: string;
+}
+
+/**
+ * Print several device labels on A4 (browser print → paper or "Save as
+ * PDF"). The sheet is a 2×4 equal grid per page (8 labels) with dashed cut
+ * guides and gaps between labels; extra devices flow onto following pages. Layout
+ * lives in globals.css under `#a4-label-print-root` (named @page), this
+ * only builds the DOM — with textContent throughout, like the thermal path.
+ */
+export async function printBrowserLabelSheet(items: LabelSheetItem[], text: LabelSheetText) {
+  if (!items.length) return;
+  const qr = await import('qrcode');
+  document.getElementById('a4-label-print-root')?.remove();
+  const root = document.createElement('div');
+  root.id = 'a4-label-print-root';
+  const images: HTMLImageElement[] = [];
+  for (const item of items) {
+    const cell = document.createElement('section');
+    cell.className = 'a4-label';
+    const head = document.createElement('header');
+    const brand = document.createElement('strong');
+    brand.textContent = 'XOLT';
+    const order = document.createElement('span');
+    order.textContent = '#' + item.orderNumber;
+    head.append(brand, order);
+    const name = document.createElement('h3');
+    name.textContent = item.name;
+    const meta = document.createElement('dl');
+    const row = (label: string, value: string) => {
+      const wrap = document.createElement('div');
+      const dt = document.createElement('dt');
+      dt.textContent = label;
+      const dd = document.createElement('dd');
+      dd.textContent = value;
+      wrap.append(dt, dd);
+      return wrap;
+    };
+    meta.append(row(text.client, item.ownerName), row(text.phone, item.phone));
+    const image = document.createElement('img');
+    image.alt = 'QR';
+    image.src = await qr.toDataURL(item.publicUrl, {
+      width: 512,
+      margin: 1,
+      errorCorrectionLevel: 'M',
+      color: { dark: '#17291d', light: '#ffffff' },
+    });
+    const short = document.createElement('p');
+    short.className = 'a4-label-short';
+    short.textContent = item.shortId;
+    const hint = document.createElement('p');
+    hint.className = 'a4-label-hint';
+    hint.textContent = text.scanHint;
+    // Compact row layout so eight labels fit a page: text on the left,
+    // QR (with the short code under it) on the right.
+    const info = document.createElement('div');
+    info.className = 'a4-label-info';
+    info.append(name, meta);
+    const qrBox = document.createElement('div');
+    qrBox.className = 'a4-label-qr';
+    qrBox.append(image, short);
+    const body = document.createElement('div');
+    body.className = 'a4-label-body';
+    body.append(info, qrBox);
+    cell.append(head, body, hint);
+    root.append(cell);
+    images.push(image);
+  }
+  document.body.append(root);
+  document.body.classList.add('printing-a4-labels');
+  const clean = () => {
+    root.remove();
+    document.body.classList.remove('printing-a4-labels');
+  };
+  window.addEventListener('afterprint', clean, { once: true });
+  // data: URLs decode almost instantly, but never open the print dialog
+  // before every QR is actually paintable.
+  await Promise.all(images.map((img) => img.decode().catch(() => undefined)));
   window.print();
   setTimeout(clean, 30000);
 }
