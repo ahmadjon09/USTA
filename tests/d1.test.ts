@@ -1,0 +1,246 @@
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { readSchema } from './d1-harness';
+import { createD1Shim } from './d1-shim';
+import { createD1Repository } from '@/lib/server/d1-repository';
+import type { D1Database } from '@/lib/server/env';
+import type { Equipment, User } from '@/lib/types';
+
+// Integration tests against a real SQLite engine (Node's node:sqlite, through a
+// small D1-compatible adapter) using the exact migration file that is deployed.
+// No network, no Postgres, no mocks of the SQL layer.
+
+const WORKSPACE_A = 'aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa';
+const WORKSPACE_B = 'bbbbbbbb-1111-4111-8111-bbbbbbbbbbbb';
+const ADMIN_A = 'a1a1a1a1-1111-4111-8111-a1a1a1a1a1a1';
+const ADMIN_B = 'b1b1b1b1-1111-4111-8111-b1b1b1b1b1b1';
+const WORKER_A = 'a2a2a2a2-1111-4111-8111-a2a2a2a2a2a2';
+
+let shim: ReturnType<typeof createD1Shim>;
+let db: D1Database;
+let repo: ReturnType<typeof createD1Repository>;
+let adminA: User, adminB: User, workerA: User;
+
+async function seed() {
+  const now = new Date().toISOString();
+  const statements = [
+    `INSERT INTO workspaces(id,name,city,require_handover_photo,data_version,created_at) VALUES
+      ('${WORKSPACE_A}','Alpha servis','Toshkent',0,1,'${now}'),
+      ('${WORKSPACE_B}','Beta servis','Samarqand',1,1,'${now}')`,
+    `INSERT INTO workspace_counters(workspace_id,last_order) VALUES
+      ('${WORKSPACE_A}',0),('${WORKSPACE_B}',0)`,
+    `INSERT INTO users(id,workspace_id,full_name,phone,password_hash,role,is_active,created_at,updated_at) VALUES
+      ('${ADMIN_A}','${WORKSPACE_A}','Alpha Admin','+998901110001','x','admin',1,'${now}','${now}'),
+      ('${ADMIN_B}','${WORKSPACE_B}','Beta Admin','+998901110002','x','admin',1,'${now}','${now}'),
+      ('${WORKER_A}','${WORKSPACE_A}','Alpha Worker','+998901110003','x','worker',1,'${now}','${now}')`,
+  ];
+  for (const statement of statements) await db.prepare(statement).run();
+}
+
+const intake = (name = 'iPhone 13 Pro') => ({
+  name,
+  serialNumber: 'SN-' + Math.random().toString(36).slice(2, 8).toUpperCase(),
+  ownerName: 'Akmal Karimov',
+  phone: '+998901234567',
+  organizationName: 'Texnomart',
+  issue: 'Ekran yonmayapti',
+  photoId: null,
+});
+
+describe('D1 repository (real SQLite via the node:sqlite D1 shim)', () => {
+  beforeAll(async () => {
+    shim = createD1Shim();
+    db = shim.database;
+    shim.apply(readSchema());
+    await seed();
+    repo = createD1Repository(db);
+    adminA = (await repo.getUser(ADMIN_A))!;
+    adminB = (await repo.getUser(ADMIN_B))!;
+    workerA = (await repo.getUser(WORKER_A))!;
+  });
+
+  afterAll(async () => {
+    shim.dispose();
+  });
+
+  it('allocates sequential order numbers and writes the first audit entry', async () => {
+    const first = await repo.createEquipment(adminA, intake());
+    const second = await repo.createEquipment(adminA, intake('MacBook Air M1'));
+    expect(first.orderNumber).toBe('000001');
+    expect(second.orderNumber).toBe('000002');
+    expect(first.publicToken).toHaveLength(32);
+    expect(first.shortId).toHaveLength(10);
+    expect(first.logs?.[0]).toMatchObject({ action: 'created', toStatus: 'repairing' });
+    const workspaceA = await repo.getWorkspace(WORKSPACE_A);
+    expect(workspaceA.dataVersion).toBeGreaterThan(1);
+  });
+
+  it('rejects a stale version and leaves history untouched', async () => {
+    const created = await repo.createEquipment(adminA, intake('HP LaserJet'));
+    const updated = await repo.updateEquipment(workerA, created.id, {
+      version: created.version,
+      status: 'ready',
+    });
+    expect(updated.status).toBe('ready');
+    expect(updated.version).toBe(created.version + 1);
+    const before = updated.logs!.length;
+    await expect(
+      repo.updateEquipment(workerA, created.id, { version: created.version, status: 'returned' }),
+    ).rejects.toMatchObject({ status: 409, code: 'VERSION_CONFLICT' });
+    const after = await repo.getEquipment(WORKSPACE_A, created.id);
+    expect(after!.version).toBe(updated.version);
+    expect(after!.status).toBe('ready');
+    expect(after!.logs!.length).toBe(before);
+  });
+
+  it('records a status change with the previous status', async () => {
+    const created = await repo.createEquipment(adminA, intake('Samsung Galaxy A54'));
+    const returned = await repo.updateEquipment(adminA, created.id, {
+      version: created.version,
+      status: 'returned',
+    });
+    // Workspace A does not require a handover photo.
+    expect(returned.status).toBe('returned');
+    expect(returned.returnedAt).toBeTruthy();
+    const latest = returned.logs![0];
+    expect(latest).toMatchObject({
+      action: 'status_changed',
+      fromStatus: 'repairing',
+      toStatus: 'returned',
+    });
+    expect(latest.changes).toMatchObject({ after: { status: 'returned' } });
+  });
+
+  it('enforces the handover photo rule in the database for workspace B', async () => {
+    await db
+      .prepare('UPDATE workspaces SET require_handover_photo=1 WHERE id=?')
+      .bind(WORKSPACE_B)
+      .run();
+    const created = await repo.createEquipment(adminB, intake('Canon printer'));
+    await expect(
+      repo.updateEquipment(adminB, created.id, { version: created.version, status: 'returned' }),
+    ).rejects.toMatchObject({ status: 400 });
+    const current = await repo.getEquipment(WORKSPACE_B, created.id);
+    expect(current!.status).toBe('repairing');
+    // The trigger is a second line of defence, not just the API check.
+    await expect(
+      db
+        .prepare(
+          `UPDATE equipment SET status='returned',repaired_at=?,returned_at=? WHERE id=?`,
+        )
+        .bind(new Date().toISOString(), new Date().toISOString(), created.id)
+        .run(),
+    ).rejects.toThrow(/HANDOVER_PHOTO_REQUIRED/);
+  });
+
+  it('keeps repair history append-only', async () => {
+    const created = await repo.createEquipment(adminA, intake('Asus VivoBook'));
+    const logId = created.logs![0].id;
+    await expect(
+      db.prepare('UPDATE repair_logs SET action=? WHERE id=?').bind('updated', logId).run(),
+    ).rejects.toThrow(/REPAIR_HISTORY_APPEND_ONLY/);
+    await expect(
+      db.prepare('DELETE FROM repair_logs WHERE id=?').bind(logId).run(),
+    ).rejects.toThrow(/REPAIR_HISTORY_APPEND_ONLY/);
+  });
+
+  it('refuses to deactivate the last active administrator', async () => {
+    // The API also blocks self-deactivation; the database trigger is the
+    // independent second line of defence checked here.
+    await expect(
+      db.prepare('UPDATE users SET is_active=0 WHERE id=?').bind(ADMIN_B).run(),
+    ).rejects.toThrow(/LAST_ADMIN/);
+    await expect(
+      db.prepare("UPDATE users SET role='worker' WHERE id=?").bind(ADMIN_B).run(),
+    ).rejects.toThrow(/LAST_ADMIN/);
+    await expect(repo.updateWorker(adminA, ADMIN_A, false)).rejects.toMatchObject({ status: 400 });
+    // A worker can be deactivated, and their sessions are dropped.
+    await repo.createSession('session-a', WORKER_A, new Date(Date.now() + 3600_000).toISOString());
+    expect(await repo.session('session-a')).not.toBeNull();
+    await repo.updateWorker(adminA, WORKER_A, false);
+    expect(await repo.session('session-a')).toBeNull();
+    await repo.updateWorker(adminA, WORKER_A, true);
+  });
+
+  it('isolates workspaces', async () => {
+    const created = await repo.createEquipment(adminA, intake('Dell UltraSharp'));
+    expect(await repo.getEquipment(WORKSPACE_B, created.id)).toBeNull();
+    await expect(
+      repo.updateEquipment(adminB, created.id, { version: created.version, status: 'ready' }),
+    ).rejects.toMatchObject({ status: 404 });
+    const pageB = await repo.listEquipment(WORKSPACE_B, {});
+    expect(pageB.items.some((item) => item.id === created.id)).toBe(false);
+  });
+
+  it('searches, filters, paginates and resolves codes', async () => {
+    const created = await repo.createEquipment(adminA, {
+      ...intake('Bosch Serie 4'),
+      organizationName: 'Mediapark',
+      ownerName: 'Nodira Usmonova',
+    });
+    const byName = await repo.listEquipment(WORKSPACE_A, { search: 'bosch' });
+    expect(byName.items.map((i) => i.id)).toContain(created.id);
+    const byOrg = await repo.listEquipment(WORKSPACE_A, { search: 'mediapark' });
+    expect(byOrg.items.map((i) => i.id)).toContain(created.id);
+    const byOrder = await repo.listEquipment(WORKSPACE_A, { search: created.orderNumber });
+    expect(byOrder.items.map((i) => i.id)).toContain(created.id);
+    const page = await repo.listEquipment(WORKSPACE_A, { page: 1, limit: 2 });
+    expect(page.items).toHaveLength(2);
+    expect(page.total).toBeGreaterThan(2);
+    const found = await repo.findByCode(WORKSPACE_A, created.shortId);
+    expect(found?.id).toBe(created.id);
+    const publicView = await repo.publicEquipment(created.publicToken);
+    expect(publicView).toMatchObject({ id: created.id, name: 'Bosch Serie 4' });
+  });
+
+  it('summarises with Tashkent-local days', async () => {
+    const summary = await repo.summary(WORKSPACE_A);
+    expect(summary.total).toBeGreaterThan(0);
+    expect(summary.daily).toHaveLength(7);
+    expect(summary.daily.at(-1)!.date).toBe(
+      new Date(Date.now() + 5 * 3600_000).toISOString().slice(0, 10),
+    );
+    expect(summary.weekReceived).toBeGreaterThan(0);
+    expect(summary.repairing + summary.ready + summary.returned).toBe(summary.total);
+    expect(summary.thisMonth).toBe(summary.total);
+  });
+
+  it('exports keyset pages of 250 rows without duplicates', async () => {
+    // Give workspace B enough rows to require a second export page.
+    await db
+      .prepare(
+        `WITH RECURSIVE seq(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM seq WHERE n<260)
+         INSERT INTO equipment(id,workspace_id,order_no,short_id,public_token,name,serial_number,owner_name,phone,issue,kind,status,breakdown_at,created_by,created_at,updated_at,search_text)
+         SELECT 'b-'||n,?,n+100,'EB'||printf('%08d',n),'tok'||printf('%019d',n),'Bulk '||n,'SN'||n,'Owner','+998901110099','','other','repairing',?,'${ADMIN_B}',?,?,'bulk '||n
+         FROM seq`,
+      )
+      .bind(WORKSPACE_B, new Date().toISOString(), new Date().toISOString(), new Date().toISOString())
+      .run();
+    const snapshot = new Date(Date.now() + 60_000).toISOString();
+    const first = await repo.exportPage(WORKSPACE_B, null, snapshot);
+    expect(first.items).toHaveLength(250);
+    expect(first.nextCursor).toBeTruthy();
+    const second = await repo.exportPage(WORKSPACE_B, first.nextCursor, snapshot);
+    expect(second.items.length).toBeGreaterThan(0);
+    const seen = new Set(first.items.map((i) => i.id));
+    expect(second.items.every((i) => !seen.has(i.id))).toBe(true);
+    expect(first.items[0].orderNumber >= first.items.at(-1)!.orderNumber).toBe(true);
+  });
+
+  it('survives concurrent intakes without duplicate order numbers', async () => {
+    const results: Equipment[] = await Promise.all(
+      Array.from({ length: 6 }, (_, i) => repo.createEquipment(adminA, intake('Concurrent ' + i))),
+    );
+    const numbers = results.map((r) => r.orderNumber);
+    expect(new Set(numbers).size).toBe(numbers.length);
+  });
+
+  it('reuses an existing organization instead of duplicating it', async () => {
+    await repo.createEquipment(adminA, intake('Org test 1'));
+    await repo.createEquipment(adminA, intake('Org test 2'));
+    const rows = await db
+      .prepare('SELECT COUNT(*) AS c FROM organizations WHERE workspace_id=? AND normalized_name=?')
+      .bind(WORKSPACE_A, 'texnomart')
+      .first<{ c: number }>();
+    expect(rows!.c).toBe(1);
+  });
+});

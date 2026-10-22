@@ -10,6 +10,10 @@ binding = "ASSETS"
 [vars]
 APP_ORIGIN = "https://service.example.com"
 DEMO_MODE = "false"
+# PBKDF2 work factor for password hashing. 100000 is the secure default; the
+# Workers Free plan allows only 10 ms of CPU per request, so login is the most
+# CPU-expensive route. See docs/DEPLOYMENT.md §"Free plan" before lowering it.
+PASSWORD_ITERATIONS = "100000"
 
 [observability]
 enabled = true
@@ -22,12 +26,29 @@ head_sampling_rate = 0.1
 # [limits]
 # cpu_ms = 5000
 
-# Create with: wrangler hyperdrive create xolt-db --connection-string="$DATABASE_URL" --caching-disabled
-# Uncomment and replace with the REAL ID returned by that command.
-# Query caching must be disabled for transactional, read-after-write consistency.
-# [[hyperdrive]]
-# binding = "HYPERDRIVE"
-# id = "<REAL_HYPERDRIVE_ID>"
+# ---------------------------------------------------------------------------
+# Database: Cloudflare D1 (SQLite). No PostgreSQL, no Hyperdrive, no external DB.
+#
+# Create it once and let the setup script fill in the real ids:
+#   npm run d1:setup          # wrangler d1 create + kv namespace create + patch
+# then apply the schema:
+#   npm run d1:migrate        # remote
+#   npm run d1:migrate:local  # local miniflare database
+#
+# `npm run d1:setup` writes the two blocks below. Until they exist the Worker
+# still deploys and serves a clear 503 "D1 sozlanmagan" instead of crashing.
+# ---------------------------------------------------------------------------
+# [[d1_databases]]
+# binding = "DB"
+# database_name = "xolt-db"
+# database_id = "<REAL_D1_DATABASE_ID>"
+# migrations_dir = "db/d1/migrations"
+
+# Aggregate summary cache (30 s TTL). Optional: without it every summary is
+# computed from D1. KV Free is 100k reads / 1k writes per day.
+# [[kv_namespaces]]
+# binding = "CACHE"
+# id = "<REAL_KV_NAMESPACE_ID>"
 
 [[services]]
 binding = "WORKER_SELF_REFERENCE"
@@ -51,6 +72,3 @@ simple = { limit = 120, period = 60 }
 # Secrets, never vars/NEXT_PUBLIC_*:
 # wrangler secret put AUTH_SECRET
 # wrangler secret put IMGBB_API_KEY
-# Optional aggregate-only cache:
-# wrangler secret put UPSTASH_REDIS_REST_URL
-# wrangler secret put UPSTASH_REDIS_REST_TOKEN

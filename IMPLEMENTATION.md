@@ -1,6 +1,6 @@
 # Xolt — implementation reference
 
-The complete configurations, PostgreSQL DDL, and core code requested in the brief. These are separate source files, not a single file to paste into an application. See [README.md](README.md) for the running app, demo, tested workflows, and limitations, and [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) before deployment.
+The complete configurations, D1 (SQLite) DDL, and core code requested in the brief. These are separate source files, not a single file to paste into an application. See [README.md](README.md) for the running app, demo, tested workflows, and limitations, and [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) before deployment. The data layer is Cloudflare D1 + KV only: no PostgreSQL, no Hyperdrive, no Redis/Upstash.
 
 Production credentials, real resource IDs, domain setup, and printer hardware are intentionally not invented. The workspace preview is a development-only demo.
 
@@ -16,21 +16,21 @@ lib/client/                  image optimization, Excel, BLE/ESC-POS
 lib/server/                  auth, scoped repositories, APIs, caching
 public/                      manifest, icons, headers, service worker
 middleware.ts                nonce CSP, dynamic-response cache controls
-next.config.ts               native Next configuration, Worker pg tracing
+next.config.ts               native Next configuration
 open-next.config.ts          Cloudflare adapter
 wrangler.toml                Workers + Static Assets
 wrangler.pages.toml          optional Pages proxy frontend
-/db                          executable migrations
-/scripts                     migration, first administrator, demo, Pages build
+/db/d1/migrations            executable D1 (SQLite) migrations
+/scripts                     D1 setup, first administrator, demo, Pages build
 /deploy                      Pages proxy, cache rules, Node container
-/tests                       unit, real PostgreSQL, browser workflows
+/tests                       unit, real-SQLite (D1 dialect), browser workflows
 ```
 
 ## 2. Cloudflare & PWA configurations
 
 Full-stack App Router routes run on the OpenNext Worker. The optional Pages frontend serves static assets and service-proxies dynamic routes to that Worker; a Pages-only static export would not run the Next API. [4](https://developers.cloudflare.com/workers/framework-guides/web-apps/opennext/) [5](https://developers.cloudflare.com/pages/framework-guides/nextjs/)
 
-The database binding is commented until you provide a **real** Hyperdrive ID. Secrets must be provisioned server-side. The configuration does not pretend that an unset database is production-ready.
+The D1 and KV bindings are written by `npm run d1:setup` with the **real** ids from your account; until then the Worker still deploys and returns a clear `503 DATABASE_NOT_CONFIGURED` instead of crashing. Secrets are provisioned server-side. The configuration does not pretend that an unset database is production-ready.
 
 ### `wrangler.toml`
 
@@ -47,20 +47,27 @@ binding = "ASSETS"
 [vars]
 APP_ORIGIN = "https://service.example.com"
 DEMO_MODE = "false"
+PASSWORD_ITERATIONS = "100000"
 
 [observability]
 enabled = true
 head_sampling_rate = 0.1
 
-[limits]
-cpu_ms = 5000
+# Workers Paid only; Cloudflare rejects cpu_ms on Free (API error 100328).
+# [limits]
+# cpu_ms = 5000
 
-# Create with: wrangler hyperdrive create xolt-db --connection-string="$DATABASE_URL" --caching-disabled
-# Uncomment and replace with the REAL ID returned by that command.
-# Query caching must be disabled for transactional, read-after-write consistency.
-# [[hyperdrive]]
-# binding = "HYPERDRIVE"
-# id = "<REAL_HYPERDRIVE_ID>"
+# Written by `npm run d1:setup` ("D1 (SQLite database): managed by ..."):
+# [[d1_databases]]
+# binding = "DB"
+# database_name = "xolt-db"
+# database_id = "<REAL_D1_DATABASE_ID>"
+# migrations_dir = "db/d1/migrations"
+#
+# and ("KV (summary cache): managed by ..."):
+# [[kv_namespaces]]
+# binding = "CACHE"
+# id = "<REAL_KV_NAMESPACE_ID>"
 
 [[services]]
 binding = "WORKER_SELF_REFERENCE"
@@ -84,9 +91,6 @@ simple = { limit = 120, period = 60 }
 # Secrets, never vars/NEXT_PUBLIC_*:
 # wrangler secret put AUTH_SECRET
 # wrangler secret put IMGBB_API_KEY
-# Optional aggregate-only cache:
-# wrangler secret put UPSTASH_REDIS_REST_URL
-# wrangler secret put UPSTASH_REDIS_REST_TOKEN
 ```
 
 ### `open-next.config.ts`
@@ -352,200 +356,25 @@ export default {
 
 ## 3. Database schema
 
-Run these as numbered migrations with `npm run db:migrate` using a DDL-capable connection. The four requested tables are joined by workspace, counter, session and upload tables needed for tenant isolation, revocation and image authorization. Audit logs are immutable; every equipment write supplies a transaction-local actor ID. A non-owner application role and backup policy remain required.
+The database is **Cloudflare D1 (SQLite)**. The complete, executable schema lives in
+[`db/d1/migrations/0001_init.sql`](db/d1/migrations/0001_init.sql) and is applied with
+`npm run d1:migrate`; this document no longer duplicates it, because a second copy
+drifts from the file that actually runs.
 
-### `db/001_schema.sql`
+Design notes that differ from a PostgreSQL schema:
 
-```sql
-BEGIN;
-CREATE EXTENSION IF NOT EXISTS pgcrypto;
-CREATE EXTENSION IF NOT EXISTS pg_trgm;
+- ids are `TEXT` UUIDs generated by the Worker, timestamps are ISO-8601 UTC `TEXT`
+  (lexicographic order equals chronological order), booleans are `INTEGER 0/1`.
+- `search_text` is a real column maintained by the repository instead of a generated
+  column with a trigram index; SQLite's `LIKE` plus the workspace/status/order indexes
+  cover the same queries.
+- The handover-photo rule, the last-active-administrator rule, append-only repair
+  history and the workspace data-revision bump are SQLite triggers, so they hold even
+  if application code regresses.
+- There are no `GRANT` statements: D1 is accessed only through the Worker binding, and
+  every query is workspace-scoped in the repository layer.
+- Atomic multi-statement writes use `db.batch()`; D1 has no interactive `BEGIN`.
 
-CREATE TABLE workspaces (
-  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  name varchar(120) NOT NULL,
-  city varchar(80) NOT NULL DEFAULT 'Toshkent',
-  require_handover_photo boolean NOT NULL DEFAULT false,
-  data_version bigint NOT NULL DEFAULT 1,
-  created_at timestamptz NOT NULL DEFAULT now()
-);
-CREATE TABLE workspace_counters (
-  workspace_id uuid PRIMARY KEY REFERENCES workspaces(id) ON DELETE RESTRICT,
-  last_order bigint NOT NULL DEFAULT 0 CHECK (last_order >= 0)
-);
-CREATE TABLE users (
-  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  workspace_id uuid NOT NULL REFERENCES workspaces(id) ON DELETE RESTRICT,
-  full_name varchar(120) NOT NULL,
-  phone varchar(16) NOT NULL UNIQUE CHECK (phone ~ '^\+[1-9][0-9]{7,14}$'),
-  password_hash text NOT NULL,
-  role text NOT NULL DEFAULT 'worker' CHECK (role IN ('admin','worker')),
-  avatar_id uuid,
-  is_active boolean NOT NULL DEFAULT true,
-  created_at timestamptz NOT NULL DEFAULT now(),
-  updated_at timestamptz NOT NULL DEFAULT now(),
-  UNIQUE(workspace_id,id)
-);
-CREATE INDEX users_workspace_idx ON users(workspace_id,created_at);
-CREATE TABLE sessions (
-  id uuid PRIMARY KEY,
-  user_id uuid NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
-  expires_at timestamptz NOT NULL,
-  created_at timestamptz NOT NULL DEFAULT now()
-);
-CREATE INDEX sessions_user_idx ON sessions(user_id);
-CREATE INDEX sessions_expiry_idx ON sessions(expires_at);
-
-CREATE TABLE organizations (
-  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  workspace_id uuid NOT NULL REFERENCES workspaces(id) ON DELETE RESTRICT,
-  name varchar(160) NOT NULL CHECK (length(btrim(name)) > 0),
-  normalized_name text GENERATED ALWAYS AS (lower(btrim(name))) STORED,
-  created_at timestamptz NOT NULL DEFAULT now(),
-  updated_at timestamptz NOT NULL DEFAULT now(),
-  UNIQUE(workspace_id,normalized_name),
-  UNIQUE(workspace_id,id)
-);
-CREATE INDEX organizations_name_trgm ON organizations USING gin(normalized_name gin_trgm_ops);
-
-CREATE TABLE uploads (
-  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  workspace_id uuid NOT NULL REFERENCES workspaces(id) ON DELETE RESTRICT,
-  owner_id uuid NOT NULL,
-  kind text NOT NULL CHECK(kind IN ('equipment','receipt','avatar')),
-  url text NOT NULL CHECK (url LIKE 'https://i.ibb.co/%'),
-  mime text NOT NULL CHECK(mime IN ('image/jpeg','image/png','image/webp')),
-  size_bytes integer NOT NULL CHECK(size_bytes > 0 AND size_bytes <= 5242880),
-  created_at timestamptz NOT NULL DEFAULT now(),
-  FOREIGN KEY(workspace_id,owner_id) REFERENCES users(workspace_id,id) ON DELETE RESTRICT,
-  UNIQUE(workspace_id,id)
-);
-ALTER TABLE users ADD CONSTRAINT users_avatar_workspace_fk
-  FOREIGN KEY(workspace_id,avatar_id) REFERENCES uploads(workspace_id,id) ON DELETE RESTRICT;
-
-CREATE TABLE equipment (
-  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  workspace_id uuid NOT NULL REFERENCES workspaces(id) ON DELETE RESTRICT,
-  order_no bigint NOT NULL CHECK(order_no > 0),
-  short_id varchar(10) NOT NULL UNIQUE DEFAULT upper(encode(gen_random_bytes(5),'hex')),
-  -- 192 bits of entropy. Never use order_no or short_id as a public access credential.
-  public_token varchar(32) NOT NULL UNIQUE DEFAULT rtrim(translate(encode(gen_random_bytes(24),'base64'),'+/','-_'),'='),
-  name varchar(160) NOT NULL,
-  serial_number varchar(120) NOT NULL,
-  owner_name varchar(120) NOT NULL,
-  phone varchar(16) NOT NULL CHECK(phone ~ '^\+[1-9][0-9]{7,14}$'),
-  organization_id uuid,
-  issue text NOT NULL DEFAULT '' CHECK(length(issue)<=2000),
-  kind text NOT NULL DEFAULT 'other' CHECK(kind IN ('phone','laptop','printer','monitor','appliance','other')),
-  status text NOT NULL DEFAULT 'repairing' CHECK(status IN ('repairing','ready','returned')),
-  photo_id uuid,
-  receipt_id uuid,
-  breakdown_at timestamptz NOT NULL DEFAULT now(),
-  repaired_at timestamptz,
-  returned_at timestamptz,
-  created_by uuid NOT NULL,
-  version integer NOT NULL DEFAULT 1 CHECK(version>0),
-  created_at timestamptz NOT NULL DEFAULT now(),
-  updated_at timestamptz NOT NULL DEFAULT now(),
-  search_text text GENERATED ALWAYS AS (lower(name||' '||serial_number||' '||owner_name||' '||phone||' '||short_id)) STORED,
-  FOREIGN KEY(workspace_id,organization_id) REFERENCES organizations(workspace_id,id) ON DELETE RESTRICT,
-  FOREIGN KEY(workspace_id,created_by) REFERENCES users(workspace_id,id) ON DELETE RESTRICT,
-  FOREIGN KEY(workspace_id,photo_id) REFERENCES uploads(workspace_id,id) ON DELETE RESTRICT,
-  FOREIGN KEY(workspace_id,receipt_id) REFERENCES uploads(workspace_id,id) ON DELETE RESTRICT,
-  UNIQUE(workspace_id,order_no),
-  UNIQUE(workspace_id,id),
-  CHECK((status='repairing' AND repaired_at IS NULL AND returned_at IS NULL)
-     OR (status='ready' AND repaired_at IS NOT NULL AND returned_at IS NULL)
-     OR (status='returned' AND repaired_at IS NOT NULL AND returned_at IS NOT NULL))
-);
-CREATE INDEX equipment_recent_idx ON equipment(workspace_id,order_no DESC);
-CREATE INDEX equipment_status_idx ON equipment(workspace_id,status,order_no DESC);
-CREATE INDEX equipment_org_idx ON equipment(workspace_id,organization_id);
-CREATE INDEX equipment_phone_idx ON equipment(workspace_id,phone);
-CREATE INDEX equipment_created_idx ON equipment(workspace_id,created_at);
-CREATE INDEX equipment_returned_idx ON equipment(workspace_id,returned_at) WHERE returned_at IS NOT NULL;
-CREATE INDEX equipment_search_trgm ON equipment USING gin(search_text gin_trgm_ops);
-
-CREATE TABLE repair_logs (
-  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  workspace_id uuid NOT NULL REFERENCES workspaces(id) ON DELETE RESTRICT,
-  equipment_id uuid NOT NULL,
-  actor_id uuid NOT NULL,
-  actor_name varchar(120) NOT NULL,
-  action text NOT NULL CHECK(action IN ('created','status_changed','updated')),
-  from_status text CHECK(from_status IN ('repairing','ready','returned')),
-  to_status text NOT NULL CHECK(to_status IN ('repairing','ready','returned')),
-  changes jsonb NOT NULL DEFAULT '{}'::jsonb,
-  created_at timestamptz NOT NULL DEFAULT now(),
-  FOREIGN KEY(workspace_id,equipment_id) REFERENCES equipment(workspace_id,id) ON DELETE RESTRICT,
-  FOREIGN KEY(workspace_id,actor_id) REFERENCES users(workspace_id,id) ON DELETE RESTRICT
-);
-CREATE INDEX repair_logs_equipment_idx ON repair_logs(workspace_id,equipment_id,created_at DESC);
-CREATE INDEX repair_logs_recent_idx ON repair_logs(workspace_id,created_at DESC);
-
-CREATE FUNCTION protect_repair_logs() RETURNS trigger LANGUAGE plpgsql AS $$
-BEGIN RAISE EXCEPTION 'Repair history is append-only'; END $$;
-CREATE TRIGGER repair_logs_append_only BEFORE UPDATE OR DELETE ON repair_logs
-  FOR EACH ROW EXECUTE FUNCTION protect_repair_logs();
-
-CREATE FUNCTION audit_equipment() RETURNS trigger LANGUAGE plpgsql AS $$
-DECLARE actor uuid; actor_label text; delta jsonb; previous_status text;
-BEGIN
-  actor := nullif(current_setting('app.actor_id',true),'')::uuid;
-  IF actor IS NULL THEN RAISE EXCEPTION 'Equipment writes require app.actor_id'; END IF;
-  SELECT full_name INTO actor_label FROM users WHERE id=actor AND workspace_id=NEW.workspace_id AND is_active;
-  IF actor_label IS NULL THEN RAISE EXCEPTION 'Invalid equipment actor'; END IF;
-  IF NEW.status='returned' AND NEW.receipt_id IS NULL AND
-    (SELECT require_handover_photo FROM workspaces WHERE id=NEW.workspace_id)
-    THEN RAISE EXCEPTION 'Handover photo required'; END IF;
-  IF TG_OP='INSERT' THEN
-    delta := jsonb_build_object('after',to_jsonb(NEW)-'search_text'); previous_status := NULL;
-  ELSE
-    delta := jsonb_build_object('before',to_jsonb(OLD)-'search_text','after',to_jsonb(NEW)-'search_text'); previous_status := OLD.status;
-  END IF;
-  INSERT INTO repair_logs(workspace_id,equipment_id,actor_id,actor_name,action,from_status,to_status,changes)
-  VALUES(NEW.workspace_id,NEW.id,actor,actor_label,
-    CASE WHEN TG_OP='INSERT' THEN 'created' WHEN previous_status IS DISTINCT FROM NEW.status THEN 'status_changed' ELSE 'updated' END,
-    previous_status,NEW.status,delta);
-  RETURN NEW;
-END $$;
-CREATE TRIGGER equipment_audit AFTER INSERT OR UPDATE ON equipment FOR EACH ROW EXECUTE FUNCTION audit_equipment();
-
-CREATE FUNCTION bump_workspace_version() RETURNS trigger LANGUAGE plpgsql AS $$
-BEGIN UPDATE workspaces SET data_version=data_version+1 WHERE id=NEW.workspace_id; RETURN NEW; END $$;
-CREATE TRIGGER equipment_revision AFTER INSERT OR UPDATE ON equipment FOR EACH ROW EXECUTE FUNCTION bump_workspace_version();
-CREATE TRIGGER organizations_revision AFTER INSERT OR UPDATE ON organizations FOR EACH ROW EXECUTE FUNCTION bump_workspace_version();
-
--- Run once using your DBA account, after creating a non-owner LOGIN role xolt_app:
--- GRANT CONNECT ON DATABASE xolt TO xolt_app;
--- GRANT USAGE ON SCHEMA public TO xolt_app;
--- GRANT SELECT ON ALL TABLES IN SCHEMA public TO xolt_app;
--- GRANT INSERT, UPDATE ON workspaces,workspace_counters,users,organizations,equipment TO xolt_app;
--- GRANT INSERT ON repair_logs,uploads TO xolt_app;
--- GRANT INSERT, DELETE ON sessions TO xolt_app;
--- No DELETE on equipment/users; no UPDATE or DELETE on repair_logs.
--- Schedule DELETE FROM sessions WHERE expires_at < now() as a privileged maintenance job.
-COMMIT;
-```
-
-### `db/002_last_admin.sql`
-
-```sql
-BEGIN;
--- Serialize changes to a workspace's administrators, preventing two concurrent
--- deactivation requests from leaving a service center without an active admin.
-CREATE FUNCTION protect_last_admin() RETURNS trigger LANGUAGE plpgsql AS $$
-BEGIN
-  IF OLD.role='admin' AND OLD.is_active AND (NOT NEW.is_active OR NEW.role<>'admin') THEN
-    PERFORM 1 FROM workspaces WHERE id=OLD.workspace_id FOR UPDATE;
-    IF NOT EXISTS(SELECT 1 FROM users WHERE workspace_id=OLD.workspace_id AND id<>OLD.id AND role='admin' AND is_active)
-      THEN RAISE EXCEPTION 'Cannot deactivate the last active administrator' USING ERRCODE='23514'; END IF;
-  END IF;
-  RETURN NEW;
-END $$;
-CREATE TRIGGER users_last_admin BEFORE UPDATE ON users FOR EACH ROW EXECUTE FUNCTION protect_last_admin();
-COMMIT;
-```
 
 ## 4. Core components & code snippets
 
@@ -1861,7 +1690,6 @@ export function signedOutResponse() {
 ```ts
 import 'server-only';
 import { NextResponse } from 'next/server';
-import { compare, hash } from 'bcryptjs';
 import { z } from 'zod';
 import { withRepository, type Repository } from './repository';
 import { authenticatedUser, issueSession, signedOutResponse, verifiedSessionId } from './auth';
@@ -1870,6 +1698,7 @@ import { sniffImage, uploadToImgbb } from './imgbb';
 import { bootstrap } from './bootstrap';
 import { assert, AppError } from './errors';
 import { isDemo } from './env';
+import { DUMMY_PASSWORD_HASH, hashPassword, verifyPassword } from './password';
 import {
   equipmentSchema,
   equipmentUpdateSchema,
@@ -1881,7 +1710,6 @@ import {
 } from '@/lib/validation';
 import type { EquipmentStatus, Upload, User } from '@/lib/types';
 const uuid = z.string().uuid();
-const dummyHash = '$2b$12$yqCwJM41lP9ZGwwzP0CN2upj6MIOJQkUsAX1YgWaQst2YPWkxXO0y';
 function admin(user: User) {
   assert(user.role === 'admin', 403, 'Bu amal faqat administrator uchun', 'FORBIDDEN');
 }
@@ -1896,7 +1724,7 @@ async function dispatch(request: Request, repo: Repository): Promise<Response> {
       .parse(await readJson(request));
     await rateLimit(request, 'AUTH_LIMITER', 'account:' + input.phone);
     const found = await repo.userByPhone(input.phone);
-    const valid = await compare(input.password, found?.passwordHash ?? dummyHash);
+    const valid = await verifyPassword(input.password, found?.passwordHash ?? DUMMY_PASSWORD_HASH);
     assert(
       found && valid && found.active,
       401,
@@ -2011,7 +1839,7 @@ async function dispatch(request: Request, repo: Repository): Promise<Response> {
     admin(user);
     const { password, ...input } = workerSchema.parse(await readJson(request));
     return NextResponse.json(
-      await repo.createWorker(wid, { ...input, passwordHash: await hash(password, 12) }),
+      await repo.createWorker(wid, { ...input, passwordHash: await hashPassword(password) }),
       { status: 201 },
     );
   }
@@ -2124,7 +1952,7 @@ export async function handleRequest(request: Request): Promise<Response> {
         { error: error.message, code: error.code },
         { status: error.status },
       );
-    else if ((error as { code?: string }).code === '23514')
+    else if (dbFailure(error) === 'LAST_ADMIN')
       response = NextResponse.json(
         {
           error: 'Bu amal cheklangan. Oxirgi administratorni o‘chirish mumkin emas.',
@@ -2132,7 +1960,7 @@ export async function handleRequest(request: Request): Promise<Response> {
         },
         { status: 409 },
       );
-    else if ((error as { code?: string }).code === '23505')
+    else if (dbFailure(error) === 'DUPLICATE')
       response = NextResponse.json(
         { error: 'Bu ma’lumot allaqachon mavjud', code: 'DUPLICATE' },
         { status: 409 },
@@ -2163,52 +1991,43 @@ export async function handleRequest(request: Request): Promise<Response> {
 
 ```ts
 import 'server-only';
-import { runtimeEnv } from './env';
+import { kvCache } from './env';
 import type { Summary } from '@/lib/types';
 // Cache aggregate counts only, keyed by a DB-transactionally bumped revision.
-// No auth, equipment lists, customer details, public status, or images are cached here.
+// No auth, equipment lists, customer details, public status, or images are cached.
+const TTL_SECONDS = 30;
 export async function cachedSummary(
   workspaceId: string,
   revision: number,
   load: () => Promise<Summary>,
 ): Promise<Summary> {
-  const env = runtimeEnv(),
-    url = env.UPSTASH_REDIS_REST_URL,
-    token = env.UPSTASH_REDIS_REST_TOKEN;
-  if (!url || !token) return load();
+  const kv = kvCache();
+  if (!kv) return load();
   const key = `xolt:summary:${workspaceId}:${revision}`;
-  const command = async (body: unknown[]) => {
-    const r = await fetch(url, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-      signal: AbortSignal.timeout(1500),
-    });
-    if (!r.ok) throw new Error('cache unavailable');
-    return r.json() as Promise<{ result: unknown }>;
-  };
   try {
-    const hit = (await command(['GET', key])).result;
-    if (typeof hit === 'string') return JSON.parse(hit);
+    const hit = await kv.get(key);
+    if (hit) return JSON.parse(hit) as Summary;
   } catch {
-    /* Cache is best effort; DB is the source of truth. */
+    /* Cache is best effort; D1 is the source of truth. */
   }
   const result = await load();
   try {
-    await command(['SET', key, JSON.stringify(result), 'EX', 30]);
-  } catch {}
+    await kv.put(key, JSON.stringify(result), { expirationTtl: TTL_SECONDS });
+  } catch {
+    /* KV free tier has a daily write cap; exceeding it must not fail a read. */
+  }
   return result;
 }
 ```
 
 ### Pooling, correctness and performance
 
-See `lib/server/pg-repository.ts` for the complete parameterized PostgreSQL implementation. Worker pools are request-scoped; Hyperdrive supplies origin connection pooling. Node processes reuse a bounded pool. Hyperdrive query caching is disabled for transactional correctness. Optional Redis aggregate keys include a DB-transactionally bumped workspace revision and expire after 30 seconds.
+See `lib/server/d1-repository.ts` for the complete parameterized D1 implementation. D1 is an HTTP-based SQLite binding: there is no pool to size and no idle cost. Multi-statement writes are wrapped in `db.batch()`, which is a single atomic transaction. The summary cache is the `CACHE` KV namespace, keyed by a trigger-bumped workspace revision and expiring after 30 seconds; a KV failure or exhausted free quota falls back to D1.
 
 There is no unsafe shared cache for sessions, customer records, authenticated HTML, RSC payloads, or fresh public status. The service worker caches only static assets and a non-sensitive offline shell. Offline repair mutations are not queued. Sub-millisecond end-to-end network/database response times are not a promise the implementation can truthfully make.
 
 ### Verification and external prerequisites
 
-The delivered project passed TypeScript checking, 29 unit tests, 11 real PostgreSQL 17 integration tests, 18 browser workflows, a Next production build, an OpenNext Worker bundle build, a Wrangler dry run, and Pages artifact preparation. No real deployment was performed. imgbb/Hyperdrive credentials, real printer compatibility, and actual Redmi hardware performance require environment-specific testing.
+The delivered project passed TypeScript checking, 41 unit/integration tests (including 12 against the real D1 migration file on a genuine SQLite engine), 18 browser workflows, a Next production build, an OpenNext Worker bundle build, and a Wrangler deploy dry run. No real deployment was performed. imgbb credentials, a live D1/KV deployment, real printer compatibility and actual Redmi hardware performance require environment-specific testing. Workers Free CPU headroom (10 ms per request) must be measured on the deployed Worker; error 1102 on a heavy route is solved by Workers Paid, not by code.
 
 imgbb URLs are public-by-URL, not private objects. Never infer that the authenticated image proxy makes an external imgbb URL private. Large image exports and strict point-in-time reports need a server job and appropriate private download storage; the provided client export uses a stable creation watermark, not a database-wide repeatable-read snapshot.

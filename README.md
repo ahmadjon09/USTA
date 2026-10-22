@@ -2,7 +2,23 @@
 
 A working Next.js 16 / React / TypeScript application with an Uzbek Latin/Cyrillic interface. Built for a small, fast initial mobile experience, with heavier tools loaded on demand.
 
-**This is tested application source, not a deployed production account.** The live workspace preview uses an explicitly labeled local demo. Production requires your PostgreSQL database, Cloudflare bindings, HTTPS origin, and imgbb credentials. No Cloudflare resources or external image-storage account have been created on your behalf.
+**This is tested application source, not a deployed production account.** The live workspace preview uses an explicitly labeled local demo. Production requires a Cloudflare **D1** database, a **KV** namespace, an HTTPS origin, an `AUTH_SECRET`, and imgbb credentials — no PostgreSQL, no Hyperdrive, no Redis/Upstash, and nothing that needs a paid Workers plan. No Cloudflare resources or external image-storage account have been created on your behalf.
+
+## 1.2 update — Cloudflare Free plan: D1 + KV, no PostgreSQL, no Redis
+
+The whole data layer now runs on the Workers **Free** plan, without any external database or cache account:
+
+| Before | Now |
+| --- | --- |
+| PostgreSQL 17 + Hyperdrive (`pg`) | **D1** (SQLite) binding `DB`; `db/d1/migrations/0001_init.sql` |
+| bcryptjs (60–250 ms CPU per login) | **PBKDF2-SHA256** via WebCrypto (`lib/server/password.ts`) |
+| Upstash Redis summary cache | **KV** namespace `CACHE`, 30 s TTL, revision key |
+| Upstash Redis rate limiter | Workers rate-limit bindings (free, no account) |
+| `db:migrate` / `db:admin` (psql) | `d1:setup` / `d1:migrate` / `d1:admin` (wrangler) |
+
+What did not change: multi-tenant isolation, append-only repair history, optimistic locking, the last-active-administrator rule and the handover-photo rule. They moved from PostgreSQL trigger functions to SQLite triggers (`db/d1/migrations/0001_init.sql`), and multi-statement writes use D1 `db.batch()` — a single atomic transaction — instead of `BEGIN`/`COMMIT`.
+
+**Free-plan reality check.** Workers Free allows 10 ms of CPU per request and does not allow raising it. D1 Free allows 5M rows read / 100k rows written per day, 50 queries per invocation and 500 MB per database. PBKDF2 keeps login in the few-milliseconds range instead of the hundreds, but no Next.js SSR route is *guaranteed* to stay under 10 ms; if Cloudflare returns error 1102 on a heavy page, the fix is the $5 Workers Paid plan, not a code change. This is documented, not hidden.
 
 ## 1.1 update — device-local settings and sandbox resilience
 
@@ -44,7 +60,7 @@ Demo changes persist in `.data/demo.json`, which is never used in production. De
 | Equipment management | Search, status filters, sorting, pagination, version-checked edits                                         |
 | Repair / return      | Two checkboxes, timestamps, optional/required handover photo, permanent append-only audit history          |
 | QR access            | Public privacy-safe status page; authenticated same-workspace scans open the staff detail drawer           |
-| Authentication       | Phone/password, bcrypt, signed JWT in an httpOnly cookie, six calendar months, revocable database sessions |
+| Authentication       | Phone/password, PBKDF2-SHA256 (WebCrypto), signed JWT in an httpOnly cookie, six calendar months, revocable database sessions |
 | Permissions          | Server-enforced tenant scoping and administrator checks; both staff roles can export, per requirement 6    |
 | Profiles             | Own name/phone/avatar editing, lazy React Cropper, client-side resize and metadata stripping               |
 | Workers              | Administrator creation, active/inactive management, immediate session revocation on deactivation           |
@@ -84,20 +100,21 @@ lib/
 └── server/
     ├── router.ts               # authentication, authorization, validation, HTTP
     ├── auth.ts, security.ts    # sessions, CSRF, bounded requests, rate limiting
-    ├── pg-repository.ts        # parameterized SQL and transactions
+    ├── d1-repository.ts        # parameterized D1/SQLite SQL, db.batch() writes
+    ├── password.ts             # PBKDF2-SHA256 (WebCrypto) hashing and verification
     ├── demo-repository.ts      # development-only persistent demo
-    ├── cache.ts                # optional revision-keyed Redis aggregate cache
+    ├── cache.ts                # optional revision-keyed KV aggregate cache
     └── imgbb.ts                # server-only upload key
 public/                        # manifest, SW, offline shell, icons, _headers
 middleware.ts                  # edge-compatible CSP nonce and security headers
-wrangler.toml                  # OpenNext Worker + assets + rate-limit bindings
+wrangler.toml                  # OpenNext Worker + assets + D1/KV + rate-limit bindings
 wrangler.pages.toml            # optional Pages + service-bound Worker frontend
 open-next.config.ts
 next.config.ts
-/db                            # numbered PostgreSQL DDL migrations
+/db/d1/migrations              # SQLite (D1) schema migrations
 /scripts                       # migrations, workspace/admin bootstrap, demo, Pages artifact
 /deploy                        # Pages proxy, safe cache-rule template, Docker alternative
-/tests                         # unit, real PostgreSQL integration, browser workflows
+/tests                         # unit, real-SQLite integration, browser workflows
 /docs                          # deployment and verification notes
 ```
 
@@ -144,24 +161,30 @@ Key properties:
 - Login phones are globally unique because login uses phone + password without a workspace selector.
 - A locked, per-workspace counter allocates `000001`, `000002`, etc. Formatting does not truncate after `999999`.
 - The short ID is for staff lookup. Public QR URLs use a separate random **192-bit token**, not a sequential order number.
-- PostgreSQL triggers append an audit record for each equipment insert/update. Updates/deletes of audit rows are blocked.
+- SQL triggers in D1 append an audit record for each equipment insert/update. Updates/deletes of audit rows are blocked, the last active administrator cannot be deactivated, and the handover-photo rule is enforced even if application code regresses.
 - Equipment version checks return HTTP `409` for stale edits rather than silently losing another worker's changes.
-- Trigram and workspace/status/order/phone/date indexes support search and frequently used queries.
+- A maintained lower-cased `search_text` column plus workspace/status/order/phone/date indexes support search and frequently used queries (SQLite has no trigram operator).
 - Suggestions are derived from current records; obsolete, unused organizations and old phone numbers do not remain in suggestions.
 
 ```bash
-cp .env.example .env.local      # production-oriented local development
-# Configure DATABASE_URL, MIGRATION_DATABASE_URL and AUTH_SECRET first.
-npm run db:migrate
+# 1. Create the D1 database + KV namespace and patch wrangler.toml with the ids.
+npm run d1:setup
 
-# Create the first workspace + administrator using a privileged connection.
-# Supply the password through your shell's secret input/environment, not a CLI argument.
+# 2. Apply the SQLite schema (remote database).
+npm run d1:migrate
+
+# 3. Create the first workspace + administrator. Supply the password through the
+#    environment, never as a CLI argument.
 ADMIN_NAME='Your Name' ADMIN_PHONE='+998901234567' \
   ADMIN_PASSWORD="$INITIAL_ADMIN_PASSWORD" \
-  WORKSPACE_NAME='Your service center' npm run db:admin
+  WORKSPACE_NAME='Your service center' npm run d1:admin
+
+# 4. Session signing secret, then deploy.
+wrangler secret put AUTH_SECRET
+npm run cf:deploy
 ```
 
-The DDL also documents least-privilege application grants. Use a non-owner application role; keep DDL/migration credentials separate.
+`npm run d1:setup` is idempotent: it reuses an existing `xolt-db` database or `xolt-cache` namespace and rewrites only the binding blocks it owns. Everything stays inside the Workers Free plan quotas.
 
 ## 4. Core components & code snippets
 
@@ -253,19 +276,18 @@ Next.js route handlers are used; a duplicate Server Actions layer is intentional
 | `/api/images/:id`         | GET       | Same-workspace image retrieval for safe Excel embedding     |
 | `/api/export`             | GET       | Both staff roles; 250-row keyset batches                    |
 
-Auth is implemented in [`lib/server/auth.ts`](lib/server/auth.ts). Production uses `__Host-xolt_session` with `HttpOnly`, `Secure`, `SameSite=Lax`, `Path=/`, no Domain, a clamped six-calendar-month expiry, and a signed HS256 JWT. Its `jti` must still exist in PostgreSQL, and the user must remain active. No token is stored in browser localStorage.
+Auth is implemented in [`lib/server/auth.ts`](lib/server/auth.ts). Production uses `__Host-xolt_session` with `HttpOnly`, `Secure`, `SameSite=Lax`, `Path=/`, no Domain, a clamped six-calendar-month expiry, and a signed HS256 JWT. Its `jti` must still exist in the D1 `sessions` table, and the user must remain active. No token is stored in browser localStorage.
 
 All business APIs return `private, no-store` and explicit Cloudflare/CDN no-store headers. Writes require an exact trusted Origin. SQL uses parameters; React escapes rendered input; schemas reject unknown fields and controls. API error responses do not disclose SQL or credentials. A nonce-based CSP protects Next scripts.
 
 ### Pooling and caching
 
-- Cloudflare: per-request `pg` client pool, with Hyperdrive as the actual origin connection pool.
-- Node: one bounded, reusable pool per process. Size it against the total container/replica count and database budget.
-- Hyperdrive query caching is disabled for sessions and transactional read-after-write correctness.
-- Optional Redis caches **aggregate counts only**, for 30 seconds, keyed by a transactionally bumped workspace revision. Edits move subsequent requests to a new key immediately.
+- D1 is the only database: an HTTP-based SQLite binding with no connection pool to size and no idle cost. Multi-statement writes use `db.batch()` (atomic) instead of interactive transactions.
+- KV caches **aggregate counts only**, for 30 seconds, keyed by a trigger-bumped workspace revision. Edits move subsequent requests to a new key immediately, and a KV outage or quota exhaustion falls back to D1.
+- Rate limiting uses the Workers rate-limit bindings, which are free and need no external account.
 - Static hashed assets receive one-year immutable caching. Private data is not aggressively shared-cached to chase an unsafe performance target.
 
-**Sub-millisecond end-to-end responses cannot be honestly guaranteed.** Network distance, authentication, PostgreSQL, image storage, and cold starts introduce latency. Measure p50/p95 on the actual deployment; only a local memory/cache lookup may be sub-millisecond.
+**Sub-millisecond end-to-end responses cannot be honestly guaranteed.** Network distance, authentication, D1 round-trips, image storage, and cold starts introduce latency. Measure p50/p95 on the actual deployment; only a local memory/cache lookup may be sub-millisecond.
 
 Export pagination fixes a creation watermark so new rows do not disrupt the export, but is not a database-wide repeatable-read snapshot of concurrent edits. For strict point-in-time or very large image exports, use an asynchronous Node job and private temporary download storage. Large image workbooks should be generated on a desktop, not an old low-memory smartphone.
 
@@ -273,7 +295,7 @@ Export pagination fixes a creation watermark so new rows do not disrupt the expo
 
 - **TypeScript:** `npm run typecheck` passed.
 - **Unit tests:** 29 passed, including all display formats, saved-value validation, blocked/full storage and proxy/network error handling.
-- **Real PostgreSQL 17 integration tests:** 11 passed, including migrations, tenant boundaries, audit immutability, optimistic locking, organization/phone updates, concurrent order allocation, and last-admin protection.
+- **Real SQLite (D1 dialect) integration tests:** 12 passed against the deployed migration file, covering order allocation, audit immutability, optimistic locking, the handover-photo trigger, last-admin protection, tenant isolation, search/pagination, Tashkent-local summaries, keyset exports and concurrent intake.
 - **Browser workflows:** 18 passed. Covers all six views, settings tabs, actual workspace Save, worker-local settings, cross-tab persistence, public dates, mobile largest-text layout, Back/Forward, iframe navigation, blocked storage/history, intake/status changes, locale persistence, QR fallback, RBAC/CSRF/cookies and genuine Excel downloads with images and custom formats.
 - **Additional baseline avatar smoke check:** React Cropper → upload → saved profile previously passed; the cropping workflow was not rewritten in 1.1.
 - **Next production build:** passed.
@@ -282,14 +304,13 @@ Export pagination fixes a creation watermark so new rows do not disrupt the expo
 - **Pages artifact preparation:** passed.
 
 ```bash
-npm test                       # unit tests; PostgreSQL suite skips without TEST_DATABASE_URL
-TEST_DATABASE_URL="$DISPOSABLE_TEST_DB" npm test
+npm test                       # unit + real-SQLite (D1 dialect) tests, no database server needed
 npx playwright install chromium
 npx playwright install-deps chromium  # Linux CI, if required
 npm run test:e2e                # use a disposable demo, never a live customer workspace
 npm run build                   # Next build + OpenNext Worker bundle (npm run build:next for Next only)
 ```
 
-Not verified against external credentials or hardware: live imgbb API, live Hyperdrive/Cloudflare deployment, real Bluetooth printer, and an actual Redmi 5 Plus. Mobile viewport behavior was browser-tested; no claim of a hardware-specific benchmark is made.
+Not verified against external credentials or hardware: live imgbb API, a live D1/KV deployment in your Cloudflare account, real Bluetooth printer, and an actual Redmi 5 Plus. CPU headroom on the Workers Free plan (10 ms per request) must be measured on the deployed Worker. Mobile viewport behavior was browser-tested; no claim of a hardware-specific benchmark is made.
 
 For a detailed production checklist, see [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md). For the complete requested SQL/config reference in one document, see [`IMPLEMENTATION.md`](IMPLEMENTATION.md).
