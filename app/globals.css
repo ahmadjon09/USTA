@@ -5871,3 +5871,13 @@ html {
   line-height: 1.55;
   color: #5b6b52;
 }
+
+.print-setup-source {
+  margin: 10px 0 0;
+  font-size: calc(10px * var(--text-scale, 1));
+  color: #7a8a6f;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+.print-setup-hint .button {
+  margin-top: 12px;
+}

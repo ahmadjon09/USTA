@@ -721,6 +721,7 @@ export function SettingsView({
                 <li>{t('printSetup3')}</li>
                 <li>{t('printSetup4')}</li>
               </ul>
+              <p className="print-setup-source">{t('printSetupMore')}</p>
               <Button
                 variant="secondary"
                 data-testid="print-label-test"
