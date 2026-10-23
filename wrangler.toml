@@ -74,6 +74,6 @@ id = "d48362ed3769440c86b4ef9619f2ff37"
 # Without it, uploads still work: imgbb is used when IMGBB_API_KEY is set and
 # the D1 row is the last resort (see lib/server/image-store.ts).
 #
-# [[r2_buckets]]
-# binding = "UPLOADS"
-# bucket_name = "xolt-uploads"
+[[r2_buckets]]
+binding = "UPLOADS"
+bucket_name = "xolt-uploads"
