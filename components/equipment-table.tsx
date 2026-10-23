@@ -16,7 +16,7 @@ import {
   Printer,
   CalendarDays,
 } from 'lucide-react';
-import type { Equipment, EquipmentPage, Summary } from '@/lib/types';
+import type { Equipment, EquipmentPage, Summary, Workspace } from '@/lib/types';
 import { errorMessage } from '@/lib/client/api';
 import { printBrowserLabelSheet } from '@/lib/client/printer';
 import { useI18n, useImageViewer, useToast } from './providers';
@@ -26,6 +26,7 @@ const setQuery = updateQuery;
 export function EquipmentTable({
   initialPage,
   summary,
+  workspace,
   refreshKey,
   onOpen,
   onAdd,
@@ -34,6 +35,7 @@ export function EquipmentTable({
 }: {
   initialPage: EquipmentPage;
   summary: Summary;
+  workspace?: Workspace;
   refreshKey: number;
   onOpen: (id: string) => void;
   onAdd: () => void;
@@ -122,7 +124,11 @@ export function EquipmentTable({
           phone: formatPhone(e.phone),
           publicUrl: window.location.origin + '/q/' + e.publicToken,
         })),
-        { scanHint: t('qrHint') },
+        {
+          scanHint: t('qrHint'),
+          workspaceName: workspace?.name,
+          logoUrl: workspace?.logoUrl,
+        },
       );
     } catch (err) {
       toast(errorMessage(err), true);

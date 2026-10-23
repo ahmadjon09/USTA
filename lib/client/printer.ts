@@ -65,18 +65,72 @@ export function escPosRaster(canvas: HTMLCanvasElement): Uint8Array {
     }
   return concat([new Uint8Array([29, 118, 48, 0, w & 255, w >> 8, h & 255, h >> 8]), data]);
 }
+function asciiPrinterHeader(name?: string) {
+  if (!name) return '';
+  const cyrillicMap: Record<string, string> = {
+    а: 'a',
+    б: 'b',
+    в: 'v',
+    г: 'g',
+    д: 'd',
+    е: 'e',
+    ё: 'yo',
+    ж: 'j',
+    з: 'z',
+    и: 'i',
+    й: 'y',
+    к: 'k',
+    л: 'l',
+    м: 'm',
+    н: 'n',
+    о: 'o',
+    п: 'p',
+    р: 'r',
+    с: 's',
+    т: 't',
+    у: 'u',
+    ф: 'f',
+    х: 'x',
+    ц: 'ts',
+    ч: 'ch',
+    ш: 'sh',
+    ъ: "'",
+    ь: '',
+    э: 'e',
+    ю: 'yu',
+    я: 'ya',
+    ў: "o'",
+    қ: 'q',
+    ғ: "g'",
+    ҳ: 'h',
+  };
+  const transliterated = name
+    .replace(/[‘’ʻʼ`]/g, "'")
+    .replace(/[\u0400-\u04ff]/g, (ch) => {
+      const lower = ch.toLowerCase();
+      const mapped = cyrillicMap[lower] ?? '';
+      return ch === lower ? mapped : mapped.toUpperCase();
+    });
+  return transliterated
+    .replace(/[^\x20-\x7e]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 40);
+}
 export function buildLabel(
   orderNumber: string,
   shortId: string,
   url: string,
   canvas?: HTMLCanvasElement,
   mode: 'native' | 'raster' = 'native',
+  workspaceName?: string,
 ) {
   // Only ASCII on the printer: Uzbek characters require a model-specific code page.
   if (!/^\d+$/.test(orderNumber) || !/^[A-Z0-9]+$/.test(shortId)) throw new Error('Invalid label');
+  const header = asciiPrinterHeader(workspaceName) || 'XOLT SERVICE';
   return concat([
     new Uint8Array([27, 64, 27, 97, 1, 27, 69, 1]),
-    encode('XOLT SERVICE\n'),
+    encode(`${header}\n`),
     new Uint8Array([27, 69, 0]),
     encode(`Order #${orderNumber}\n`),
     mode === 'raster' && canvas ? escPosRaster(canvas) : escPosQr(url),
@@ -120,26 +174,42 @@ export async function printBrowserLabel(
   canvas: HTMLCanvasElement,
   orderNumber: string,
   shortId: string,
+  workspaceName?: string,
+  logoUrl?: string | null,
 ) {
   document.getElementById('thermal-print-root')?.remove();
   const root = document.createElement('div');
   root.id = 'thermal-print-root';
   const heading = document.createElement('h2');
-  heading.textContent = 'XOLT';
+  heading.textContent = workspaceName?.trim() || 'XOLT';
   const order = document.createElement('h3');
   order.textContent = '#' + orderNumber;
+  const qrRow = document.createElement('div');
+  qrRow.className = 'thermal-qr-row';
+  const images: HTMLImageElement[] = [];
+  if (logoUrl) {
+    const logo = document.createElement('img');
+    logo.className = 'thermal-logo-img';
+    logo.src = logoUrl;
+    logo.alt = '';
+    qrRow.append(logo);
+    images.push(logo);
+  }
   const image = document.createElement('img');
+  image.className = 'thermal-qr-img';
   image.src = canvas.toDataURL('image/png');
   image.alt = 'QR';
+  qrRow.append(image);
+  images.push(image);
   const short = document.createElement('p');
   short.textContent = shortId;
-  root.append(heading, order, image, short);
+  root.append(heading, order, qrRow, short);
   document.body.append(root);
   const clean = () => root.remove();
   window.addEventListener('afterprint', clean, { once: true });
-  // Wait until the QR data URL is actually paintable: printing right after
-  // setting `src` could produce a label without the QR code on slow devices.
-  await image.decode().catch(() => undefined);
+  // Wait until the QR data URL (and optional logo) are actually paintable:
+  // printing right after setting `src` could produce a blank image on slow devices.
+  await Promise.all(images.map((img) => img.decode().catch(() => undefined)));
   window.print();
   setTimeout(clean, 30000);
 }
@@ -157,6 +227,8 @@ export interface LabelSheetText {
   client?: string;
   phone?: string;
   scanHint: string;
+  workspaceName?: string;
+  logoUrl?: string | null;
 }
 
 /**
@@ -173,12 +245,13 @@ export async function printBrowserLabelSheet(items: LabelSheetItem[], text: Labe
   const root = document.createElement('div');
   root.id = 'a4-label-print-root';
   const images: HTMLImageElement[] = [];
+  const centerName = text.workspaceName?.trim() || 'XOLT';
   for (const item of items) {
     const cell = document.createElement('section');
     cell.className = 'a4-label';
     const head = document.createElement('header');
     const brand = document.createElement('strong');
-    brand.textContent = 'XOLT';
+    brand.textContent = centerName;
     const order = document.createElement('span');
     order.textContent = '#' + item.orderNumber;
     head.append(brand, order);
@@ -194,6 +267,7 @@ export async function printBrowserLabelSheet(items: LabelSheetItem[], text: Labe
     phone.textContent = item.phone;
     meta.append(owner, phone);
     const image = document.createElement('img');
+    image.className = 'a4-label-qr-img';
     image.alt = 'QR';
     image.src = await qr.toDataURL(item.publicUrl, {
       width: 512,
@@ -208,13 +282,24 @@ export async function printBrowserLabelSheet(items: LabelSheetItem[], text: Labe
     hint.className = 'a4-label-hint';
     hint.textContent = text.scanHint;
     // Compact row layout so eight labels fit a page: text on the left,
-    // QR (with the short code under it) on the right.
+    // QR (with optional compact logo beside it and short code under it) on the right.
     const info = document.createElement('div');
     info.className = 'a4-label-info';
     info.append(name, meta);
     const qrBox = document.createElement('div');
     qrBox.className = 'a4-label-qr';
-    qrBox.append(image, short);
+    const qrPair = document.createElement('div');
+    qrPair.className = 'a4-label-qr-pair';
+    if (text.logoUrl) {
+      const logo = document.createElement('img');
+      logo.className = 'a4-label-logo';
+      logo.src = text.logoUrl;
+      logo.alt = '';
+      qrPair.append(logo);
+      images.push(logo);
+    }
+    qrPair.append(image);
+    qrBox.append(qrPair, short);
     const body = document.createElement('div');
     body.className = 'a4-label-body';
     body.append(info, qrBox);

@@ -37,13 +37,14 @@ import { ACTIVITY_WINDOW_MS, creationDateRange } from '@/lib/date-range';
 //   * 10 ms CPU per request — no per-row JavaScript loops over result sets.
 
 const iso = () => new Date().toISOString();
+const logCutoff = () => new Date(Date.now() - ACTIVITY_WINDOW_MS).toISOString();
 const ORDER_LENGTH = 1_000_000;
 const orderSql = `CASE WHEN e.order_no < ${ORDER_LENGTH} THEN printf('%06d', e.order_no) ELSE CAST(e.order_no AS TEXT) END`;
 
 const equipmentSelect = `SELECT e.id,e.short_id AS "shortId",e.public_token AS "publicToken",${orderSql} AS "orderNumber",
  e.name,e.serial_number AS "serialNumber",e.owner_name AS "ownerName",e.phone,e.organization_id AS "organizationId",coalesce(o.name,'') AS "organizationName",
  e.issue,e.status,e.kind,e.photo_id AS "photoId",coalesce(p.path,p.url) AS "photoUrl",e.receipt_id AS "receiptId",coalesce(r.path,r.url) AS "receiptUrl",
- e.breakdown_at AS "breakdownAt",e.created_at AS "createdAt",e.updated_at AS "updatedAt",e.repaired_at AS "repairedAt",e.returned_at AS "returnedAt",e.version,u.full_name AS "createdByName"
+ e.breakdown_at AS "breakdownAt",e.created_at AS "createdAt",e.updated_at AS "updatedAt",e.repaired_at AS "repairedAt",e.returned_at AS "returnedAt",e.version,coalesce(e.created_by_name,u.full_name) AS "createdByName"
  FROM equipment e LEFT JOIN organizations o ON o.id=e.organization_id AND o.workspace_id=e.workspace_id
  LEFT JOIN uploads p ON p.id=e.photo_id AND p.workspace_id=e.workspace_id LEFT JOIN uploads r ON r.id=e.receipt_id AND r.workspace_id=e.workspace_id
  JOIN users u ON u.id=e.created_by AND u.workspace_id=e.workspace_id`;
@@ -52,7 +53,7 @@ const userSelect = `SELECT u.id,u.workspace_id AS "workspaceId",u.full_name AS "
 
 const logSelect = `SELECT l.id,l.equipment_id AS "equipmentId",e.name AS "equipmentName",${orderSql} AS "orderNumber",l.actor_name AS "actorName",coalesce(actor_avatar.path,actor_avatar.url) AS "actorAvatarUrl",l.action,l.from_status AS "fromStatus",l.to_status AS "toStatus",l.created_at AS "createdAt",l.changes
  FROM repair_logs l JOIN equipment e ON e.id=l.equipment_id AND e.workspace_id=l.workspace_id
- LEFT JOIN users actor ON actor.id=l.actor_id AND actor.workspace_id=l.workspace_id
+ LEFT JOIN users actor ON actor.id=l.actor_id AND actor.workspace_id=l.workspace_id AND actor.full_name=l.actor_name
  LEFT JOIN uploads actor_avatar ON actor_avatar.id=actor.avatar_id AND actor_avatar.workspace_id=actor.workspace_id`;
 
 /** Escape LIKE wildcards; SQLite treats `\` as the escape character here. */
@@ -90,6 +91,8 @@ function workspace(row: Row): Workspace {
     name: row.name as string,
     city: row.city as string,
     requireHandoverPhoto: !!row.requireHandoverPhoto,
+    logoId: (row.logoId as string | null) ?? null,
+    logoUrl: (row.logoUrl as string | null) ?? null,
     dataVersion: Number(row.dataVersion),
   };
 }
@@ -133,7 +136,9 @@ export class D1Repository implements Repository {
   async getWorkspace(id: string) {
     const row = await this.db
       .prepare(
-        `SELECT id,name,city,require_handover_photo AS "requireHandoverPhoto",data_version AS "dataVersion" FROM workspaces WHERE id=?`,
+        `SELECT w.id,w.name,w.city,w.require_handover_photo AS "requireHandoverPhoto",w.logo_id AS "logoId",coalesce(l.path,l.url) AS "logoUrl",w.data_version AS "dataVersion"
+         FROM workspaces w LEFT JOIN uploads l ON l.id=w.logo_id AND l.workspace_id=w.id
+         WHERE w.id=?`,
       )
       .bind(id)
       .first<Row>();
@@ -141,13 +146,25 @@ export class D1Repository implements Repository {
     return workspace(row);
   }
 
-  async updateWorkspace(id: string, input: Omit<Workspace, 'id' | 'dataVersion'>) {
-    await this.db
-      .prepare(
-        'UPDATE workspaces SET name=?,city=?,require_handover_photo=?,data_version=data_version+1 WHERE id=?',
-      )
-      .bind(input.name, input.city, input.requireHandoverPhoto ? 1 : 0, id)
-      .run();
+  async updateWorkspace(
+    id: string,
+    input: { name: string; city: string; requireHandoverPhoto: boolean; logoId?: string | null },
+  ) {
+    await this.validUpload(id, input.logoId, 'avatar');
+    if (input.logoId === undefined)
+      await this.db
+        .prepare(
+          'UPDATE workspaces SET name=?,city=?,require_handover_photo=?,data_version=data_version+1 WHERE id=?',
+        )
+        .bind(input.name, input.city, input.requireHandoverPhoto ? 1 : 0, id)
+        .run();
+    else
+      await this.db
+        .prepare(
+          'UPDATE workspaces SET name=?,city=?,require_handover_photo=?,logo_id=?,data_version=data_version+1 WHERE id=?',
+        )
+        .bind(input.name, input.city, input.requireHandoverPhoto ? 1 : 0, input.logoId, id)
+        .run();
     return this.getWorkspace(id);
   }
 
@@ -289,7 +306,14 @@ export class D1Repository implements Repository {
     };
   }
 
+  private purgeExpiredLogsStatement(workspaceId: string) {
+    return this.db
+      .prepare('DELETE FROM repair_logs WHERE workspace_id=? AND created_at<?')
+      .bind(workspaceId, logCutoff());
+  }
+
   async getEquipment(workspaceId: string, id: string) {
+    await this.purgeExpiredLogsStatement(workspaceId).run();
     const row = await this.db
       .prepare(equipmentSelect + ' WHERE e.workspace_id=? AND e.id=? AND e.deleted_at IS NULL')
       .bind(workspaceId, id)
@@ -416,14 +440,15 @@ export class D1Repository implements Repository {
       kind = input.kind ?? inferKind(input.name),
       breakdownAt = input.breakdownAt ? new Date(input.breakdownAt).toISOString() : createdAt;
     const insert = this.db.prepare(
-      `INSERT INTO equipment(id,workspace_id,order_no,short_id,public_token,name,serial_number,owner_name,phone,organization_id,issue,kind,status,photo_id,breakdown_at,created_by,created_at,updated_at,search_text)
-       VALUES(?,?,?,?,?,?,?,?,?,?,?,?,'repairing',?,?,?,?,?,?)`,
+      `INSERT INTO equipment(id,workspace_id,order_no,short_id,public_token,name,serial_number,owner_name,phone,organization_id,issue,kind,status,photo_id,breakdown_at,created_by,created_by_name,created_at,updated_at,search_text)
+       VALUES(?,?,?,?,?,?,?,?,?,?,?,?,'repairing',?,?,?,?,?,?,?)`,
     );
     const log = this.db.prepare(
       `INSERT INTO repair_logs(id,workspace_id,equipment_id,actor_id,actor_name,action,from_status,to_status,changes,created_at)
        VALUES(?,?,?,?,?,'created',NULL,'repairing',?,?)`,
     );
     const statements: D1PreparedStatement[] = [
+      this.purgeExpiredLogsStatement(user.workspaceId),
       insert.bind(
         id,
         user.workspaceId,
@@ -440,6 +465,7 @@ export class D1Repository implements Repository {
         photoIds[0] ?? null,
         breakdownAt,
         user.id,
+        user.fullName,
         createdAt,
         createdAt,
         searchText(input.name, input.serialNumber, input.ownerName, input.phone, short),
@@ -621,7 +647,10 @@ export class D1Repository implements Repository {
             ),
         );
     }
-    const [updated] = await this.db.batch<{ id: string }>(statements);
+    const [updated] = await this.db.batch<{ id: string }>([
+      ...statements,
+      this.purgeExpiredLogsStatement(user.workspaceId),
+    ]);
     // D1 does not report a reliable per-statement `meta.changes` inside a
     // batch, so the guarded UPDATE proves it applied by returning the row.
     assert(
@@ -634,15 +663,76 @@ export class D1Repository implements Repository {
   }
 
   async deleteEquipment(user: User, id: string) {
-    const now = iso();
-    const deleted = await this.db
+    const current = await this.db
       .prepare(
-        `UPDATE equipment SET deleted_at=?,updated_at=?,version=version+1
-         WHERE workspace_id=? AND id=? AND deleted_at IS NULL RETURNING id`,
+        'SELECT id,photo_id AS "photoId",receipt_id AS "receiptId" FROM equipment WHERE workspace_id=? AND id=?',
       )
-      .bind(now, now, user.workspaceId, id)
-      .first<{ id: string }>();
-    assert(deleted, 404, 'Qurilma topilmadi');
+      .bind(user.workspaceId, id)
+      .first<{ id: string; photoId: string | null; receiptId: string | null }>();
+    assert(current, 404, 'Qurilma topilmadi');
+    const galleryRows = await this.db
+      .prepare(
+        'SELECT upload_id AS id FROM equipment_images WHERE workspace_id=? AND equipment_id=?',
+      )
+      .bind(user.workspaceId, id)
+      .all<{ id: string }>();
+    const uploadIds = [
+      ...new Set(
+        [current.photoId, current.receiptId, ...galleryRows.results.map((r) => r.id)].filter(
+          (v): v is string => !!v,
+        ),
+      ),
+    ];
+    const statements: D1PreparedStatement[] = [
+      this.db
+        .prepare('DELETE FROM equipment_images WHERE workspace_id=? AND equipment_id=?')
+        .bind(user.workspaceId, id),
+      this.db
+        .prepare('DELETE FROM repair_logs WHERE workspace_id=? AND equipment_id=?')
+        .bind(user.workspaceId, id),
+      this.db
+        .prepare('DELETE FROM equipment WHERE workspace_id=? AND id=? RETURNING id')
+        .bind(user.workspaceId, id),
+    ];
+    for (const uploadId of uploadIds) {
+      statements.push(
+        this.db
+          .prepare(
+            `DELETE FROM uploads WHERE workspace_id=? AND id=?
+             AND NOT EXISTS (SELECT 1 FROM equipment WHERE workspace_id=? AND (photo_id=? OR receipt_id=?))
+             AND NOT EXISTS (SELECT 1 FROM equipment_images WHERE workspace_id=? AND upload_id=?)
+             AND NOT EXISTS (SELECT 1 FROM users WHERE workspace_id=? AND avatar_id=?)
+             AND NOT EXISTS (SELECT 1 FROM workspaces WHERE id=? AND logo_id=?)`,
+          )
+          .bind(
+            user.workspaceId,
+            uploadId,
+            user.workspaceId,
+            uploadId,
+            uploadId,
+            user.workspaceId,
+            uploadId,
+            user.workspaceId,
+            uploadId,
+            user.workspaceId,
+            uploadId,
+          ),
+      );
+    }
+    const results = await this.db.batch<{ id: string }>(statements);
+    assert(results[2]?.results.length, 404, 'Qurilma topilmadi');
+    if (uploadIds.length) {
+      const { r2Uploads } = await import('./env');
+      const { r2Key } = await import('./image-store');
+      const bucket = r2Uploads();
+      if (bucket) {
+        await Promise.all(
+          uploadIds.map((uploadId) =>
+            bucket.delete(r2Key(user.workspaceId, uploadId)).catch(() => undefined),
+          ),
+        );
+      }
+    }
   }
 
   async organizations(workspaceId: string, query = '') {
@@ -725,7 +815,8 @@ export class D1Repository implements Repository {
   }
 
   async activity(workspaceId: string) {
-    const since = new Date(Date.now() - ACTIVITY_WINDOW_MS).toISOString();
+    await this.purgeExpiredLogsStatement(workspaceId).run();
+    const since = logCutoff();
     const rows = await this.db
       .prepare(
         logSelect +
@@ -777,17 +868,70 @@ export class D1Repository implements Repository {
 
   async deleteWorker(userRef: User, id: string) {
     assert(id !== userRef.id, 400, 'O‘z hisobingizni o‘chira olmaysiz');
-    const now = iso();
-    const [deleted] = await this.db.batch<{ id: string }>([
+    const target = await this.db
+      .prepare(
+        'SELECT id,full_name AS "fullName",role,is_active AS active,avatar_id AS "avatarId" FROM users WHERE workspace_id=? AND id=?',
+      )
+      .bind(userRef.workspaceId, id)
+      .first<{
+        id: string;
+        fullName: string;
+        role: string;
+        active: number;
+        avatarId: string | null;
+      }>();
+    assert(target, 404, 'Xodim topilmadi');
+    const statements: D1PreparedStatement[] = [
       this.db
         .prepare(
-          `UPDATE users SET is_active=0,deleted_at=?,updated_at=?
-           WHERE workspace_id=? AND id=? AND deleted_at IS NULL RETURNING id`,
+          'UPDATE equipment SET created_by_name=coalesce(created_by_name,?),created_by=? WHERE workspace_id=? AND created_by=?',
         )
-        .bind(now, now, userRef.workspaceId, id),
+        .bind(target.fullName, userRef.id, userRef.workspaceId, id),
+      this.db
+        .prepare('UPDATE repair_logs SET actor_id=? WHERE workspace_id=? AND actor_id=?')
+        .bind(userRef.id, userRef.workspaceId, id),
+      this.db
+        .prepare('UPDATE uploads SET owner_id=? WHERE workspace_id=? AND owner_id=?')
+        .bind(userRef.id, userRef.workspaceId, id),
       this.db.prepare('DELETE FROM sessions WHERE user_id=?').bind(id),
-    ]);
-    assert(deleted.results.length, 404, 'Xodim topilmadi');
+      this.db
+        .prepare('DELETE FROM users WHERE workspace_id=? AND id=? RETURNING id')
+        .bind(userRef.workspaceId, id),
+    ];
+    if (target.avatarId) {
+      statements.push(
+        this.db
+          .prepare(
+            `DELETE FROM uploads WHERE workspace_id=? AND id=?
+             AND NOT EXISTS (SELECT 1 FROM equipment WHERE workspace_id=? AND (photo_id=? OR receipt_id=?))
+             AND NOT EXISTS (SELECT 1 FROM equipment_images WHERE workspace_id=? AND upload_id=?)
+             AND NOT EXISTS (SELECT 1 FROM users WHERE workspace_id=? AND avatar_id=?)
+             AND NOT EXISTS (SELECT 1 FROM workspaces WHERE id=? AND logo_id=?)`,
+          )
+          .bind(
+            userRef.workspaceId,
+            target.avatarId,
+            userRef.workspaceId,
+            target.avatarId,
+            target.avatarId,
+            userRef.workspaceId,
+            target.avatarId,
+            userRef.workspaceId,
+            target.avatarId,
+            userRef.workspaceId,
+            target.avatarId,
+          ),
+      );
+    }
+    const results = await this.db.batch<{ id: string }>(statements);
+    assert(results[4]?.results.length, 404, 'Xodim topilmadi');
+    if (target.avatarId) {
+      const { r2Uploads } = await import('./env');
+      const { r2Key } = await import('./image-store');
+      await r2Uploads()
+        ?.delete(r2Key(userRef.workspaceId, target.avatarId))
+        .catch(() => undefined);
+    }
   }
 
   async updateProfile(

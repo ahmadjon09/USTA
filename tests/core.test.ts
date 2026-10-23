@@ -7,7 +7,12 @@ import {
   passwordChangeSchema,
 } from '@/lib/validation';
 import { formatDate, formatTime, weekDay, normalizePhone, publicRecord } from '@/lib/utils';
-import { escPosQr, buildLabel, printBrowserLabelSheet } from '@/lib/client/printer';
+import {
+  escPosQr,
+  buildLabel,
+  printBrowserLabel,
+  printBrowserLabelSheet,
+} from '@/lib/client/printer';
 import { sixMonthsFrom } from '@/lib/server/auth';
 import type { Equipment } from '@/lib/types';
 import { DEFAULT_PREFERENCES } from '@/lib/display-preferences';
@@ -151,12 +156,21 @@ describe('thermal printer formatting', () => {
   });
   it('rejects untrusted label metadata', () =>
     expect(() => buildLabel('000001\nCUT', 'ABC', 'https://example.com')).toThrow());
-  it('includes readable order and short ID in printer output', () => {
-    const bytes = buildLabel('000001', 'A1B2C3', 'https://example.com');
+  it('includes readable order, short ID and custom service center name in printer output', () => {
+    const bytes = buildLabel(
+      '000001',
+      'A1B2C3',
+      'https://example.com',
+      undefined,
+      'native',
+      'Texno Usta Servis',
+    );
+    expect(Buffer.from(bytes).includes(Buffer.from('Texno Usta Servis'))).toBe(true);
+    expect(Buffer.from(bytes).includes(Buffer.from('XOLT SERVICE'))).toBe(false);
     expect(Buffer.from(bytes).includes(Buffer.from('Order #000001'))).toBe(true);
     expect(Buffer.from(bytes).includes(Buffer.from('A1B2C3'))).toBe(true);
   });
-  it('renders A4 label sheets with owner name and phone directly without field labels', async () => {
+  it('renders thermal check and A4 label sheets with workspace name and compact logo next to QR', async () => {
     class MockElement {
       tagName: string;
       id = '';
@@ -210,6 +224,20 @@ describe('thermal printer formatting', () => {
       },
     } as unknown as Window & typeof globalThis;
     try {
+      await printBrowserLabel(
+        { toDataURL: () => 'data:image/png;base64,QR' } as unknown as HTMLCanvasElement,
+        '000036',
+        'UXA341',
+        'Texno Usta Markazi',
+        '/api/images/logo-1',
+      );
+      expect(printed).toBe(true);
+      expect(appendedRoot!.findByTag('h2')[0]?.textContent).toBe('Texno Usta Markazi');
+      expect(appendedRoot!.findByClass('thermal-logo-img')[0]?.src).toBe('/api/images/logo-1');
+      expect(appendedRoot!.findByClass('thermal-qr-img')[0]?.src).toBe('data:image/png;base64,QR');
+
+      printed = false;
+      appendedRoot = null;
       await printBrowserLabelSheet(
         [
           {
@@ -225,10 +253,14 @@ describe('thermal printer formatting', () => {
           client: 'Mijoz',
           phone: 'Telefon raqami',
           scanHint: 'Qurilma holatini ko‘rish uchun skanerlang.',
+          workspaceName: 'Texno Usta Markazi',
+          logoUrl: '/api/images/logo-1',
         },
       );
       expect(printed).toBe(true);
       expect(appendedRoot).not.toBeNull();
+      expect(appendedRoot!.findByTag('strong')[0]?.textContent).toBe('Texno Usta Markazi');
+      expect(appendedRoot!.findByClass('a4-label-logo')[0]?.src).toBe('/api/images/logo-1');
       expect(appendedRoot!.findByTag('dt')).toHaveLength(0);
       expect(appendedRoot!.findByClass('a4-label-owner')[0]?.textContent).toBe('Dilshod Karimov');
       expect(appendedRoot!.findByClass('a4-label-phone')[0]?.textContent).toBe(

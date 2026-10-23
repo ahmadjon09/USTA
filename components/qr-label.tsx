@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { Printer, Bluetooth, Download, ExternalLink, Copy, ShieldCheck } from 'lucide-react';
-import type { Equipment } from '@/lib/types';
+import type { Equipment, Workspace } from '@/lib/types';
 import { useI18n, useToast } from './providers';
 import { Button } from './ui/primitives';
 import {
@@ -13,7 +13,7 @@ import {
 import { errorMessage } from '@/lib/client/api';
 import { readLocal } from '@/lib/client/storage';
 import { copyText } from '@/lib/client/clipboard';
-export function QRLabel({ record }: { record: Equipment }) {
+export function QRLabel({ record, workspace }: { record: Equipment; workspace?: Workspace }) {
   const { t } = useI18n();
   const toast = useToast();
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -50,7 +50,14 @@ export function QRLabel({ record }: { record: Equipment }) {
       setBusy(true);
       await printBluetooth(
         profile,
-        buildLabel(record.orderNumber, record.shortId, url, canvas.current, profile.qrMode),
+        buildLabel(
+          record.orderNumber,
+          record.shortId,
+          url,
+          canvas.current,
+          profile.qrMode,
+          workspace?.name,
+        ),
       );
     } catch (error) {
       if ((error as Error).name !== 'NotFoundError') toast(errorMessage(error), true);
@@ -72,7 +79,19 @@ export function QRLabel({ record }: { record: Equipment }) {
           <canvas ref={canvas} />
         </div>
         <div>
-          <span className="eyebrow">{t('qrLabel')}</span>
+          <div className="qr-brand-badge">
+            {workspace?.logoUrl && (
+              <img
+                src={workspace.logoUrl}
+                alt={workspace.name}
+                className="qr-brand-logo"
+                data-testid="qr-brand-logo"
+              />
+            )}
+            <span className="eyebrow" data-testid="qr-brand-name">
+              {workspace?.name || t('qrLabel')}
+            </span>
+          </div>
           <h3>#{record.orderNumber}</h3>
           <p>{t('qrHint')}</p>
           <div className="qr-small-actions">
@@ -91,7 +110,14 @@ export function QRLabel({ record }: { record: Equipment }) {
         <Button
           variant="secondary"
           onClick={() =>
-            canvas.current && printBrowserLabel(canvas.current, record.orderNumber, record.shortId)
+            canvas.current &&
+            printBrowserLabel(
+              canvas.current,
+              record.orderNumber,
+              record.shortId,
+              workspace?.name,
+              workspace?.logoUrl,
+            )
           }
           disabled={!ready}
         >

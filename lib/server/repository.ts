@@ -18,7 +18,10 @@ import type {
 import { assert } from './errors';
 export interface Repository {
   getWorkspace(id: string): Promise<Workspace>;
-  updateWorkspace(id: string, input: Omit<Workspace, 'id' | 'dataVersion'>): Promise<Workspace>;
+  updateWorkspace(
+    id: string,
+    input: { name: string; city: string; requireHandoverPhoto: boolean; logoId?: string | null },
+  ): Promise<Workspace>;
   userByPhone(phone: string): Promise<UserCredential | null>;
   getUser(id: string): Promise<User | null>;
   session(id: string): Promise<{ user: User; expiresAt: string } | null>;

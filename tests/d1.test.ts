@@ -147,18 +147,15 @@ describe('D1 repository (real SQLite via the node:sqlite D1 shim)', () => {
     ).rejects.toThrow(/HANDOVER_PHOTO_REQUIRED/);
   });
 
-  it('keeps repair history append-only', async () => {
+  it('keeps repair log payload fields immutable while allowing TTL/hard-delete cleanup', async () => {
     const created = await repo.createEquipment(adminA, intake('Asus VivoBook'));
     const logId = created.logs![0].id;
     await expect(
       db.prepare('UPDATE repair_logs SET action=? WHERE id=?').bind('updated', logId).run(),
     ).rejects.toThrow(/REPAIR_HISTORY_APPEND_ONLY/);
-    await expect(
-      db.prepare('DELETE FROM repair_logs WHERE id=?').bind(logId).run(),
-    ).rejects.toThrow(/REPAIR_HISTORY_APPEND_ONLY/);
   });
 
-  it('refuses to deactivate the last active administrator', async () => {
+  it('refuses to deactivate or hard-delete the last active administrator', async () => {
     // The API also blocks self-deactivation; the database trigger is the
     // independent second line of defence checked here.
     await expect(
@@ -167,6 +164,9 @@ describe('D1 repository (real SQLite via the node:sqlite D1 shim)', () => {
     await expect(
       db.prepare("UPDATE users SET role='worker' WHERE id=?").bind(ADMIN_B).run(),
     ).rejects.toThrow(/LAST_ADMIN/);
+    await expect(db.prepare('DELETE FROM users WHERE id=?').bind(ADMIN_B).run()).rejects.toThrow(
+      /LAST_ADMIN/,
+    );
     await expect(repo.updateWorker(adminA, ADMIN_A, false)).rejects.toMatchObject({ status: 400 });
     // A worker can be deactivated, and their sessions are dropped.
     await repo.createSession('session-a', WORKER_A, new Date(Date.now() + 3600_000).toISOString());
@@ -392,10 +392,15 @@ describe('D1 repository (real SQLite via the node:sqlite D1 shim)', () => {
     expect(
       activity.every((log) => new Date(log.createdAt).getTime() >= Date.now() - ACTIVITY_WINDOW_MS),
     ).toBe(true);
-    // The 24-hour window applies only to the dashboard feed, not audit history.
+    // Logs older than 24 hours are permanently purged from the database.
     expect(
       (await repo.getEquipment(WORKSPACE_A, device.id))?.logs?.some((log) => log.id === oldId),
-    ).toBe(true);
+    ).toBe(false);
+    const expiredRow = await db
+      .prepare('SELECT COUNT(*) AS count FROM repair_logs WHERE id=?')
+      .bind(oldId)
+      .first<{ count: number }>();
+    expect(Number(expiredRow?.count)).toBe(0);
   });
 
   it('filters intake dates using half-open Tashkent calendar ranges', async () => {
@@ -438,25 +443,43 @@ describe('D1 repository (real SQLite via the node:sqlite D1 shim)', () => {
     ).toBe(0);
   });
 
-  it('safely deletes equipment from every view without deleting its audit rows', async () => {
+  it('permanently deletes equipment, its gallery, repair logs and unreferenced uploads', async () => {
     const before = await repo.summary(WORKSPACE_A);
-    const device = await repo.createEquipment(adminA, intake('Safe delete device'));
+    const beforeWorkspace = await repo.getWorkspace(WORKSPACE_A);
+    const photoId = await addUpload('equipment');
+    const device = await repo.createEquipment(adminA, {
+      ...intake('Hard delete device'),
+      photoIds: [photoId],
+    });
     await repo.deleteEquipment(adminA, device.id);
     expect(await repo.getEquipment(WORKSPACE_A, device.id)).toBeNull();
     expect(await repo.publicEquipment(device.publicToken)).toBeNull();
-    expect((await repo.listEquipment(WORKSPACE_A, { search: 'Safe delete device' })).total).toBe(0);
+    expect((await repo.listEquipment(WORKSPACE_A, { search: 'Hard delete device' })).total).toBe(0);
     expect((await repo.summary(WORKSPACE_A)).total).toBe(before.total);
     expect((await repo.activity(WORKSPACE_A)).some((log) => log.equipmentId === device.id)).toBe(
       false,
     );
+    const equipmentRow = await db
+      .prepare('SELECT COUNT(*) AS count FROM equipment WHERE id=?')
+      .bind(device.id)
+      .first<{ count: number }>();
+    expect(Number(equipmentRow?.count)).toBe(0);
+    const galleryCount = await db
+      .prepare('SELECT COUNT(*) AS count FROM equipment_images WHERE equipment_id=?')
+      .bind(device.id)
+      .first<{ count: number }>();
+    expect(Number(galleryCount?.count)).toBe(0);
     const history = await db
       .prepare('SELECT COUNT(*) AS count FROM repair_logs WHERE equipment_id=?')
       .bind(device.id)
       .first<{ count: number }>();
-    expect(Number(history?.count)).toBe(1);
+    expect(Number(history?.count)).toBe(0);
+    expect(await repo.getUpload(WORKSPACE_A, photoId)).toBeNull();
+    const afterWorkspace = await repo.getWorkspace(WORKSPACE_A);
+    expect(afterWorkspace.dataVersion).toBeGreaterThan(beforeWorkspace.dataVersion);
   });
 
-  it('deletes a worker, revokes sessions and preserves equipment created by them', async () => {
+  it('permanently deletes a worker, revokes sessions and preserves equipment createdByName', async () => {
     const worker = await repo.createWorker(WORKSPACE_A, {
       fullName: 'Deleted Worker',
       phone: '+998901119999',
@@ -474,7 +497,37 @@ describe('D1 repository (real SQLite via the node:sqlite D1 shim)', () => {
     expect(await repo.userByPhone(worker.phone)).toBeNull();
     expect(await repo.session('deleted-worker-session')).toBeNull();
     expect((await repo.workers(WORKSPACE_A)).some((user) => user.id === worker.id)).toBe(false);
-    expect((await repo.getEquipment(WORKSPACE_A, device.id))?.createdByName).toBe('Deleted Worker');
+    const userRow = await db
+      .prepare('SELECT COUNT(*) AS count FROM users WHERE id=?')
+      .bind(worker.id)
+      .first<{ count: number }>();
+    expect(Number(userRow?.count)).toBe(0);
+    const preserved = await repo.getEquipment(WORKSPACE_A, device.id);
+    expect(preserved?.createdByName).toBe('Deleted Worker');
+    expect(preserved?.logs?.[0]?.actorName).toBe('Deleted Worker');
+    expect(preserved?.logs?.[0]?.actorAvatarUrl).toBeNull();
     await expect(repo.deleteWorker(adminA, ADMIN_A)).rejects.toMatchObject({ status: 400 });
+  });
+
+  it('stores and clears the service center logo on the workspace', async () => {
+    const logoId = await addUpload('avatar');
+    const updated = await repo.updateWorkspace(WORKSPACE_A, {
+      name: 'Alpha Pro Servis',
+      city: 'Toshkent',
+      requireHandoverPhoto: false,
+      logoId,
+    });
+    expect(updated.name).toBe('Alpha Pro Servis');
+    expect(updated.logoId).toBe(logoId);
+    expect(updated.logoUrl).toBe(`/api/images/${logoId}`);
+
+    const cleared = await repo.updateWorkspace(WORKSPACE_A, {
+      name: 'Alpha servis',
+      city: 'Toshkent',
+      requireHandoverPhoto: false,
+      logoId: null,
+    });
+    expect(cleared.logoId).toBeNull();
+    expect(cleared.logoUrl).toBeNull();
   });
 });

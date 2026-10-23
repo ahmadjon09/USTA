@@ -218,6 +218,8 @@ async function seed(): Promise<DemoData> {
       name: 'Xolt servis markazi',
       city: 'Toshkent',
       requireHandoverPhoto: false,
+      logoId: null,
+      logoUrl: null,
       dataVersion: 1,
     },
     users,
@@ -254,9 +256,18 @@ class DemoRepository implements Repository {
   }
   private enrichLog(log: RepairLog): RepairLog {
     const actor = this.data.users.find(
-      (user) => user.workspaceId === this.data.workspace.id && user.fullName === log.actorName,
+      (user) =>
+        user.workspaceId === this.data.workspace.id &&
+        !user.deletedAt &&
+        user.fullName === log.actorName,
     );
-    return { ...log, actorAvatarUrl: actor?.avatarUrl ?? log.actorAvatarUrl ?? null };
+    return { ...log, actorAvatarUrl: actor?.avatarUrl ?? null };
+  }
+  private purgeExpiredLogs() {
+    const since = Date.now() - ACTIVITY_WINDOW_MS;
+    const before = this.data.logs.length;
+    this.data.logs = this.data.logs.filter((log) => new Date(log.createdAt).getTime() >= since);
+    if (this.data.logs.length !== before) this.dirty = true;
   }
   private gallery(ids: string[], workspaceId: string, kind: Upload['kind']) {
     assert(ids.length <= 10 && new Set(ids).size === ids.length, 400, 'Rasmlar ro‘yxati noto‘g‘ri');
@@ -286,13 +297,30 @@ class DemoRepository implements Repository {
   }
   async getWorkspace(id: string) {
     this.inWorkspace(id);
-    return { ...this.data.workspace };
+    const logoId = this.data.workspace.logoId ?? null;
+    const logo = logoId
+      ? this.data.uploads.find((u) => u.workspaceId === id && u.id === logoId)
+      : null;
+    return {
+      ...this.data.workspace,
+      logoId,
+      logoUrl: logo ? (logo.path ?? logo.url) : (this.data.workspace.logoUrl ?? null),
+    };
   }
-  async updateWorkspace(id: string, input: Omit<Workspace, 'id' | 'dataVersion'>) {
+  async updateWorkspace(
+    id: string,
+    input: { name: string; city: string; requireHandoverPhoto: boolean; logoId?: string | null },
+  ) {
     this.inWorkspace(id);
-    Object.assign(this.data.workspace, input);
+    const { logoId, ...fields } = input;
+    Object.assign(this.data.workspace, fields);
+    if (logoId !== undefined) {
+      const image = this.upload(logoId, id, 'avatar');
+      this.data.workspace.logoId = logoId ?? null;
+      this.data.workspace.logoUrl = image ? (image.path ?? image.url) : null;
+    }
     this.changed();
-    return { ...this.data.workspace };
+    return this.getWorkspace(id);
   }
   async userByPhone(phone: string) {
     return this.data.users.find((u) => u.phone === phone && !u.deletedAt) ?? null;
@@ -360,6 +388,7 @@ class DemoRepository implements Repository {
   }
   async getEquipment(workspaceId: string, id: string) {
     this.inWorkspace(workspaceId);
+    this.purgeExpiredLogs();
     const e = this.data.equipment.find((e) => e.id === id && !e.deletedAt);
     if (!e) return null;
     return {
@@ -429,6 +458,7 @@ class DemoRepository implements Repository {
       createdByName: user.fullName,
     };
     this.data.equipment.push(e);
+    this.purgeExpiredLogs();
     this.log(user, e, 'created', null, {});
     this.changed();
     return this.enrich(e);
@@ -519,6 +549,7 @@ class DemoRepository implements Repository {
         )
         .map(([k, v]) => [k, { from: before[k as keyof Equipment], to: v }]),
     );
+    this.purgeExpiredLogs();
     this.log(
       user,
       e,
@@ -531,11 +562,32 @@ class DemoRepository implements Repository {
   }
   async deleteEquipment(user: User, id: string) {
     this.inWorkspace(user.workspaceId);
-    const equipment = this.data.equipment.find((e) => e.id === id && !e.deletedAt);
-    assert(equipment, 404, 'Qurilma topilmadi');
-    equipment.deletedAt = new Date().toISOString();
-    equipment.updatedAt = equipment.deletedAt;
-    equipment.version++;
+    const index = this.data.equipment.findIndex((e) => e.id === id && !e.deletedAt);
+    assert(index !== -1, 404, 'Qurilma topilmadi');
+    const [removed] = this.data.equipment.splice(index, 1);
+    this.data.logs = this.data.logs.filter((l) => l.equipmentId !== id);
+    const candidateUploadIds = new Set(
+      [
+        removed.photoId,
+        removed.receiptId,
+        ...(removed.photos ?? []).map((p) => p.id),
+        ...(removed.receipts ?? []).map((r) => r.id),
+      ].filter((v): v is string => !!v),
+    );
+    if (candidateUploadIds.size) {
+      this.data.uploads = this.data.uploads.filter(
+        (u) =>
+          !candidateUploadIds.has(u.id) ||
+          this.data.workspace.logoId === u.id ||
+          this.data.equipment.some(
+            (e) =>
+              e.photoId === u.id ||
+              e.receiptId === u.id ||
+              e.photos?.some((p) => p.id === u.id) ||
+              e.receipts?.some((r) => r.id === u.id),
+          ),
+      );
+    }
     this.changed();
   }
   async organizations(workspaceId: string, query = '') {
@@ -606,6 +658,7 @@ class DemoRepository implements Repository {
   }
   async activity(workspaceId: string) {
     this.inWorkspace(workspaceId);
+    this.purgeExpiredLogs();
     const since = Date.now() - ACTIVITY_WINDOW_MS;
     return this.data.logs
       .filter(
@@ -655,8 +708,9 @@ class DemoRepository implements Repository {
   async deleteWorker(user: User, id: string) {
     this.inWorkspace(user.workspaceId);
     assert(id !== user.id, 400, 'O‘z hisobingizni o‘chira olmaysiz');
-    const worker = this.data.users.find((u) => u.id === id && !u.deletedAt);
-    assert(worker, 404, 'Xodim topilmadi');
+    const index = this.data.users.findIndex((u) => u.id === id && !u.deletedAt);
+    assert(index !== -1, 404, 'Xodim topilmadi');
+    const worker = this.data.users[index];
     if (worker.role === 'admin' && worker.active)
       assert(
         this.data.users.some((u) => u.id !== id && !u.deletedAt && u.role === 'admin' && u.active),
@@ -664,8 +718,7 @@ class DemoRepository implements Repository {
         'Oxirgi administratorni o‘chirish mumkin emas',
         'LAST_ADMIN',
       );
-    worker.active = false;
-    worker.deletedAt = new Date().toISOString();
+    this.data.users.splice(index, 1);
     this.data.sessions = this.data.sessions.filter((session) => session.userId !== id);
     this.changed();
   }
