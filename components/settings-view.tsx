@@ -35,9 +35,11 @@ import { readLocal, writeLocal } from '@/lib/client/storage';
 import {
   LABEL_ORIENTATION_KEY,
   LABEL_ORIENTATION_OPTIONS,
+  LABEL_ROTATION_FIX,
   printLabelTest,
   readLabelOrientation,
   type LabelOrientation,
+  type LabelRotationResult,
 } from '@/lib/client/printer';
 import { useLocationParams, updateQuery } from '@/lib/client/navigation';
 import { useI18n, useToast, usePreferences } from './providers';
@@ -135,7 +137,8 @@ export function SettingsView({
   const [service, setService] = useState(''),
     [characteristic, setCharacteristic] = useState(''),
     [mode, setMode] = useState('native'),
-    [orientation, setOrientation] = useState<LabelOrientation>('horizontal');
+    [orientation, setOrientation] = useState<LabelOrientation>('horizontal'),
+    [calibrating, setCalibrating] = useState(false);
   useEffect(() => setOrientation(readLabelOrientation()), []);
   useEffect(() => {
     try {
@@ -722,18 +725,63 @@ export function SettingsView({
                 <li>{t('printSetup4')}</li>
               </ul>
               <p className="print-setup-source">{t('printSetupMore')}</p>
-              <Button
-                variant="secondary"
-                data-testid="print-label-test"
-                onClick={() => {
-                  const option = LABEL_ORIENTATION_OPTIONS.find((o) => o.value === orientation);
-                  toast(t('printTestDone'));
-                  void printLabelTest(orientation, option ? t(option.key) : orientation);
-                }}
-              >
-                <Printer size={15} />
-                {t('printTest')}
-              </Button>
+              {/* Two-click calibration: print, say how it came out, done. The
+                  app then pre-rotates the label by the same amount in the
+                  opposite direction, so the sticker prints upright. */}
+              <div className="print-calibrator" data-testid="print-calibrator">
+                <Button
+                  variant="secondary"
+                  data-testid="print-label-test"
+                  onClick={() => {
+                    const option = LABEL_ORIENTATION_OPTIONS.find((o) => o.value === orientation);
+                    setCalibrating(true);
+                    toast(t('printTestDone'));
+                    void printLabelTest(orientation, option ? t(option.key) : orientation);
+                  }}
+                >
+                  <Printer size={15} />
+                  {t('printTest')}
+                </Button>
+                {calibrating && (
+                  <div className="print-calibrator-ask">
+                    <p>{t('calibrationAsk')}</p>
+                    <div className="print-calibrator-options">
+                      {(
+                        [
+                          ['upright', 'calibrateUpright'],
+                          ['ccw', 'calibrateLeft'],
+                          ['cw', 'calibrateRight'],
+                          ['flip', 'calibrateFlip'],
+                        ] as [LabelRotationResult, string][]
+                      ).map(([result, key]) => (
+                        <button
+                          key={result}
+                          type="button"
+                          data-testid={`calibrate-${result}`}
+                          onClick={() => {
+                            const next = LABEL_ROTATION_FIX[result];
+                            setOrientation(next);
+                            writeLocal(LABEL_ORIENTATION_KEY, next);
+                            setCalibrating(false);
+                            toast(t('calibrationSaved'));
+                          }}
+                        >
+                          {t(key)}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+                <p className="print-calibrator-current">
+                  {t('currentOrientation')}:{' '}
+                  <b>
+                    {t(
+                      LABEL_ORIENTATION_OPTIONS.find((o) => o.value === orientation)?.key ??
+                        'labelOrientationHorizontal',
+                    )}
+                  </b>
+                </p>
+              </div>
             </div>
             <div className="settings-save">
               <Button onClick={savePrinter}>

@@ -248,3 +248,19 @@ test('label orientation setting switches the pre-rotated variant and is remember
   await page.getByTestId('label-orientation').selectOption('horizontal');
   await expect(page.getByTestId('label-orientation')).toHaveValue('horizontal');
 });
+
+test('the two-click calibrator stores the orientation that cancels the rotation', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    window.print = () => {};
+  });
+  await page.goto('/?view=settings&tab=printer');
+  // Print the test sticker, then answer how it came out.
+  await page.getByTestId('print-label-test').click();
+  await expect(page.getByTestId('print-calibrator')).toContainText('qanday chiqdi');
+  await page.getByTestId('calibrate-ccw').click();
+  await expect(page.getByTestId('label-orientation')).toHaveValue('vertical');
+  await page.reload();
+  await expect(page.getByTestId('label-orientation')).toHaveValue('vertical');
+});
