@@ -6,6 +6,36 @@ yozuvlarni qidiring.
 
 ---
 
+## 0. Muhim: matn endi 50 × 30 mm maydonda chop etiladi
+
+Yorliq o'lchami 58 × 40 mm bo'lib qoladi, lekin **chop etiladigan mazmun
+50 × 30 mm** — har tomondan **4 mm** (yon) va **5 mm** (tepa/past) bo'sh joy
+qoladi. Bu nima uchun kerak:
+
+- printer yorliqni 2–4 mm surib yuborsa ham matn chetga chiqmaydi;
+- drayver sahifani bir oz siljitsa ham **hech narsa kesilmaydi**;
+- mazmun keyingi yorliqqa o'tib ketmaydi — sahifa o'lchami o'zgarmaydi.
+
+Shu sababli matn va QR o'lchamlari kichraytirildi (QR 15 mm, matn 4.6–7.2 pt),
+lekin barchasi to'liq o'qiladi.
+
+## 0.1. Avtomatik kalibrovka — 2 klik
+
+**Настройки → Printer → «Sinov yorlig'ini chop etish (50×30)»**
+
+Chiqan yorliqda **↑ strelka** bor. U qayerga qaraganiga qarab tugmani bosing:
+
+| Yorliq qanday chiqdi                 | Tugma                | Nima bo'ladi               |
+| ------------------------------------ | -------------------- | -------------------------- |
+| Tik, strelka tepaga                  | **«Tik chiqdi ✓»**   | Standart rejim qoladi      |
+| Strelka **chapga** (matn yonboshlab) | **«← Chapga yotdi»** | 90° kompensatsiya yoqiladi |
+| Strelka **o'ngga**                   | **«Yotdi →»**        | 270° kompensatsiya         |
+| Strelka **pastga** (teskari)         | **«Teskari chiqdi»** | 180° kompensatsiya         |
+
+Tanlov shu qurilmada saqlanadi va barcha keyingi chop etishlarda qo'llanadi.
+Ya'ni drayver yoki brauzer qanday burab yuborishidan qat'i nazar, yorliq
+**tik** chiqadi — hech narsani qo'lda hisoblash shart emas.
+
 ## 1. Nega yorliq yonboshlab chiqadi va ikkinchi yorliqqa o'tadi
 
 Ikkita mustaqil sabab bor — ikkalasi birgalikda rasmda ko'rgan holatni beradi.

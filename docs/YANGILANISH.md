@@ -1,3 +1,37 @@
+# xolt · 1.9 — 50×30 mm xavfsiz maydon va 2 klikli kalibrovka
+
+2026-10-23.
+
+Chop etishdagi barcha yo'riqnomalar bajarilgandan keyin ham yorliq 90° burilib
+chiqdi. Sabab brauzer/drayver tomonda bo'lgani uchun endi yechim ikki qismga
+bo'lindi.
+
+## 1. Matn 50 × 30 mm maydonda
+
+Yorliqning jismoniy o'lchami **58 × 40 mm** bo'lib qoladi, sahifa ham shunday
+(`@page`). Lekin chop etiladigan mazmun **50 × 30 mm**:
+
+- yonlarda **4 mm**, tepa/pastda **5 mm** bo'sh joy;
+- printer 2–4 mm surib yuborsa ham matn chetga chiqmaydi, kesilmaydi;
+- sahifa balandligi o'zgarmagani uchun ikkinchi yorliqqa o'tmaydi.
+
+QR 15 mm, matn 4.6–7.2 pt — barchasi to'liq o'qiladi.
+
+## 2. Ikki klikli kalibrovka
+
+`Настройки → Printer → «Sinov yorlig'ini chop etish (50×30)»` — yorliqda
+**↑ strelka** chiqadi. U qayerga qaraganiga qarab bitta tugma bosiladi:
+
+| Natija       | Tugma            | Yoqiladigan rejim  |
+| ------------ | ---------------- | ------------------ |
+| Tik          | «Tik chiqdi ✓»   | burilmasdan        |
+| Chapga yotdi | «← Chapga yotdi» | 90° kompensatsiya  |
+| O'ngga yotdi | «Yotdi →»        | 270° kompensatsiya |
+| Teskari      | «Teskari chiqdi» | 180° kompensatsiya |
+
+Tanlov qurilmada saqlanadi va keyingi barcha chop etishlarga qo'llanadi —
+qaysi tomonga burilsa ham yorliq tik chiqadi.
+
 # xolt · 1.8 — «Книжная» drayveri uchun portret rejim va sinov yorlig‘i
 
 2026-10-23.

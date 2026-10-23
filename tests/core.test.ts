@@ -14,6 +14,9 @@ import {
   printBrowserLabelSheet,
   printLabelTest,
   LABEL_PAGE_BOX,
+  LABEL_ROTATION_FIX,
+  LABEL_SAFE_WIDTH_MM,
+  LABEL_SAFE_HEIGHT_MM,
 } from '@/lib/client/printer';
 import { sixMonthsFrom } from '@/lib/server/auth';
 import type { Equipment } from '@/lib/types';
@@ -395,7 +398,13 @@ describe('thermal printer formatting', () => {
       }
       return { appendedRoot: state.root as MockElement | null, bodyClasses };
     };
-    for (const orientation of ['vertical', 'vertical-reverse', 'portrait', 'portrait-reverse']) {
+    for (const orientation of [
+      'vertical',
+      'vertical-reverse',
+      'upside-down',
+      'portrait',
+      'portrait-reverse',
+    ]) {
       const { appendedRoot, bodyClasses } = await render(orientation);
       expect(appendedRoot!.dataset.orientation).toBe(orientation);
       expect(bodyClasses).toContain(`label-orientation-${orientation}`);
@@ -404,10 +413,27 @@ describe('thermal printer formatting', () => {
       expect(appendedRoot!.findByClass('print-label')).toHaveLength(1);
     }
   });
+  it('keeps the printed content inside a 50 × 30 mm safe area on a 58 × 40 sticker', () => {
+    // 4 mm of slack on the sides and 5 mm top/bottom absorbs feed error, so a
+    // shifted page still prints one complete label instead of clipping text.
+    expect(LABEL_SAFE_WIDTH_MM).toBe(50);
+    expect(LABEL_SAFE_HEIGHT_MM).toBe(30);
+    expect(LABEL_SAFE_WIDTH_MM).toBeLessThan(58);
+    expect(LABEL_SAFE_HEIGHT_MM).toBeLessThan(40);
+  });
+  it('maps how the sticker came out to the layout that fixes the rotation', () => {
+    // The browser or driver may turn the page; pre-rotating the content the
+    // other way cancels it. This is what the two-click calibrator uses.
+    expect(LABEL_ROTATION_FIX.upright).toBe('horizontal');
+    expect(LABEL_ROTATION_FIX.cw).toBe('vertical-reverse');
+    expect(LABEL_ROTATION_FIX.ccw).toBe('vertical');
+    expect(LABEL_ROTATION_FIX.flip).toBe('upside-down');
+  });
   it('requests a matching @page box for each orientation', () => {
     // 58 × 40 stickers are asked for directly; the portrait modes hand the
     // driver a 40 × 58 page so its own 90° rotation still yields a label.
     expect(LABEL_PAGE_BOX.horizontal).toEqual({ width: 58, height: 40 });
+    expect(LABEL_PAGE_BOX['upside-down']).toEqual({ width: 58, height: 40 });
     expect(LABEL_PAGE_BOX.vertical).toEqual({ width: 58, height: 40 });
     expect(LABEL_PAGE_BOX['vertical-reverse']).toEqual({ width: 58, height: 40 });
     expect(LABEL_PAGE_BOX.portrait).toEqual({ width: 40, height: 58 });
@@ -476,7 +502,9 @@ describe('thermal printer formatting', () => {
     const card = appendedRoot!.children[0];
     expect(card.className).toContain('print-label-test');
     expect(appendedRoot!.findByClass('print-label-page')).toHaveLength(1);
-    expect(appendedRoot!.allText()).toContain('58 × 40 mm');
+    expect(appendedRoot!.allText()).toContain('50 × 30 mm');
+    // The arrow tells the user which way is up when the page is turned.
+    expect(appendedRoot!.allText()).toContain('↑');
     expect(appendedRoot!.allText()).toContain('Vertikal — 90°');
     expect(bodyClasses).toContain('label-orientation-vertical');
   });

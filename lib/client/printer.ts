@@ -173,6 +173,13 @@ export async function printBluetooth(profile: PrinterProfile, data: Uint8Array) 
 /** Physical label size: one 58 × 40 mm sticker per printed page. */
 export const LABEL_PAGE_WIDTH_MM = 58;
 export const LABEL_PAGE_HEIGHT_MM = 40;
+/**
+ * The printed content stays inside 50 × 30 mm even though the sticker is
+ * 58 × 40 mm. The 4 mm / 5 mm border absorbs feed error and driver offsets,
+ * so nothing is clipped at the sticker edge or spills onto the next label.
+ */
+export const LABEL_SAFE_WIDTH_MM = 50;
+export const LABEL_SAFE_HEIGHT_MM = 30;
 
 /**
  * Which way the label content is laid out inside the 58 × 40 mm page.
@@ -183,6 +190,7 @@ export const LABEL_PAGE_HEIGHT_MM = 40;
  */
 export type LabelOrientation =
   | 'horizontal'
+  | 'upside-down'
   | 'vertical'
   | 'vertical-reverse'
   | 'portrait'
@@ -190,17 +198,33 @@ export type LabelOrientation =
 export const LABEL_ORIENTATION_KEY = 'xolt-label-orientation';
 export const LABEL_ORIENTATION_OPTIONS: { value: LabelOrientation; key: string }[] = [
   { value: 'horizontal', key: 'labelOrientationHorizontal' },
+  { value: 'vertical-reverse', key: 'labelOrientationVerticalReverse' },
+  { value: 'vertical', key: 'labelOrientationVertical' },
+  { value: 'upside-down', key: 'labelOrientationUpsideDown' },
   { value: 'portrait', key: 'labelOrientationPortrait' },
   { value: 'portrait-reverse', key: 'labelOrientationPortraitReverse' },
-  { value: 'vertical', key: 'labelOrientationVertical' },
-  { value: 'vertical-reverse', key: 'labelOrientationVerticalReverse' },
 ];
 const ORIENTATION_CLASS: Record<LabelOrientation, string> = {
   horizontal: 'label-orientation-horizontal',
+  'upside-down': 'label-orientation-upside-down',
   vertical: 'label-orientation-vertical',
   'vertical-reverse': 'label-orientation-vertical-reverse',
   portrait: 'label-orientation-portrait',
   'portrait-reverse': 'label-orientation-portrait-reverse',
+};
+
+/**
+ * How the test sticker came out → which layout compensates for it.
+ * The browser (or the driver) is rotating the page; pre-rotating the content
+ * by the same amount in the opposite direction puts the label back upright.
+ */
+export type LabelRotationResult = 'upright' | 'cw' | 'ccw' | 'flip';
+export const LABEL_ROTATION_FIX: Record<LabelRotationResult, LabelOrientation> = {
+  upright: 'horizontal',
+  // The text came out turned clockwise, so turn it counter-clockwise here.
+  cw: 'vertical-reverse',
+  ccw: 'vertical',
+  flip: 'upside-down',
 };
 
 /**
@@ -211,6 +235,7 @@ const ORIENTATION_CLASS: Record<LabelOrientation, string> = {
  */
 export const LABEL_PAGE_BOX: Record<LabelOrientation, { width: number; height: number }> = {
   horizontal: { width: LABEL_PAGE_WIDTH_MM, height: LABEL_PAGE_HEIGHT_MM },
+  'upside-down': { width: LABEL_PAGE_WIDTH_MM, height: LABEL_PAGE_HEIGHT_MM },
   vertical: { width: LABEL_PAGE_WIDTH_MM, height: LABEL_PAGE_HEIGHT_MM },
   'vertical-reverse': { width: LABEL_PAGE_WIDTH_MM, height: LABEL_PAGE_HEIGHT_MM },
   portrait: { width: LABEL_PAGE_HEIGHT_MM, height: LABEL_PAGE_WIDTH_MM },
@@ -467,9 +492,15 @@ export async function printLabelTest(orientation: LabelOrientation, label: strin
   card.className = 'print-label print-label-test';
   const frame = document.createElement('div');
   frame.className = 'print-label-test-frame';
+  // An arrow shows which way is "up": if it does not point to the top of the
+  // sticker, the page is being rotated somewhere (browser or driver) and the
+  // matching orientation mode is the fix.
+  const arrow = document.createElement('span');
+  arrow.className = 'print-label-test-arrow';
+  arrow.textContent = '↑';
   const size = document.createElement('strong');
   size.className = 'print-label-test-size';
-  size.textContent = `${LABEL_PAGE_WIDTH_MM} × ${LABEL_PAGE_HEIGHT_MM} mm`;
+  size.textContent = `${LABEL_SAFE_WIDTH_MM} × ${LABEL_SAFE_HEIGHT_MM} mm`;
   const mode = document.createElement('span');
   mode.className = 'print-label-test-mode';
   mode.textContent = label;
@@ -481,7 +512,7 @@ export async function printLabelTest(orientation: LabelOrientation, label: strin
   const note = document.createElement('small');
   note.className = 'print-label-test-note';
   note.textContent = 'Sinov yorlig‘i · XOLT';
-  frame.append(size, mode, ruler, note);
+  frame.append(arrow, size, mode, ruler, note);
   card.append(frame);
   root.append(card);
   await finishPrint(root, 'label-print-root', [], orientation);
