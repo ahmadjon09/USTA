@@ -36,6 +36,7 @@ export interface Repository {
   publicPhotoUpload(token: string): Promise<Upload | null>;
   createEquipment(user: User, input: EquipmentInput): Promise<Equipment>;
   updateEquipment(user: User, id: string, input: EquipmentUpdate): Promise<Equipment>;
+  deleteEquipment(user: User, id: string): Promise<void>;
   organizations(workspaceId: string, query?: string): Promise<Organization[]>;
   renameOrganization(workspaceId: string, id: string, name: string): Promise<void>;
   phoneSuggestions(workspaceId: string, query: string): Promise<string[]>;
@@ -47,6 +48,7 @@ export interface Repository {
     input: { fullName: string; phone: string; role: 'admin' | 'worker'; passwordHash: string },
   ): Promise<User>;
   updateWorker(user: User, id: string, active: boolean): Promise<void>;
+  deleteWorker(user: User, id: string): Promise<void>;
   updateProfile(
     user: User,
     input: { fullName: string; phone: string; avatarId?: string | null },

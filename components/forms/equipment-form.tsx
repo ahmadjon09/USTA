@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useState, type FormEvent } from 'react';
 import { ChevronRight, Info } from 'lucide-react';
-import type { Equipment, EquipmentInput } from '@/lib/types';
+import type { Equipment, EquipmentImage, EquipmentInput } from '@/lib/types';
 import { api, ApiError, errorMessage } from '@/lib/client/api';
 import { useI18n, useToast } from '../providers';
 import { Button, Field } from '../ui/primitives';
@@ -32,8 +32,12 @@ export function EquipmentForm({
     issue: record?.issue ?? '',
     photoId: record?.photoId ?? null,
   });
-  const [photo, setPhoto] = useState(
-      record?.photoId && record.photoUrl ? { id: record.photoId, url: record.photoUrl } : null,
+  const [photos, setPhotos] = useState<EquipmentImage[]>(
+      record?.photos?.length
+        ? record.photos
+        : record?.photoId && record.photoUrl
+          ? [{ id: record.photoId, url: record.photoUrl }]
+          : [],
     ),
     [phones, setPhones] = useState<string[]>([]);
   useEffect(() => {
@@ -72,7 +76,8 @@ export function EquipmentForm({
     try {
       const body = {
         ...values,
-        photoId: photo?.id ?? null,
+        photoId: photos[0]?.id ?? null,
+        photoIds: photos.map((photo) => photo.id),
         ...(record ? { version: record.version } : {}),
       };
       const saved = await api<Equipment>(
@@ -161,7 +166,7 @@ export function EquipmentForm({
           />
         </Field>
         <Field label={t('devicePhoto')} optional={t('optional')}>
-          <UploadField value={photo} onChange={setPhoto} onBusy={setUploading} />
+          <UploadField value={photos} onChange={setPhotos} onBusy={setUploading} />
         </Field>
         {error && (
           <p className="form-error" role="alert">

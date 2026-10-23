@@ -1,0 +1,154 @@
+import { test, expect } from '@playwright/test';
+import { readFile, writeFile } from 'node:fs/promises';
+
+const origin = { Origin: 'http://localhost:3000' };
+let backup: string;
+
+test.beforeAll(async ({ request }) => {
+  await request.get('/');
+  backup = await readFile('.data/demo.json', 'utf8');
+});
+test.afterAll(async () => {
+  if (backup) await writeFile('.data/demo.json', backup);
+});
+
+test('uploads multiple intake and handover photos, views them without a file chooser, and deletes the device', async ({
+  page,
+  request,
+}) => {
+  const image = await readFile('public/icons/icon-192.png');
+  await page.goto('/?modal=add');
+  const dialog = page.getByRole('dialog');
+  const files = [
+    { name: 'first.png', mimeType: 'image/png', buffer: image },
+    { name: 'second.png', mimeType: 'image/png', buffer: image },
+  ];
+  await dialog.locator('.upload-field input[type=file]').setInputFiles(files);
+  await expect(dialog.locator('.upload-preview')).toHaveCount(2, { timeout: 30000 });
+
+  let fileChooserOpened = false;
+  const onFileChooser = () => {
+    fileChooserOpened = true;
+  };
+  page.on('filechooser', onFileChooser);
+  await dialog.locator('.upload-preview-view').first().click();
+  await expect(page.locator('.image-viewer-overlay')).toBeVisible();
+  expect(fileChooserOpened).toBe(false);
+  await page.locator('.image-viewer-close').click();
+  page.off('filechooser', onFileChooser);
+
+  await dialog.getByPlaceholder('Masalan, Samsung Galaxy A54').fill('QA multi photo');
+  await dialog.getByPlaceholder('Qurilmaning seriya raqami').fill('QA-MULTI-1');
+  await dialog.getByPlaceholder('Ism va familiya').fill('QA Multi Owner');
+  await dialog.getByPlaceholder('+998 90 123 45 67').fill('+998901110044');
+  await dialog.getByRole('button', { name: 'Qabul qilish', exact: true }).click();
+  await expect(page).toHaveURL(/modal=equipment/);
+  const id = new URL(page.url()).searchParams.get('id');
+  let device = await (await request.get('/api/equipment/' + id)).json();
+  expect(device.photos).toHaveLength(2);
+  await expect(dialog.locator('.detail-additional-photos img')).toHaveCount(1);
+
+  await dialog.getByRole('checkbox', { name: /Egasiga topshirildi/ }).check();
+  await dialog.locator('.handover-field input[type=file]').setInputFiles(files);
+  await expect(dialog.locator('.handover-field .upload-preview')).toHaveCount(2, {
+    timeout: 30000,
+  });
+  await dialog.locator('.handover-field .upload-preview-view').first().click();
+  await expect(page.locator('.image-viewer-overlay')).toBeVisible();
+  await page.locator('.image-viewer-close').click();
+  await dialog.getByRole('button', { name: 'Holatni saqlash' }).click();
+  await expect(dialog.locator('.status-badge').first()).toHaveText('Topshirilgan');
+  device = await (await request.get('/api/equipment/' + id)).json();
+  expect(device.receipts).toHaveLength(2);
+
+  await dialog.getByRole('button', { name: 'Qurilmani o‘chirish' }).click();
+  await dialog.getByRole('button', { name: 'O‘chirish', exact: true }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  expect((await request.get('/api/equipment/' + id)).status()).toBe(404);
+});
+
+test('filters devices by intake date and deletes a team member', async ({ page, request }) => {
+  const suffix = String(Date.now()).slice(-7);
+  const created = await request.post('/api/equipment', {
+    headers: origin,
+    data: {
+      name: 'QA date filter',
+      serialNumber: 'QA-DATE-1',
+      ownerName: 'QA Date Owner',
+      phone: '+998901110055',
+      organizationName: '',
+      issue: '',
+      photoId: null,
+    },
+  });
+  expect(created.status()).toBe(201);
+  await page.goto('/?view=equipment');
+  await page.getByRole('textbox', { name: 'Qidirish' }).fill('QA date filter');
+  await expect(page.getByText('QA date filter').first()).toBeVisible();
+  const filters = page.getByRole('button', { name: 'Saralash', exact: true });
+  await filters.click();
+  await page.getByRole('button', { name: 'Bugun qo‘shilganlar' }).click();
+  await expect(page.getByText('QA date filter').first()).toBeVisible();
+  await filters.click();
+  await page.getByRole('button', { name: 'Kecha qo‘shilganlar' }).click();
+  await expect(page.getByText('Hech narsa topilmadi')).toBeVisible();
+  await filters.click();
+  await page.getByRole('button', { name: 'Shu oy qo‘shilganlar' }).click();
+  await expect(page.getByText('QA date filter').first()).toBeVisible();
+
+  const workerName = 'QA Delete Worker';
+  const worker = await request.post('/api/workers', {
+    headers: origin,
+    data: {
+      fullName: workerName,
+      phone: `+99899${suffix}`,
+      password: 'WorkerPassword2026!',
+      role: 'worker',
+    },
+  });
+  expect(worker.status()).toBe(201);
+  await page.goto('/?view=team');
+  const card = page.locator('.team-card').filter({ hasText: workerName });
+  await card.getByRole('button', { name: `Xodimni o‘chirish: ${workerName}` }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'O‘chirish', exact: true }).click();
+  await expect(card).toHaveCount(0);
+});
+
+test('shows actor avatars in recent activity and notifications', async ({ page, request }) => {
+  const me = await (await request.get('/api/me')).json();
+  const image = await readFile('public/icons/icon-192.png');
+  const uploaded = await request.post('/api/uploads', {
+    headers: origin,
+    multipart: {
+      kind: 'avatar',
+      image: { name: 'avatar.png', mimeType: 'image/png', buffer: image },
+    },
+  });
+  const avatar = await uploaded.json();
+  expect(
+    (
+      await request.patch('/api/me', {
+        headers: origin,
+        data: { fullName: me.fullName, phone: me.phone, avatarId: avatar.id },
+      })
+    ).status(),
+  ).toBe(200);
+  await request.post('/api/equipment', {
+    headers: origin,
+    data: {
+      name: 'QA avatar activity',
+      serialNumber: 'QA-AVATAR-1',
+      ownerName: 'QA Avatar Owner',
+      phone: '+998901110066',
+      organizationName: '',
+      issue: '',
+      photoId: null,
+    },
+  });
+  await page.goto('/');
+  const activity = page.locator('.bottom-activity-panel .activity-item').first();
+  await expect(activity.locator(`img[alt="${me.fullName}"]`)).toBeVisible();
+  await page.getByRole('button', { name: 'Bildirishnomalar' }).click();
+  const notification = page.getByRole('dialog').locator('.activity-item').first();
+  await expect(notification.locator(`img[alt="${me.fullName}"]`)).toBeVisible();
+});

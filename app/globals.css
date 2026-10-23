@@ -5398,3 +5398,220 @@ html {
   padding: 0 60px;
   pointer-events: none;
 }
+
+/* Intake date filters and 24-hour activity context. */
+.dropdown-menu.sort-menu {
+  min-width: 205px;
+}
+.dropdown-label {
+  display: block;
+  padding: 7px 10px 4px;
+  color: #8a9382;
+  font-size: calc(9px * var(--text-scale, 1));
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.dropdown-separator {
+  height: 1px;
+  margin: 5px 4px;
+  background: #edf1e7;
+}
+.activity-panel-actions {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.notification-window {
+  margin: -5px 0 5px;
+  color: #7a8472;
+  font-size: calc(10px * var(--text-scale, 1));
+}
+
+/* Team deletion stays visible but secondary to account activation. */
+.team-member-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 9px;
+}
+.team-member-actions button,
+.team-footer .team-delete {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.team-footer .team-delete {
+  color: #a06f63;
+}
+.team-footer .team-delete:hover {
+  color: #875044;
+}
+
+/* Multi-photo picker. Only the explicit add button activates the file input;
+   preview and remove buttons stop the wrapping form label's default action. */
+.upload-field.has-images {
+  display: block;
+  min-height: 0;
+  padding: 10px;
+}
+.upload-preview-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(88px, 1fr));
+  gap: 10px;
+  width: 100%;
+}
+.upload-preview {
+  position: relative;
+  min-width: 0;
+  aspect-ratio: 1;
+}
+.upload-preview-view {
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid #e1e9d6;
+  border-radius: 7px;
+  background: #f3f7ed;
+}
+.upload-preview-view img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  cursor: zoom-in;
+  transition: transform 0.16s ease;
+}
+.upload-preview-view:hover img {
+  transform: scale(1.035);
+}
+.upload-preview-remove {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  z-index: 1;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  color: #fff;
+  background: rgba(48, 56, 43, 0.72);
+  box-shadow: 0 1px 5px rgba(25, 33, 20, 0.18);
+}
+.upload-preview-remove:hover {
+  background: rgba(139, 75, 60, 0.9);
+}
+.upload-preview-broken {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  color: #9a7568;
+}
+.upload-add-more {
+  display: flex;
+  min-height: 88px;
+  aspect-ratio: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 8px;
+  border: 1px dashed #cfddbd;
+  border-radius: 7px;
+  color: #6b7d5f;
+  background: rgba(255, 255, 255, 0.64);
+  text-align: center;
+}
+.upload-add-more:hover {
+  border-color: #a9c68b;
+  background: #f5faed;
+}
+.upload-add-more span {
+  font-size: calc(9px * var(--text-scale, 1));
+  line-height: 1.35;
+}
+.upload-add-more small {
+  color: #8a9481;
+  font-size: calc(8px * var(--text-scale, 1));
+}
+
+/* Additional intake photos and destructive confirmation in the detail drawer. */
+.detail-additional-photos {
+  margin: -8px 0 19px;
+}
+.detail-additional-photos > span {
+  display: block;
+  margin-bottom: 8px;
+  color: #7a8571;
+  font-size: calc(9px * var(--text-scale, 1));
+}
+.detail-additional-photos > div {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding-bottom: 3px;
+}
+.detail-additional-photos button {
+  width: 52px;
+  height: 52px;
+  flex: 0 0 52px;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid #e0e9d4;
+  border-radius: 7px;
+  background: #f5f8ef;
+}
+.detail-additional-photos img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  cursor: zoom-in;
+}
+.detail-tabs .detail-delete {
+  margin-left: -10px;
+  color: #a37467;
+}
+.detail-tabs .detail-delete:hover {
+  color: #874f43;
+}
+.delete-confirmation {
+  margin: -7px 0 21px;
+  padding: 14px;
+  border: 1px solid #ead8cf;
+  border-radius: 8px;
+  background: #fdf9f5;
+}
+.delete-confirmation strong {
+  color: #825a4d;
+  font-size: calc(12px * var(--text-scale, 1));
+}
+.delete-confirmation p {
+  margin: 6px 0 0;
+  color: #8a7166;
+  font-size: calc(10px * var(--text-scale, 1));
+  line-height: 1.65;
+}
+.delete-confirmation-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 13px;
+}
+@media (max-width: 480px) {
+  .activity-panel-actions {
+    gap: 8px;
+  }
+  .detail-tabs {
+    gap: 12px;
+  }
+  .detail-tabs .detail-delete {
+    margin-left: -5px;
+  }
+  .upload-preview-grid {
+    grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
+    gap: 8px;
+  }
+}

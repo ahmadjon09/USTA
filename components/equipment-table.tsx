@@ -14,6 +14,7 @@ import {
   X,
   LoaderCircle,
   Printer,
+  CalendarDays,
 } from 'lucide-react';
 import type { Equipment, EquipmentPage, Summary } from '@/lib/types';
 import { errorMessage } from '@/lib/client/api';
@@ -46,7 +47,8 @@ export function EquipmentTable({
   const q = params.get('q') ?? '',
     status = params.get('status') ?? '',
     page = Number(params.get('page') ?? 1),
-    sort = params.get('sort') ?? 'newest';
+    sort = params.get('sort') ?? 'newest',
+    created = params.get('created') ?? '';
   const [search, setSearch] = useState(q),
     [showSort, setShowSort] = useState(false),
     // Label-print selection. Records (not just ids) are kept so devices can
@@ -62,7 +64,8 @@ export function EquipmentTable({
   const query = new URLSearchParams({ page: String(page), limit: '8', sort });
   if (q) query.set('search', q);
   if (status) query.set('status', status);
-  const isDefaultPage = !q && !status && page === 1 && sort === 'newest';
+  if (created) query.set('created', created);
+  const isDefaultPage = !q && !status && !created && page === 1 && sort === 'newest';
   const {
     data,
     error: fetchError,
@@ -95,8 +98,7 @@ export function EquipmentTable({
       else next.delete(record.id);
       return next;
     });
-  const pageAllSelected =
-    result.items.length > 0 && result.items.every((e) => selected.has(e.id));
+  const pageAllSelected = result.items.length > 0 && result.items.every((e) => selected.has(e.id));
   const pageSomeSelected = result.items.some((e) => selected.has(e.id));
   const togglePage = (checked: boolean) =>
     setSelected((prev) => {
@@ -134,6 +136,12 @@ export function EquipmentTable({
     { key: 'ready', label: 'ready', count: summary.ready },
     { key: 'returned', label: 'returned', count: summary.returned },
   ];
+  const dateFilters = [
+    { key: '', label: 'allDates' },
+    { key: 'today', label: 'addedToday' },
+    { key: 'yesterday', label: 'addedYesterday' },
+    { key: 'thisMonth', label: 'addedThisMonth' },
+  ];
   const pages = Math.max(1, Math.ceil(result.total / 8));
   return (
     <section className="panel equipment-panel">
@@ -157,11 +165,7 @@ export function EquipmentTable({
               <Printer size={15} />
               {t('printLabelsA4')}
             </Button>
-            <Button
-              variant="secondary"
-              onClick={() => setSelected(new Map())}
-              disabled={printing}
-            >
+            <Button variant="secondary" onClick={() => setSelected(new Map())} disabled={printing}>
               {t('clearSelection')}
             </Button>
           </div>
@@ -203,7 +207,7 @@ export function EquipmentTable({
           </div>
           <div className="dropdown-anchor">
             <button
-              className={`icon-button sort-button ${sort === 'oldest' ? 'selected' : ''}`}
+              className={`icon-button sort-button ${sort === 'oldest' || created ? 'selected' : ''}`}
               onClick={() => setShowSort(!showSort)}
               aria-label={t('filters')}
               aria-expanded={showSort}
@@ -214,6 +218,7 @@ export function EquipmentTable({
               <>
                 <div className="dropdown-dismiss" onClick={() => setShowSort(false)} />
                 <div className="dropdown-menu sort-menu">
+                  <span className="dropdown-label">{t('sortOrder')}</span>
                   {['newest', 'oldest'].map((s) => (
                     <button
                       key={s}
@@ -225,6 +230,21 @@ export function EquipmentTable({
                     >
                       <ArrowUpDown size={14} />
                       {t(s)}
+                    </button>
+                  ))}
+                  <div className="dropdown-separator" />
+                  <span className="dropdown-label">{t('addedDate')}</span>
+                  {dateFilters.map((filter) => (
+                    <button
+                      key={filter.key || 'all-dates'}
+                      onClick={() => {
+                        setQuery({ created: filter.key || null, page: null });
+                        setShowSort(false);
+                      }}
+                      className={filter.key === created ? 'active' : ''}
+                    >
+                      <CalendarDays size={14} />
+                      {t(filter.label)}
                     </button>
                   ))}
                 </div>
@@ -242,13 +262,13 @@ export function EquipmentTable({
         </div>
       ) : result.items.length === 0 ? (
         <EmptyState
-          title={t(q || status ? 'noResults' : 'noEquipment')}
-          description={t(q || status ? 'noResultsHint' : 'noEquipmentHint')}
+          title={t(q || status || created ? 'noResults' : 'noEquipment')}
+          description={t(q || status || created ? 'noResultsHint' : 'noEquipmentHint')}
           action={
-            q || status ? (
+            q || status || created ? (
               <Button
                 variant="secondary"
-                onClick={() => setQuery({ q: null, status: null, page: null })}
+                onClick={() => setQuery({ q: null, status: null, created: null, page: null })}
               >
                 {t('clearFilters')}
               </Button>
