@@ -1,390 +1,489 @@
-/* ─────────────────────────────────────────────────────────────────────────
-   XOLT — PRINT STYLESHEET
-   Everything that concerns printed output lives in this file:
-     • the hidden print roots used by the screen DOM
-     • the @page box for the 58 × 40 mm sticker
-     • the label card (single + batch share the same markup)
-     • the orientation variants (horizontal / pre-rotated / portrait page)
-     • the calibration test sticker
+/*
+ * XOLT — PRINT STYLESHEET
+ * Fixed contract with print.ts:
+ *   • physical page: 58 × 40 mm (landscape)
+ *   • maximum content box: 54 × 36 mm (2 mm inset on every side)
+ *   • single label: #thermal-print-root > .print-label-page
+ *   • batch/test:   #label-print-root > .print-label-page…
+ *
+ * Do not add `landscape` to @page size: an explicit width + height avoids
+ * browsers/drivers swapping the page dimensions a second time.
+ */
 
-   The matching TypeScript lives in lib/client/print.ts.
-   Layout contract with it:
-     #thermal-print-root  → single label page   (.print-label-page)
-     #label-print-root    → batch + test pages  (.print-label-page)
-     .print-label         → the card inside a page
-   ───────────────────────────────────────────────────────────────────────── */
-
-/* Kept out of the screen flow: the DOM is only built right before printing. */
+/* Print DOM roots are constructed just before printing; keep them off-screen. */
 #thermal-print-root,
 #label-print-root {
   display: none;
 }
 
 @media print {
-  /* The sticker is 58 × 40 mm and the page box matches it exactly. */
   @page {
     size: 58mm 40mm;
     margin: 0;
   }
+
   html,
   body {
+    box-sizing: border-box !important;
+    width: 58mm !important;
+    min-width: 58mm !important;
+    max-width: 58mm !important;
+    height: auto !important;
+    min-height: 0 !important;
     margin: 0 !important;
     padding: 0 !important;
-    min-height: 0 !important;
-    height: auto !important;
+    overflow: visible !important;
     background: #fff !important;
   }
+
   body.printing-labels {
-    -webkit-print-color-adjust: exact;
-    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+    color: #000 !important;
+    font-family: Arial, Helvetica, sans-serif !important;
   }
+
+  /* Hide the app, leaving only the temporary label-print root. */
   body.printing-labels > *:not(#thermal-print-root):not(#label-print-root) {
     display: none !important;
   }
+
   #thermal-print-root,
   #label-print-root {
-    margin: 0;
-    padding: 0;
-    color: #000;
-    background: #fff;
-    font-family: Arial, Helvetica, sans-serif;
+    display: block !important;
+    position: static !important;
+    float: none !important;
+    box-sizing: border-box !important;
+    width: 58mm !important;
+    min-width: 58mm !important;
+    max-width: 58mm !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    color: #000 !important;
+    background: #fff !important;
+    font-family: Arial, Helvetica, sans-serif !important;
+    font-size: 8pt !important;
+    line-height: normal !important;
   }
+
+  /* The single-print root is itself the one physical page. */
+  #thermal-print-root.print-label-page {
+    position: relative !important;
+    height: 40mm !important;
+    min-height: 40mm !important;
+    max-height: 40mm !important;
+    overflow: hidden !important;
+  }
+
+  /* The batch root is only a wrapper; each child below is one label/page. */
   #label-print-root {
-    display: block !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    overflow: visible !important;
   }
-  /* One page box per sticker. A hair shorter than 40 mm: the print engine
-     rounds the page box to device pixels, and a full 40 mm block can overflow
-     by a pixel and push a blank second label out of the printer. */
+
   .print-label-page {
-    position: relative;
+    position: relative !important;
     display: block !important;
-    width: 58mm;
-    height: 39.6mm;
-    margin: 0;
-    padding: 0;
-    overflow: hidden;
-    box-sizing: border-box;
-    page-break-inside: avoid;
-    break-inside: avoid;
+    box-sizing: border-box !important;
+    width: 58mm !important;
+    min-width: 58mm !important;
+    max-width: 58mm !important;
+    height: 40mm !important;
+    min-height: 40mm !important;
+    max-height: 40mm !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: hidden !important;
+    border: 0 !important;
+    background: #fff !important;
+    page-break-inside: avoid !important;
+    break-inside: avoid-page !important;
+    page-break-before: auto !important;
+    break-before: auto !important;
   }
+
+  /* Exactly one physical label per batch item; never add a break after the last. */
   .print-label-page:not(:last-child) {
-    page-break-after: always;
-    break-after: page;
+    page-break-after: always !important;
+    break-after: page !important;
   }
-  /* ────────────────────────────────────────────────────────────────────────
-     SAFE AREA: the printed content is 50 × 30 mm, not the full 58 × 40 mm.
-     That leaves 4 mm on the left/right and 5 mm on the top/bottom, so even
-     when the printer feeds 2–4 mm off (or the driver shifts the page) nothing
-     reaches the sticker edge and nothing spills onto the next label.
-     The card is absolutely positioned, so its box never adds height to the
-     page flow in any case.
-     ──────────────────────────────────────────────────────────────────────── */
+
+  .print-label-page:last-child {
+    page-break-after: auto !important;
+    break-after: auto !important;
+  }
+
+  /*
+   * SAFE CONTENT BOX: 54 × 36 mm, centered inside the 58 × 40 mm page.
+   * The remaining 2 mm on each edge is intentional printer-feed tolerance.
+   */
   .print-label {
-    position: absolute;
-    top: 50%;
-    left: 50%;
+    position: absolute !important;
+    top: 50% !important;
+    left: 50% !important;
+    display: flex !important;
+    flex-direction: column !important;
+    box-sizing: border-box !important;
+    width: 54mm !important;
+    height: 36mm !important;
+    margin: 0 !important;
+    padding: 1.35mm 1.55mm !important;
+    gap: 0.55mm !important;
+    overflow: hidden !important;
+    transform: translate(-50%, -50%) !important;
+    color: #000 !important;
+    background: #fff !important;
+    font-family: Arial, Helvetica, sans-serif !important;
+    line-height: 1.1 !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  .print-label,
+  .print-label * {
     box-sizing: border-box;
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
-    color: #000;
-    background: #fff;
-    width: 50mm;
-    height: 30mm;
   }
-  /* Default: nothing is rotated. */
-  body.label-orientation-horizontal .print-label {
-    transform: translate(-50%, -50%);
-    padding: 1.4mm 1.8mm;
-    gap: 0.6mm;
+
+  /* Header: brand/logo left, order number right. */
+  .print-label-head {
+    display: flex !important;
+    flex: 0 0 auto !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    min-width: 0 !important;
+    gap: 1.2mm !important;
+    margin: 0 !important;
+    padding: 0 0 0.45mm !important;
+    border: 0 !important;
+    border-bottom: 0.25mm solid #000 !important;
   }
-  body.label-orientation-upside-down .print-label {
-    width: 50mm;
-    height: 30mm;
-    padding: 1.4mm 1.8mm;
-    gap: 0.6mm;
-    transform: translate(-50%, -50%) rotate(180deg);
+
+  .print-label-brand {
+    display: flex !important;
+    flex: 1 1 auto !important;
+    align-items: center !important;
+    min-width: 0 !important;
+    gap: 0.8mm !important;
   }
-  /* Pre-rotated variants: the card is laid out as 30 × 50 mm and turned, so
-     its footprint stays 50 × 30 mm inside the same 58 × 40 mm sticker. Use
-     these when the driver (or the browser) turns the page by 90°. */
+
+  .print-label-logo {
+    display: block !important;
+    flex: 0 0 3.2mm !important;
+    width: 3.2mm !important;
+    height: 3.2mm !important;
+    margin: 0 !important;
+    object-fit: contain !important;
+    background: #fff !important;
+  }
+
+  .print-label-brand h2 {
+    display: block !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: hidden !important;
+    color: #000 !important;
+    font-family: Arial, Helvetica, sans-serif !important;
+    font-size: 6.5pt !important;
+    font-weight: 700 !important;
+    letter-spacing: 0.01em !important;
+    line-height: 1.05 !important;
+    text-overflow: ellipsis !important;
+    text-transform: uppercase !important;
+    white-space: nowrap !important;
+  }
+
+  .print-label-order {
+    display: block !important;
+    flex: 0 0 auto !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    color: #000 !important;
+    font-family: Arial, Helvetica, sans-serif !important;
+    font-size: 7.2pt !important;
+    font-weight: 700 !important;
+    line-height: 1.05 !important;
+    white-space: nowrap !important;
+  }
+
+  /* Main row: device/client details on the left, QR on the right. */
+  .print-label-body {
+    display: flex !important;
+    flex: 1 1 auto !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    min-width: 0 !important;
+    min-height: 0 !important;
+    gap: 1.5mm !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: hidden !important;
+  }
+
+  .print-label-info {
+    display: flex !important;
+    flex: 1 1 auto !important;
+    flex-direction: column !important;
+    justify-content: center !important;
+    min-width: 0 !important;
+    min-height: 0 !important;
+    gap: 0.45mm !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: hidden !important;
+  }
+
+  .print-label-device {
+    display: -webkit-box !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+    max-height: 2.45em !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: hidden !important;
+    color: #000 !important;
+    font-family: Arial, Helvetica, sans-serif !important;
+    font-size: 6.8pt !important;
+    font-weight: 700 !important;
+    line-height: 1.12 !important;
+    overflow-wrap: anywhere !important;
+    -webkit-box-orient: vertical !important;
+    -webkit-line-clamp: 2 !important;
+  }
+
+  .print-label-owner,
+  .print-label-phone {
+    display: block !important;
+    max-width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: hidden !important;
+    color: #000 !important;
+    font-family: Arial, Helvetica, sans-serif !important;
+    font-size: 5.8pt !important;
+    font-weight: 600 !important;
+    line-height: 1.15 !important;
+    text-overflow: ellipsis !important;
+    white-space: nowrap !important;
+  }
+
+  .print-label-qr {
+    display: flex !important;
+    flex: 0 0 auto !important;
+    flex-direction: column !important;
+    align-items: center !important;
+    justify-content: center !important;
+    gap: 0.35mm !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  .print-label-qr-img {
+    display: block !important;
+    flex: 0 0 18mm !important;
+    width: 18mm !important;
+    height: 18mm !important;
+    max-width: 18mm !important;
+    max-height: 18mm !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    object-fit: contain !important;
+    image-rendering: pixelated !important;
+  }
+
+  .print-label-short {
+    display: block !important;
+    width: 18mm !important;
+    max-width: 18mm !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: hidden !important;
+    color: #000 !important;
+    font-family: 'Courier New', monospace !important;
+    font-size: 5.2pt !important;
+    font-weight: 700 !important;
+    line-height: 1 !important;
+    letter-spacing: 0.01em !important;
+    text-align: center !important;
+    text-overflow: ellipsis !important;
+    white-space: nowrap !important;
+  }
+
+  .print-label-hint {
+    display: block !important;
+    flex: 0 0 auto !important;
+    max-width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: hidden !important;
+    color: #333 !important;
+    font-family: Arial, Helvetica, sans-serif !important;
+    font-size: 4.6pt !important;
+    font-weight: 500 !important;
+    line-height: 1.05 !important;
+    text-align: center !important;
+    text-overflow: ellipsis !important;
+    white-space: nowrap !important;
+  }
+
+  /*
+   * Legacy 90° classes remain for calibration callers only. The normal print
+   * path normalizes old saved vertical/portrait preferences to horizontal.
+   * Even these test layouts keep the same 58 × 40 mm page box and 54 × 36 mm
+   * physical footprint, so a calibration test cannot spill onto another page.
+   */
   body.label-orientation-vertical .print-label,
   body.label-orientation-vertical-reverse .print-label,
   body.label-orientation-portrait .print-label,
   body.label-orientation-portrait-reverse .print-label {
-    width: 30mm;
-    height: 50mm;
-    padding: 1.5mm 1.6mm;
-    gap: 0.7mm;
+    width: 36mm !important;
+    height: 54mm !important;
+    padding: 1.5mm 1.25mm !important;
+    gap: 0.65mm !important;
   }
+
   body.label-orientation-vertical .print-label {
-    transform: translate(-50%, -50%) rotate(90deg);
+    transform: translate(-50%, -50%) rotate(90deg) !important;
   }
+
   body.label-orientation-vertical-reverse .print-label {
-    transform: translate(-50%, -50%) rotate(270deg);
+    transform: translate(-50%, -50%) rotate(270deg) !important;
   }
-  /* Portrait page box (40 × 58 mm, injected @page): the driver turns this page
-     onto the 58 × 40 sticker by itself, so the content stays upright here. */
-  body.label-orientation-portrait .print-label,
-  body.label-orientation-portrait-reverse .print-label {
-    width: 30mm;
-    height: 48mm;
-  }
+
   body.label-orientation-portrait .print-label {
-    transform: translate(-50%, -50%);
+    transform: translate(-50%, -50%) rotate(90deg) !important;
   }
+
   body.label-orientation-portrait-reverse .print-label {
-    transform: translate(-50%, -50%) rotate(180deg);
+    transform: translate(-50%, -50%) rotate(270deg) !important;
   }
-  body.label-orientation-portrait .print-label-page,
-  body.label-orientation-portrait-reverse .print-label-page {
-    width: 40mm;
-    height: 57.6mm;
-  }
-  /* ── header: brand (+ logo) left, order number right ─────────────────── */
-  .print-label-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 1.2mm;
-    min-width: 0;
-    flex-shrink: 0;
-    border-bottom: 0.25mm solid #000;
-    padding-bottom: 0.5mm;
-  }
-  .print-label-brand {
-    display: flex;
-    align-items: center;
-    gap: 0.9mm;
-    min-width: 0;
-    flex: 1;
-  }
-  .print-label-logo {
-    width: 3.2mm;
-    height: 3.2mm;
-    object-fit: contain;
-    background: #fff;
-    display: block;
-    flex-shrink: 0;
-  }
-  .print-label-brand h2 {
-    margin: 0;
-    font-size: 6.4pt;
-    font-weight: 700;
-    letter-spacing: 0.02em;
-    text-transform: uppercase;
-    line-height: 1.05;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .print-label-order {
-    flex-shrink: 0;
-    font-size: 7.2pt;
-    font-weight: 700;
-    line-height: 1.05;
-    white-space: nowrap;
-  }
-  /* ── body: device / owner / phone left, QR right ──────────────────────── */
-  .print-label-body {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 1.6mm;
-    min-height: 0;
-    flex: 1;
-    overflow: hidden;
-  }
-  .print-label-qr {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 0.3mm;
-    flex-shrink: 0;
-  }
-  .print-label-qr-img {
-    width: 15mm;
-    height: 15mm;
-    display: block;
-    flex-shrink: 0;
-    object-fit: contain;
-    image-rendering: pixelated;
-  }
-  .print-label-short {
-    margin: 0;
-    font-family: 'Courier New', monospace;
-    font-size: 5.2pt;
-    font-weight: 700;
-    line-height: 1;
-    letter-spacing: 0.02em;
-  }
-  .print-label-info {
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-    gap: 0.3mm;
-    min-width: 0;
-    min-height: 0;
-    flex: 1;
-    overflow: hidden;
-  }
-  .print-label-device {
-    margin: 0;
-    font-size: 6.8pt;
-    font-weight: 700;
-    line-height: 1.12;
-    overflow: hidden;
-    display: -webkit-box;
-    -webkit-line-clamp: 2;
-    -webkit-box-orient: vertical;
-  }
-  .print-label-owner,
-  .print-label-phone {
-    margin: 0;
-    font-size: 5.8pt;
-    font-weight: 600;
-    line-height: 1.15;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .print-label-hint {
-    margin: 0;
-    flex-shrink: 0;
-    font-size: 4.6pt;
-    color: #333;
-    line-height: 1.05;
-    text-align: center;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  /* ── portrait (30 × 50 mm) variants: QR on top, text underneath ───────── */
+
   body.label-orientation-vertical .print-label-head,
   body.label-orientation-vertical-reverse .print-label-head,
   body.label-orientation-portrait .print-label-head,
   body.label-orientation-portrait-reverse .print-label-head {
-    /* 30 mm wide: the brand and the order number stack instead of colliding. */
-    flex-direction: column;
-    align-items: center;
-    gap: 0.2mm;
-    text-align: center;
+    flex-direction: column !important;
+    align-items: center !important;
+    justify-content: center !important;
+    gap: 0.3mm !important;
+    text-align: center !important;
   }
+
   body.label-orientation-vertical .print-label-brand,
   body.label-orientation-vertical-reverse .print-label-brand,
   body.label-orientation-portrait .print-label-brand,
   body.label-orientation-portrait-reverse .print-label-brand {
-    justify-content: center;
-    max-width: 100%;
+    justify-content: center !important;
+    max-width: 100% !important;
   }
+
   body.label-orientation-vertical .print-label-brand h2,
   body.label-orientation-vertical-reverse .print-label-brand h2,
   body.label-orientation-portrait .print-label-brand h2,
   body.label-orientation-portrait-reverse .print-label-brand h2 {
-    font-size: 5.8pt;
+    font-size: 5.8pt !important;
   }
-  body.label-orientation-vertical .print-label-order,
-  body.label-orientation-vertical-reverse .print-label-order,
-  body.label-orientation-portrait .print-label-order,
-  body.label-orientation-portrait-reverse .print-label-order {
-    font-size: 6.6pt;
-  }
+
   body.label-orientation-vertical .print-label-body,
   body.label-orientation-vertical-reverse .print-label-body,
   body.label-orientation-portrait .print-label-body,
   body.label-orientation-portrait-reverse .print-label-body {
-    flex-direction: column-reverse;
-    justify-content: center;
-    gap: 0.8mm;
+    flex-direction: column-reverse !important;
+    justify-content: center !important;
+    gap: 0.7mm !important;
   }
+
   body.label-orientation-vertical .print-label-qr-img,
   body.label-orientation-vertical-reverse .print-label-qr-img,
   body.label-orientation-portrait .print-label-qr-img,
   body.label-orientation-portrait-reverse .print-label-qr-img {
-    width: 17mm;
-    height: 17mm;
+    width: 17mm !important;
+    height: 17mm !important;
+    max-width: 17mm !important;
+    max-height: 17mm !important;
+    flex-basis: 17mm !important;
   }
+
   body.label-orientation-vertical .print-label-info,
   body.label-orientation-vertical-reverse .print-label-info,
   body.label-orientation-portrait .print-label-info,
   body.label-orientation-portrait-reverse .print-label-info {
-    align-items: center;
-    text-align: center;
-    flex: 0 1 auto;
+    flex: 0 1 auto !important;
+    align-items: center !important;
+    text-align: center !important;
   }
+
   body.label-orientation-vertical .print-label-device,
   body.label-orientation-vertical-reverse .print-label-device,
   body.label-orientation-portrait .print-label-device,
   body.label-orientation-portrait-reverse .print-label-device {
-    text-align: center;
+    text-align: center !important;
   }
-  body.label-orientation-vertical .print-label-hint,
-  body.label-orientation-vertical-reverse .print-label-hint,
-  body.label-orientation-portrait .print-label-hint,
-  body.label-orientation-portrait-reverse .print-label-hint {
-    text-align: center;
-    white-space: normal;
-    display: -webkit-box;
-    -webkit-line-clamp: 2;
-    -webkit-box-orient: vertical;
-  }
-  /* ── calibration sticker (Settings → Printer) ─────────────────────────── */
-  .print-label-test {
-    width: 50mm;
-    height: 30mm;
-  }
-  body.label-orientation-vertical .print-label-test,
-  body.label-orientation-vertical-reverse .print-label-test,
-  body.label-orientation-portrait .print-label-test,
-  body.label-orientation-portrait-reverse .print-label-test {
-    width: 30mm;
-    height: 46mm;
-  }
+
+  /* Calibration sticker: the border marks the 54 × 36 mm safe content area. */
   .print-label-test-frame {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 1.1mm;
-    width: 100%;
-    height: 100%;
-    border: 0.4mm solid #000;
-    box-sizing: border-box;
-    padding: 1.2mm;
-    text-align: center;
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: center !important;
+    justify-content: center !important;
+    gap: 0.9mm !important;
+    width: 100% !important;
+    height: 100% !important;
+    margin: 0 !important;
+    padding: 1.1mm !important;
+    border: 0.35mm solid #000 !important;
+    text-align: center !important;
   }
+
   .print-label-test-arrow {
-    font-size: 14pt;
-    line-height: 0.95;
-    font-weight: 700;
+    margin: 0 !important;
+    font-size: 14pt !important;
+    font-weight: 700 !important;
+    line-height: 0.95 !important;
   }
+
   .print-label-test-size {
-    font-size: 10pt;
-    font-weight: 700;
-    line-height: 1.1;
+    margin: 0 !important;
+    font-size: 9pt !important;
+    font-weight: 700 !important;
+    line-height: 1.05 !important;
   }
+
   .print-label-test-mode {
-    font-size: 6.2pt;
-    font-weight: 600;
-    line-height: 1.15;
+    max-width: 100% !important;
+    margin: 0 !important;
+    overflow: hidden !important;
+    font-size: 6pt !important;
+    font-weight: 600 !important;
+    line-height: 1.1 !important;
+    text-overflow: ellipsis !important;
   }
+
   .print-label-test-ruler {
-    position: relative;
-    width: 10mm;
-    height: 2.2mm;
-    border: 0.3mm solid #000;
-    border-top: none;
+    position: relative !important;
+    width: 10mm !important;
+    height: 2.2mm !important;
+    border: 0.3mm solid #000 !important;
+    border-top: 0 !important;
   }
+
   .print-label-test-ruler small {
-    position: absolute;
-    top: 100%;
-    left: 50%;
-    transform: translateX(-50%);
-    font-size: 4.6pt;
+    position: absolute !important;
+    top: 100% !important;
+    left: 50% !important;
+    margin: 0 !important;
+    transform: translateX(-50%) !important;
+    font-size: 4.6pt !important;
+    white-space: nowrap !important;
   }
+
   .print-label-test-note {
-    font-size: 4.8pt;
-    color: #444;
+    margin: 0 !important;
+    color: #444 !important;
+    font-size: 4.8pt !important;
   }
 }
