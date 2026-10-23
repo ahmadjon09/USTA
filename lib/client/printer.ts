@@ -1,3 +1,5 @@
+import { readLocal } from './storage';
+
 // Web Bluetooth only supports BLE GATT, not Bluetooth Classic/SPP or iOS Safari.
 // UUIDs/command support are model-specific; obtain them from the printer vendor.
 export interface PrinterProfile {
@@ -104,13 +106,11 @@ function asciiPrinterHeader(name?: string) {
     ғ: "g'",
     ҳ: 'h',
   };
-  const transliterated = name
-    .replace(/[‘’ʻʼ`]/g, "'")
-    .replace(/[\u0400-\u04ff]/g, (ch) => {
-      const lower = ch.toLowerCase();
-      const mapped = cyrillicMap[lower] ?? '';
-      return ch === lower ? mapped : mapped.toUpperCase();
-    });
+  const transliterated = name.replace(/[‘’ʻʼ`]/g, "'").replace(/[\u0400-\u04ff]/g, (ch) => {
+    const lower = ch.toLowerCase();
+    const mapped = cyrillicMap[lower] ?? '';
+    return ch === lower ? mapped : mapped.toUpperCase();
+  });
   return transliterated
     .replace(/[^\x20-\x7e]/g, '')
     .replace(/\s+/g, ' ')
@@ -170,6 +170,46 @@ export async function printBluetooth(profile: PrinterProfile, data: Uint8Array) 
     device.gatt?.disconnect();
   }
 }
+/** Physical label size: one 58 × 40 mm sticker per printed page. */
+export const LABEL_PAGE_WIDTH_MM = 58;
+export const LABEL_PAGE_HEIGHT_MM = 40;
+
+/**
+ * Which way the label content is laid out inside the 58 × 40 mm page.
+ * Some thermal drivers rotate landscape pages by 90°, which makes labels come
+ * out sideways; the vertical variants pre-rotate the content so the printed
+ * sticker is upright again.
+ */
+export type LabelOrientation = 'vertical' | 'vertical-reverse' | 'horizontal';
+export const LABEL_ORIENTATION_KEY = 'xolt-label-orientation';
+export const LABEL_ORIENTATION_OPTIONS: { value: LabelOrientation; key: string }[] = [
+  { value: 'vertical', key: 'labelOrientationVertical' },
+  { value: 'vertical-reverse', key: 'labelOrientationVerticalReverse' },
+  { value: 'horizontal', key: 'labelOrientationHorizontal' },
+];
+const ORIENTATION_CLASS: Record<LabelOrientation, string> = {
+  vertical: 'label-orientation-vertical',
+  'vertical-reverse': 'label-orientation-vertical-reverse',
+  horizontal: 'label-orientation-horizontal',
+};
+
+/** Stored per device; defaults to the vertical layout the shop prints with. */
+export function readLabelOrientation(): LabelOrientation {
+  try {
+    const saved = readLocal(LABEL_ORIENTATION_KEY);
+    if (saved && saved in ORIENTATION_CLASS) return saved as LabelOrientation;
+  } catch {
+    /* Storage may be denied; fall back to the default. */
+  }
+  return 'vertical';
+}
+
+function applyPrintClasses(rootId: string, orientation: LabelOrientation) {
+  const classes = ['printing-labels', `printing-${rootId}`, ORIENTATION_CLASS[orientation]];
+  document.body.classList.add(...classes);
+  return () => classes.forEach((name) => document.body.classList.remove(name));
+}
+
 export interface ThermalLabelDetails {
   name?: string;
   ownerName?: string;
@@ -177,6 +217,106 @@ export interface ThermalLabelDetails {
   scanHint?: string;
 }
 
+interface LabelCardContent extends ThermalLabelDetails {
+  orderNumber: string;
+  shortId: string;
+  qrSrc: string;
+  workspaceName?: string;
+  logoUrl?: string | null;
+}
+
+function buildLabelCard(content: LabelCardContent, images: HTMLImageElement[]) {
+  const card = document.createElement('section');
+  card.className = 'print-label';
+
+  const head = document.createElement('header');
+  head.className = 'print-label-head';
+  const brand = document.createElement('div');
+  brand.className = 'print-label-brand';
+  if (content.logoUrl) {
+    const logo = document.createElement('img');
+    logo.className = 'print-label-logo';
+    logo.src = content.logoUrl;
+    logo.alt = '';
+    brand.append(logo);
+    images.push(logo);
+  }
+  const heading = document.createElement('h2');
+  heading.textContent = content.workspaceName?.trim() || 'XOLT';
+  brand.append(heading);
+  const order = document.createElement('span');
+  order.className = 'print-label-order';
+  order.textContent = '#' + content.orderNumber;
+  head.append(brand, order);
+
+  const qr = document.createElement('div');
+  qr.className = 'print-label-qr';
+  const image = document.createElement('img');
+  image.className = 'print-label-qr-img';
+  image.src = content.qrSrc;
+  image.alt = 'QR';
+  images.push(image);
+  const short = document.createElement('p');
+  short.className = 'print-label-short';
+  short.textContent = content.shortId;
+  qr.append(image, short);
+
+  const info = document.createElement('div');
+  info.className = 'print-label-info';
+  if (content.name) {
+    const device = document.createElement('h3');
+    device.className = 'print-label-device';
+    device.textContent = content.name;
+    info.append(device);
+  }
+  if (content.ownerName) {
+    const owner = document.createElement('p');
+    owner.className = 'print-label-owner';
+    owner.textContent = content.ownerName;
+    info.append(owner);
+  }
+  if (content.phone) {
+    const phone = document.createElement('p');
+    phone.className = 'print-label-phone';
+    phone.textContent = content.phone;
+    info.append(phone);
+  }
+
+  card.append(head, info, qr);
+  if (content.scanHint) {
+    const hint = document.createElement('p');
+    hint.className = 'print-label-hint';
+    hint.textContent = content.scanHint;
+    card.append(hint);
+  }
+  return card;
+}
+
+function createPage() {
+  const page = document.createElement('div');
+  page.className = 'print-label-page';
+  return page;
+}
+
+async function finishPrint(root: HTMLElement, rootId: string, images: HTMLImageElement[]) {
+  document.body.append(root);
+  const resetClasses = applyPrintClasses(rootId, readLabelOrientation());
+  const clean = () => {
+    root.remove();
+    resetClasses();
+  };
+  window.addEventListener('afterprint', clean, { once: true });
+  // Wait until the QR data URL (and optional logo) are actually paintable:
+  // printing right after setting `src` could produce a blank image on slow devices.
+  await Promise.all(images.map((img) => img.decode().catch(() => undefined)));
+  window.print();
+  setTimeout(clean, 30000);
+}
+
+/**
+ * Print one device label on a 58 × 40 mm sticker (browser print → paper or
+ * "Save as PDF"). Layout lives in globals.css under `.print-label-page`.
+ */
 export async function printBrowserLabel(
   canvas: HTMLCanvasElement,
   orderNumber: string,
@@ -186,91 +326,24 @@ export async function printBrowserLabel(
   details?: ThermalLabelDetails,
 ) {
   document.getElementById('thermal-print-root')?.remove();
-  const root = document.createElement('div');
+  document.getElementById('label-print-root')?.remove();
+  const root = createPage();
   root.id = 'thermal-print-root';
-  const card = document.createElement('section');
-  card.className = 'thermal-label';
-  const head = document.createElement('header');
-  const brand = document.createElement('div');
-  brand.className = 'thermal-label-brand';
   const images: HTMLImageElement[] = [];
-  if (logoUrl) {
-    const logo = document.createElement('img');
-    logo.className = 'thermal-logo-img';
-    logo.src = logoUrl;
-    logo.alt = '';
-    brand.append(logo);
-    images.push(logo);
-  }
-  const heading = document.createElement('h2');
-  heading.textContent = workspaceName?.trim() || 'XOLT';
-  brand.append(heading);
-  const order = document.createElement('span');
-  order.className = 'thermal-label-order';
-  order.textContent = '#' + orderNumber;
-  head.append(brand, order);
-
-  const body = document.createElement('div');
-  const hasDetails = Boolean(details?.name || details?.ownerName || details?.phone);
-  body.className = hasDetails
-    ? 'thermal-label-body'
-    : 'thermal-label-body thermal-label-body-centered';
-  if (hasDetails) {
-    const info = document.createElement('div');
-    info.className = 'thermal-label-info';
-    if (details?.name) {
-      const name = document.createElement('h3');
-      name.textContent = details.name;
-      info.append(name);
-    }
-    if (details?.ownerName || details?.phone) {
-      const meta = document.createElement('div');
-      meta.className = 'thermal-label-meta';
-      if (details.ownerName) {
-        const owner = document.createElement('p');
-        owner.className = 'thermal-label-owner';
-        owner.textContent = details.ownerName;
-        meta.append(owner);
-      }
-      if (details.phone) {
-        const phone = document.createElement('p');
-        phone.className = 'thermal-label-phone';
-        phone.textContent = details.phone;
-        meta.append(phone);
-      }
-      info.append(meta);
-    }
-    body.append(info);
-  }
-  const qrBox = document.createElement('div');
-  qrBox.className = 'thermal-label-qr';
-  const image = document.createElement('img');
-  image.className = 'thermal-qr-img';
-  image.src = canvas.toDataURL('image/png');
-  image.alt = 'QR';
-  images.push(image);
-  const short = document.createElement('p');
-  short.className = 'thermal-label-short';
-  short.textContent = shortId;
-  qrBox.append(image, short);
-  body.append(qrBox);
-
-  card.append(head, body);
-  if (details?.scanHint) {
-    const hint = document.createElement('p');
-    hint.className = 'thermal-label-hint';
-    hint.textContent = details.scanHint;
-    card.append(hint);
-  }
-  root.append(card);
-  document.body.append(root);
-  const clean = () => root.remove();
-  window.addEventListener('afterprint', clean, { once: true });
-  // Wait until the QR data URL (and optional logo) are actually paintable:
-  // printing right after setting `src` could produce a blank image on slow devices.
-  await Promise.all(images.map((img) => img.decode().catch(() => undefined)));
-  window.print();
-  setTimeout(clean, 30000);
+  root.append(
+    buildLabelCard(
+      {
+        orderNumber,
+        shortId,
+        qrSrc: canvas.toDataURL('image/png'),
+        workspaceName,
+        logoUrl,
+        ...details,
+      },
+      images,
+    ),
+  );
+  await finishPrint(root, 'thermal-print-root', images);
 }
 
 export interface LabelSheetItem {
@@ -291,91 +364,42 @@ export interface LabelSheetText {
 }
 
 /**
- * Print several device labels on A4 (browser print → paper or "Save as
- * PDF"). The sheet is a 2×4 equal grid per page (8 labels) with dashed cut
- * guides and gaps between labels; extra devices flow onto following pages. Layout
- * lives in globals.css under `#a4-label-print-root` (named @page), this
- * only builds the DOM — with textContent throughout, like the thermal path.
+ * Print several device labels — exactly one 58 × 40 mm sticker per page, the
+ * same layout and the same content as the single-label print, always centered
+ * on the page. Extra devices simply flow onto the following labels.
  */
 export async function printBrowserLabelSheet(items: LabelSheetItem[], text: LabelSheetText) {
   if (!items.length) return;
   const qr = await import('qrcode');
-  document.getElementById('a4-label-print-root')?.remove();
+  document.getElementById('label-print-root')?.remove();
+  document.getElementById('thermal-print-root')?.remove();
   const root = document.createElement('div');
-  root.id = 'a4-label-print-root';
+  root.id = 'label-print-root';
   const images: HTMLImageElement[] = [];
-  const centerName = text.workspaceName?.trim() || 'XOLT';
   for (const item of items) {
-    const cell = document.createElement('section');
-    cell.className = 'a4-label';
-    const head = document.createElement('header');
-    const brandWrap = document.createElement('div');
-    brandWrap.className = 'a4-label-brand';
-    if (text.logoUrl) {
-      const logo = document.createElement('img');
-      logo.className = 'a4-label-logo';
-      logo.src = text.logoUrl;
-      logo.alt = '';
-      brandWrap.append(logo);
-      images.push(logo);
-    }
-    const brand = document.createElement('strong');
-    brand.textContent = centerName;
-    brandWrap.append(brand);
-    const order = document.createElement('span');
-    order.textContent = '#' + item.orderNumber;
-    head.append(brandWrap, order);
-    const name = document.createElement('h3');
-    name.textContent = item.name;
-    const meta = document.createElement('div');
-    meta.className = 'a4-label-meta';
-    const owner = document.createElement('p');
-    owner.className = 'a4-label-owner';
-    owner.textContent = item.ownerName;
-    const phone = document.createElement('p');
-    phone.className = 'a4-label-phone';
-    phone.textContent = item.phone;
-    meta.append(owner, phone);
-    const image = document.createElement('img');
-    image.className = 'a4-label-qr-img';
-    image.alt = 'QR';
-    image.src = await qr.toDataURL(item.publicUrl, {
-      width: 512,
-      margin: 1,
-      errorCorrectionLevel: 'M',
-      color: { dark: '#17291d', light: '#ffffff' },
-    });
-    const short = document.createElement('p');
-    short.className = 'a4-label-short';
-    short.textContent = item.shortId;
-    const hint = document.createElement('p');
-    hint.className = 'a4-label-hint';
-    hint.textContent = text.scanHint;
-    // Compact row layout so eight labels fit a page: text on the left,
-    // QR (with short code under it) on the right, small logo before the brand name.
-    const info = document.createElement('div');
-    info.className = 'a4-label-info';
-    info.append(name, meta);
-    const qrBox = document.createElement('div');
-    qrBox.className = 'a4-label-qr';
-    qrBox.append(image, short);
-    const body = document.createElement('div');
-    body.className = 'a4-label-body';
-    body.append(info, qrBox);
-    cell.append(head, body, hint);
-    root.append(cell);
-    images.push(image);
+    const page = createPage();
+    page.append(
+      buildLabelCard(
+        {
+          orderNumber: item.orderNumber,
+          shortId: item.shortId,
+          qrSrc: await qr.toDataURL(item.publicUrl, {
+            width: 512,
+            margin: 1,
+            errorCorrectionLevel: 'M',
+            color: { dark: '#000000', light: '#ffffff' },
+          }),
+          workspaceName: text.workspaceName,
+          logoUrl: text.logoUrl,
+          name: item.name,
+          ownerName: item.ownerName,
+          phone: item.phone,
+          scanHint: text.scanHint,
+        },
+        images,
+      ),
+    );
+    root.append(page);
   }
-  document.body.append(root);
-  document.body.classList.add('printing-a4-labels');
-  const clean = () => {
-    root.remove();
-    document.body.classList.remove('printing-a4-labels');
-  };
-  window.addEventListener('afterprint', clean, { once: true });
-  // data: URLs decode almost instantly, but never open the print dialog
-  // before every QR is actually paintable.
-  await Promise.all(images.map((img) => img.decode().catch(() => undefined)));
-  window.print();
-  setTimeout(clean, 30000);
+  await finishPrint(root, 'label-print-root', images);
 }

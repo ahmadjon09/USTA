@@ -153,7 +153,7 @@ Demo changes persist in `.data/demo.json`, which is never used in production. De
 | Display preferences  | Device-local all-page date/time, fonts, sizes/weight, spacing, live preview, reset and cross-tab sync                                                                                    |
 | Localization         | Instant Latin/Cyrillic switch, persistent locale, deterministic dates on older browsers                                                                                                  |
 | Exports              | Genuine `.xlsx`, all pages, with or without embedded equipment and handover photos, centered in empty cells                                                                              |
-| Printing             | Downloadable QR, 58 mm browser print, configurable BLE GATT + ESC/POS native/raster QR                                                                                                   |
+| Printing             | Downloadable QR, one 58 × 40 mm label per page (centered, vertical or horizontal, single and batch), configurable BLE GATT + ESC/POS native/raster QR                                    |
 | PWA                  | Installable manifest, local icons/fonts, versioned static-asset cache, safe offline fallback                                                                                             |
 | Interface            | Responsive dashboard, mobile equipment cards, custom SVG/CSS charts, URL-driven dialogs                                                                                                  |
 
@@ -306,6 +306,8 @@ await qr.toCanvas(canvas, `${location.origin}/q/${record.publicToken}`, {
 const label = buildLabel(orderNumber, shortId, publicUrl, canvas, profile.qrMode);
 await printBluetooth(profile, label);
 ```
+
+`printBrowserLabel` (single device) and `printBrowserLabelSheet` (batch) share the same card builder, so both put exactly one QR code and one device summary on a 58 × 40 mm page, centered both ways. The page is declared with `@page { size: 58mm 40mm }`; drivers that turn landscape pages by 90° are handled by the `label-orientation` setting (`vertical` 90°, `vertical-reverse` 270°, `horizontal`), which pre-rotates the content inside the same sticker.
 
 **Bluetooth is not universal.** Web Bluetooth requires a compatible BLE GATT printer and a supporting HTTPS browser. Classic Bluetooth SPP printers and iOS Safari require a vendor/native bridge or the browser-print fallback. Enter the vendor's real service/characteristic UUIDs in Settings; sample UUID placeholders are not a universal printer profile. Physical printer compatibility was not tested.
 

@@ -169,7 +169,7 @@ export function EquipmentTable({
           <div className="label-select-actions">
             <Button onClick={printLabels} loading={printing}>
               <Printer size={15} />
-              {t('printLabelsA4')}
+              {t('printLabels')}
             </Button>
             <Button variant="secondary" onClick={() => setSelected(new Map())} disabled={printing}>
               {t('clearSelection')}
