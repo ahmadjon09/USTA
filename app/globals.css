@@ -2532,17 +2532,17 @@ textarea::placeholder {
 .qr-brand-badge {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 6px;
   margin-bottom: 2px;
 }
 .qr-brand-logo {
-  width: 24px;
-  height: 24px;
+  width: 18px;
+  height: 18px;
   object-fit: contain;
-  border-radius: 5px;
+  border-radius: 4px;
   border: 1px solid #e2ead7;
   background: #fff;
-  padding: 2px;
+  padding: 1.5px;
   flex-shrink: 0;
 }
 .qr-content h3 {
@@ -4766,8 +4766,8 @@ textarea::placeholder {
 }
 @media print {
   @page {
-    size: 58mm auto;
-    margin: 3mm;
+    size: 58mm 40mm;
+    margin: 0;
   }
   @page a4labels {
     size: A4 portrait;
@@ -4775,6 +4775,14 @@ textarea::placeholder {
   }
   body {
     background: white !important;
+  }
+  body:not(.printing-a4-labels) {
+    margin: 0 !important;
+    padding: 0 !important;
+    min-height: 40mm;
+    display: flex !important;
+    align-items: center;
+    justify-content: center;
   }
   body:not(.printing-a4-labels) > *:not(#thermal-print-root) {
     display: none !important;
@@ -4784,51 +4792,146 @@ textarea::placeholder {
   }
   #thermal-print-root {
     display: flex !important;
-    flex-direction: column;
-    align-items: center;
-    color: #000;
-    background: #fff;
-    width: 52mm;
-    font-family: monospace;
-    text-align: center;
-  }
-  #thermal-print-root h2 {
-    font-size: calc(16px * var(--text-scale, 1));
-    margin: 0 0 4px;
-    font-weight: bold;
-    word-break: break-word;
-  }
-  #thermal-print-root h3 {
-    font-size: calc(15px * var(--text-scale, 1));
-    margin: 0 0 7px;
-  }
-  #thermal-print-root .thermal-qr-row {
-    display: flex;
     align-items: center;
     justify-content: center;
-    gap: 2.5mm;
+    color: #000;
+    background: #fff;
+    width: 58mm;
+    height: 40mm;
+    max-width: 58mm;
+    max-height: 40mm;
+    margin: 0 auto;
+    padding: 2.2mm 3mm;
+    box-sizing: border-box;
+    font-family: Arial, Helvetica, sans-serif;
+    overflow: hidden;
+    page-break-inside: avoid;
+    break-inside: avoid;
+  }
+  #thermal-print-root .thermal-label {
     width: 100%;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    overflow: hidden;
+  }
+  #thermal-print-root header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 2mm;
+    border-bottom: 0.25mm solid #d8d8d8;
+    padding-bottom: 1mm;
+  }
+  #thermal-print-root .thermal-label-brand {
+    display: flex;
+    align-items: center;
+    gap: 1.3mm;
+    min-width: 0;
+    flex: 1;
   }
   #thermal-print-root img.thermal-logo-img {
-    width: 12mm;
-    height: 12mm;
+    width: 3.8mm;
+    height: 3.8mm;
     object-fit: contain;
-    border-radius: 2mm;
-    border: 0.25mm solid #d8d8d8;
-    padding: 0.7mm;
+    border-radius: 0.7mm;
     background: #fff;
     image-rendering: auto;
+    display: block;
+    flex-shrink: 0;
+  }
+  #thermal-print-root h2 {
+    font-size: 7.5pt;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    margin: 0;
+    font-weight: 700;
+    line-height: 1.15;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  #thermal-print-root .thermal-label-order {
+    font-size: 8pt;
+    font-weight: 700;
+    line-height: 1.15;
+    flex-shrink: 0;
+  }
+  #thermal-print-root .thermal-label-body {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 2.2mm;
+    min-height: 0;
+    padding: 0.8mm 0;
+  }
+  #thermal-print-root .thermal-label-body-centered {
+    justify-content: center;
+  }
+  #thermal-print-root .thermal-label-info {
+    flex: 1;
+    min-width: 0;
+    text-align: left;
+  }
+  #thermal-print-root h3 {
+    font-size: 8.5pt;
+    font-weight: 700;
+    margin: 0 0 1mm;
+    line-height: 1.15;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  #thermal-print-root .thermal-label-meta {
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.7mm;
+  }
+  #thermal-print-root .thermal-label-owner,
+  #thermal-print-root .thermal-label-phone {
+    margin: 0;
+    font-size: 6.8pt;
+    font-weight: 600;
+    line-height: 1.2;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  #thermal-print-root .thermal-label-qr {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
     flex-shrink: 0;
   }
   #thermal-print-root img.thermal-qr-img {
-    width: 37mm;
-    height: 37mm;
+    width: 21mm;
+    height: 21mm;
     image-rendering: pixelated;
+    display: block;
     flex-shrink: 0;
   }
-  #thermal-print-root p {
-    font-size: calc(12px * var(--text-scale, 1));
-    margin-top: 6px;
+  #thermal-print-root .thermal-label-short {
+    font-family: monospace;
+    font-size: 6.5pt;
+    font-weight: 700;
+    margin: 0.6mm 0 0;
+    line-height: 1;
+  }
+  #thermal-print-root .thermal-label-hint {
+    font-size: 5.8pt;
+    color: #555;
+    margin: 0;
+    line-height: 1.1;
+    text-align: center;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   /* A4 label sheet: an equal 2×4 grid per page — 8 labels (190×277mm
      inside the 10mm margins), dashed borders as cut guides, gaps so
@@ -4857,10 +4960,27 @@ textarea::placeholder {
   .a4-label header {
     display: flex;
     justify-content: space-between;
-    align-items: baseline;
+    align-items: center;
     gap: 3mm;
     border-bottom: 0.3mm solid #ddd;
     padding-bottom: 2mm;
+  }
+  .a4-label-brand {
+    display: flex;
+    align-items: center;
+    gap: 1.8mm;
+    min-width: 0;
+    flex: 1;
+  }
+  .a4-label header img.a4-label-logo {
+    width: 5mm;
+    height: 5mm;
+    object-fit: contain;
+    border-radius: 1mm;
+    background: #fff;
+    image-rendering: auto;
+    display: block;
+    flex-shrink: 0;
   }
   .a4-label header strong {
     font-size: 11pt;
@@ -4906,24 +5026,6 @@ textarea::placeholder {
   }
   .a4-label-qr {
     text-align: center;
-    flex-shrink: 0;
-  }
-  .a4-label-qr-pair {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 2mm;
-  }
-  .a4-label-qr img.a4-label-logo {
-    width: 10.5mm;
-    height: 10.5mm;
-    object-fit: contain;
-    border-radius: 1.8mm;
-    border: 0.25mm solid #d8d8d8;
-    padding: 0.6mm;
-    background: #fff;
-    image-rendering: auto;
-    display: block;
     flex-shrink: 0;
   }
   .a4-label-qr img.a4-label-qr-img {

@@ -710,8 +710,9 @@
   flex-wrap: wrap;
 }
 .page :global(.workspace-label-preview) {
-  margin-top: 16px;
-  padding: 13px 15px;
+  margin: 16px auto 0;
+  max-width: 280px;
+  padding: 12px 14px 10px;
   border: 1px dashed #b9c8ab;
   border-radius: 9px;
   background: #fdfefb;
@@ -720,10 +721,17 @@
 .page :global(.workspace-label-preview-head) {
   display: flex;
   justify-content: space-between;
-  align-items: baseline;
+  align-items: center;
   gap: 8px;
   padding-bottom: 7px;
   border-bottom: 1px solid #e4ebdc;
+}
+.page :global(.workspace-label-preview-brand) {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex: 1;
 }
 .page :global(.workspace-label-preview-head strong) {
   font-size: calc(11px * var(--text-scale, 1));
@@ -738,13 +746,14 @@
   font-size: calc(11px * var(--text-scale, 1));
   font-weight: 600;
   color: #4d663d;
+  flex-shrink: 0;
 }
 .page :global(.workspace-label-preview-body) {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding-top: 10px;
+  padding-top: 9px;
 }
 .page :global(.workspace-label-preview-info) {
   display: flex;
@@ -763,18 +772,20 @@
 }
 .page :global(.workspace-label-preview-qr) {
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 7px;
+  gap: 3px;
   flex-shrink: 0;
 }
 .page :global(.workspace-label-preview-logo) {
-  width: 30px;
-  height: 30px;
+  width: 18px;
+  height: 18px;
   object-fit: contain;
-  border-radius: 6px;
+  border-radius: 4px;
   border: 1px solid #dfe7d6;
   background: #fff;
-  padding: 2px;
+  padding: 1.5px;
+  flex-shrink: 0;
 }
 .page :global(.workspace-label-preview-qricon) {
   display: grid;
@@ -785,6 +796,19 @@
   border: 1px solid #dfe7d6;
   background: #fff;
   color: #17291d;
+}
+.page :global(.workspace-label-preview-short) {
+  font-family: monospace;
+  font-size: calc(9px * var(--text-scale, 1));
+  color: #3f5237;
+  line-height: 1;
+}
+.page :global(.workspace-label-preview-hint) {
+  margin: 7px 0 0 !important;
+  font-size: calc(9px * var(--text-scale, 1)) !important;
+  color: #6c7c61;
+  text-align: center;
+  line-height: 1.3 !important;
 }
 .page :global(.settings-panel .setting-toggle) {
   margin: 8px 0 20px;

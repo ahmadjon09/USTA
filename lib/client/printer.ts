@@ -170,40 +170,99 @@ export async function printBluetooth(profile: PrinterProfile, data: Uint8Array) 
     device.gatt?.disconnect();
   }
 }
+export interface ThermalLabelDetails {
+  name?: string;
+  ownerName?: string;
+  phone?: string;
+  scanHint?: string;
+}
+
 export async function printBrowserLabel(
   canvas: HTMLCanvasElement,
   orderNumber: string,
   shortId: string,
   workspaceName?: string,
   logoUrl?: string | null,
+  details?: ThermalLabelDetails,
 ) {
   document.getElementById('thermal-print-root')?.remove();
   const root = document.createElement('div');
   root.id = 'thermal-print-root';
-  const heading = document.createElement('h2');
-  heading.textContent = workspaceName?.trim() || 'XOLT';
-  const order = document.createElement('h3');
-  order.textContent = '#' + orderNumber;
-  const qrRow = document.createElement('div');
-  qrRow.className = 'thermal-qr-row';
+  const card = document.createElement('section');
+  card.className = 'thermal-label';
+  const head = document.createElement('header');
+  const brand = document.createElement('div');
+  brand.className = 'thermal-label-brand';
   const images: HTMLImageElement[] = [];
   if (logoUrl) {
     const logo = document.createElement('img');
     logo.className = 'thermal-logo-img';
     logo.src = logoUrl;
     logo.alt = '';
-    qrRow.append(logo);
+    brand.append(logo);
     images.push(logo);
   }
+  const heading = document.createElement('h2');
+  heading.textContent = workspaceName?.trim() || 'XOLT';
+  brand.append(heading);
+  const order = document.createElement('span');
+  order.className = 'thermal-label-order';
+  order.textContent = '#' + orderNumber;
+  head.append(brand, order);
+
+  const body = document.createElement('div');
+  const hasDetails = Boolean(details?.name || details?.ownerName || details?.phone);
+  body.className = hasDetails
+    ? 'thermal-label-body'
+    : 'thermal-label-body thermal-label-body-centered';
+  if (hasDetails) {
+    const info = document.createElement('div');
+    info.className = 'thermal-label-info';
+    if (details?.name) {
+      const name = document.createElement('h3');
+      name.textContent = details.name;
+      info.append(name);
+    }
+    if (details?.ownerName || details?.phone) {
+      const meta = document.createElement('div');
+      meta.className = 'thermal-label-meta';
+      if (details.ownerName) {
+        const owner = document.createElement('p');
+        owner.className = 'thermal-label-owner';
+        owner.textContent = details.ownerName;
+        meta.append(owner);
+      }
+      if (details.phone) {
+        const phone = document.createElement('p');
+        phone.className = 'thermal-label-phone';
+        phone.textContent = details.phone;
+        meta.append(phone);
+      }
+      info.append(meta);
+    }
+    body.append(info);
+  }
+  const qrBox = document.createElement('div');
+  qrBox.className = 'thermal-label-qr';
   const image = document.createElement('img');
   image.className = 'thermal-qr-img';
   image.src = canvas.toDataURL('image/png');
   image.alt = 'QR';
-  qrRow.append(image);
   images.push(image);
   const short = document.createElement('p');
+  short.className = 'thermal-label-short';
   short.textContent = shortId;
-  root.append(heading, order, qrRow, short);
+  qrBox.append(image, short);
+  body.append(qrBox);
+
+  card.append(head, body);
+  if (details?.scanHint) {
+    const hint = document.createElement('p');
+    hint.className = 'thermal-label-hint';
+    hint.textContent = details.scanHint;
+    card.append(hint);
+  }
+  root.append(card);
   document.body.append(root);
   const clean = () => root.remove();
   window.addEventListener('afterprint', clean, { once: true });
@@ -250,11 +309,22 @@ export async function printBrowserLabelSheet(items: LabelSheetItem[], text: Labe
     const cell = document.createElement('section');
     cell.className = 'a4-label';
     const head = document.createElement('header');
+    const brandWrap = document.createElement('div');
+    brandWrap.className = 'a4-label-brand';
+    if (text.logoUrl) {
+      const logo = document.createElement('img');
+      logo.className = 'a4-label-logo';
+      logo.src = text.logoUrl;
+      logo.alt = '';
+      brandWrap.append(logo);
+      images.push(logo);
+    }
     const brand = document.createElement('strong');
     brand.textContent = centerName;
+    brandWrap.append(brand);
     const order = document.createElement('span');
     order.textContent = '#' + item.orderNumber;
-    head.append(brand, order);
+    head.append(brandWrap, order);
     const name = document.createElement('h3');
     name.textContent = item.name;
     const meta = document.createElement('div');
@@ -282,24 +352,13 @@ export async function printBrowserLabelSheet(items: LabelSheetItem[], text: Labe
     hint.className = 'a4-label-hint';
     hint.textContent = text.scanHint;
     // Compact row layout so eight labels fit a page: text on the left,
-    // QR (with optional compact logo beside it and short code under it) on the right.
+    // QR (with short code under it) on the right, small logo before the brand name.
     const info = document.createElement('div');
     info.className = 'a4-label-info';
     info.append(name, meta);
     const qrBox = document.createElement('div');
     qrBox.className = 'a4-label-qr';
-    const qrPair = document.createElement('div');
-    qrPair.className = 'a4-label-qr-pair';
-    if (text.logoUrl) {
-      const logo = document.createElement('img');
-      logo.className = 'a4-label-logo';
-      logo.src = text.logoUrl;
-      logo.alt = '';
-      qrPair.append(logo);
-      images.push(logo);
-    }
-    qrPair.append(image);
-    qrBox.append(qrPair, short);
+    qrBox.append(image, short);
     const body = document.createElement('div');
     body.className = 'a4-label-body';
     body.append(info, qrBox);
