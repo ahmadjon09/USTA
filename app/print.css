@@ -19,15 +19,16 @@
 @media print {
   @page {
     size: 58mm 40mm;
+    /* The printer driver supplies the 2 mm physical inset; do not add another. */
     margin: 0;
   }
 
   html,
   body {
     box-sizing: border-box !important;
-    width: 58mm !important;
-    min-width: 58mm !important;
-    max-width: 58mm !important;
+    width: 54mm !important;
+    min-width: 54mm !important;
+    max-width: 54mm !important;
     height: auto !important;
     min-height: 0 !important;
     margin: 0 !important;
@@ -54,9 +55,9 @@
     position: static !important;
     float: none !important;
     box-sizing: border-box !important;
-    width: 58mm !important;
-    min-width: 58mm !important;
-    max-width: 58mm !important;
+    width: 54mm !important;
+    min-width: 54mm !important;
+    max-width: 54mm !important;
     margin: 0 !important;
     padding: 0 !important;
     border: 0 !important;
@@ -67,12 +68,12 @@
     line-height: normal !important;
   }
 
-  /* The single-print root is itself the one physical page. */
+  /* The single-print root is the 54 × 36 mm printable area of one sticker. */
   #thermal-print-root.print-label-page {
     position: relative !important;
-    height: 40mm !important;
-    min-height: 40mm !important;
-    max-height: 40mm !important;
+    height: 36mm !important;
+    min-height: 36mm !important;
+    max-height: 36mm !important;
     overflow: hidden !important;
   }
 
@@ -88,12 +89,12 @@
     position: relative !important;
     display: block !important;
     box-sizing: border-box !important;
-    width: 58mm !important;
-    min-width: 58mm !important;
-    max-width: 58mm !important;
-    height: 40mm !important;
-    min-height: 40mm !important;
-    max-height: 40mm !important;
+    width: 54mm !important;
+    min-width: 54mm !important;
+    max-width: 54mm !important;
+    height: 36mm !important;
+    min-height: 36mm !important;
+    max-height: 36mm !important;
     margin: 0 !important;
     padding: 0 !important;
     overflow: hidden !important;
@@ -117,8 +118,8 @@
   }
 
   /*
-   * SAFE CONTENT BOX: 54 × 36 mm, centered inside the 58 × 40 mm page.
-   * The remaining 2 mm on each edge is intentional printer-feed tolerance.
+   * SAFE CONTENT BOX: 54 × 36 mm. The printer's configured 2 mm physical
+   * inset supplies the outer clearance, so this card gets no extra margin.
    */
   .print-label {
     /* Normal flow is more reliable than absolute centering in print engines. */
@@ -134,10 +135,12 @@
     height: 36mm !important;
     min-height: 36mm !important;
     max-height: 36mm !important;
-    margin: 2mm auto !important;
+    margin: 0 !important;
     padding: 1.35mm 1.55mm !important;
     gap: 0.55mm !important;
     overflow: hidden !important;
+    page-break-inside: avoid !important;
+    break-inside: avoid-page !important;
     transform: none !important;
     color: #000 !important;
     background: #fff !important;
