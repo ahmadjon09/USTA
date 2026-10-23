@@ -170,7 +170,7 @@ describe('thermal printer formatting', () => {
     expect(Buffer.from(bytes).includes(Buffer.from('Order #000001'))).toBe(true);
     expect(Buffer.from(bytes).includes(Buffer.from('A1B2C3'))).toBe(true);
   });
-  it('renders thermal check and A4 label sheets with workspace name and compact logo next to QR', async () => {
+  it('renders single and batch 58×40 labels with workspace name and compact logo', async () => {
     class MockElement {
       tagName: string;
       id = '';
@@ -205,6 +205,7 @@ describe('thermal printer formatting', () => {
     }
     let appendedRoot: MockElement | null = null;
     let printed = false;
+    const bodyClasses: string[] = [];
     const prevDoc = globalThis.document;
     const prevWin = globalThis.window;
     globalThis.document = {
@@ -214,7 +215,10 @@ describe('thermal printer formatting', () => {
         append: (node: MockElement) => {
           appendedRoot = node;
         },
-        classList: { add() {}, remove() {} },
+        classList: {
+          add: (...names: string[]) => bodyClasses.push(...names),
+          remove() {},
+        },
       },
     } as unknown as Document;
     globalThis.window = {
@@ -238,24 +242,32 @@ describe('thermal printer formatting', () => {
         },
       );
       expect(printed).toBe(true);
-      const thermalBrand = appendedRoot!.findByClass('thermal-label-brand')[0];
-      expect(thermalBrand?.children[0]?.className).toBe('thermal-logo-img');
+      // The single label is one centered 58 × 40 mm page; the default
+      // orientation pre-rotates it so sideways printer output is corrected.
+      expect(appendedRoot!.className).toBe('print-label-page');
+      expect(bodyClasses).toContain('printing-labels');
+      expect(bodyClasses).toContain('label-orientation-vertical');
+      const thermalBrand = appendedRoot!.findByClass('print-label-brand')[0];
+      expect(thermalBrand?.children[0]?.className).toBe('print-label-logo');
       expect(thermalBrand?.children[0]?.src).toBe('/api/images/logo-1');
       expect(thermalBrand?.children[1]?.tagName).toBe('h2');
       expect(thermalBrand?.children[1]?.textContent).toBe('Texno Usta Markazi');
-      expect(appendedRoot!.findByClass('thermal-label-order')[0]?.textContent).toBe('#000036');
+      expect(appendedRoot!.findByClass('print-label-order')[0]?.textContent).toBe('#000036');
       expect(appendedRoot!.findByTag('h3')[0]?.textContent).toBe('iPhone 13 Pro');
-      expect(appendedRoot!.findByClass('thermal-label-owner')[0]?.textContent).toBe(
+      expect(appendedRoot!.findByClass('print-label-owner')[0]?.textContent).toBe(
         'Dilshod Karimov',
       );
-      expect(appendedRoot!.findByClass('thermal-label-phone')[0]?.textContent).toBe(
+      expect(appendedRoot!.findByClass('print-label-phone')[0]?.textContent).toBe(
         '+998 90 123 45 67',
       );
-      expect(appendedRoot!.findByClass('thermal-qr-img')[0]?.src).toBe('data:image/png;base64,QR');
-      expect(appendedRoot!.findByClass('thermal-label-short')[0]?.textContent).toBe('UXA341');
+      expect(appendedRoot!.findByClass('print-label-qr-img')[0]?.src).toBe(
+        'data:image/png;base64,QR',
+      );
+      expect(appendedRoot!.findByClass('print-label-short')[0]?.textContent).toBe('UXA341');
 
       printed = false;
       appendedRoot = null;
+      bodyClasses.length = 0;
       await printBrowserLabelSheet(
         [
           {
@@ -265,6 +277,14 @@ describe('thermal printer formatting', () => {
             ownerName: 'Dilshod Karimov',
             phone: '+998 90 123 45 67',
             publicUrl: 'https://xolt.uz/q/token',
+          },
+          {
+            orderNumber: '000037',
+            shortId: 'B7C2D1',
+            name: 'MacBook Air',
+            ownerName: 'Nodira Yusupova',
+            phone: '+998 91 765 43 21',
+            publicUrl: 'https://xolt.uz/q/token-2',
           },
         ],
         {
@@ -277,14 +297,22 @@ describe('thermal printer formatting', () => {
       );
       expect(printed).toBe(true);
       expect(appendedRoot).not.toBeNull();
-      const a4Brand = appendedRoot!.findByClass('a4-label-brand')[0];
-      expect(a4Brand?.children[0]?.className).toBe('a4-label-logo');
+      // Batch printing is one 58 × 40 mm page per device — never a shared A4 sheet.
+      expect(appendedRoot!.id).toBe('label-print-root');
+      const pages = appendedRoot!.findByClass('print-label-page');
+      expect(pages.map((p) => p.findByClass('print-label').length)).toEqual([1, 1]);
+      expect(appendedRoot!.findByClass('print-label-qr-img')).toHaveLength(2);
+      expect(bodyClasses).toContain('printing-label-print-root');
+      const a4Brand = appendedRoot!.findByClass('print-label-brand')[0];
+      expect(a4Brand?.children[0]?.className).toBe('print-label-logo');
       expect(a4Brand?.children[0]?.src).toBe('/api/images/logo-1');
-      expect(a4Brand?.children[1]?.tagName).toBe('strong');
+      expect(a4Brand?.children[1]?.tagName).toBe('h2');
       expect(a4Brand?.children[1]?.textContent).toBe('Texno Usta Markazi');
       expect(appendedRoot!.findByTag('dt')).toHaveLength(0);
-      expect(appendedRoot!.findByClass('a4-label-owner')[0]?.textContent).toBe('Dilshod Karimov');
-      expect(appendedRoot!.findByClass('a4-label-phone')[0]?.textContent).toBe(
+      expect(appendedRoot!.findByClass('print-label-owner')[0]?.textContent).toBe(
+        'Dilshod Karimov',
+      );
+      expect(appendedRoot!.findByClass('print-label-phone')[0]?.textContent).toBe(
         '+998 90 123 45 67',
       );
       const text = appendedRoot!.allText();

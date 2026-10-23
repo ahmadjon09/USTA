@@ -1,3 +1,38 @@
+# xolt · 1.6 — har bir sahifada bitta 58×40 yorliq va tik (vertikal) chiqarish
+
+2026-10-23.
+
+## 1. Bitta yorliq — bitta sahifa (58 × 40 mm)
+
+- **Bitta qurilma yorlig'i ham, «Hammasini chop etish» ham bir xil o'lchamda.**
+  Tanlangan har bir qurilma uchun alohida sahifa ochiladi: sahifa 58×40 mm,
+  ustida **bitta QR kod** va **bitta qurilma ma'lumoti** (markaz nomi +
+  logo, buyurtma raqami, qurilma nomi, egasi, telefoni, qisqa kod).
+  Avvalgi A4 varaqdagi 2×4 katakli to'r olib tashlandi — endi termal
+  yorliq printerida to'g'ridan-to'g'ri chiqadi.
+- **Avtomatik markazlash.** Har bir sahifa gorizontal va vertikal markazga
+  tekislanadi; chetlarda qo'shimcha bo'sh joy qolmaydi (`@page` margin 0).
+- Yorliq matni va QR o'lchamlari 58×40 mm ichiga to'liq sig'adigan qilib
+  qayta hisoblandi (QR 20–22 mm, matn 6–8 pt), hech qanday matn kesilmaydi.
+
+## 2. Vertikal (tik) chiqarish
+
+- `@page` o'lchami 58×40 mm bo'lib qoldi, lekin **mazmun sahifa ichida
+  burilib** chiqadi: yorliq 36×54 mm tik joylashuvda tuziladi va 90° ga
+  buriladi. Shu tufayli ba'zi drayverlar «landshaft» sahifani 90° ga
+  aylantirib yuborganda ham yorliq printerdan tik holatda chiqadi.
+- **Sozlamalar → Printer → «Yorliq yo'nalishi»**: `Vertikal — 90°`
+  (standart), `Vertikal — 270°`, `Gorizontal — burilmasdan`. Tanlov shu
+  qurilmada saqlanadi va bitta chop etishda ham, ommaviy chop etishda ham
+  qo'llanadi. Agar printer yorliqni teskari tomonga burab chiqarsa, 270°
+  variantini tanlash kifoya.
+- Sozlamalardagi yorliq namunasi ham yangi tik ko'rinishga moslandi.
+
+## 3. Chop etish tugmasi
+
+- «Yorliqlarni chop etish (A4)» → **«Yorliqlarni chop etish (58×40 mm)»**.
+  Tanlov paneli, sahifalar bo'ylab tanlash va QR mazmuni o'zgarmadi.
+
 # Faollik, xavfsiz o‘chirish, sana filtrlari va ko‘p rasmli galereya
 
 2026-10-22.

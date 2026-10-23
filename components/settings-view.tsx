@@ -31,6 +31,12 @@ import { uploadImage } from '@/lib/client/images';
 import { DATE_FORMATS, PREFERENCES_KEY, type DisplayPreferences } from '@/lib/display-preferences';
 import { formatDate } from '@/lib/utils';
 import { readLocal, writeLocal } from '@/lib/client/storage';
+import {
+  LABEL_ORIENTATION_KEY,
+  LABEL_ORIENTATION_OPTIONS,
+  readLabelOrientation,
+  type LabelOrientation,
+} from '@/lib/client/printer';
 import { useLocationParams, updateQuery } from '@/lib/client/navigation';
 import { useI18n, useToast, usePreferences } from './providers';
 import { Button, Field, Brand, StatusBadge } from './ui/primitives';
@@ -126,7 +132,9 @@ export function SettingsView({
   ]);
   const [service, setService] = useState(''),
     [characteristic, setCharacteristic] = useState(''),
-    [mode, setMode] = useState('native');
+    [mode, setMode] = useState('native'),
+    [orientation, setOrientation] = useState<LabelOrientation>('vertical');
+  useEffect(() => setOrientation(readLabelOrientation()), []);
   useEffect(() => {
     try {
       const saved = JSON.parse(readLocal('xolt-printer') ?? readLocal('ustax-printer') ?? 'null');
@@ -628,16 +636,16 @@ export function SettingsView({
                 <span>#000036</span>
               </div>
               <div className="workspace-label-preview-body">
+                <div className="workspace-label-preview-qr">
+                  <span className="workspace-label-preview-qricon">
+                    <QrCode size={38} strokeWidth={1.5} />
+                  </span>
+                  <small className="workspace-label-preview-short">UXA341</small>
+                </div>
                 <div className="workspace-label-preview-info">
                   <b>iPhone 13 Pro</b>
                   <span>Akmal Karimov</span>
                   <small>+998 90 123 45 67</small>
-                </div>
-                <div className="workspace-label-preview-qr">
-                  <span className="workspace-label-preview-qricon">
-                    <QrCode size={34} strokeWidth={1.6} />
-                  </span>
-                  <small className="workspace-label-preview-short">UXA341</small>
                 </div>
               </div>
               <p className="workspace-label-preview-hint">{t('qrHint')}</p>
@@ -678,6 +686,24 @@ export function SettingsView({
                 <option value="raster">ESC/POS GS v 0 (raster)</option>
               </select>
             </Field>
+            <Field label={t('labelOrientation')} hint={t('labelOrientationHint')}>
+              <select
+                value={orientation}
+                data-testid="label-orientation"
+                onChange={(event) => {
+                  const next = event.target.value as LabelOrientation;
+                  setOrientation(next);
+                  writeLocal(LABEL_ORIENTATION_KEY, next);
+                }}
+              >
+                {LABEL_ORIENTATION_OPTIONS.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {t(option.key)}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <p className="settings-panel-description">{t('labelPrintSize')}</p>
             <div className="settings-save">
               <Button onClick={savePrinter}>
                 <Save size={15} />

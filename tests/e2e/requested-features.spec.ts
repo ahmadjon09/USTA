@@ -153,7 +153,7 @@ test('shows actor avatars in recent activity and notifications', async ({ page, 
   await expect(notification.locator(`img[alt="${me.fullName}"]`)).toBeVisible();
 });
 
-test('prints A4 labels and thermal check with service center name, logo next to QR, and owner name/phone without field labels', async ({
+test('prints one 58×40 label per page and the single label with service center name, logo and owner name/phone', async ({
   page,
   request,
 }) => {
@@ -187,15 +187,19 @@ test('prints A4 labels and thermal check with service center name, logo next to 
   const createdDevice = await created.json();
 
   await page.goto('/?view=equipment');
-  const row = page.locator('.equipment-table tbody tr').filter({ hasText: 'QA Print Label Device' });
+  const row = page
+    .locator('.equipment-table tbody tr')
+    .filter({ hasText: 'QA Print Label Device' });
   await row.locator('input[type="checkbox"]').check();
-  await page.getByRole('button', { name: 'Yorliqlarni chop etish (A4)' }).click();
-  const label = page.locator('#a4-label-print-root .a4-label').first();
-  await expect(label.locator('header .a4-label-brand strong')).toHaveText('Texno Usta Servis');
-  await expect(label.locator('header .a4-label-brand .a4-label-logo')).toHaveCount(1);
+  await page.getByRole('button', { name: 'Yorliqlarni chop etish (58×40 mm)' }).click();
+  const label = page.locator('#label-print-root .print-label-page .print-label').first();
+  await expect(label.locator('header.print-label-head .print-label-brand h2')).toHaveText(
+    'Texno Usta Servis',
+  );
+  await expect(label.locator('header .print-label-brand .print-label-logo')).toHaveCount(1);
   await expect(label.locator('h3')).toHaveText('QA Print Label Device');
-  await expect(label.locator('.a4-label-owner')).toHaveText('QA Label Owner');
-  await expect(label.locator('.a4-label-phone')).toHaveText('+998 90 123 45 67');
+  await expect(label.locator('.print-label-owner')).toHaveText('QA Label Owner');
+  await expect(label.locator('.print-label-phone')).toHaveText('+998 90 123 45 67');
   await expect(label.locator('dt')).toHaveCount(0);
   await expect(label).not.toContainText('Mijoz');
   await expect(label).not.toContainText('Telefon raqami');
@@ -206,18 +210,15 @@ test('prints A4 labels and thermal check with service center name, logo next to 
   await expect(dialog.getByTestId('qr-brand-name')).toHaveText('Texno Usta Servis');
   await expect(dialog.getByTestId('qr-brand-logo')).toBeVisible();
   await dialog.getByRole('button', { name: 'Chop etish', exact: true }).click();
-  await expect(page.locator('#thermal-print-root header .thermal-label-brand h2')).toHaveText(
+  await expect(page.locator('#thermal-print-root header .print-label-brand h2')).toHaveText(
     'Texno Usta Servis',
   );
   await expect(
-    page.locator('#thermal-print-root header .thermal-label-brand .thermal-logo-img'),
+    page.locator('#thermal-print-root header .print-label-brand .print-label-logo'),
   ).toHaveCount(1);
   await expect(page.locator('#thermal-print-root h3')).toHaveText('QA Print Label Device');
-  await expect(page.locator('#thermal-print-root .thermal-label-owner')).toHaveText(
-    'QA Label Owner',
-  );
-  await expect(page.locator('#thermal-print-root .thermal-label-phone')).toHaveText(
+  await expect(page.locator('#thermal-print-root .print-label-owner')).toHaveText('QA Label Owner');
+  await expect(page.locator('#thermal-print-root .print-label-phone')).toHaveText(
     '+998 90 123 45 67',
   );
 });
-

@@ -829,25 +829,38 @@ export async function printBluetooth(profile: PrinterProfile, data: Uint8Array) 
     device.gatt?.disconnect();
   }
 }
-export function printBrowserLabel(canvas: HTMLCanvasElement, orderNumber: string, shortId: string) {
+export type LabelOrientation = 'vertical' | 'vertical-reverse' | 'horizontal';
+export function readLabelOrientation(): LabelOrientation {
+  // Per-device setting; 'vertical' pre-rotates the content by 90°.
+}
+
+// Both entry points build the same 58 × 40 mm card: brand + order number,
+// QR + short code, device/owner/phone, scan hint.
+function buildLabelCard(content: LabelCardContent, images: HTMLImageElement[]) {
+  /* textContent only — never innerHTML, labels come from user input */
+}
+
+/** One sticker: `@page { size: 58mm 40mm }`, auto-centered. */
+export async function printBrowserLabel(canvas, orderNumber, shortId, workspaceName, logoUrl, details) {
   document.getElementById('thermal-print-root')?.remove();
   const root = document.createElement('div');
   root.id = 'thermal-print-root';
-  const heading = document.createElement('h2');
-  heading.textContent = 'XOLT';
-  const order = document.createElement('h3');
-  order.textContent = '#' + orderNumber;
-  const image = document.createElement('img');
-  image.src = canvas.toDataURL('image/png');
-  image.alt = 'QR';
-  const short = document.createElement('p');
-  short.textContent = shortId;
-  root.append(heading, order, image, short);
-  document.body.append(root);
-  const clean = () => root.remove();
-  window.addEventListener('afterprint', clean, { once: true });
-  window.print();
-  setTimeout(clean, 30000);
+  root.className = 'print-label-page';
+  const images: HTMLImageElement[] = [];
+  root.append(buildLabelCard({ orderNumber, shortId, qrSrc: canvas.toDataURL('image/png'), /* … */ }, images));
+  await finishPrint(root, 'thermal-print-root', images);
+}
+
+/** Batch: one identical 58 × 40 mm page per selected device. */
+export async function printBrowserLabelSheet(items: LabelSheetItem[], text: LabelSheetText) {
+  const root = document.createElement('div');
+  root.id = 'label-print-root';
+  for (const item of items) {
+    const page = document.createElement('div');
+    page.className = 'print-label-page'; // break-after: page in print CSS
+    page.append(buildLabelCard({ ...item, qrSrc: await qr.toDataURL(item.publicUrl) }, images));
+    root.append(page);
+  }
 }
 ```
 
