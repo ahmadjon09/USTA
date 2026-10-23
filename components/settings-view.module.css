@@ -1088,3 +1088,85 @@
     transition: none;
   }
 }
+
+/* Settings → Printer: driver checklist and the two-click calibrator. */
+:global(.print-setup-hint) {
+  margin: 4px 0 18px;
+  padding: 12px 14px;
+  border: 1px solid #e2ead5;
+  background: #f6faf1;
+  border-radius: 10px;
+}
+:global(.print-setup-hint h3) {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0 0 8px;
+  font-size: calc(11px * var(--text-scale, 1));
+  font-weight: 600;
+  color: #3b5430;
+}
+:global(.print-setup-hint ul) {
+  margin: 0;
+  padding-left: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+:global(.print-setup-hint li) {
+  font-size: calc(11px * var(--text-scale, 1));
+  line-height: 1.55;
+  color: #5b6b52;
+}
+
+:global(.print-setup-source) {
+  margin: 10px 0 0;
+  font-size: calc(10px * var(--text-scale, 1));
+  color: #7a8a6f;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+:global(.print-setup-hint .button) {
+  margin-top: 12px;
+}
+:global(.print-calibrator) {
+  margin-top: 12px;
+}
+:global(.print-calibrator-ask) {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border: 1px solid #dfe7d6;
+  border-radius: 9px;
+  background: #fff;
+}
+:global(.print-calibrator-ask p) {
+  margin: 0 0 8px;
+  font-size: calc(11px * var(--text-scale, 1));
+  color: #4f6047;
+}
+:global(.print-calibrator-options) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+:global(.print-calibrator-options button) {
+  padding: 7px 10px;
+  border: 1px solid #cfdcc2;
+  border-radius: 8px;
+  background: #f6faf1;
+  color: #3b5430;
+  font-size: calc(10.5px * var(--text-scale, 1));
+  font-weight: 550;
+  cursor: pointer;
+}
+:global(.print-calibrator-options button:hover) {
+  border-color: #9db98a;
+  background: #eef6e5;
+}
+:global(.print-calibrator-current) {
+  margin: 10px 0 0;
+  font-size: calc(10px * var(--text-scale, 1));
+  color: #7a8a6f;
+}
+:global(.print-calibrator-current b) {
+  color: #3b5430;
+}

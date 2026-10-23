@@ -591,7 +591,7 @@ import {
   printBluetooth,
   printBrowserLabel,
   type PrinterProfile,
-} from '@/lib/client/printer';
+} from '@/lib/client/print';
 import { errorMessage } from '@/lib/client/api';
 import { readLocal } from '@/lib/client/storage';
 import { copyText } from '@/lib/client/clipboard';
@@ -708,7 +708,7 @@ export function QRLabel({ record }: { record: Equipment }) {
 }
 ```
 
-### `lib/client/printer.ts`
+### `lib/client/print.ts` (+ `app/print.css`)
 
 ```ts
 // Web Bluetooth only supports BLE GATT, not Bluetooth Classic/SPP or iOS Safari.

@@ -9,7 +9,7 @@ import {
   printBluetooth,
   printBrowserLabel,
   type PrinterProfile,
-} from '@/lib/client/printer';
+} from '@/lib/client/print';
 import { errorMessage } from '@/lib/client/api';
 import { readLocal } from '@/lib/client/storage';
 import { copyText } from '@/lib/client/clipboard';

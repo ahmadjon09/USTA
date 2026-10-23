@@ -300,7 +300,7 @@ await qr.toCanvas(canvas, `${location.origin}/q/${record.publicToken}`, {
 });
 ```
 
-[`lib/client/printer.ts`](lib/client/printer.ts) includes complete ESC/POS formatting, raster fallback, sequential chunk writes, and disconnect cleanup:
+[`lib/client/print.ts`](lib/client/print.ts) holds every printing path — single label, batch labels, the calibration sticker, and the ESC/POS/Web Bluetooth fallback with sequential chunk writes and disconnect cleanup. Its stylesheet is [`app/print.css`](app/print.css), so all print markup, print logic and print CSS live in exactly those two files:
 
 ```ts
 const label = buildLabel(orderNumber, shortId, publicUrl, canvas, profile.qrMode);

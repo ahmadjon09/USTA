@@ -1,3 +1,19 @@
+/**
+ * XOLT — PRINT MODULE
+ * Everything that prints lives in this one file, and the styles live in
+ * app/print.css:
+ *
+ *   • ESC/POS byte building + Web Bluetooth (direct thermal printer)
+ *   • the label layout contract (58 × 40 mm sticker, 50 × 30 mm safe area)
+ *   • the shared card builder
+ *   • SINGLE label print   → printBrowserLabel()      → #thermal-print-root
+ *   • BATCH label print    → printBrowserLabelSheet() → #label-print-root
+ *   • calibration sticker  → printLabelTest()
+ *
+ * Both single and batch build the very same card, so a device looks identical
+ * on a one-off sticker and on a sheet of many.
+ */
+
 import { readLocal } from './storage';
 
 // Web Bluetooth only supports BLE GATT, not Bluetooth Classic/SPP or iOS Safari.

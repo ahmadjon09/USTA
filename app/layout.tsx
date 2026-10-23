@@ -3,6 +3,7 @@ import { cookies } from 'next/headers';
 import { Providers } from '@/components/providers';
 import { PWARegistration } from '@/components/pwa';
 import './globals.css';
+import './print.css';
 export const metadata: Metadata = {
   title: { default: 'Xolt — Servis markazi boshqaruvi', template: '%s · Xolt' },
   description:

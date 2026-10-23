@@ -17,7 +17,7 @@ import {
   LABEL_ROTATION_FIX,
   LABEL_SAFE_WIDTH_MM,
   LABEL_SAFE_HEIGHT_MM,
-} from '@/lib/client/printer';
+} from '@/lib/client/print';
 import { sixMonthsFrom } from '@/lib/server/auth';
 import type { Equipment } from '@/lib/types';
 import { DEFAULT_PREFERENCES } from '@/lib/display-preferences';
