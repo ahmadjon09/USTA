@@ -829,13 +829,14 @@ export async function printBluetooth(profile: PrinterProfile, data: Uint8Array) 
     device.gatt?.disconnect();
   }
 }
-export type LabelOrientation = 'vertical' | 'vertical-reverse' | 'horizontal';
+export type LabelOrientation = 'horizontal' | 'vertical' | 'vertical-reverse';
 export function readLabelOrientation(): LabelOrientation {
-  // Per-device setting; 'vertical' pre-rotates the content by 90°.
+  // Per-device setting; defaults to 'horizontal' (nothing rotated).
 }
 
 // Both entry points build the same 58 × 40 mm card: brand + order number,
-// QR + short code, device/owner/phone, scan hint.
+// body (info + QR), scan hint. The card is absolutely positioned inside a
+// fixed-height page box, so it can never paginate onto the next sticker.
 function buildLabelCard(content: LabelCardContent, images: HTMLImageElement[]) {
   /* textContent only — never innerHTML, labels come from user input */
 }

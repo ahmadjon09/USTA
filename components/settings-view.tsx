@@ -133,7 +133,7 @@ export function SettingsView({
   const [service, setService] = useState(''),
     [characteristic, setCharacteristic] = useState(''),
     [mode, setMode] = useState('native'),
-    [orientation, setOrientation] = useState<LabelOrientation>('vertical');
+    [orientation, setOrientation] = useState<LabelOrientation>('horizontal');
   useEffect(() => setOrientation(readLabelOrientation()), []);
   useEffect(() => {
     try {
@@ -620,7 +620,11 @@ export function SettingsView({
             </span>
             <h3>{t('labelPreviewTitle')}</h3>
             <p>{t('labelPreviewHint')}</p>
-            <div className="workspace-label-preview" data-testid="workspace-label-preview">
+            <div
+              className="workspace-label-preview"
+              data-testid="workspace-label-preview"
+              data-orientation={orientation}
+            >
               <div className="workspace-label-preview-head">
                 <div className="workspace-label-preview-brand">
                   {logoUrl && (
@@ -636,16 +640,16 @@ export function SettingsView({
                 <span>#000036</span>
               </div>
               <div className="workspace-label-preview-body">
-                <div className="workspace-label-preview-qr">
-                  <span className="workspace-label-preview-qricon">
-                    <QrCode size={38} strokeWidth={1.5} />
-                  </span>
-                  <small className="workspace-label-preview-short">UXA341</small>
-                </div>
                 <div className="workspace-label-preview-info">
                   <b>iPhone 13 Pro</b>
                   <span>Akmal Karimov</span>
                   <small>+998 90 123 45 67</small>
+                </div>
+                <div className="workspace-label-preview-qr">
+                  <span className="workspace-label-preview-qricon">
+                    <QrCode size={34} strokeWidth={1.6} />
+                  </span>
+                  <small className="workspace-label-preview-short">UXA341</small>
                 </div>
               </div>
               <p className="workspace-label-preview-hint">{t('qrHint')}</p>
@@ -704,6 +708,17 @@ export function SettingsView({
               </select>
             </Field>
             <p className="settings-panel-description">{t('labelPrintSize')}</p>
+            <div className="print-setup-hint" data-testid="print-setup-hint">
+              <h3>
+                <Info size={15} />
+                {t('printSetupTitle')}
+              </h3>
+              <ul>
+                <li>{t('printSetup1')}</li>
+                <li>{t('printSetup2')}</li>
+                <li>{t('printSetup3')}</li>
+              </ul>
+            </div>
             <div className="settings-save">
               <Button onClick={savePrinter}>
                 <Save size={15} />

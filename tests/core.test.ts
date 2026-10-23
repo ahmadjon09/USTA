@@ -178,6 +178,7 @@ describe('thermal printer formatting', () => {
       textContent = '';
       alt = '';
       src = '';
+      dataset: Record<string, string> = {};
       children: MockElement[] = [];
       constructor(tag: string) {
         this.tagName = tag.toLowerCase();
@@ -242,11 +243,12 @@ describe('thermal printer formatting', () => {
         },
       );
       expect(printed).toBe(true);
-      // The single label is one centered 58 × 40 mm page; the default
-      // orientation pre-rotates it so sideways printer output is corrected.
+      // The single label is exactly one 58 × 40 mm page, and by default
+      // nothing is rotated: what is designed is what gets printed.
       expect(appendedRoot!.className).toBe('print-label-page');
+      expect(appendedRoot!.dataset.orientation).toBe('horizontal');
       expect(bodyClasses).toContain('printing-labels');
-      expect(bodyClasses).toContain('label-orientation-vertical');
+      expect(bodyClasses).toContain('label-orientation-horizontal');
       const thermalBrand = appendedRoot!.findByClass('print-label-brand')[0];
       expect(thermalBrand?.children[0]?.className).toBe('print-label-logo');
       expect(thermalBrand?.children[0]?.src).toBe('/api/images/logo-1');
@@ -303,6 +305,7 @@ describe('thermal printer formatting', () => {
       expect(pages.map((p) => p.findByClass('print-label').length)).toEqual([1, 1]);
       expect(appendedRoot!.findByClass('print-label-qr-img')).toHaveLength(2);
       expect(bodyClasses).toContain('printing-label-print-root');
+      expect(pages.every((p) => p.dataset.orientation === 'horizontal')).toBe(true);
       const a4Brand = appendedRoot!.findByClass('print-label-brand')[0];
       expect(a4Brand?.children[0]?.className).toBe('print-label-logo');
       expect(a4Brand?.children[0]?.src).toBe('/api/images/logo-1');
@@ -322,6 +325,77 @@ describe('thermal printer formatting', () => {
     } finally {
       globalThis.document = prevDoc;
       globalThis.window = prevWin;
+    }
+  });
+  it('honours the saved label orientation and never stacks two labels on one page', async () => {
+    class MockElement {
+      tagName: string;
+      id = '';
+      className = '';
+      textContent = '';
+      alt = '';
+      src = '';
+      dataset: Record<string, string> = {};
+      children: MockElement[] = [];
+      constructor(tag: string) {
+        this.tagName = tag.toLowerCase();
+      }
+      append(...nodes: MockElement[]) {
+        this.children.push(...nodes);
+      }
+      remove() {}
+      decode() {
+        return Promise.resolve();
+      }
+      findByClass(cls: string): MockElement[] {
+        const out: MockElement[] = this.className === cls ? [this as MockElement] : [];
+        for (const child of this.children) out.push(...child.findByClass(cls));
+        return out;
+      }
+    }
+    const render = async (saved: string) => {
+      // Held in an object so TypeScript does not narrow it to `never` after
+      // the assignment that happens inside the document mock callback.
+      const state: { root: MockElement | null } = { root: null };
+      const bodyClasses: string[] = [];
+      const prevDoc = globalThis.document;
+      const prevWin = globalThis.window;
+      globalThis.document = {
+        getElementById: () => null,
+        createElement: (tag: string) => new MockElement(tag),
+        body: {
+          append: (node: MockElement) => {
+            state.root = node;
+          },
+          classList: { add: (...names: string[]) => bodyClasses.push(...names), remove() {} },
+        },
+      } as unknown as Document;
+      globalThis.window = {
+        addEventListener() {},
+        print() {},
+        localStorage: {
+          getItem: (key: string) => (key === 'xolt-label-orientation' ? saved : null),
+        },
+      } as unknown as Window & typeof globalThis;
+      try {
+        await printBrowserLabel(
+          { toDataURL: () => 'data:image/png;base64,QR' } as unknown as HTMLCanvasElement,
+          '000036',
+          'UXA341',
+        );
+      } finally {
+        globalThis.document = prevDoc;
+        globalThis.window = prevWin;
+      }
+      return { appendedRoot: state.root as MockElement | null, bodyClasses };
+    };
+    for (const orientation of ['vertical', 'vertical-reverse']) {
+      const { appendedRoot, bodyClasses } = await render(orientation);
+      expect(appendedRoot!.dataset.orientation).toBe(orientation);
+      expect(bodyClasses).toContain(`label-orientation-${orientation}`);
+      // One card per page: a second card would print on the next sticker.
+      expect(appendedRoot!.findByClass('print-label-page')).toHaveLength(1);
+      expect(appendedRoot!.findByClass('print-label')).toHaveLength(1);
     }
   });
 });

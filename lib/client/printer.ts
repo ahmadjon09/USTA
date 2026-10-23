@@ -176,16 +176,17 @@ export const LABEL_PAGE_HEIGHT_MM = 40;
 
 /**
  * Which way the label content is laid out inside the 58 × 40 mm page.
- * Some thermal drivers rotate landscape pages by 90°, which makes labels come
- * out sideways; the vertical variants pre-rotate the content so the printed
- * sticker is upright again.
+ * `horizontal` prints exactly what is designed (nothing is rotated) and is
+ * the default. Some Windows drivers turn a wider-than-tall page by 90°; the
+ * `vertical` variants pre-rotate the content so those stickers still end up
+ * readable.
  */
-export type LabelOrientation = 'vertical' | 'vertical-reverse' | 'horizontal';
+export type LabelOrientation = 'horizontal' | 'vertical' | 'vertical-reverse';
 export const LABEL_ORIENTATION_KEY = 'xolt-label-orientation';
 export const LABEL_ORIENTATION_OPTIONS: { value: LabelOrientation; key: string }[] = [
+  { value: 'horizontal', key: 'labelOrientationHorizontal' },
   { value: 'vertical', key: 'labelOrientationVertical' },
   { value: 'vertical-reverse', key: 'labelOrientationVerticalReverse' },
-  { value: 'horizontal', key: 'labelOrientationHorizontal' },
 ];
 const ORIENTATION_CLASS: Record<LabelOrientation, string> = {
   vertical: 'label-orientation-vertical',
@@ -193,7 +194,7 @@ const ORIENTATION_CLASS: Record<LabelOrientation, string> = {
   horizontal: 'label-orientation-horizontal',
 };
 
-/** Stored per device; defaults to the vertical layout the shop prints with. */
+/** Stored per device; defaults to the untouched (horizontal) layout. */
 export function readLabelOrientation(): LabelOrientation {
   try {
     const saved = readLocal(LABEL_ORIENTATION_KEY);
@@ -201,7 +202,7 @@ export function readLabelOrientation(): LabelOrientation {
   } catch {
     /* Storage may be denied; fall back to the default. */
   }
-  return 'vertical';
+  return 'horizontal';
 }
 
 function applyPrintClasses(rootId: string, orientation: LabelOrientation) {
@@ -282,7 +283,12 @@ function buildLabelCard(content: LabelCardContent, images: HTMLImageElement[]) {
     info.append(phone);
   }
 
-  card.append(head, info, qr);
+  // info first, QR second: the horizontal card reads left → right, and the
+  // portrait variants flip the same two blocks into a column.
+  const body = document.createElement('div');
+  body.className = 'print-label-body';
+  body.append(info, qr);
+  card.append(head, body);
   if (content.scanHint) {
     const hint = document.createElement('p');
     hint.className = 'print-label-hint';
@@ -292,9 +298,10 @@ function buildLabelCard(content: LabelCardContent, images: HTMLImageElement[]) {
   return card;
 }
 
-function createPage() {
+function createPage(orientation: LabelOrientation) {
   const page = document.createElement('div');
   page.className = 'print-label-page';
+  page.dataset.orientation = orientation;
   return page;
 }
 
@@ -327,7 +334,7 @@ export async function printBrowserLabel(
 ) {
   document.getElementById('thermal-print-root')?.remove();
   document.getElementById('label-print-root')?.remove();
-  const root = createPage();
+  const root = createPage(readLabelOrientation());
   root.id = 'thermal-print-root';
   const images: HTMLImageElement[] = [];
   root.append(
@@ -376,8 +383,9 @@ export async function printBrowserLabelSheet(items: LabelSheetItem[], text: Labe
   const root = document.createElement('div');
   root.id = 'label-print-root';
   const images: HTMLImageElement[] = [];
+  const orientation = readLabelOrientation();
   for (const item of items) {
-    const page = createPage();
+    const page = createPage(orientation);
     page.append(
       buildLabelCard(
         {

@@ -307,7 +307,7 @@ const label = buildLabel(orderNumber, shortId, publicUrl, canvas, profile.qrMode
 await printBluetooth(profile, label);
 ```
 
-`printBrowserLabel` (single device) and `printBrowserLabelSheet` (batch) share the same card builder, so both put exactly one QR code and one device summary on a 58 × 40 mm page, centered both ways. The page is declared with `@page { size: 58mm 40mm }`; drivers that turn landscape pages by 90° are handled by the `label-orientation` setting (`vertical` 90°, `vertical-reverse` 270°, `horizontal`), which pre-rotates the content inside the same sticker.
+`printBrowserLabel` (single device) and `printBrowserLabelSheet` (batch) share the same card builder, so both put exactly one QR code and one device summary on a 58 × 40 mm page. The page is declared with `@page { size: 58mm 40mm }` and the card is absolutely positioned and centered, so its height never joins the page flow and cannot spill a second sticker. The `label-orientation` setting defaults to `horizontal` (nothing rotated); `vertical` (90°) and `vertical-reverse` (270°) pre-rotate a 36 × 54 mm card inside the same sticker for drivers that turn the page themselves.
 
 **Bluetooth is not universal.** Web Bluetooth requires a compatible BLE GATT printer and a supporting HTTPS browser. Classic Bluetooth SPP printers and iOS Safari require a vendor/native bridge or the browser-print fallback. Enter the vendor's real service/characteristic UUIDs in Settings; sample UUID placeholders are not a universal printer profile. Physical printer compatibility was not tested.
 
