@@ -768,6 +768,11 @@
 .page
   :global(
     .workspace-label-preview[data-orientation='vertical-reverse'] .workspace-label-preview-body
+  ),
+.page :global(.workspace-label-preview[data-orientation='portrait'] .workspace-label-preview-body),
+.page
+  :global(
+    .workspace-label-preview[data-orientation='portrait-reverse'] .workspace-label-preview-body
   ) {
   flex-direction: column-reverse;
   justify-content: center;
@@ -777,6 +782,11 @@
 .page
   :global(
     .workspace-label-preview[data-orientation='vertical-reverse'] .workspace-label-preview-info
+  ),
+.page :global(.workspace-label-preview[data-orientation='portrait'] .workspace-label-preview-info),
+.page
+  :global(
+    .workspace-label-preview[data-orientation='portrait-reverse'] .workspace-label-preview-info
   ) {
   align-items: center;
   text-align: center;

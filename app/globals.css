@@ -4842,11 +4842,29 @@ textarea::placeholder {
      36 × 54 mm portrait block and rotated inside the same 58 × 40 mm page.
      Its box is out of flow, so the rotated block can never paginate. */
   body.label-orientation-vertical .print-label,
-  body.label-orientation-vertical-reverse .print-label {
+  body.label-orientation-vertical-reverse .print-label,
+  body.label-orientation-portrait .print-label,
+  body.label-orientation-portrait-reverse .print-label {
     width: 36mm;
     height: 54mm;
     padding: 1.6mm 2mm;
     gap: 0.7mm;
+  }
+  /* Portrait page box (40 × 58 mm, injected @page): the driver rotates this
+     page onto the 58 × 40 sticker, so the content is drawn upright here. */
+  body.label-orientation-portrait .print-label {
+    transform: translate(-50%, -50%);
+  }
+  body.label-orientation-portrait-reverse .print-label {
+    transform: translate(-50%, -50%) rotate(180deg);
+  }
+  body.label-orientation-portrait .print-label-page {
+    width: 40mm;
+    height: 57.6mm;
+  }
+  body.label-orientation-portrait-reverse .print-label-page {
+    width: 40mm;
+    height: 57.6mm;
   }
   body.label-orientation-vertical .print-label {
     transform: translate(-50%, -50%) rotate(90deg);
@@ -4971,9 +4989,65 @@ textarea::placeholder {
     text-overflow: ellipsis;
     white-space: nowrap;
   }
+  /* Calibration sticker: a 1 mm frame shows immediately whether the driver
+     prints one upright label or rotates/splits it. */
+  .print-label-test {
+    width: 56mm;
+    height: 38mm;
+  }
+  body.label-orientation-vertical .print-label-test,
+  body.label-orientation-vertical-reverse .print-label-test,
+  body.label-orientation-portrait .print-label-test,
+  body.label-orientation-portrait-reverse .print-label-test {
+    width: 38mm;
+    height: 56mm;
+  }
+  .print-label-test-frame {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 1.4mm;
+    width: 100%;
+    height: 100%;
+    border: 0.4mm solid #000;
+    box-sizing: border-box;
+    padding: 1.5mm;
+    text-align: center;
+  }
+  .print-label-test-size {
+    font-size: 12pt;
+    font-weight: 700;
+    line-height: 1.1;
+  }
+  .print-label-test-mode {
+    font-size: 7pt;
+    font-weight: 600;
+    line-height: 1.2;
+  }
+  .print-label-test-ruler {
+    position: relative;
+    width: 10mm;
+    height: 2.5mm;
+    border: 0.3mm solid #000;
+    border-top: none;
+  }
+  .print-label-test-ruler small {
+    position: absolute;
+    top: 100%;
+    left: 50%;
+    transform: translateX(-50%);
+    font-size: 5pt;
+  }
+  .print-label-test-note {
+    font-size: 5.5pt;
+    color: #444;
+  }
   /* Portrait (rotated) variants: QR on top, centered text underneath. */
   body.label-orientation-vertical .print-label-head,
-  body.label-orientation-vertical-reverse .print-label-head {
+  body.label-orientation-vertical-reverse .print-label-head,
+  body.label-orientation-portrait .print-label-head,
+  body.label-orientation-portrait-reverse .print-label-head {
     /* 36 mm wide: the brand and the order number stack instead of colliding. */
     flex-direction: column;
     align-items: center;
@@ -4981,42 +5055,58 @@ textarea::placeholder {
     text-align: center;
   }
   body.label-orientation-vertical .print-label-brand,
-  body.label-orientation-vertical-reverse .print-label-brand {
+  body.label-orientation-vertical-reverse .print-label-brand,
+  body.label-orientation-portrait .print-label-brand,
+  body.label-orientation-portrait-reverse .print-label-brand {
     justify-content: center;
     max-width: 100%;
   }
   body.label-orientation-vertical .print-label-brand h2,
-  body.label-orientation-vertical-reverse .print-label-brand h2 {
+  body.label-orientation-vertical-reverse .print-label-brand h2,
+  body.label-orientation-portrait .print-label-brand h2,
+  body.label-orientation-portrait-reverse .print-label-brand h2 {
     font-size: 6.4pt;
     letter-spacing: 0.02em;
   }
   body.label-orientation-vertical .print-label-order,
-  body.label-orientation-vertical-reverse .print-label-order {
+  body.label-orientation-vertical-reverse .print-label-order,
+  body.label-orientation-portrait .print-label-order,
+  body.label-orientation-portrait-reverse .print-label-order {
     font-size: 7.4pt;
   }
   body.label-orientation-vertical .print-label-body,
-  body.label-orientation-vertical-reverse .print-label-body {
+  body.label-orientation-vertical-reverse .print-label-body,
+  body.label-orientation-portrait .print-label-body,
+  body.label-orientation-portrait-reverse .print-label-body {
     flex-direction: column-reverse;
     justify-content: center;
     gap: 1mm;
   }
   body.label-orientation-vertical .print-label-qr-img,
-  body.label-orientation-vertical-reverse .print-label-qr-img {
+  body.label-orientation-vertical-reverse .print-label-qr-img,
+  body.label-orientation-portrait .print-label-qr-img,
+  body.label-orientation-portrait-reverse .print-label-qr-img {
     width: 21mm;
     height: 21mm;
   }
   body.label-orientation-vertical .print-label-info,
-  body.label-orientation-vertical-reverse .print-label-info {
+  body.label-orientation-vertical-reverse .print-label-info,
+  body.label-orientation-portrait .print-label-info,
+  body.label-orientation-portrait-reverse .print-label-info {
     align-items: center;
     text-align: center;
     flex: 0 1 auto;
   }
   body.label-orientation-vertical .print-label-device,
-  body.label-orientation-vertical-reverse .print-label-device {
+  body.label-orientation-vertical-reverse .print-label-device,
+  body.label-orientation-portrait .print-label-device,
+  body.label-orientation-portrait-reverse .print-label-device {
     text-align: center;
   }
   body.label-orientation-vertical .print-label-hint,
-  body.label-orientation-vertical-reverse .print-label-hint {
+  body.label-orientation-vertical-reverse .print-label-hint,
+  body.label-orientation-portrait .print-label-hint,
+  body.label-orientation-portrait-reverse .print-label-hint {
     /* The narrow portrait column wraps the hint over two lines instead of
        cutting it off with an ellipsis. */
     text-align: center;

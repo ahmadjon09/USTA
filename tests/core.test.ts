@@ -12,6 +12,8 @@ import {
   buildLabel,
   printBrowserLabel,
   printBrowserLabelSheet,
+  printLabelTest,
+  LABEL_PAGE_BOX,
 } from '@/lib/client/printer';
 import { sixMonthsFrom } from '@/lib/server/auth';
 import type { Equipment } from '@/lib/types';
@@ -212,6 +214,8 @@ describe('thermal printer formatting', () => {
     globalThis.document = {
       getElementById: () => null,
       createElement: (tag: string) => new MockElement(tag),
+      // The print job injects its own `@page` rule into <head>.
+      head: { append() {} },
       body: {
         append: (node: MockElement) => {
           appendedRoot = node;
@@ -363,6 +367,8 @@ describe('thermal printer formatting', () => {
       globalThis.document = {
         getElementById: () => null,
         createElement: (tag: string) => new MockElement(tag),
+        // The print job injects its own `@page` rule into <head>.
+        head: { append() {} },
         body: {
           append: (node: MockElement) => {
             state.root = node;
@@ -389,7 +395,7 @@ describe('thermal printer formatting', () => {
       }
       return { appendedRoot: state.root as MockElement | null, bodyClasses };
     };
-    for (const orientation of ['vertical', 'vertical-reverse']) {
+    for (const orientation of ['vertical', 'vertical-reverse', 'portrait', 'portrait-reverse']) {
       const { appendedRoot, bodyClasses } = await render(orientation);
       expect(appendedRoot!.dataset.orientation).toBe(orientation);
       expect(bodyClasses).toContain(`label-orientation-${orientation}`);
@@ -397,5 +403,81 @@ describe('thermal printer formatting', () => {
       expect(appendedRoot!.findByClass('print-label-page')).toHaveLength(1);
       expect(appendedRoot!.findByClass('print-label')).toHaveLength(1);
     }
+  });
+  it('requests a matching @page box for each orientation', () => {
+    // 58 × 40 stickers are asked for directly; the portrait modes hand the
+    // driver a 40 × 58 page so its own 90° rotation still yields a label.
+    expect(LABEL_PAGE_BOX.horizontal).toEqual({ width: 58, height: 40 });
+    expect(LABEL_PAGE_BOX.vertical).toEqual({ width: 58, height: 40 });
+    expect(LABEL_PAGE_BOX['vertical-reverse']).toEqual({ width: 58, height: 40 });
+    expect(LABEL_PAGE_BOX.portrait).toEqual({ width: 40, height: 58 });
+    expect(LABEL_PAGE_BOX['portrait-reverse']).toEqual({ width: 40, height: 58 });
+  });
+  it('prints a single calibration label that names the page size and mode', async () => {
+    class MockElement {
+      tagName: string;
+      id = '';
+      className = '';
+      textContent = '';
+      alt = '';
+      src = '';
+      dataset: Record<string, string> = {};
+      children: MockElement[] = [];
+      constructor(tag: string) {
+        this.tagName = tag.toLowerCase();
+      }
+      append(...nodes: MockElement[]) {
+        this.children.push(...nodes);
+      }
+      remove() {}
+      decode() {
+        return Promise.resolve();
+      }
+      allText(): string {
+        return this.textContent + this.children.map((c) => c.allText()).join(' ');
+      }
+      findByClass(cls: string): MockElement[] {
+        const out: MockElement[] = this.className === cls ? [this as MockElement] : [];
+        for (const child of this.children) out.push(...child.findByClass(cls));
+        return out;
+      }
+    }
+    let appendedRoot: MockElement | null = null;
+    let printed = false;
+    const bodyClasses: string[] = [];
+    const prevDoc = globalThis.document;
+    const prevWin = globalThis.window;
+    globalThis.document = {
+      getElementById: () => null,
+      createElement: (tag: string) => new MockElement(tag),
+      // The print job injects its own `@page` rule into <head>.
+      head: { append() {} },
+      body: {
+        append: (node: MockElement) => {
+          appendedRoot = node;
+        },
+        classList: { add: (...names: string[]) => bodyClasses.push(...names), remove() {} },
+      },
+    } as unknown as Document;
+    globalThis.window = {
+      addEventListener() {},
+      print: () => {
+        printed = true;
+      },
+    } as unknown as Window & typeof globalThis;
+    try {
+      await printLabelTest('vertical', 'Vertikal — 90°');
+    } finally {
+      globalThis.document = prevDoc;
+      globalThis.window = prevWin;
+    }
+    expect(printed).toBe(true);
+    expect(appendedRoot!.findByClass('print-label-page')).toHaveLength(1);
+    const card = appendedRoot!.children[0];
+    expect(card.className).toContain('print-label-test');
+    expect(appendedRoot!.findByClass('print-label-page')).toHaveLength(1);
+    expect(appendedRoot!.allText()).toContain('58 × 40 mm');
+    expect(appendedRoot!.allText()).toContain('Vertikal — 90°');
+    expect(bodyClasses).toContain('label-orientation-vertical');
   });
 });
