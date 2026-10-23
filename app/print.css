@@ -121,19 +121,24 @@
    * The remaining 2 mm on each edge is intentional printer-feed tolerance.
    */
   .print-label {
-    position: absolute !important;
-    top: 50% !important;
-    left: 50% !important;
+    /* Normal flow is more reliable than absolute centering in print engines. */
+    position: relative !important;
+    top: auto !important;
+    left: auto !important;
     display: flex !important;
     flex-direction: column !important;
     box-sizing: border-box !important;
     width: 54mm !important;
+    min-width: 54mm !important;
+    max-width: 54mm !important;
     height: 36mm !important;
-    margin: 0 !important;
+    min-height: 36mm !important;
+    max-height: 36mm !important;
+    margin: 2mm auto !important;
     padding: 1.35mm 1.55mm !important;
     gap: 0.55mm !important;
     overflow: hidden !important;
-    transform: translate(-50%, -50%) !important;
+    transform: none !important;
     color: #000 !important;
     background: #fff !important;
     font-family: Arial, Helvetica, sans-serif !important;
@@ -199,14 +204,17 @@
 
   .print-label-order {
     display: block !important;
-    flex: 0 0 auto !important;
+    flex: 0 1 auto !important;
+    max-width: 22mm !important;
     margin: 0 !important;
     padding: 0 !important;
+    overflow: hidden !important;
     color: #000 !important;
     font-family: Arial, Helvetica, sans-serif !important;
     font-size: 7.2pt !important;
     font-weight: 700 !important;
     line-height: 1.05 !important;
+    text-overflow: ellipsis !important;
     white-space: nowrap !important;
   }
 
@@ -330,98 +338,9 @@
     white-space: nowrap !important;
   }
 
-  /*
-   * Legacy 90° classes remain for calibration callers only. The normal print
-   * path normalizes old saved vertical/portrait preferences to horizontal.
-   * Even these test layouts keep the same 58 × 40 mm page box and 54 × 36 mm
-   * physical footprint, so a calibration test cannot spill onto another page.
-   */
-  body.label-orientation-vertical .print-label,
-  body.label-orientation-vertical-reverse .print-label,
-  body.label-orientation-portrait .print-label,
-  body.label-orientation-portrait-reverse .print-label {
-    width: 36mm !important;
-    height: 54mm !important;
-    padding: 1.5mm 1.25mm !important;
-    gap: 0.65mm !important;
-  }
-
-  body.label-orientation-vertical .print-label {
-    transform: translate(-50%, -50%) rotate(90deg) !important;
-  }
-
-  body.label-orientation-vertical-reverse .print-label {
-    transform: translate(-50%, -50%) rotate(270deg) !important;
-  }
-
-  body.label-orientation-portrait .print-label {
-    transform: translate(-50%, -50%) rotate(90deg) !important;
-  }
-
-  body.label-orientation-portrait-reverse .print-label {
-    transform: translate(-50%, -50%) rotate(270deg) !important;
-  }
-
-  body.label-orientation-vertical .print-label-head,
-  body.label-orientation-vertical-reverse .print-label-head,
-  body.label-orientation-portrait .print-label-head,
-  body.label-orientation-portrait-reverse .print-label-head {
-    flex-direction: column !important;
-    align-items: center !important;
-    justify-content: center !important;
-    gap: 0.3mm !important;
-    text-align: center !important;
-  }
-
-  body.label-orientation-vertical .print-label-brand,
-  body.label-orientation-vertical-reverse .print-label-brand,
-  body.label-orientation-portrait .print-label-brand,
-  body.label-orientation-portrait-reverse .print-label-brand {
-    justify-content: center !important;
-    max-width: 100% !important;
-  }
-
-  body.label-orientation-vertical .print-label-brand h2,
-  body.label-orientation-vertical-reverse .print-label-brand h2,
-  body.label-orientation-portrait .print-label-brand h2,
-  body.label-orientation-portrait-reverse .print-label-brand h2 {
-    font-size: 5.8pt !important;
-  }
-
-  body.label-orientation-vertical .print-label-body,
-  body.label-orientation-vertical-reverse .print-label-body,
-  body.label-orientation-portrait .print-label-body,
-  body.label-orientation-portrait-reverse .print-label-body {
-    flex-direction: column-reverse !important;
-    justify-content: center !important;
-    gap: 0.7mm !important;
-  }
-
-  body.label-orientation-vertical .print-label-qr-img,
-  body.label-orientation-vertical-reverse .print-label-qr-img,
-  body.label-orientation-portrait .print-label-qr-img,
-  body.label-orientation-portrait-reverse .print-label-qr-img {
-    width: 17mm !important;
-    height: 17mm !important;
-    max-width: 17mm !important;
-    max-height: 17mm !important;
-    flex-basis: 17mm !important;
-  }
-
-  body.label-orientation-vertical .print-label-info,
-  body.label-orientation-vertical-reverse .print-label-info,
-  body.label-orientation-portrait .print-label-info,
-  body.label-orientation-portrait-reverse .print-label-info {
-    flex: 0 1 auto !important;
-    align-items: center !important;
-    text-align: center !important;
-  }
-
-  body.label-orientation-vertical .print-label-device,
-  body.label-orientation-vertical-reverse .print-label-device,
-  body.label-orientation-portrait .print-label-device,
-  body.label-orientation-portrait-reverse .print-label-device {
-    text-align: center !important;
+  /* Only a 180° flip is enabled; legacy 90° values are normalized to horizontal. */
+  body.label-orientation-upside-down .print-label {
+    transform: rotate(180deg) !important;
   }
 
   /* Calibration sticker: the border marks the 54 × 36 mm safe content area. */
