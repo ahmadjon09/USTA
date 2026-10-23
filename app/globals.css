@@ -4849,24 +4849,18 @@ textarea::placeholder {
     margin: 0 0 2.5mm;
     line-height: 1.25;
   }
-  .a4-label dl {
+  .a4-label-meta {
     margin: 0;
     display: flex;
     flex-direction: column;
     gap: 1.5mm;
   }
-  .a4-label dl div {
-    display: flex;
-    gap: 2mm;
-    font-size: 10pt;
-  }
-  .a4-label dt {
-    color: #555;
-    white-space: nowrap;
-  }
-  .a4-label dd {
+  .a4-label-owner,
+  .a4-label-phone {
     margin: 0;
+    font-size: 10pt;
     font-weight: 600;
+    line-height: 1.3;
   }
   .a4-label-qr {
     text-align: center;

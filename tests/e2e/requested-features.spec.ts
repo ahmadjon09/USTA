@@ -152,3 +152,37 @@ test('shows actor avatars in recent activity and notifications', async ({ page, 
   const notification = page.getByRole('dialog').locator('.activity-item').first();
   await expect(notification.locator(`img[alt="${me.fullName}"]`)).toBeVisible();
 });
+
+test('prints A4 labels with only the owner name and phone number without field labels', async ({
+  page,
+  request,
+}) => {
+  await request.post('/api/equipment', {
+    headers: origin,
+    data: {
+      name: 'QA Print Label Device',
+      serialNumber: 'QA-PRINT-1',
+      ownerName: 'QA Label Owner',
+      phone: '+998901234567',
+      organizationName: '',
+      issue: '',
+      photoId: null,
+    },
+  });
+  await page.addInitScript(() => {
+    window.print = () => {};
+  });
+  await page.goto('/?view=equipment');
+  const row = page.locator('.equipment-table tbody tr').filter({ hasText: 'QA Print Label Device' });
+  await row.locator('input[type="checkbox"]').check();
+  await page.getByRole('button', { name: 'Yorliqlarni chop etish (A4)' }).click();
+  const label = page.locator('#a4-label-print-root .a4-label').first();
+  await expect(label.locator('h3')).toHaveText('QA Print Label Device');
+  await expect(label.locator('.a4-label-owner')).toHaveText('QA Label Owner');
+  await expect(label.locator('.a4-label-phone')).toHaveText('+998 90 123 45 67');
+  await expect(label.locator('dt')).toHaveCount(0);
+  await expect(label).not.toContainText('Mijoz');
+  await expect(label).not.toContainText('Telefon raqami');
+  await expect(label).not.toContainText('Egasining ismi');
+});
+
