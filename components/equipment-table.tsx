@@ -18,7 +18,7 @@ import {
 } from 'lucide-react';
 import type { Equipment, EquipmentPage, Summary, Workspace } from '@/lib/types';
 import { errorMessage } from '@/lib/client/api';
-import { printBrowserLabelSheet } from '@/lib/client/printer';
+import { printBrowserLabelSheet } from '@/lib/client/print';
 import { useI18n, useImageViewer, useToast } from './providers';
 import { Button, DeviceArtwork, EmptyState, StatusBadge } from './ui/primitives';
 import { formatPhone } from '@/lib/utils';

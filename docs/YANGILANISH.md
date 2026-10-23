@@ -1,3 +1,25 @@
+# xolt · 1.10 — chop etish kodi va CSS alohida fayllarda
+
+2026-10-23.
+
+Chop etishga oid hamma narsa — **bitta yorliq**, **ko'p yorliq** (ommaviy
+chop etish) va **sinov yorlig'i** — endi ikkita faylda yig'ilgan. Boshqa
+joyda chop etishga oid kod yoki stil qolmadi, shuning uchun bitta va ko'p
+yorliq hech qachon bir-biridan farq qilib qolmaydi.
+
+| Fayl                  | Nima saqlanadi                                                                                            |
+| --------------------- | --------------------------------------------------------------------------------------------------------- |
+| `app/print.css`       | `@page 58mm 40mm`, yorliq kartasi, 6 ta orientatsiya, `@media print`                                      |
+| `lib/client/print.ts` | `printBrowserLabel()` (bitta), `printBrowserLabelSheet()` (ko'p), `printLabelTest()`, ESC/POS + Bluetooth |
+
+- `lib/client/printer.ts` → `lib/client/print.ts` (nomi ham chop etishga mos);
+- `app/globals.css` 5941 → 5488 qator: `@media print` bloki shu yerdan
+  `app/print.css` ga ko'chdi, sozlamalar ekranidagi printer vidjetlari esa
+  `components/settings-view.module.css` ga;
+- `app/layout.tsx` `print.css` ni `globals.css` dan keyin yuklaydi;
+- `tests/print-module.test.ts` — fayllar ajralib qolmasligini tekshiradigan
+  yangi test (bitta va ko'p yorliq bitta kartani ishlatadi).
+
 # xolt · 1.9 — 50×30 mm xavfsiz maydon va 2 klikli kalibrovka
 
 2026-10-23.

@@ -40,7 +40,7 @@ import {
   readLabelOrientation,
   type LabelOrientation,
   type LabelRotationResult,
-} from '@/lib/client/printer';
+} from '@/lib/client/print';
 import { useLocationParams, updateQuery } from '@/lib/client/navigation';
 import { useI18n, useToast, usePreferences } from './providers';
 import { Button, Field, Brand, StatusBadge } from './ui/primitives';
