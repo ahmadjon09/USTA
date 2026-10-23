@@ -1,3 +1,40 @@
+# xolt · 1.7 — yorliq yonboshlab chiqishi va ikkinchi yorliqqa o‘tishi tuzatildi
+
+2026-10-23.
+
+Muammo: bitta QR yorliq printerdan **yotiq (90° burilgan)** holda chiqardi va
+uning davomi **keyingi yorliqqa** o‘tib ketardi (bitta buyurtma ikki yorliqni
+egallardi).
+
+Sabab ikkita edi:
+
+1. **Aylantirish xatosi.** Avvalgi versiyada 54×36 mm karta 90° ga burilardi.
+   Burilgandan keyin uning egallagan maydoni 36×54 mm bo‘lib qoladi — ya’ni
+   balandligi 54 mm, sahifa esa 40 mm. Shu sababli karta sahifadan chiqib
+   ketardi. Endi buriladigan (vertikal) rejimda karta **36×54 mm** qilib
+   tuziladi: burilgandan keyin 54×36 mm bo‘lib, 58×40 mm sahifaga bemalol
+   sig‘adi.
+2. **Sahifa balandligi.** Karta sahifa oqimida turgani uchun balandligi
+   sahifaga qo‘shilib, oxirgi millimetrlar keyingi yorliqqa o‘tardi. Endi
+   karta `position: absolute` bilan markazga qo‘yiladi (oqimga balandlik
+   qo‘shmaydi), sahifa esa 39.6 mm — Chrome sahifani pikselga yumaloqlaganda
+   ham ortib ketmaydi.
+
+## Nima o‘zgardi
+
+- **Standart yo‘nalish — gorizontal:** hech narsa burilmaydi, dizayn qanday
+  bo‘lsa shunday chiqadi (`Sozlamalar → Printer → Yorliq yo‘nalishi`).
+  Vertikal variantlar faqat printer o‘zi 90° burab chiqarganda kerak:
+  `Vertikal — 90°` va `Vertikal — 270°`.
+- **Ikkita holat ham bir xil o‘lchamda:** bitta yorliq va ommaviy chop etish
+  bir xil 58×40 mm sahifani, bitta QR kod va bitta qurilma ma’lumotini
+  chiqaradi; svertka qilingan karta hech qachon sahifadan oshmaydi.
+- **Sozlamalarda amaliy yo‘riqnoma:** printer drayveri (58×40 mm, Portrait,
+  Scale 100%, «Fit to page» yopiq), Chrome chop etish oynasi (Margins — None,
+  Scale — 100%) va «Print using system dialog» (Ctrl+Shift+P) bo‘yicha
+  qadamlar ko‘rsatiladi.
+- Yorliq namunasi tanlangan yo‘nalishga moslashadi.
+
 # xolt · 1.6 — har bir sahifada bitta 58×40 yorliq va tik (vertikal) chiqarish
 
 2026-10-23.

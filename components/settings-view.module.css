@@ -750,19 +750,35 @@
 }
 .page :global(.workspace-label-preview-body) {
   display: flex;
-  flex-direction: column;
   align-items: center;
-  justify-content: center;
-  gap: 8px;
+  justify-content: space-between;
+  gap: 10px;
   padding-top: 9px;
-  text-align: center;
 }
 .page :global(.workspace-label-preview-info) {
   display: flex;
   flex-direction: column;
-  align-items: center;
+  align-items: flex-start;
   gap: 2px;
   min-width: 0;
+  text-align: left;
+}
+/* Portrait (rotated) variants stack the QR above centered text. */
+.page :global(.workspace-label-preview[data-orientation='vertical'] .workspace-label-preview-body),
+.page
+  :global(
+    .workspace-label-preview[data-orientation='vertical-reverse'] .workspace-label-preview-body
+  ) {
+  flex-direction: column-reverse;
+  justify-content: center;
+  gap: 8px;
+}
+.page :global(.workspace-label-preview[data-orientation='vertical'] .workspace-label-preview-info),
+.page
+  :global(
+    .workspace-label-preview[data-orientation='vertical-reverse'] .workspace-label-preview-info
+  ) {
+  align-items: center;
   text-align: center;
 }
 .page :global(.workspace-label-preview-info b) {

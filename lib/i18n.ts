@@ -373,12 +373,19 @@ export const words: Record<string, string> = {
   characteristicUuid: 'Yozish xarakteristikasi UUID',
   savePrinter: 'Printer sozlamalarini saqlash',
   labelOrientation: 'Yorliq yo‘nalishi (58×40 mm)',
-  labelOrientationVertical: 'Vertikal — 90° burilgan (tavsiya etiladi)',
-  labelOrientationVerticalReverse: 'Vertikal — 270° burilgan',
-  labelOrientationHorizontal: 'Gorizontal — burilmasdan',
+  labelOrientationHorizontal: 'Gorizontal — burilmasdan (tavsiya etiladi)',
+  labelOrientationVertical: 'Vertikal — 90° burilgan (printer aylantirsa)',
+  labelOrientationVerticalReverse: 'Vertikal — 270° burilgan (teskari chiqsa)',
   labelOrientationHint:
-    'Bitta yorliq bitta sahifada, markazga tekislangan holda chop etiladi. Printerda yorliq yonboshlab chiqsa, boshqa vertikal variantni tanlang.',
+    'Yorliq printerdan yonboshlab chiqsa, avval printer drayverida qog‘oz o‘lchamini 58×40 mm qilib belgilang. Shundan keyin ham burilsa, vertikal variantni tanlang.',
   labelPrintSize: 'Har bir sahifada bitta QR kod va qurilma ma’lumoti (58×40 mm).',
+  printSetupTitle: 'Yorliq to‘g‘ri chiqishi uchun',
+  printSetup1:
+    'Windows: «Qurilmalar va printerlar» → Xprinter → «Printing preferences» → Paper size: 58×40 mm, Orientation: Portrait, Scale: 100%. «Fit to page» yopiq bo‘lsin.',
+  printSetup2:
+    'Chrome chop etish oynasi: Paper size — 58×40 mm, Margins — None, Scale — 100%, «Headers and footers» o‘chirilgan.',
+  printSetup3:
+    'Yorliq baribir yonboshlab chiqsa yoki ikkinchi yorliqqa o‘tsa: «Print using system dialog» (Ctrl+Shift+P) bilan chop eting yoki yuqoridagi yo‘nalishni almashtiring.',
   repairedDate: 'Tuzatilgan sana',
   returnedDate: 'Topshirilgan sana',
   missingRequired: 'Majburiy maydonlarni to‘ldiring',

@@ -204,6 +204,14 @@ test('prints one 58×40 label per page and the single label with service center 
   await expect(label).not.toContainText('Mijoz');
   await expect(label).not.toContainText('Telefon raqami');
   await expect(label).not.toContainText('Egasining ismi');
+  // Exactly one sticker page per device, and by default nothing is rotated.
+  await expect(page.locator('#label-print-root .print-label-page')).toHaveCount(1);
+  await expect(page.locator('#label-print-root .print-label')).toHaveCount(1);
+  await expect(page.locator('body')).toHaveClass(/label-orientation-horizontal/);
+  await expect(page.locator('#label-print-root .print-label-page').first()).toHaveAttribute(
+    'data-orientation',
+    'horizontal',
+  );
 
   await page.goto('/?modal=equipment&id=' + createdDevice.id);
   const dialog = page.getByRole('dialog');
@@ -221,4 +229,22 @@ test('prints one 58×40 label per page and the single label with service center 
   await expect(page.locator('#thermal-print-root .print-label-phone')).toHaveText(
     '+998 90 123 45 67',
   );
+  await expect(page.locator('#thermal-print-root.print-label-page')).toHaveCount(1);
+  await expect(page.locator('#thermal-print-root .print-label')).toHaveCount(1);
+});
+
+test('label orientation setting switches the pre-rotated variant and is remembered', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    window.print = () => {};
+  });
+  await page.goto('/?view=settings&tab=printer');
+  await page.getByTestId('label-orientation').selectOption('vertical');
+  await expect(page.getByTestId('print-setup-hint')).toContainText('58×40');
+  // The choice is device-local and survives a reload.
+  await page.reload();
+  await expect(page.getByTestId('label-orientation')).toHaveValue('vertical');
+  await page.getByTestId('label-orientation').selectOption('horizontal');
+  await expect(page.getByTestId('label-orientation')).toHaveValue('horizontal');
 });
