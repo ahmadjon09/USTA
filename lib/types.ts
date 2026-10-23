@@ -27,6 +27,8 @@ export interface Workspace {
   name: string;
   city: string;
   requireHandoverPhoto: boolean;
+  logoId?: string | null;
+  logoUrl?: string | null;
   dataVersion: number;
 }
 export interface Organization {

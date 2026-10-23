@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useState, useId, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, useId, type FormEvent, type ReactNode } from 'react';
 import {
   Building2,
   ShieldCheck,
@@ -21,9 +21,13 @@ import {
   HardDrive,
   Globe2,
   KeyRound,
+  ImagePlus,
+  QrCode,
+  Trash2,
 } from 'lucide-react';
 import type { Bootstrap } from '@/lib/types';
 import { api, errorMessage } from '@/lib/client/api';
+import { uploadImage } from '@/lib/client/images';
 import { DATE_FORMATS, PREFERENCES_KEY, type DisplayPreferences } from '@/lib/display-preferences';
 import { formatDate } from '@/lib/utils';
 import { readLocal, writeLocal } from '@/lib/client/storage';
@@ -101,8 +105,25 @@ export function SettingsView({
   const [name, setName] = useState(data.workspace.name),
     [city, setCity] = useState(data.workspace.city),
     [requirePhoto, setRequirePhoto] = useState(data.workspace.requireHandoverPhoto),
+    [logoId, setLogoId] = useState<string | null>(data.workspace.logoId ?? null),
+    [logoUrl, setLogoUrl] = useState<string | null>(data.workspace.logoUrl ?? null),
+    [logoUploading, setLogoUploading] = useState(false),
     [busy, setBusy] = useState(false),
     [error, setError] = useState('');
+  const logoInput = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    setName(data.workspace.name);
+    setCity(data.workspace.city);
+    setRequirePhoto(data.workspace.requireHandoverPhoto);
+    setLogoId(data.workspace.logoId ?? null);
+    setLogoUrl(data.workspace.logoUrl ?? null);
+  }, [
+    data.workspace.name,
+    data.workspace.city,
+    data.workspace.requireHandoverPhoto,
+    data.workspace.logoId,
+    data.workspace.logoUrl,
+  ]);
   const [service, setService] = useState(''),
     [characteristic, setCharacteristic] = useState(''),
     [mode, setMode] = useState('native');
@@ -123,7 +144,7 @@ export function SettingsView({
     try {
       await api('/api/settings', {
         method: 'PATCH',
-        body: JSON.stringify({ name, city, requireHandoverPhoto: requirePhoto }),
+        body: JSON.stringify({ name, city, requireHandoverPhoto: requirePhoto, logoId }),
       });
       toast(t('updated'));
       onSaved();
@@ -492,6 +513,75 @@ export function SettingsView({
                     maxLength={80}
                   />
                 </Field>
+                <div className="workspace-logo-field">
+                  <div className="workspace-logo-box">
+                    {logoUrl ? (
+                      <img
+                        src={logoUrl}
+                        alt={name || data.workspace.name}
+                        data-testid="workspace-logo-preview"
+                      />
+                    ) : (
+                      <Building2 size={22} strokeWidth={1.5} />
+                    )}
+                  </div>
+                  <div className="workspace-logo-copy">
+                    <strong>{t('centerLogo')}</strong>
+                    <small>{t('centerLogoHint')}</small>
+                  </div>
+                  <div className="workspace-logo-actions">
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      loading={logoUploading}
+                      onClick={() => logoInput.current?.click()}
+                      data-testid="upload-logo-btn"
+                    >
+                      <ImagePlus size={14} />
+                      {t(logoUrl ? 'replace' : 'uploadLogo')}
+                    </Button>
+                    {logoUrl && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        disabled={logoUploading}
+                        onClick={() => {
+                          setLogoId(null);
+                          setLogoUrl(null);
+                        }}
+                        data-testid="remove-logo-btn"
+                      >
+                        <Trash2 size={14} />
+                        {t('remove')}
+                      </Button>
+                    )}
+                  </div>
+                  <input
+                    ref={logoInput}
+                    type="file"
+                    className="sr-only"
+                    accept="image/*,.heic,.heif"
+                    data-testid="workspace-logo-input"
+                    onChange={async (event) => {
+                      const file = event.target.files?.[0];
+                      event.target.value = '';
+                      if (!file) return;
+                      setLogoUploading(true);
+                      setError('');
+                      try {
+                        const uploaded = await uploadImage(file, 'avatar');
+                        setLogoId(uploaded.id);
+                        setLogoUrl(uploaded.url);
+                      } catch (caught) {
+                        const message = errorMessage(caught);
+                        setError(message);
+                        toast(message, true);
+                      } finally {
+                        setLogoUploading(false);
+                      }
+                    }}
+                  />
+                </div>
                 <Toggle
                   checked={requirePhoto}
                   onChange={() => setRequirePhoto(!requirePhoto)}
@@ -500,7 +590,7 @@ export function SettingsView({
                 />
                 {error && <p className="form-error">{error}</p>}
                 <div className="settings-save">
-                  <Button type="submit" loading={busy}>
+                  <Button type="submit" loading={busy} disabled={logoUploading}>
                     <Save size={15} />
                     {t('save')}
                   </Button>
@@ -520,8 +610,35 @@ export function SettingsView({
             <span className="info-icon">
               <Building2 size={19} />
             </span>
-            <h3>{t('dataNotice')}</h3>
-            <p>{t('dataNoticeHint')}</p>
+            <h3>{t('labelPreviewTitle')}</h3>
+            <p>{t('labelPreviewHint')}</p>
+            <div className="workspace-label-preview" data-testid="workspace-label-preview">
+              <div className="workspace-label-preview-head">
+                <strong>{name.trim() || data.workspace.name}</strong>
+                <span>#000036</span>
+              </div>
+              <div className="workspace-label-preview-body">
+                <div className="workspace-label-preview-info">
+                  <b>iPhone 13 Pro</b>
+                  <span>Akmal Karimov</span>
+                  <small>+998 90 123 45 67</small>
+                </div>
+                <div className="workspace-label-preview-qr">
+                  {logoUrl && (
+                    <img
+                      src={logoUrl}
+                      alt=""
+                      className="workspace-label-preview-logo"
+                      data-testid="workspace-label-preview-logo"
+                    />
+                  )}
+                  <span className="workspace-label-preview-qricon">
+                    <QrCode size={34} strokeWidth={1.6} />
+                  </span>
+                </div>
+              </div>
+            </div>
+            <p style={{ marginTop: 14 }}>{t('dataNoticeHint')}</p>
           </section>
         </div>
       )}

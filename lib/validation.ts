@@ -72,6 +72,11 @@ export const workerSchema = z
   })
   .strict();
 export const settingsSchema = z
-  .object({ name: text(120).min(2), city: text(80).min(2), requireHandoverPhoto: z.boolean() })
+  .object({
+    name: text(120).min(2),
+    city: text(80).min(2),
+    requireHandoverPhoto: z.boolean(),
+    logoId: z.string().uuid().nullable().optional(),
+  })
   .strict();
 export const organizationSchema = z.object({ name: text(160).min(2) }).strict();

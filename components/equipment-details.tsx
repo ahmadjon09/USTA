@@ -387,7 +387,7 @@ export function EquipmentDetails({
           ))}
         </ol>
       )}
-      <QRLabel record={record} />
+      <QRLabel record={record} workspace={workspace} />
     </div>
   );
 }

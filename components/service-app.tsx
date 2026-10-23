@@ -34,6 +34,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import type { Bootstrap } from '@/lib/types';
+import { ACTIVITY_WINDOW_MS } from '@/lib/date-range';
 import { api, errorMessage } from '@/lib/client/api';
 import { formatPhone } from '@/lib/utils';
 import { useI18n, useToast } from './providers';
@@ -66,6 +67,22 @@ export default function ServiceApp({ initialData }: { initialData: Bootstrap }) 
       window.removeEventListener('online', update);
       window.removeEventListener('offline', update);
     };
+  }, []);
+  useEffect(() => {
+    const prune = () => {
+      const cutoff = Date.now() - ACTIVITY_WINDOW_MS;
+      setData((current) => {
+        const nextActivity = current.activity.filter(
+          (log) => new Date(log.createdAt).getTime() >= cutoff,
+        );
+        return nextActivity.length === current.activity.length
+          ? current
+          : { ...current, activity: nextActivity };
+      });
+    };
+    prune();
+    const timer = window.setInterval(prune, 60_000);
+    return () => window.clearInterval(timer);
   }, []);
   useEffect(() => {
     if (modalRouter.modal !== 'menu') return;
@@ -143,22 +160,12 @@ export default function ServiceApp({ initialData }: { initialData: Bootstrap }) 
             <X size={18} />
           </button>
         </div>
-        {/* <button
-          className="workspace-switcher"
-          onClick={() => navigate('settings')}
-          aria-label={t('workspaceSettings')}
-        >
-          <span className="workspace-icon">
-            <Building2 size={17} strokeWidth={1.6} />
-          </span>
-          <span className="workspace-copy">
-            <strong>{data.workspace.name}</strong>
-            <small>
-              {data.workspace.city} · {t('workspace')}
-            </small>
-          </span>
-          <ChevronsUpDown size={12} className="workspace-chevrons" />
-        </button> */}
+        <span className="workspace-copy sr-only">
+          <strong>{data.workspace.name}</strong>
+          <small>
+            {data.workspace.city} · {t('workspace')}
+          </small>
+        </span>
         <div className="nav-group-label">{t('mainMenu')}</div>
         <nav className="sidebar-nav" aria-label={t('mainMenu')}>
           {navItems.map(({ key, Icon }) => (
@@ -335,6 +342,7 @@ export default function ServiceApp({ initialData }: { initialData: Bootstrap }) 
               <EquipmentTable
                 initialPage={data.equipment}
                 summary={data.summary}
+                workspace={data.workspace}
                 refreshKey={refreshKey}
                 onOpen={openEquipment}
                 onAdd={openAdd}
@@ -356,6 +364,7 @@ export default function ServiceApp({ initialData }: { initialData: Bootstrap }) 
             <EquipmentTable
               initialPage={data.equipment}
               summary={data.summary}
+              workspace={data.workspace}
               refreshKey={refreshKey}
               onOpen={openEquipment}
               onAdd={openAdd}
