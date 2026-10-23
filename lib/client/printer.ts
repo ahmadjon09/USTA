@@ -154,8 +154,8 @@ export interface LabelSheetItem {
   publicUrl: string;
 }
 export interface LabelSheetText {
-  client: string;
-  phone: string;
+  client?: string;
+  phone?: string;
   scanHint: string;
 }
 
@@ -184,17 +184,15 @@ export async function printBrowserLabelSheet(items: LabelSheetItem[], text: Labe
     head.append(brand, order);
     const name = document.createElement('h3');
     name.textContent = item.name;
-    const meta = document.createElement('dl');
-    const row = (label: string, value: string) => {
-      const wrap = document.createElement('div');
-      const dt = document.createElement('dt');
-      dt.textContent = label;
-      const dd = document.createElement('dd');
-      dd.textContent = value;
-      wrap.append(dt, dd);
-      return wrap;
-    };
-    meta.append(row(text.client, item.ownerName), row(text.phone, item.phone));
+    const meta = document.createElement('div');
+    meta.className = 'a4-label-meta';
+    const owner = document.createElement('p');
+    owner.className = 'a4-label-owner';
+    owner.textContent = item.ownerName;
+    const phone = document.createElement('p');
+    phone.className = 'a4-label-phone';
+    phone.textContent = item.phone;
+    meta.append(owner, phone);
     const image = document.createElement('img');
     image.alt = 'QR';
     image.src = await qr.toDataURL(item.publicUrl, {

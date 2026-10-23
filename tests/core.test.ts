@@ -7,7 +7,7 @@ import {
   passwordChangeSchema,
 } from '@/lib/validation';
 import { formatDate, formatTime, weekDay, normalizePhone, publicRecord } from '@/lib/utils';
-import { escPosQr, buildLabel } from '@/lib/client/printer';
+import { escPosQr, buildLabel, printBrowserLabelSheet } from '@/lib/client/printer';
 import { sixMonthsFrom } from '@/lib/server/auth';
 import type { Equipment } from '@/lib/types';
 import { DEFAULT_PREFERENCES } from '@/lib/display-preferences';
@@ -155,5 +155,92 @@ describe('thermal printer formatting', () => {
     const bytes = buildLabel('000001', 'A1B2C3', 'https://example.com');
     expect(Buffer.from(bytes).includes(Buffer.from('Order #000001'))).toBe(true);
     expect(Buffer.from(bytes).includes(Buffer.from('A1B2C3'))).toBe(true);
+  });
+  it('renders A4 label sheets with owner name and phone directly without field labels', async () => {
+    class MockElement {
+      tagName: string;
+      id = '';
+      className = '';
+      textContent = '';
+      alt = '';
+      src = '';
+      children: MockElement[] = [];
+      constructor(tag: string) {
+        this.tagName = tag.toLowerCase();
+      }
+      append(...nodes: MockElement[]) {
+        this.children.push(...nodes);
+      }
+      remove() {}
+      decode() {
+        return Promise.resolve();
+      }
+      allText(): string {
+        return this.textContent + this.children.map((c) => c.allText()).join(' ');
+      }
+      findByTag(tag: string): MockElement[] {
+        const out: MockElement[] = this.tagName === tag ? [this] : [];
+        for (const child of this.children) out.push(...child.findByTag(tag));
+        return out;
+      }
+      findByClass(cls: string): MockElement[] {
+        const out: MockElement[] = this.className === cls ? [this] : [];
+        for (const child of this.children) out.push(...child.findByClass(cls));
+        return out;
+      }
+    }
+    let appendedRoot: MockElement | null = null;
+    let printed = false;
+    const prevDoc = globalThis.document;
+    const prevWin = globalThis.window;
+    globalThis.document = {
+      getElementById: () => null,
+      createElement: (tag: string) => new MockElement(tag),
+      body: {
+        append: (node: MockElement) => {
+          appendedRoot = node;
+        },
+        classList: { add() {}, remove() {} },
+      },
+    } as unknown as Document;
+    globalThis.window = {
+      addEventListener() {},
+      print: () => {
+        printed = true;
+      },
+    } as unknown as Window & typeof globalThis;
+    try {
+      await printBrowserLabelSheet(
+        [
+          {
+            orderNumber: '000036',
+            shortId: 'UXA341',
+            name: 'iPhone 13 Pro',
+            ownerName: 'Dilshod Karimov',
+            phone: '+998 90 123 45 67',
+            publicUrl: 'https://xolt.uz/q/token',
+          },
+        ],
+        {
+          client: 'Mijoz',
+          phone: 'Telefon raqami',
+          scanHint: 'Qurilma holatini ko‘rish uchun skanerlang.',
+        },
+      );
+      expect(printed).toBe(true);
+      expect(appendedRoot).not.toBeNull();
+      expect(appendedRoot!.findByTag('dt')).toHaveLength(0);
+      expect(appendedRoot!.findByClass('a4-label-owner')[0]?.textContent).toBe('Dilshod Karimov');
+      expect(appendedRoot!.findByClass('a4-label-phone')[0]?.textContent).toBe(
+        '+998 90 123 45 67',
+      );
+      const text = appendedRoot!.allText();
+      expect(text).not.toContain('Mijoz');
+      expect(text).not.toContain('Telefon raqami');
+      expect(text).not.toContain('Egasining');
+    } finally {
+      globalThis.document = prevDoc;
+      globalThis.window = prevWin;
+    }
   });
 });

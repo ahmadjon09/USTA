@@ -122,7 +122,7 @@ export function EquipmentTable({
           phone: formatPhone(e.phone),
           publicUrl: window.location.origin + '/q/' + e.publicToken,
         })),
-        { client: t('client'), phone: t('phone'), scanHint: t('qrHint') },
+        { scanHint: t('qrHint') },
       );
     } catch (err) {
       toast(errorMessage(err), true);
