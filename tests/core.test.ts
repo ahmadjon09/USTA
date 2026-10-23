@@ -230,11 +230,29 @@ describe('thermal printer formatting', () => {
         'UXA341',
         'Texno Usta Markazi',
         '/api/images/logo-1',
+        {
+          name: 'iPhone 13 Pro',
+          ownerName: 'Dilshod Karimov',
+          phone: '+998 90 123 45 67',
+          scanHint: 'Qurilma holatini ko‘rish uchun skanerlang.',
+        },
       );
       expect(printed).toBe(true);
-      expect(appendedRoot!.findByTag('h2')[0]?.textContent).toBe('Texno Usta Markazi');
-      expect(appendedRoot!.findByClass('thermal-logo-img')[0]?.src).toBe('/api/images/logo-1');
+      const thermalBrand = appendedRoot!.findByClass('thermal-label-brand')[0];
+      expect(thermalBrand?.children[0]?.className).toBe('thermal-logo-img');
+      expect(thermalBrand?.children[0]?.src).toBe('/api/images/logo-1');
+      expect(thermalBrand?.children[1]?.tagName).toBe('h2');
+      expect(thermalBrand?.children[1]?.textContent).toBe('Texno Usta Markazi');
+      expect(appendedRoot!.findByClass('thermal-label-order')[0]?.textContent).toBe('#000036');
+      expect(appendedRoot!.findByTag('h3')[0]?.textContent).toBe('iPhone 13 Pro');
+      expect(appendedRoot!.findByClass('thermal-label-owner')[0]?.textContent).toBe(
+        'Dilshod Karimov',
+      );
+      expect(appendedRoot!.findByClass('thermal-label-phone')[0]?.textContent).toBe(
+        '+998 90 123 45 67',
+      );
       expect(appendedRoot!.findByClass('thermal-qr-img')[0]?.src).toBe('data:image/png;base64,QR');
+      expect(appendedRoot!.findByClass('thermal-label-short')[0]?.textContent).toBe('UXA341');
 
       printed = false;
       appendedRoot = null;
@@ -259,8 +277,11 @@ describe('thermal printer formatting', () => {
       );
       expect(printed).toBe(true);
       expect(appendedRoot).not.toBeNull();
-      expect(appendedRoot!.findByTag('strong')[0]?.textContent).toBe('Texno Usta Markazi');
-      expect(appendedRoot!.findByClass('a4-label-logo')[0]?.src).toBe('/api/images/logo-1');
+      const a4Brand = appendedRoot!.findByClass('a4-label-brand')[0];
+      expect(a4Brand?.children[0]?.className).toBe('a4-label-logo');
+      expect(a4Brand?.children[0]?.src).toBe('/api/images/logo-1');
+      expect(a4Brand?.children[1]?.tagName).toBe('strong');
+      expect(a4Brand?.children[1]?.textContent).toBe('Texno Usta Markazi');
       expect(appendedRoot!.findByTag('dt')).toHaveLength(0);
       expect(appendedRoot!.findByClass('a4-label-owner')[0]?.textContent).toBe('Dilshod Karimov');
       expect(appendedRoot!.findByClass('a4-label-phone')[0]?.textContent).toBe(

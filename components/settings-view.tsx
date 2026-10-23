@@ -614,7 +614,17 @@ export function SettingsView({
             <p>{t('labelPreviewHint')}</p>
             <div className="workspace-label-preview" data-testid="workspace-label-preview">
               <div className="workspace-label-preview-head">
-                <strong>{name.trim() || data.workspace.name}</strong>
+                <div className="workspace-label-preview-brand">
+                  {logoUrl && (
+                    <img
+                      src={logoUrl}
+                      alt=""
+                      className="workspace-label-preview-logo"
+                      data-testid="workspace-label-preview-logo"
+                    />
+                  )}
+                  <strong>{name.trim() || data.workspace.name}</strong>
+                </div>
                 <span>#000036</span>
               </div>
               <div className="workspace-label-preview-body">
@@ -624,19 +634,13 @@ export function SettingsView({
                   <small>+998 90 123 45 67</small>
                 </div>
                 <div className="workspace-label-preview-qr">
-                  {logoUrl && (
-                    <img
-                      src={logoUrl}
-                      alt=""
-                      className="workspace-label-preview-logo"
-                      data-testid="workspace-label-preview-logo"
-                    />
-                  )}
                   <span className="workspace-label-preview-qricon">
                     <QrCode size={34} strokeWidth={1.6} />
                   </span>
+                  <small className="workspace-label-preview-short">UXA341</small>
                 </div>
               </div>
+              <p className="workspace-label-preview-hint">{t('qrHint')}</p>
             </div>
             <p style={{ marginTop: 14 }}>{t('dataNoticeHint')}</p>
           </section>

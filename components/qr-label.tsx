@@ -13,6 +13,7 @@ import {
 import { errorMessage } from '@/lib/client/api';
 import { readLocal } from '@/lib/client/storage';
 import { copyText } from '@/lib/client/clipboard';
+import { formatPhone } from '@/lib/utils';
 export function QRLabel({ record, workspace }: { record: Equipment; workspace?: Workspace }) {
   const { t } = useI18n();
   const toast = useToast();
@@ -117,6 +118,12 @@ export function QRLabel({ record, workspace }: { record: Equipment; workspace?: 
               record.shortId,
               workspace?.name,
               workspace?.logoUrl,
+              {
+                name: record.name,
+                ownerName: record.ownerName,
+                phone: formatPhone(record.phone),
+                scanHint: t('qrHint'),
+              },
             )
           }
           disabled={!ready}
