@@ -14,6 +14,10 @@ export const passwordSchema = z
   .string()
   .min(10, 'Parol kamida 10 belgidan iborat bo‘lsin')
   .refine((s) => new TextEncoder().encode(s).length <= 72, 'Parol 72 baytdan oshmasin');
+const imageIds = z
+  .array(z.string().uuid())
+  .max(10, 'Bir qurilmaga eng ko‘pi bilan 10 ta rasm yuklanadi')
+  .refine((ids) => new Set(ids).size === ids.length, 'Bir rasmni takroran tanlamang');
 const equipmentBase = z
   .object({
     name: text(160).min(2),
@@ -23,6 +27,7 @@ const equipmentBase = z
     organizationName: text(160),
     issue: text(2000),
     photoId: z.string().uuid().nullable(),
+    photoIds: imageIds.optional(),
     breakdownAt: z.iso.datetime({ offset: true }).optional(),
     kind: z.enum(['phone', 'laptop', 'printer', 'monitor', 'appliance', 'other']).optional(),
   })
@@ -38,6 +43,7 @@ export const equipmentUpdateSchema = equipmentBase
     version: z.number().int().min(1),
     status: z.enum(['repairing', 'ready', 'returned']).optional(),
     receiptId: z.string().uuid().nullable().optional(),
+    receiptIds: imageIds.optional(),
   })
   .strict();
 export const profileSchema = z

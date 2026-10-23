@@ -4,6 +4,7 @@ import path from 'node:path';
 import type { Repository } from './repository';
 import type {
   Equipment,
+  EquipmentImage,
   EquipmentInput,
   EquipmentUpdate,
   EquipmentStatus,
@@ -19,6 +20,7 @@ import { inferKind, publicRecord } from '@/lib/utils';
 import { hashPassword } from './password';
 import { assert } from './errors';
 import { randomId, shortId } from './ids';
+import { ACTIVITY_WINDOW_MS, creationDateRange } from '@/lib/date-range';
 interface DemoData {
   workspace: Workspace;
   users: UserCredential[];
@@ -33,9 +35,18 @@ export const DEMO_ADMIN_ID = '11111111-1111-4111-8111-111111111111';
 export const DEMO_WORKSPACE_ID = '22222222-2222-4222-8222-222222222222';
 const file = path.join(process.cwd(), '.data', 'demo.json');
 const safeUser = (u: UserCredential): User => {
-  const { passwordHash: _hash, ...rest } = u;
+  const { passwordHash: _hash, deletedAt: _deletedAt, ...rest } = u;
   return rest;
 };
+function resolveImageIds(
+  ids: string[] | undefined,
+  primaryId: string | null | undefined,
+  current: EquipmentImage[] = [],
+) {
+  if (ids !== undefined) return ids;
+  if (primaryId !== undefined) return primaryId ? [primaryId] : [];
+  return current.map((image) => image.id);
+}
 async function seed(): Promise<DemoData> {
   const now = new Date();
   const passwordHash = await hashPassword('XoltDemo2026!');
@@ -158,6 +169,8 @@ async function seed(): Promise<DemoData> {
       photoUrl: null,
       receiptId: null,
       receiptUrl: null,
+      photos: [],
+      receipts: [],
       breakdownAt: new Date(d.getTime() - 86400000).toISOString(),
       createdAt,
       updatedAt: changed,
@@ -175,6 +188,7 @@ async function seed(): Promise<DemoData> {
         equipmentName: e.name,
         orderNumber: e.orderNumber,
         actorName: e.createdByName,
+        actorAvatarUrl: users.find((user) => user.fullName === e.createdByName)?.avatarUrl ?? null,
         action: 'created',
         fromStatus: null,
         toStatus: 'repairing',
@@ -189,6 +203,7 @@ async function seed(): Promise<DemoData> {
         equipmentName: e.name,
         orderNumber: e.orderNumber,
         actorName: users[(i + 1) % 4].fullName,
+        actorAvatarUrl: users[(i + 1) % 4].avatarUrl,
         action: 'status_changed',
         fromStatus: 'repairing',
         toStatus: e.status,
@@ -225,11 +240,30 @@ class DemoRepository implements Repository {
     assert(id === this.data.workspace.id, 404, 'Ish maydoni topilmadi');
   }
   private enrich(e: Equipment): Equipment {
+    const { deletedAt: _deletedAt, ...record } = e;
+    const primaryPhotos = e.photoId && e.photoUrl ? [{ id: e.photoId, url: e.photoUrl }] : [];
+    const primaryReceipts =
+      e.receiptId && e.receiptUrl ? [{ id: e.receiptId, url: e.receiptUrl }] : [];
     return {
-      ...e,
+      ...record,
       organizationName: this.data.organizations.find((o) => o.id === e.organizationId)?.name ?? '',
+      photos: e.photos?.length ? e.photos : primaryPhotos,
+      receipts: e.receipts?.length ? e.receipts : primaryReceipts,
       logs: undefined,
     };
+  }
+  private enrichLog(log: RepairLog): RepairLog {
+    const actor = this.data.users.find(
+      (user) => user.workspaceId === this.data.workspace.id && user.fullName === log.actorName,
+    );
+    return { ...log, actorAvatarUrl: actor?.avatarUrl ?? log.actorAvatarUrl ?? null };
+  }
+  private gallery(ids: string[], workspaceId: string, kind: Upload['kind']) {
+    assert(ids.length <= 10 && new Set(ids).size === ids.length, 400, 'Rasmlar ro‘yxati noto‘g‘ri');
+    return ids.map((id) => {
+      const image = this.upload(id, workspaceId, kind)!;
+      return { id, url: image.path ?? image.url };
+    });
   }
   private organization(name: string) {
     if (!name.trim()) return null;
@@ -261,10 +295,10 @@ class DemoRepository implements Repository {
     return { ...this.data.workspace };
   }
   async userByPhone(phone: string) {
-    return this.data.users.find((u) => u.phone === phone) ?? null;
+    return this.data.users.find((u) => u.phone === phone && !u.deletedAt) ?? null;
   }
   async getUser(id: string) {
-    const u = this.data.users.find((u) => u.id === id);
+    const u = this.data.users.find((u) => u.id === id && !u.deletedAt);
     return u ? safeUser(u) : null;
   }
   async session(id: string) {
@@ -290,8 +324,13 @@ class DemoRepository implements Repository {
   async listEquipment(workspaceId: string, query: ListQuery) {
     this.inWorkspace(workspaceId);
     const q = (query.search ?? '').toLowerCase();
+    const createdRange = creationDateRange(query.created);
     const items = this.data.equipment
+      .filter((e) => !e.deletedAt)
       .map((e) => this.enrich(e))
+      .filter(
+        (e) => !createdRange || (e.createdAt >= createdRange.from && e.createdAt < createdRange.to),
+      )
       .filter(
         (e) =>
           (!query.status || e.status === query.status) &&
@@ -321,24 +360,25 @@ class DemoRepository implements Repository {
   }
   async getEquipment(workspaceId: string, id: string) {
     this.inWorkspace(workspaceId);
-    const e = this.data.equipment.find((e) => e.id === id);
+    const e = this.data.equipment.find((e) => e.id === id && !e.deletedAt);
     if (!e) return null;
     return {
       ...this.enrich(e),
       logs: this.data.logs
         .filter((l) => l.equipmentId === id)
-        .sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+        .map((log) => this.enrichLog(log)),
     };
   }
   async findByCode(workspaceId: string, code: string) {
     this.inWorkspace(workspaceId);
-    const e = this.data.equipment.find((e) =>
-      [e.shortId, e.publicToken, e.orderNumber, e.id].includes(code),
+    const e = this.data.equipment.find(
+      (e) => !e.deletedAt && [e.shortId, e.publicToken, e.orderNumber, e.id].includes(code),
     );
     return e ? this.getEquipment(workspaceId, e.id) : null;
   }
   async publicEquipment(token: string) {
-    const e = this.data.equipment.find((e) => e.publicToken === token);
+    const e = this.data.equipment.find((e) => e.publicToken === token && !e.deletedAt);
     return e
       ? {
           ...publicRecord(e, this.data.workspace.name),
@@ -349,7 +389,7 @@ class DemoRepository implements Repository {
       : null;
   }
   async publicPhotoUpload(token: string) {
-    const e = this.data.equipment.find((e) => e.publicToken === token);
+    const e = this.data.equipment.find((e) => e.publicToken === token && !e.deletedAt);
     if (!e?.photoId) return null;
     return (
       this.data.uploads.find(
@@ -360,10 +400,12 @@ class DemoRepository implements Repository {
   async createEquipment(user: User, input: EquipmentInput) {
     this.inWorkspace(user.workspaceId);
     const org = this.organization(input.organizationName);
-    const photo = this.upload(input.photoId, user.workspaceId, 'equipment');
+    const photoIds = resolveImageIds(input.photoIds, input.photoId);
+    const photos = this.gallery(photoIds, user.workspaceId, 'equipment');
     const now = new Date().toISOString();
+    const { photoIds: _photoIds, ...fields } = input;
     const e: Equipment = {
-      ...input,
+      ...fields,
       id: crypto.randomUUID(),
       shortId: shortId(),
       publicToken: randomId(),
@@ -372,9 +414,12 @@ class DemoRepository implements Repository {
       organizationName: org?.name ?? '',
       status: 'repairing',
       kind: input.kind ?? inferKind(input.name),
-      photoUrl: photo?.path ?? photo?.url ?? null,
+      photoId: photoIds[0] ?? null,
+      photoUrl: photos[0]?.url ?? null,
+      photos,
       receiptId: null,
       receiptUrl: null,
+      receipts: [],
       breakdownAt: input.breakdownAt ?? now,
       createdAt: now,
       updatedAt: now,
@@ -401,6 +446,7 @@ class DemoRepository implements Repository {
       equipmentName: e.name,
       orderNumber: e.orderNumber,
       actorName: user.fullName,
+      actorAvatarUrl: user.avatarUrl,
       action,
       fromStatus,
       toStatus: e.status,
@@ -410,7 +456,7 @@ class DemoRepository implements Repository {
   }
   async updateEquipment(user: User, id: string, input: EquipmentUpdate) {
     this.inWorkspace(user.workspaceId);
-    const e = this.data.equipment.find((e) => e.id === id);
+    const e = this.data.equipment.find((e) => e.id === id && !e.deletedAt);
     assert(e, 404, 'Qurilma topilmadi');
     assert(
       e.version === input.version,
@@ -420,21 +466,23 @@ class DemoRepository implements Repository {
     );
     const before = { ...e };
     const status = input.status ?? e.status;
-    const receiptId = input.receiptId === undefined ? e.receiptId : input.receiptId;
-    const receipt = this.upload(receiptId, user.workspaceId, 'receipt');
+    const current = this.enrich(e);
+    const photoIds = resolveImageIds(input.photoIds, input.photoId, current.photos),
+      receiptIds = resolveImageIds(input.receiptIds, input.receiptId, current.receipts),
+      photos = this.gallery(photoIds, user.workspaceId, 'equipment'),
+      receipts = this.gallery(receiptIds, user.workspaceId, 'receipt');
     assert(
-      !(status === 'returned' && this.data.workspace.requireHandoverPhoto && !receipt),
+      !(status === 'returned' && this.data.workspace.requireHandoverPhoto && !receiptIds.length),
       400,
       'Topshirish rasmi majburiy',
     );
-    let photo: Upload | null = null;
-    if (input.photoId !== undefined)
-      photo = this.upload(input.photoId, user.workspaceId, 'equipment');
     const {
       version: _version,
       organizationName,
-      photoId,
+      photoId: _photoId,
+      photoIds: _photoIds,
       receiptId: _receiptId,
+      receiptIds: _receiptIds,
       status: _status,
       ...fields
     } = input;
@@ -444,15 +492,15 @@ class DemoRepository implements Repository {
       e.organizationId = org?.id ?? null;
       e.organizationName = org?.name ?? '';
     }
-    if (photoId !== undefined) {
-      e.photoId = photoId;
-      e.photoUrl = photo?.path ?? photo?.url ?? null;
-    }
     if (input.name) e.kind = input.kind ?? inferKind(input.name);
     const now = new Date().toISOString();
     e.status = status;
-    e.receiptId = receiptId ?? null;
-    e.receiptUrl = receipt?.path ?? receipt?.url ?? null;
+    e.photoId = photoIds[0] ?? null;
+    e.photoUrl = photos[0]?.url ?? null;
+    e.photos = photos;
+    e.receiptId = receiptIds[0] ?? null;
+    e.receiptUrl = receipts[0]?.url ?? null;
+    e.receipts = receipts;
     e.updatedAt = now;
     e.version++;
     if (status === 'repairing') {
@@ -481,12 +529,22 @@ class DemoRepository implements Repository {
     this.changed();
     return this.getEquipment(user.workspaceId, id) as Promise<Equipment>;
   }
+  async deleteEquipment(user: User, id: string) {
+    this.inWorkspace(user.workspaceId);
+    const equipment = this.data.equipment.find((e) => e.id === id && !e.deletedAt);
+    assert(equipment, 404, 'Qurilma topilmadi');
+    equipment.deletedAt = new Date().toISOString();
+    equipment.updatedAt = equipment.deletedAt;
+    equipment.version++;
+    this.changed();
+  }
   async organizations(workspaceId: string, query = '') {
     this.inWorkspace(workspaceId);
     return this.data.organizations
       .map((o) => ({
         ...o,
-        equipmentCount: this.data.equipment.filter((e) => e.organizationId === o.id).length,
+        equipmentCount: this.data.equipment.filter((e) => !e.deletedAt && e.organizationId === o.id)
+          .length,
       }))
       .filter((o) => o.equipmentCount > 0 && o.name.toLowerCase().includes(query.toLowerCase()))
       .sort((a, b) => b.equipmentCount - a.equipmentCount)
@@ -508,13 +566,13 @@ class DemoRepository implements Repository {
   }
   async phoneSuggestions(workspaceId: string, query: string) {
     this.inWorkspace(workspaceId);
-    return [...new Set(this.data.equipment.map((e) => e.phone))]
+    return [...new Set(this.data.equipment.filter((e) => !e.deletedAt).map((e) => e.phone))]
       .filter((p) => p.includes(query.replace(/[^\d+]/g, '')))
       .slice(0, 8);
   }
   async summary(workspaceId: string) {
     this.inWorkspace(workspaceId);
-    const items = this.data.equipment;
+    const items = this.data.equipment.filter((e) => !e.deletedAt);
     const now = new Date();
     const day = (s: string) =>
       new Intl.DateTimeFormat('en-CA', {
@@ -548,14 +606,20 @@ class DemoRepository implements Repository {
   }
   async activity(workspaceId: string) {
     this.inWorkspace(workspaceId);
+    const since = Date.now() - ACTIVITY_WINDOW_MS;
     return this.data.logs
-      .slice()
+      .filter(
+        (log) =>
+          new Date(log.createdAt).getTime() >= since &&
+          this.data.equipment.some((e) => e.id === log.equipmentId && !e.deletedAt),
+      )
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-      .slice(0, 12);
+      .slice(0, 12)
+      .map((log) => this.enrichLog(log));
   }
   async workers(workspaceId: string) {
     this.inWorkspace(workspaceId);
-    return this.data.users.map(safeUser);
+    return this.data.users.filter((user) => !user.deletedAt).map(safeUser);
   }
   async createWorker(
     workspaceId: string,
@@ -581,11 +645,28 @@ class DemoRepository implements Repository {
   }
   async updateWorker(user: User, id: string, active: boolean) {
     this.inWorkspace(user.workspaceId);
-    const u = this.data.users.find((u) => u.id === id);
+    const u = this.data.users.find((u) => u.id === id && !u.deletedAt);
     assert(u, 404, 'Xodim topilmadi');
     assert(id !== user.id, 400, 'O‘z hisobingizni o‘chira olmaysiz');
     u.active = active;
     if (!active) this.data.sessions = this.data.sessions.filter((s) => s.userId !== id);
+    this.changed();
+  }
+  async deleteWorker(user: User, id: string) {
+    this.inWorkspace(user.workspaceId);
+    assert(id !== user.id, 400, 'O‘z hisobingizni o‘chira olmaysiz');
+    const worker = this.data.users.find((u) => u.id === id && !u.deletedAt);
+    assert(worker, 404, 'Xodim topilmadi');
+    if (worker.role === 'admin' && worker.active)
+      assert(
+        this.data.users.some((u) => u.id !== id && !u.deletedAt && u.role === 'admin' && u.active),
+        409,
+        'Oxirgi administratorni o‘chirish mumkin emas',
+        'LAST_ADMIN',
+      );
+    worker.active = false;
+    worker.deletedAt = new Date().toISOString();
+    this.data.sessions = this.data.sessions.filter((session) => session.userId !== id);
     this.changed();
   }
   async updateProfile(
@@ -626,7 +707,12 @@ class DemoRepository implements Repository {
   async exportPage(workspaceId: string, cursor: string | null, snapshot: string) {
     this.inWorkspace(workspaceId);
     const items = this.data.equipment
-      .filter((e) => e.createdAt <= snapshot && (!cursor || Number(e.orderNumber) < Number(cursor)))
+      .filter(
+        (e) =>
+          !e.deletedAt &&
+          e.createdAt <= snapshot &&
+          (!cursor || Number(e.orderNumber) < Number(cursor)),
+      )
       .sort((a, b) => Number(b.orderNumber) - Number(a.orderNumber));
     return {
       items: items.slice(0, 250).map((e) => this.enrich(e)),

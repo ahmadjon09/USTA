@@ -4,6 +4,7 @@ import { createD1Shim } from './d1-shim';
 import { createD1Repository } from '@/lib/server/d1-repository';
 import type { D1Database } from '@/lib/server/env';
 import type { Equipment, User } from '@/lib/types';
+import { ACTIVITY_WINDOW_MS, creationDateRange } from '@/lib/date-range';
 
 // Integration tests against a real SQLite engine (Node's node:sqlite, through a
 // small D1-compatible adapter) using the exact migration file that is deployed.
@@ -45,6 +46,22 @@ const intake = (name = 'iPhone 13 Pro') => ({
   issue: 'Ekran yonmayapti',
   photoId: null,
 });
+
+async function addUpload(kind: 'equipment' | 'receipt' | 'avatar') {
+  const id = crypto.randomUUID();
+  await repo.saveUpload({
+    id,
+    workspaceId: WORKSPACE_A,
+    ownerId: ADMIN_A,
+    kind,
+    url: `https://i.ibb.co/local/${id}.jpg`,
+    path: `/api/images/${id}`,
+    mime: 'image/jpeg',
+    size: 4,
+    data: Buffer.from([1, 2, 3, 4]).toString('base64'),
+  });
+  return id;
+}
 
 describe('D1 repository (real SQLite via the node:sqlite D1 shim)', () => {
   beforeAll(async () => {
@@ -124,9 +141,7 @@ describe('D1 repository (real SQLite via the node:sqlite D1 shim)', () => {
     // The trigger is a second line of defence, not just the API check.
     await expect(
       db
-        .prepare(
-          `UPDATE equipment SET status='returned',repaired_at=?,returned_at=? WHERE id=?`,
-        )
+        .prepare(`UPDATE equipment SET status='returned',repaired_at=?,returned_at=? WHERE id=?`)
         .bind(new Date().toISOString(), new Date().toISOString(), created.id)
         .run(),
     ).rejects.toThrow(/HANDOVER_PHOTO_REQUIRED/);
@@ -213,7 +228,12 @@ describe('D1 repository (real SQLite via the node:sqlite D1 shim)', () => {
          SELECT 'b-'||n,?,n+100,'EB'||printf('%08d',n),'tok'||printf('%019d',n),'Bulk '||n,'SN'||n,'Owner','+998901110099','','other','repairing',?,'${ADMIN_B}',?,?,'bulk '||n
          FROM seq`,
       )
-      .bind(WORKSPACE_B, new Date().toISOString(), new Date().toISOString(), new Date().toISOString())
+      .bind(
+        WORKSPACE_B,
+        new Date().toISOString(),
+        new Date().toISOString(),
+        new Date().toISOString(),
+      )
       .run();
     const snapshot = new Date(Date.now() + 60_000).toISOString();
     const first = await repo.exportPage(WORKSPACE_B, null, snapshot);
@@ -235,8 +255,16 @@ describe('D1 repository (real SQLite via the node:sqlite D1 shim)', () => {
   });
 
   it('stores password hashes and revokes every other session', async () => {
-    await repo.createSession('session-keep', ADMIN_A, new Date(Date.now() + 86_400_000).toISOString());
-    await repo.createSession('session-drop', ADMIN_A, new Date(Date.now() + 86_400_000).toISOString());
+    await repo.createSession(
+      'session-keep',
+      ADMIN_A,
+      new Date(Date.now() + 86_400_000).toISOString(),
+    );
+    await repo.createSession(
+      'session-drop',
+      ADMIN_A,
+      new Date(Date.now() + 86_400_000).toISOString(),
+    );
     await repo.updatePassword(ADMIN_A, 'pbkdf2-sha256$100000$abc$def');
     expect((await repo.userByPhone('+998901110001'))!.passwordHash).toBe(
       'pbkdf2-sha256$100000$abc$def',
@@ -310,5 +338,143 @@ describe('D1 repository (real SQLite via the node:sqlite D1 shim)', () => {
       .bind(WORKSPACE_A, 'texnomart')
       .first<{ c: number }>();
     expect(rows!.c).toBe(1);
+  });
+
+  it('stores ordered intake and handover galleries while retaining primary-photo compatibility', async () => {
+    const first = await addUpload('equipment');
+    const second = await addUpload('equipment');
+    const receiptOne = await addUpload('receipt');
+    const receiptTwo = await addUpload('receipt');
+    const created = await repo.createEquipment(adminA, {
+      ...intake('Multi photo device'),
+      photoId: first,
+      photoIds: [first, second],
+    });
+    expect(created.photoId).toBe(first);
+    expect(created.photos.map((image) => image.id)).toEqual([first, second]);
+    expect(created.photos[0].url).toBe(`/api/images/${first}`);
+
+    const updated = await repo.updateEquipment(adminA, created.id, {
+      version: created.version,
+      status: 'returned',
+      photoIds: [second, first],
+      receiptId: receiptOne,
+      receiptIds: [receiptOne, receiptTwo],
+    });
+    expect(updated.photoId).toBe(second);
+    expect(updated.photos.map((image) => image.id)).toEqual([second, first]);
+    expect(updated.receiptId).toBe(receiptOne);
+    expect(updated.receipts.map((image) => image.id)).toEqual([receiptOne, receiptTwo]);
+    expect(updated.logs?.[0].changes.after).toMatchObject({ status: 'returned' });
+  });
+
+  it('limits recent activity to 24 hours and includes the current actor avatar', async () => {
+    const avatar = await addUpload('avatar');
+    await repo.updateProfile(adminA, {
+      fullName: adminA.fullName,
+      phone: adminA.phone,
+      avatarId: avatar,
+    });
+    const device = await repo.createEquipment(adminA, intake('Avatar activity device'));
+    const oldId = crypto.randomUUID();
+    const oldDate = new Date(Date.now() - ACTIVITY_WINDOW_MS - 3600_000).toISOString();
+    await db
+      .prepare(
+        `INSERT INTO repair_logs(id,workspace_id,equipment_id,actor_id,actor_name,action,from_status,to_status,changes,created_at)
+         VALUES(?,?,?,?,?,'updated',NULL,'repairing','{}',?)`,
+      )
+      .bind(oldId, WORKSPACE_A, device.id, ADMIN_A, adminA.fullName, oldDate)
+      .run();
+    const activity = await repo.activity(WORKSPACE_A);
+    const recent = activity.find((log) => log.equipmentId === device.id);
+    expect(recent?.actorAvatarUrl).toBe(`/api/images/${avatar}`);
+    expect(activity.some((log) => log.id === oldId)).toBe(false);
+    expect(
+      activity.every((log) => new Date(log.createdAt).getTime() >= Date.now() - ACTIVITY_WINDOW_MS),
+    ).toBe(true);
+    // The 24-hour window applies only to the dashboard feed, not audit history.
+    expect(
+      (await repo.getEquipment(WORKSPACE_A, device.id))?.logs?.some((log) => log.id === oldId),
+    ).toBe(true);
+  });
+
+  it('filters intake dates using half-open Tashkent calendar ranges', async () => {
+    const today = await repo.createEquipment(adminA, intake('Date filter today unique'));
+    const yesterday = await repo.createEquipment(adminA, intake('Date filter yesterday unique'));
+    const month = await repo.createEquipment(adminA, intake('Date filter month unique'));
+    const yesterdayRange = creationDateRange('yesterday')!;
+    const monthRange = creationDateRange('thisMonth')!;
+    await db
+      .prepare('UPDATE equipment SET created_at=? WHERE id=?')
+      .bind(yesterdayRange.from, yesterday.id)
+      .run();
+    await db
+      .prepare('UPDATE equipment SET created_at=? WHERE id=?')
+      .bind(monthRange.from, month.id)
+      .run();
+
+    const todayPage = await repo.listEquipment(WORKSPACE_A, {
+      search: 'Date filter today unique',
+      created: 'today',
+    });
+    expect(todayPage.items.map((item) => item.id)).toEqual([today.id]);
+    const yesterdayPage = await repo.listEquipment(WORKSPACE_A, {
+      search: 'Date filter yesterday unique',
+      created: 'yesterday',
+    });
+    expect(yesterdayPage.items.map((item) => item.id)).toEqual([yesterday.id]);
+    const monthPage = await repo.listEquipment(WORKSPACE_A, {
+      search: 'Date filter month unique',
+      created: 'thisMonth',
+    });
+    expect(monthPage.items.map((item) => item.id)).toEqual([month.id]);
+    expect(
+      (
+        await repo.listEquipment(WORKSPACE_A, {
+          search: 'Date filter yesterday unique',
+          created: 'today',
+        })
+      ).total,
+    ).toBe(0);
+  });
+
+  it('safely deletes equipment from every view without deleting its audit rows', async () => {
+    const before = await repo.summary(WORKSPACE_A);
+    const device = await repo.createEquipment(adminA, intake('Safe delete device'));
+    await repo.deleteEquipment(adminA, device.id);
+    expect(await repo.getEquipment(WORKSPACE_A, device.id)).toBeNull();
+    expect(await repo.publicEquipment(device.publicToken)).toBeNull();
+    expect((await repo.listEquipment(WORKSPACE_A, { search: 'Safe delete device' })).total).toBe(0);
+    expect((await repo.summary(WORKSPACE_A)).total).toBe(before.total);
+    expect((await repo.activity(WORKSPACE_A)).some((log) => log.equipmentId === device.id)).toBe(
+      false,
+    );
+    const history = await db
+      .prepare('SELECT COUNT(*) AS count FROM repair_logs WHERE equipment_id=?')
+      .bind(device.id)
+      .first<{ count: number }>();
+    expect(Number(history?.count)).toBe(1);
+  });
+
+  it('deletes a worker, revokes sessions and preserves equipment created by them', async () => {
+    const worker = await repo.createWorker(WORKSPACE_A, {
+      fullName: 'Deleted Worker',
+      phone: '+998901119999',
+      role: 'worker',
+      passwordHash: 'x',
+    });
+    const device = await repo.createEquipment(worker, intake('Deleted worker history'));
+    await repo.createSession(
+      'deleted-worker-session',
+      worker.id,
+      new Date(Date.now() + 3600_000).toISOString(),
+    );
+    await repo.deleteWorker(adminA, worker.id);
+    expect(await repo.getUser(worker.id)).toBeNull();
+    expect(await repo.userByPhone(worker.phone)).toBeNull();
+    expect(await repo.session('deleted-worker-session')).toBeNull();
+    expect((await repo.workers(WORKSPACE_A)).some((user) => user.id === worker.id)).toBe(false);
+    expect((await repo.getEquipment(WORKSPACE_A, device.id))?.createdByName).toBe('Deleted Worker');
+    await expect(repo.deleteWorker(adminA, ADMIN_A)).rejects.toMatchObject({ status: 400 });
   });
 });

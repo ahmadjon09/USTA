@@ -2,6 +2,11 @@ export type Locale = 'latn' | 'cyrl';
 export type Role = 'admin' | 'worker';
 export type EquipmentStatus = 'repairing' | 'ready' | 'returned';
 export type DeviceKind = 'phone' | 'laptop' | 'printer' | 'monitor' | 'appliance' | 'other';
+export type CreationDateFilter = 'today' | 'yesterday' | 'thisMonth';
+export interface EquipmentImage {
+  id: string;
+  url: string;
+}
 export interface User {
   id: string;
   workspaceId: string;
@@ -11,6 +16,8 @@ export interface User {
   avatarUrl: string | null;
   active: boolean;
   createdAt: string;
+  /** Internal soft-delete marker; omitted from API projections. */
+  deletedAt?: string | null;
 }
 export interface UserCredential extends User {
   passwordHash: string;
@@ -34,6 +41,7 @@ export interface RepairLog {
   equipmentName: string;
   orderNumber: string;
   actorName: string;
+  actorAvatarUrl: string | null;
   action: 'created' | 'status_changed' | 'updated';
   fromStatus: EquipmentStatus | null;
   toStatus: EquipmentStatus;
@@ -54,10 +62,14 @@ export interface Equipment {
   issue: string;
   status: EquipmentStatus;
   kind: DeviceKind;
+  /** Primary photos kept for backwards-compatible API consumers. */
   photoId: string | null;
   photoUrl: string | null;
   receiptId: string | null;
   receiptUrl: string | null;
+  /** Complete ordered galleries; the first item matches the primary photo. */
+  photos: EquipmentImage[];
+  receipts: EquipmentImage[];
   breakdownAt: string;
   createdAt: string;
   updatedAt: string;
@@ -65,6 +77,8 @@ export interface Equipment {
   returnedAt: string | null;
   version: number;
   createdByName: string;
+  /** Internal soft-delete marker; omitted from API projections. */
+  deletedAt?: string | null;
   logs?: RepairLog[];
 }
 export interface PublicEquipment {
@@ -92,6 +106,8 @@ export interface EquipmentInput {
   organizationName: string;
   issue: string;
   photoId: string | null;
+  /** Optional for legacy clients; when present it is the complete photo order. */
+  photoIds?: string[];
   breakdownAt?: string;
   kind?: DeviceKind;
 }
@@ -99,6 +115,7 @@ export interface EquipmentUpdate extends Partial<EquipmentInput> {
   version: number;
   status?: EquipmentStatus;
   receiptId?: string | null;
+  receiptIds?: string[];
 }
 export interface ListQuery {
   search?: string;
@@ -106,6 +123,7 @@ export interface ListQuery {
   page?: number;
   limit?: number;
   sort?: 'newest' | 'oldest';
+  created?: CreationDateFilter;
 }
 export interface EquipmentPage {
   items: Equipment[];

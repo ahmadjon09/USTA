@@ -4,6 +4,14 @@ A working Next.js 16 / React / TypeScript application with an Uzbek Latin/Cyrill
 
 **This is tested application source, not a deployed production account.** The live workspace preview uses an explicitly labeled local demo. Production requires a Cloudflare **D1** database, a **KV** namespace, an HTTPS origin and an `AUTH_SECRET`. Since 1.5 photos go to a Cloudflare **R2** bucket (`npm run r2:setup`); if R2 is not configured, imgbb is used when `IMGBB_API_KEY` is set, and the D1 row is the last resort — an upload only fails when all three refuse. No PostgreSQL, no Hyperdrive, no Redis/Upstash, and nothing that needs a paid Workers plan. No Cloudflare resources or external image-storage account have been created on your behalf.
 
+## Latest update — 24-hour activity, safe deletion, date filters and photo galleries
+
+- Dashboard and notification activity is limited to the **last 24 hours** and includes the actor's current avatar. Full per-device audit history is not truncated.
+- Administrators can delete team members; staff can delete devices from the detail drawer. Deletion is soft at the database layer so append-only audit rows and foreign keys remain intact, while deleted records disappear from lists, summaries, exports and public QR pages. Worker sessions are revoked immediately and the last-active-administrator/self-delete protections remain enforced.
+- Equipment search can be combined with **Bugun / Kecha / Shu oy** intake-date filters. Calendar boundaries use Asia/Tashkent (UTC+5).
+- Intake and handover each accept **up to 10 photos**. Previews open only the full-screen viewer (never the file picker), and photos can be removed individually. The first photo remains the primary image for legacy clients and the public QR page.
+- Apply `db/d1/migrations/0004_multi_images_and_safe_delete.sql` with `npm run d1:migrate` before deploying. Existing primary photos are migrated into the new ordered gallery table automatically; old single-photo API payloads remain supported.
+
 ## 1.5 update — customer sees the photo, clean Excel cells, R2 instead of imgbb
 
 **The customer finally sees the device photo.** The public tracking page
@@ -86,17 +94,17 @@ migrations.
 
 The whole data layer now runs on the Workers **Free** plan, without any external database or cache account:
 
-| Before | Now |
-| --- | --- |
-| PostgreSQL 17 + Hyperdrive (`pg`) | **D1** (SQLite) binding `DB`; `db/d1/migrations/0001_init.sql` |
-| bcryptjs (60–250 ms CPU per login) | **PBKDF2-SHA256** via WebCrypto (`lib/server/password.ts`) |
-| Upstash Redis summary cache | **KV** namespace `CACHE`, 30 s TTL, revision key |
-| Upstash Redis rate limiter | Workers rate-limit bindings (free, no account) |
-| `db:migrate` / `db:admin` (psql) | `d1:setup` / `d1:migrate` / `d1:admin` (wrangler) |
+| Before                             | Now                                                            |
+| ---------------------------------- | -------------------------------------------------------------- |
+| PostgreSQL 17 + Hyperdrive (`pg`)  | **D1** (SQLite) binding `DB`; `db/d1/migrations/0001_init.sql` |
+| bcryptjs (60–250 ms CPU per login) | **PBKDF2-SHA256** via WebCrypto (`lib/server/password.ts`)     |
+| Upstash Redis summary cache        | **KV** namespace `CACHE`, 30 s TTL, revision key               |
+| Upstash Redis rate limiter         | Workers rate-limit bindings (free, no account)                 |
+| `db:migrate` / `db:admin` (psql)   | `d1:setup` / `d1:migrate` / `d1:admin` (wrangler)              |
 
 What did not change: multi-tenant isolation, append-only repair history, optimistic locking, the last-active-administrator rule and the handover-photo rule. They moved from PostgreSQL trigger functions to SQLite triggers (`db/d1/migrations/0001_init.sql`), and multi-statement writes use D1 `db.batch()` — a single atomic transaction — instead of `BEGIN`/`COMMIT`.
 
-**Free-plan reality check.** Workers Free allows 10 ms of CPU per request and does not allow raising it. D1 Free allows 5M rows read / 100k rows written per day, 50 queries per invocation and 500 MB per database. PBKDF2 keeps login in the few-milliseconds range instead of the hundreds, but no Next.js SSR route is *guaranteed* to stay under 10 ms; if Cloudflare returns error 1102 on a heavy page, the fix is the $5 Workers Paid plan, not a code change. This is documented, not hidden.
+**Free-plan reality check.** Workers Free allows 10 ms of CPU per request and does not allow raising it. D1 Free allows 5M rows read / 100k rows written per day, 50 queries per invocation and 500 MB per database. PBKDF2 keeps login in the few-milliseconds range instead of the hundreds, but no Next.js SSR route is _guaranteed_ to stay under 10 ms; if Cloudflare returns error 1102 on a heavy page, the fix is the $5 Workers Paid plan, not a code change. This is documented, not hidden.
 
 ## 1.1 update — device-local settings and sandbox resilience
 
@@ -131,23 +139,23 @@ Demo changes persist in `.data/demo.json`, which is never used in production. De
 
 ## Implemented workflows
 
-| Feature              | Implementation                                                                                             |
-| -------------------- | ---------------------------------------------------------------------------------------------------------- |
-| Equipment intake     | Required fields, optional problem/photo, automatic order number, short ID, and QR; photos are compressed client-side and stored in R2, imgbb or D1 |
-| Organizations        | Debounced, keyboard-accessible suggestions; new names saved in the same transaction as intake              |
-| Equipment management | Search, status filters, sorting, pagination, version-checked edits                                         |
-| Repair / return      | Two checkboxes, timestamps, optional/required handover photo, permanent append-only audit history          |
-| QR access            | Public privacy-safe status page with the device photo, addressed by token; authenticated same-workspace scans open the staff detail drawer |
+| Feature              | Implementation                                                                                                                                                                           |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Equipment intake     | Required fields, optional problem/photo, automatic order number, short ID, and QR; photos are compressed client-side and stored in R2, imgbb or D1                                       |
+| Organizations        | Debounced, keyboard-accessible suggestions; new names saved in the same transaction as intake                                                                                            |
+| Equipment management | Search, status filters, sorting, pagination, version-checked edits                                                                                                                       |
+| Repair / return      | Two checkboxes, timestamps, optional/required handover photo, permanent append-only audit history                                                                                        |
+| QR access            | Public privacy-safe status page with the device photo, addressed by token; authenticated same-workspace scans open the staff detail drawer                                               |
 | Authentication       | Phone/password, PBKDF2-SHA256 (WebCrypto), signed JWT in an httpOnly cookie, six calendar months, revocable database sessions, self-service password change that signs out other devices |
-| Permissions          | Server-enforced tenant scoping and administrator checks; both staff roles can export, per requirement 6    |
-| Profiles             | Own name/phone/avatar editing, lazy React Cropper, client-side resize and metadata stripping, password change shortcut |
-| Workers              | Administrator creation, active/inactive management, immediate session revocation on deactivation           |
-| Display preferences  | Device-local all-page date/time, fonts, sizes/weight, spacing, live preview, reset and cross-tab sync      |
-| Localization         | Instant Latin/Cyrillic switch, persistent locale, deterministic dates on older browsers                    |
-| Exports              | Genuine `.xlsx`, all pages, with or without embedded equipment and handover photos, centered in empty cells |
-| Printing             | Downloadable QR, 58 mm browser print, configurable BLE GATT + ESC/POS native/raster QR                     |
-| PWA                  | Installable manifest, local icons/fonts, versioned static-asset cache, safe offline fallback               |
-| Interface            | Responsive dashboard, mobile equipment cards, custom SVG/CSS charts, URL-driven dialogs                    |
+| Permissions          | Server-enforced tenant scoping and administrator checks; both staff roles can export, per requirement 6                                                                                  |
+| Profiles             | Own name/phone/avatar editing, lazy React Cropper, client-side resize and metadata stripping, password change shortcut                                                                   |
+| Workers              | Administrator creation, active/inactive management, immediate session revocation on deactivation                                                                                         |
+| Display preferences  | Device-local all-page date/time, fonts, sizes/weight, spacing, live preview, reset and cross-tab sync                                                                                    |
+| Localization         | Instant Latin/Cyrillic switch, persistent locale, deterministic dates on older browsers                                                                                                  |
+| Exports              | Genuine `.xlsx`, all pages, with or without embedded equipment and handover photos, centered in empty cells                                                                              |
+| Printing             | Downloadable QR, 58 mm browser print, configurable BLE GATT + ESC/POS native/raster QR                                                                                                   |
+| PWA                  | Installable manifest, local icons/fonts, versioned static-asset cache, safe offline fallback                                                                                             |
+| Interface            | Responsive dashboard, mobile equipment cards, custom SVG/CSS charts, URL-driven dialogs                                                                                                  |
 
 ## 1. Project directory structure
 

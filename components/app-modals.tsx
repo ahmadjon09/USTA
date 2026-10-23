@@ -9,6 +9,7 @@ import {
   Wrench,
   PackageCheck,
   ArrowRight,
+  Trash2,
 } from 'lucide-react';
 import type { Bootstrap, Equipment, User } from '@/lib/types';
 import { api, errorMessage } from '@/lib/client/api';
@@ -190,6 +191,52 @@ function RenameOrganization({
     </form>
   );
 }
+function DeleteWorker({
+  user,
+  onSaved,
+  onCancel,
+}: {
+  user: User;
+  onSaved: () => void;
+  onCancel: () => void;
+}) {
+  const { t } = useI18n();
+  const [busy, setBusy] = useState(false),
+    [error, setError] = useState('');
+  const remove = async () => {
+    setBusy(true);
+    setError('');
+    try {
+      await api('/api/workers/' + user.id, { method: 'DELETE' });
+      onSaved();
+    } catch (caught) {
+      setError(errorMessage(caught));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <>
+      <div className="confirm-body">
+        <p>{t('deleteWorkerHint')}</p>
+        <div className="confirm-user">
+          <Avatar name={user.fullName} url={user.avatarUrl} />
+          <strong>{user.fullName}</strong>
+        </div>
+        {error && <p className="form-error">{error}</p>}
+      </div>
+      <div className="modal-footer">
+        <Button variant="secondary" onClick={onCancel} disabled={busy}>
+          {t('cancel')}
+        </Button>
+        <Button variant="danger" loading={busy} onClick={remove}>
+          <Trash2 size={15} />
+          {t('delete')}
+        </Button>
+      </div>
+    </>
+  );
+}
 function WorkerStatus({
   user,
   onSaved,
@@ -273,6 +320,10 @@ export default function AppModals({
           onUpdated={() => {
             refresh();
           }}
+          onDeleted={() => {
+            refresh();
+            close();
+          }}
         />
       </URLDrivenModal>
     );
@@ -332,6 +383,22 @@ export default function AppModals({
         </URLDrivenModal>
       );
   }
+  if (modal === 'worker-delete' && id && data.user.role === 'admin') {
+    const user = data.workers.find((worker) => worker.id === id);
+    if (user)
+      return (
+        <URLDrivenModal title={t('deleteWorkerTitle')} onClose={close}>
+          <DeleteWorker
+            user={user}
+            onSaved={() => {
+              toast(t('workerDeleted'));
+              afterSave();
+            }}
+            onCancel={close}
+          />
+        </URLDrivenModal>
+      );
+  }
   if (modal === 'organization' && id) {
     const org = data.organizations.find((o) => o.id === id);
     if (org)
@@ -366,6 +433,7 @@ export default function AppModals({
               <p>{t('notificationHint')}</p>
             </div>
           </div>
+          <p className="notification-window">{t('activityWindowHint')}</p>
           <ActivityList
             logs={data.activity.slice(0, 6)}
             onOpen={(id) => replace('equipment', id)}

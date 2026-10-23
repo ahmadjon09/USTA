@@ -11,6 +11,7 @@ import { escPosQr, buildLabel } from '@/lib/client/printer';
 import { sixMonthsFrom } from '@/lib/server/auth';
 import type { Equipment } from '@/lib/types';
 import { DEFAULT_PREFERENCES } from '@/lib/display-preferences';
+import { ACTIVITY_WINDOW_MS, creationDateRange } from '@/lib/date-range';
 describe('validation and normalization', () => {
   it('normalizes Uzbek phone numbers', () =>
     expect(phoneSchema.parse('90 123 45 67')).toBe('+998901234567'));
@@ -40,6 +41,22 @@ describe('validation and normalization', () => {
       }),
     ).toThrow();
   });
+  it('accepts multiple image ids but rejects duplicates and more than ten', () => {
+    const ids = Array.from(
+      { length: 10 },
+      (_, index) => `00000000-0000-4000-8000-${String(index + 1).padStart(12, '0')}`,
+    );
+    expect(equipmentUpdateSchema.parse({ version: 1, photoIds: ids }).photoIds).toHaveLength(10);
+    expect(() =>
+      equipmentUpdateSchema.parse({ version: 1, receiptIds: [ids[0], ids[0]] }),
+    ).toThrow();
+    expect(() =>
+      equipmentUpdateSchema.parse({
+        version: 1,
+        photoIds: [...ids, '00000000-0000-4000-8000-000000000011'],
+      }),
+    ).toThrow();
+  });
   it('rejects unrecognized keys / mass assignment', () =>
     expect(() =>
       equipmentSchema.parse({
@@ -64,6 +81,23 @@ describe('deterministic dates and persistence', () => {
         dateFormat: 'dd-MMM',
       }),
     ).toBe('22-окт'));
+  it('builds Tashkent-local today, yesterday and month ranges', () => {
+    const now = new Date('2026-10-22T18:30:00.000Z'); // 23:30 in Tashkent
+    expect(creationDateRange('today', now)).toEqual({
+      from: '2026-10-21T19:00:00.000Z',
+      to: '2026-10-22T19:00:00.000Z',
+    });
+    expect(creationDateRange('yesterday', now)).toEqual({
+      from: '2026-10-20T19:00:00.000Z',
+      to: '2026-10-21T19:00:00.000Z',
+    });
+    expect(creationDateRange('thisMonth', now)).toEqual({
+      from: '2026-09-30T19:00:00.000Z',
+      to: '2026-10-31T19:00:00.000Z',
+    });
+    expect(creationDateRange(undefined, now)).toBeNull();
+    expect(ACTIVITY_WINDOW_MS).toBe(86_400_000);
+  });
   it('uses six calendar months and clamps the end of month', () => {
     expect(sixMonthsFrom(new Date('2026-08-31T12:00:00Z')).toISOString()).toBe(
       '2027-02-28T12:00:00.000Z',

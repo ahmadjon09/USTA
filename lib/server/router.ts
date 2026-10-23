@@ -121,6 +121,10 @@ async function dispatch(request: Request, repo: Repository): Promise<Response> {
     const status = url.searchParams.get('status');
     if (status) z.enum(['repairing', 'ready', 'returned']).parse(status);
     const sort = z.enum(['newest', 'oldest']).parse(url.searchParams.get('sort') ?? 'newest');
+    const created = z
+      .enum(['today', 'yesterday', 'thisMonth'])
+      .optional()
+      .parse(url.searchParams.get('created') ?? undefined);
     return NextResponse.json(
       await repo.listEquipment(wid, {
         page,
@@ -128,6 +132,7 @@ async function dispatch(request: Request, repo: Repository): Promise<Response> {
         search,
         status: (status || undefined) as EquipmentStatus | undefined,
         sort,
+        created,
       }),
     );
   }
@@ -148,6 +153,10 @@ async function dispatch(request: Request, repo: Repository): Promise<Response> {
       return NextResponse.json(
         await repo.updateEquipment(user, id, equipmentUpdateSchema.parse(await readJson(request))),
       );
+    if (method === 'DELETE') {
+      await repo.deleteEquipment(user, id);
+      return NextResponse.json({ ok: true });
+    }
   }
   if (path === '/api/organizations' && method === 'GET')
     return NextResponse.json(
@@ -195,6 +204,11 @@ async function dispatch(request: Request, repo: Repository): Promise<Response> {
       .strict()
       .parse(await readJson(request));
     await repo.updateWorker(user, uuid.parse(worker[1]), active);
+    return NextResponse.json({ ok: true });
+  }
+  if (worker && method === 'DELETE') {
+    admin(user);
+    await repo.deleteWorker(user, uuid.parse(worker[1]));
     return NextResponse.json({ ok: true });
   }
   if (path === '/api/settings' && method === 'PATCH') {

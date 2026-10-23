@@ -31,6 +31,7 @@ import {
   Pencil,
   WifiOff,
   Command,
+  Trash2,
 } from 'lucide-react';
 import type { Bootstrap } from '@/lib/types';
 import { api, errorMessage } from '@/lib/client/api';
@@ -342,7 +343,10 @@ export default function ServiceApp({ initialData }: { initialData: Bootstrap }) 
               <section className="panel bottom-activity-panel">
                 <div className="panel-header">
                   <h2>{t('activity')}</h2>
-                  <ArrowLink onClick={() => navigate('reports')}>{t('viewAll')}</ArrowLink>
+                  <div className="activity-panel-actions">
+                    <span className="subtle-caption">{t('last24Hours')}</span>
+                    <ArrowLink onClick={() => navigate('reports')}>{t('viewAll')}</ArrowLink>
+                  </div>
                 </div>
                 <ActivityList logs={data.activity} onOpen={openEquipment} />
               </section>
@@ -432,9 +436,19 @@ export default function ServiceApp({ initialData }: { initialData: Bootstrap }) 
                   <div className="team-footer">
                     <span>{date(user.createdAt)}</span>
                     {user.id !== data.user.id ? (
-                      <button onClick={() => modalRouter.open('worker-status', user.id)}>
-                        {t(user.active ? 'deactivate' : 'activate')}
-                      </button>
+                      <div className="team-member-actions">
+                        <button onClick={() => modalRouter.open('worker-status', user.id)}>
+                          {t(user.active ? 'deactivate' : 'activate')}
+                        </button>
+                        <button
+                          className="team-delete"
+                          onClick={() => modalRouter.open('worker-delete', user.id)}
+                          aria-label={`${t('deleteWorker')}: ${user.fullName}`}
+                        >
+                          <Trash2 size={12} />
+                          {t('delete')}
+                        </button>
+                      </div>
                     ) : (
                       <button onClick={() => modalRouter.open('profile')}>{t('edit')}</button>
                     )}
@@ -477,7 +491,7 @@ export default function ServiceApp({ initialData }: { initialData: Bootstrap }) 
               <section className="panel bottom-activity-panel">
                 <div className="panel-header">
                   <h2>{t('activity')}</h2>
-                  <span className="subtle-caption">{t('allOrders')}</span>
+                  <span className="subtle-caption">{t('last24Hours')}</span>
                 </div>
                 <ActivityList expanded logs={data.activity} onOpen={openEquipment} />
               </section>

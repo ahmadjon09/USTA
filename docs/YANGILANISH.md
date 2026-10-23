@@ -1,3 +1,13 @@
+# Faollik, xavfsiz o‘chirish, sana filtrlari va ko‘p rasmli galereya
+
+2026-10-22.
+
+- **So‘nggi faollik va bildirishnomalar faqat 24 soatni ko‘rsatadi.** Har bir harakatda bajargan xodimning joriy avatar rasmi chiqadi. Qurilmaning to‘liq ta’mir tarixi 24 soatdan keyin ham o‘chirilmaydi.
+- **Jamoa va qurilmalarni o‘chirish** tasdiqlash oynasi orqali ishlaydi. Xodimning sessiyalari darhol yopiladi; o‘z hisobini va oxirgi faol administratorni o‘chirish himoyalangan. Yozuvlar bazada soft-delete qilinadi: ro‘yxat, statistika, eksport va ochiq QR sahifadan yo‘qoladi, lekin audit tarixi va bog‘lanishlar buzilmaydi.
+- Qurilmalar filtriga **Bugun qo‘shilganlar / Kecha qo‘shilganlar / Shu oy qo‘shilganlar** qo‘shildi. Kun chegaralari Toshkent vaqti (UTC+5) bilan hisoblanadi; filtr qidiruv, holat va saralash bilan birga ishlaydi.
+- Qurilma qabulida ham, egasiga topshirishda ham **10 tagacha rasm** yuklanadi. Bir nechta faylni birgalikda tanlash yoki sudrab tashlash mumkin. Preview’ni bosish faqat katta rasm modalini ochadi, fayl tanlash oynasini ochmaydi. Har bir rasmni alohida olib tashlash mumkin; birinchi rasm eski API va ochiq QR sahifa uchun asosiy rasm bo‘lib qoladi.
+- Production’ga chiqarishdan oldin `npm run d1:migrate` bilan **0004_multi_images_and_safe_delete.sql** migratsiyasini qo‘llang. Mavjud rasmlar avtomatik ravishda yangi galereya jadvaliga ko‘chadi, eski bir-rasmli API so‘rovlar ham ishlayveradi.
+
 # xolt · 1.5 — mijoz sahifasida rasm, markazlashgan Excel, R2 saqlash
 
 2026-10-22.
@@ -34,11 +44,11 @@ haqiqiy surati ko‘rinmasdi — faqat ikonka chiqardi. Endi:
 imgbb ba’zi paytlarda `server error` qaytargani uchun yuklash oqimi
 o‘zgartirildi. Endi tartib quyidagicha:
 
-| Tartib | Qayerda saqlanadi | Qachon ishlatiladi |
-| --- | --- | --- |
-| 1 | **Cloudflare R2** (`UPLOADS` binding) | bucket ulangan bo‘lsa — asosiy yo‘l |
-| 2 | imgbb | R2 yo‘q yoki R2 xato bersa va `IMGBB_API_KEY` bor bo‘lsa |
-| 3 | D1 satri (`/api/images/<id>` proksi) | ikkalasi ishlamasa; 1.4 MB gacha |
+| Tartib | Qayerda saqlanadi                     | Qachon ishlatiladi                                       |
+| ------ | ------------------------------------- | -------------------------------------------------------- |
+| 1      | **Cloudflare R2** (`UPLOADS` binding) | bucket ulangan bo‘lsa — asosiy yo‘l                      |
+| 2      | imgbb                                 | R2 yo‘q yoki R2 xato bersa va `IMGBB_API_KEY` bor bo‘lsa |
+| 3      | D1 satri (`/api/images/<id>` proksi)  | ikkalasi ishlamasa; 1.4 MB gacha                         |
 
 - **Yuklash endi uchinchi tomon nosozligi sababli to‘xtamaydi.** 1.4 da
   `IMGBB_API_KEY` bo‘lmasa `503`, imgbb rad etsa `502` qaytarilardi. Endi xato
@@ -54,6 +64,7 @@ o‘zgartirildi. Endi tartib quyidagicha:
   `npm run r2:check` holatni ko‘rsatadi. `wrangler.toml` dagi `[[r2_buckets]]`
   bloki ataylab izohda turadi: bucket mavjud bo‘lmasa `wrangler deploy` xato
   beradi, shuning uchun avval bucket yaratiladi.
+
 - R2 ning bepul tarifi yetadi (10 GB saqlash, oyiga 1 mln Class A va 10 mln
   Class B amal). R2 ni Cloudflare dashboard’ida bir marta «Enable R2» qilish
   kerak; to‘lov kartasi talab qilinishi mumkin — bu Cloudflare tomonda.

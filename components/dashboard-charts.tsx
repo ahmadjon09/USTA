@@ -268,7 +268,7 @@ export function ActivityList({
       ) : (
         logs.slice(0, expanded ? 12 : 5).map((log) => (
           <button key={log.id} className="activity-item" onClick={() => onOpen(log.equipmentId)}>
-            <Avatar name={log.actorName} size="sm" />
+            <Avatar name={log.actorName} url={log.actorAvatarUrl} size="sm" />
             <span className="activity-copy">
               <span>
                 <b>{log.actorName}</b>{' '}
