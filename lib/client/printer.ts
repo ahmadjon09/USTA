@@ -181,17 +181,40 @@ export const LABEL_PAGE_HEIGHT_MM = 40;
  * `vertical` variants pre-rotate the content so those stickers still end up
  * readable.
  */
-export type LabelOrientation = 'horizontal' | 'vertical' | 'vertical-reverse';
+export type LabelOrientation =
+  | 'horizontal'
+  | 'vertical'
+  | 'vertical-reverse'
+  | 'portrait'
+  | 'portrait-reverse';
 export const LABEL_ORIENTATION_KEY = 'xolt-label-orientation';
 export const LABEL_ORIENTATION_OPTIONS: { value: LabelOrientation; key: string }[] = [
   { value: 'horizontal', key: 'labelOrientationHorizontal' },
+  { value: 'portrait', key: 'labelOrientationPortrait' },
+  { value: 'portrait-reverse', key: 'labelOrientationPortraitReverse' },
   { value: 'vertical', key: 'labelOrientationVertical' },
   { value: 'vertical-reverse', key: 'labelOrientationVerticalReverse' },
 ];
 const ORIENTATION_CLASS: Record<LabelOrientation, string> = {
+  horizontal: 'label-orientation-horizontal',
   vertical: 'label-orientation-vertical',
   'vertical-reverse': 'label-orientation-vertical-reverse',
-  horizontal: 'label-orientation-horizontal',
+  portrait: 'label-orientation-portrait',
+  'portrait-reverse': 'label-orientation-portrait-reverse',
+};
+
+/**
+ * The page box each mode asks the browser for. `horizontal` matches a 58 × 40
+ * sticker directly; the `portrait` modes ask for a 40 × 58 page so a driver
+ * that rotates landscape pages (Windows "Книжная" with a 58 × 40 stock) turns
+ * it back into a proper label instead of cutting it in half.
+ */
+export const LABEL_PAGE_BOX: Record<LabelOrientation, { width: number; height: number }> = {
+  horizontal: { width: LABEL_PAGE_WIDTH_MM, height: LABEL_PAGE_HEIGHT_MM },
+  vertical: { width: LABEL_PAGE_WIDTH_MM, height: LABEL_PAGE_HEIGHT_MM },
+  'vertical-reverse': { width: LABEL_PAGE_WIDTH_MM, height: LABEL_PAGE_HEIGHT_MM },
+  portrait: { width: LABEL_PAGE_HEIGHT_MM, height: LABEL_PAGE_WIDTH_MM },
+  'portrait-reverse': { width: LABEL_PAGE_HEIGHT_MM, height: LABEL_PAGE_WIDTH_MM },
 };
 
 /** Stored per device; defaults to the untouched (horizontal) layout. */
@@ -208,7 +231,18 @@ export function readLabelOrientation(): LabelOrientation {
 function applyPrintClasses(rootId: string, orientation: LabelOrientation) {
   const classes = ['printing-labels', `printing-${rootId}`, ORIENTATION_CLASS[orientation]];
   document.body.classList.add(...classes);
-  return () => classes.forEach((name) => document.body.classList.remove(name));
+  // @page cannot be switched with a body class, so the page box is injected
+  // for the duration of this job only.
+  const box = LABEL_PAGE_BOX[orientation];
+  const style = document.createElement('style');
+  style.id = 'xolt-label-page-box';
+  style.textContent = `@page { size: ${box.width}mm ${box.height}mm; margin: 0 }`;
+  document.getElementById('xolt-label-page-box')?.remove();
+  (document.head ?? document.body).append(style);
+  return () => {
+    classes.forEach((name) => document.body.classList.remove(name));
+    style.remove();
+  };
 }
 
 export interface ThermalLabelDetails {
@@ -305,9 +339,14 @@ function createPage(orientation: LabelOrientation) {
   return page;
 }
 
-async function finishPrint(root: HTMLElement, rootId: string, images: HTMLImageElement[]) {
+async function finishPrint(
+  root: HTMLElement,
+  rootId: string,
+  images: HTMLImageElement[],
+  orientation: LabelOrientation,
+) {
   document.body.append(root);
-  const resetClasses = applyPrintClasses(rootId, readLabelOrientation());
+  const resetClasses = applyPrintClasses(rootId, orientation);
   const clean = () => {
     root.remove();
     resetClasses();
@@ -334,7 +373,8 @@ export async function printBrowserLabel(
 ) {
   document.getElementById('thermal-print-root')?.remove();
   document.getElementById('label-print-root')?.remove();
-  const root = createPage(readLabelOrientation());
+  const orientation = readLabelOrientation();
+  const root = createPage(orientation);
   root.id = 'thermal-print-root';
   const images: HTMLImageElement[] = [];
   root.append(
@@ -350,7 +390,7 @@ export async function printBrowserLabel(
       images,
     ),
   );
-  await finishPrint(root, 'thermal-print-root', images);
+  await finishPrint(root, 'thermal-print-root', images, orientation);
 }
 
 export interface LabelSheetItem {
@@ -409,5 +449,40 @@ export async function printBrowserLabelSheet(items: LabelSheetItem[], text: Labe
     );
     root.append(page);
   }
-  await finishPrint(root, 'label-print-root', images);
+  await finishPrint(root, 'label-print-root', images, orientation);
+}
+
+/**
+ * Print a single calibration sticker with the current orientation: a 1 mm
+ * frame, the exact page size, a 10 mm scale check and the mode name. It makes
+ * a driver problem obvious in one try — the right result is one upright label
+ * whose frame sits ~1 mm inside the sticker edges.
+ */
+export async function printLabelTest(orientation: LabelOrientation, label: string) {
+  document.getElementById('label-print-root')?.remove();
+  document.getElementById('thermal-print-root')?.remove();
+  const root = createPage(orientation);
+  root.id = 'label-print-root';
+  const card = document.createElement('section');
+  card.className = 'print-label print-label-test';
+  const frame = document.createElement('div');
+  frame.className = 'print-label-test-frame';
+  const size = document.createElement('strong');
+  size.className = 'print-label-test-size';
+  size.textContent = `${LABEL_PAGE_WIDTH_MM} × ${LABEL_PAGE_HEIGHT_MM} mm`;
+  const mode = document.createElement('span');
+  mode.className = 'print-label-test-mode';
+  mode.textContent = label;
+  const ruler = document.createElement('div');
+  ruler.className = 'print-label-test-ruler';
+  const rulerText = document.createElement('small');
+  rulerText.textContent = '10 mm';
+  ruler.append(rulerText);
+  const note = document.createElement('small');
+  note.className = 'print-label-test-note';
+  note.textContent = 'Sinov yorlig‘i · XOLT';
+  frame.append(size, mode, ruler, note);
+  card.append(frame);
+  root.append(card);
+  await finishPrint(root, 'label-print-root', [], orientation);
 }

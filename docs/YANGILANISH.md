@@ -1,3 +1,49 @@
+# xolt · 1.8 — «Книжная» drayveri uchun portret rejim va sinov yorlig‘i
+
+2026-10-23.
+
+Foydalanuvchi yuborgan skrinshotlarda BarTender/Seagull «Настройка печати»
+oynasi ko‘rindi: Комплект — **MED XOLT (58.0 mm × 40.0 mm)**, Ориентация —
+**Книжная (Portrait)**. Shu holatda drayver sahifani o‘zi 90° ga buradi, natijada
+yorliq yonboshlab chiqadi va uzun tomoni 58 mm bo‘lgani uchun **ikkinchi
+yorliqqa o‘tib ketadi**.
+
+## Yechim: sahifa o‘lchamini drayverga moslash
+
+CSS orqali drayver orientatsiyasini majburlab bo‘lmaydi, lekin **sahifa
+o‘lchamini** tanlash mumkin. Shuning uchun ikkita yangi rejim qo‘shildi:
+
+| Rejim                                | So‘raladigan sahifa | Qachon ishlatiladi                                                    |
+| ------------------------------------ | ------------------- | --------------------------------------------------------------------- |
+| `58×40 sahifa — burilmasdan`         | 58 × 40 mm          | Standart; drayverda Альбомная bo‘lsa                                  |
+| `40×58 sahifa — drayver o‘zi buradi` | 40 × 58 mm          | Drayverda **Книжная** bo‘lsa — drayver buradi, natija to‘g‘ri chiqadi |
+| `40×58 sahifa — 180° teskari`        | 40 × 58 mm          | Portret rejimda yorliq teskari chiqsa                                 |
+| `58×40 sahifa — 90° / 270°`          | 58 × 40 mm          | Boshqa drayverlar burab yuborsa                                       |
+
+- `@page` qoidasi har bir chop etishda dinamik qo‘shiladi (`<style id="xolt-label-page-box">`),
+  shuning uchun tanlov darhol kuchga kiradi — sahifa o‘lchami CSS faylda
+  qotib qolmaydi.
+- Portret rejimlarda karta 36 × 54 mm qilib tuziladi; 40 × 58 sahifa ichida
+  to‘liq markazda turadi va hech qachon oshib ketmaydi.
+
+## Sinov yorlig‘i
+
+Sozlamalar → Printer bo‘limiga **«Sinov yorlig‘ini chop etish (58×40)»**
+tugmasi qo‘shildi. U bitta yorliqqa ramka, `58 × 40 mm` yozuvi, 10 mm
+o‘lchov chizig‘i va tanlangan rejim nomini chiqaradi:
+
+- ramka yorliq chetidan ~1 mm ichkarida va yozuv tik bo‘lsa — hammasi joyida;
+- yozuv yonboshlab chiqsa — boshqa rejimni tanlang;
+- ramka ikki yorliqqa bo‘linib ketsa — drayverda Комплект 58×40 mm va
+  Высота зазора 3.0 mm ekanini tekshiring.
+
+## Drayver sozlamalari (bir marta)
+
+BarTender/Seagull oynasida: Комплект — **58.0 × 40.0 mm**, Метод — **Прямая
+термопечать**, Тип — **Этикетки с зазорами**, Высота зазора — **3.0 mm**,
+Ориентация — **Альбомная** (yoki bizning tomonda «40×58 sahifa» rejimini
+tanlang). Chrome’da: Paper size 58×40 mm, Margins — None, Scale — 100%.
+
 # xolt · 1.7 — yorliq yonboshlab chiqishi va ikkinchi yorliqqa o‘tishi tuzatildi
 
 2026-10-23.

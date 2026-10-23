@@ -23,6 +23,7 @@ import {
   KeyRound,
   ImagePlus,
   QrCode,
+  Printer,
   Trash2,
 } from 'lucide-react';
 import type { Bootstrap } from '@/lib/types';
@@ -34,6 +35,7 @@ import { readLocal, writeLocal } from '@/lib/client/storage';
 import {
   LABEL_ORIENTATION_KEY,
   LABEL_ORIENTATION_OPTIONS,
+  printLabelTest,
   readLabelOrientation,
   type LabelOrientation,
 } from '@/lib/client/printer';
@@ -717,7 +719,21 @@ export function SettingsView({
                 <li>{t('printSetup1')}</li>
                 <li>{t('printSetup2')}</li>
                 <li>{t('printSetup3')}</li>
+                <li>{t('printSetup4')}</li>
               </ul>
+              <p className="print-setup-source">{t('printSetupMore')}</p>
+              <Button
+                variant="secondary"
+                data-testid="print-label-test"
+                onClick={() => {
+                  const option = LABEL_ORIENTATION_OPTIONS.find((o) => o.value === orientation);
+                  toast(t('printTestDone'));
+                  void printLabelTest(orientation, option ? t(option.key) : orientation);
+                }}
+              >
+                <Printer size={15} />
+                {t('printTest')}
+              </Button>
             </div>
             <div className="settings-save">
               <Button onClick={savePrinter}>

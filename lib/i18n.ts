@@ -373,19 +373,26 @@ export const words: Record<string, string> = {
   characteristicUuid: 'Yozish xarakteristikasi UUID',
   savePrinter: 'Printer sozlamalarini saqlash',
   labelOrientation: 'Yorliq yo‘nalishi (58×40 mm)',
-  labelOrientationHorizontal: 'Gorizontal — burilmasdan (tavsiya etiladi)',
-  labelOrientationVertical: 'Vertikal — 90° burilgan (printer aylantirsa)',
-  labelOrientationVerticalReverse: 'Vertikal — 270° burilgan (teskari chiqsa)',
+  labelOrientationHorizontal: '58×40 sahifa — burilmasdan (standart)',
+  labelOrientationPortrait: '40×58 sahifa — drayver o‘zi buradi (Книжная uchun)',
+  labelOrientationPortraitReverse: '40×58 sahifa — 180° teskari',
+  labelOrientationVertical: '58×40 sahifa — 90° burilgan',
+  labelOrientationVerticalReverse: '58×40 sahifa — 270° burilgan',
   labelOrientationHint:
-    'Yorliq printerdan yonboshlab chiqsa, avval printer drayverida qog‘oz o‘lchamini 58×40 mm qilib belgilang. Shundan keyin ham burilsa, vertikal variantni tanlang.',
+    'Standart holatda yorliq tik va bitta sahifada chiqadi. Printer yonboshlab chiqarsa yoki ikkinchi yorliqqa o‘tsa, «Sinov yorlig‘i» tugmasi bilan variantlarni birma-bir sinab, mos kelganini qoldiring.',
   labelPrintSize: 'Har bir sahifada bitta QR kod va qurilma ma’lumoti (58×40 mm).',
   printSetupTitle: 'Yorliq to‘g‘ri chiqishi uchun',
   printSetup1:
-    'Windows: «Qurilmalar va printerlar» → Xprinter → «Printing preferences» → Paper size: 58×40 mm, Orientation: Portrait, Scale: 100%. «Fit to page» yopiq bo‘lsin.',
+    'Drayver (Seagull «Настройка печати» → Параметры страницы): Комплект — 58.0 × 40.0 mm (тип «Фасонные этикетки»), Ориентация — «Книжная» (teskari chiqsa «Книжная 180°»). O‘lchamni zazor bilan yozmang: 58×43 emas, 58×40.',
   printSetup2:
-    'Chrome chop etish oynasi: Paper size — 58×40 mm, Margins — None, Scale — 100%, «Headers and footers» o‘chirilgan.',
+    'O‘sha oynada: Метод — Прямая термопечать, Тип — Этикетки с зазорами, Высота зазора — 3.0 mm. Har dop etishdan keyin printerni o‘chirib-yoqing — XP-365B o‘zi kalibrovka qiladi.',
   printSetup3:
-    'Yorliq baribir yonboshlab chiqsa yoki ikkinchi yorliqqa o‘tsa: «Print using system dialog» (Ctrl+Shift+P) bilan chop eting yoki yuqoridagi yo‘nalishni almashtiring.',
+    'Muhim: Chrome 58×40 kabi kichik yorliqlarni o‘zi 90° buradi. Chrome’da Ctrl+Shift+P («Печатать, используя системный диалог») yoki yorliqni Edge / Adobe Acrobat Reader orqali «Фактический размер» bilan chop eting.',
+  printSetup4:
+    'Natijani tez tekshirish: quyidagi «Sinov yorlig‘ini chop etish» tugmasini bosing — bitta yorliqda ramka va o‘lcham chiqishi kerak. Yonboshlab chiqsa, pastdagi «Yorliq yo‘nalishi» ni almashtiring.',
+  printSetupMore: 'Batafsil qo‘llanma: docs/XPRINTER-365B-SOZLASH.md',
+  printTest: 'Sinov yorlig‘ini chop etish (58×40)',
+  printTestDone: 'Sinov yorlig‘i chop etish oynasiga yuborildi',
   repairedDate: 'Tuzatilgan sana',
   returnedDate: 'Topshirilgan sana',
   missingRequired: 'Majburiy maydonlarni to‘ldiring',
