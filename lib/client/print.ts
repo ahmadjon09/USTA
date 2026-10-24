@@ -74,16 +74,7 @@ export function escPosQr(url: string): Uint8Array {
     // Error correction level M.
     new Uint8Array([29, 40, 107, 3, 0, 49, 69, 49]),
     // Store data.
-    new Uint8Array([
-      29,
-      40,
-      107,
-      commandLength & 255,
-      (commandLength >> 8) & 255,
-      49,
-      80,
-      48,
-    ]),
+    new Uint8Array([29, 40, 107, commandLength & 255, (commandLength >> 8) & 255, 49, 80, 48]),
     data,
     // Print the stored QR code.
     new Uint8Array([29, 40, 107, 3, 0, 49, 81, 48]),
@@ -169,13 +160,11 @@ function asciiPrinterHeader(name?: string): string {
     ҳ: 'h',
   };
 
-  const transliterated = name
-    .replace(/[‘’ʻʼ`]/g, "'")
-    .replace(/[\u0400-\u04ff]/g, (character) => {
-      const lower = character.toLowerCase();
-      const mapped = cyrillicMap[lower] ?? '';
-      return character === lower ? mapped : mapped.toUpperCase();
-    });
+  const transliterated = name.replace(/[‘’ʻʼ`]/g, "'").replace(/[\u0400-\u04ff]/g, (character) => {
+    const lower = character.toLowerCase();
+    const mapped = cyrillicMap[lower] ?? '';
+    return character === lower ? mapped : mapped.toUpperCase();
+  });
 
   return transliterated
     .replace(/[^\x20-\x7e]/g, '')
@@ -368,7 +357,6 @@ export interface ThermalLabelDetails {
   name?: string;
   ownerName?: string;
   phone?: string;
-  scanHint?: string;
 }
 
 interface LabelCardContent extends ThermalLabelDetails {
@@ -449,13 +437,9 @@ function buildLabelCard(content: LabelCardContent, images: HTMLImageElement[]): 
   body.append(info, qr);
   card.append(head, body);
 
-  if (content.scanHint?.trim()) {
-    const hint = document.createElement('p');
-    hint.className = 'print-label-hint';
-    hint.textContent = content.scanHint.trim();
-    card.append(hint);
-  }
-
+  // The sticker carries only the device information: the old "scan to see the
+  // status" caption was removed because the QR code is self-explanatory and
+  // the line stole space from the owner/phone details.
   return card;
 }
 
@@ -493,7 +477,9 @@ async function finishPrint(
   // Wait for QR/logo images, fonts, and one layout pass before opening print.
   await Promise.all(
     images.map((image) =>
-      typeof image.decode === 'function' ? image.decode().catch(() => undefined) : Promise.resolve(),
+      typeof image.decode === 'function'
+        ? image.decode().catch(() => undefined)
+        : Promise.resolve(),
     ),
   );
   await document.fonts?.ready.catch(() => undefined);
@@ -556,7 +542,6 @@ export interface LabelSheetItem {
 export interface LabelSheetText {
   client?: string;
   phone?: string;
-  scanHint: string;
   workspaceName?: string;
   logoUrl?: string | null;
 }
@@ -592,7 +577,6 @@ export async function printBrowserLabelSheet(
           name: item.name,
           ownerName: item.ownerName,
           phone: item.phone,
-          scanHint: text.scanHint,
         },
         images,
       ),
@@ -604,10 +588,7 @@ export async function printBrowserLabelSheet(
 }
 
 /** Print a 58 × 40 mm calibration sticker; the inner frame is 54 × 36 mm. */
-export async function printLabelTest(
-  orientation: LabelOrientation,
-  label: string,
-): Promise<void> {
+export async function printLabelTest(orientation: LabelOrientation, label: string): Promise<void> {
   const root = createPage(orientation);
   root.id = 'label-print-root';
 

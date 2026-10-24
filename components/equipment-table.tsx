@@ -125,7 +125,6 @@ export function EquipmentTable({
           publicUrl: window.location.origin + '/q/' + e.publicToken,
         })),
         {
-          scanHint: t('qrHint'),
           workspaceName: workspace?.name,
           logoUrl: workspace?.logoUrl,
         },

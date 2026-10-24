@@ -12,11 +12,13 @@ import {
   CheckCircle2,
   PackageCheck,
   CalendarDays,
+  Maximize2,
+  UserRoundCheck,
 } from 'lucide-react';
 import type { PublicEquipment } from '@/lib/types';
 import { api } from '@/lib/client/api';
-import { inferKind } from '@/lib/utils';
-import { useI18n } from '@/components/providers';
+import { formatPhone, inferKind, initials } from '@/lib/utils';
+import { useI18n, useImageViewer } from '@/components/providers';
 import { Brand, StatusBadge, DeviceArtwork } from '@/components/ui/primitives';
 export default function PublicStatus({
   initialEquipment,
@@ -25,6 +27,7 @@ export default function PublicStatus({
   initialEquipment: PublicEquipment;
   token: string;
 }) {
+  const viewImage = useImageViewer();
   const [equipment, setEquipment] = useState(initialEquipment),
     // A stored photo can become unreachable (the external host deleted it, the
     // Worker is mid-deploy). Fall back to the artwork instead of a broken icon.
@@ -84,15 +87,27 @@ export default function PublicStatus({
         <div className="public-device">
           {equipment.photoUrl && !photoBroken ? (
             // The device photo is served through the token, never the upload id,
-            // so a customer link can only ever show its own device.
-            <img
-              className="public-photo"
-              src={equipment.photoUrl}
-              alt={equipment.name}
-              loading="eager"
-              decoding="async"
-              onError={() => setPhotoBroken(true)}
-            />
+            // so a customer link can only ever show its own device. Tapping it
+            // opens the same full-size viewer the staff app uses.
+            <button
+              type="button"
+              className="public-photo-button"
+              title={t('publicPhotoHint')}
+              aria-label={t('publicPhotoHint')}
+              onClick={() => viewImage(equipment.photoUrl!, equipment.name)}
+            >
+              <img
+                className="public-photo"
+                src={equipment.photoUrl}
+                alt={equipment.name}
+                loading="eager"
+                decoding="async"
+                onError={() => setPhotoBroken(true)}
+              />
+              <span className="public-photo-zoom" aria-hidden="true">
+                <Maximize2 size={11} />
+              </span>
+            </button>
           ) : (
             <DeviceArtwork kind={inferKind(equipment.name)} />
           )}
@@ -126,6 +141,47 @@ export default function PublicStatus({
             </li>
           ))}
         </ol>
+        {equipment.acceptedBy && (
+          <section className="public-accepted">
+            <span className="public-accepted-label">
+              <UserRoundCheck size={12} />
+              {t('publicAcceptedBy')}
+            </span>
+            <div className="public-accepted-row">
+              {equipment.acceptedBy.avatarUrl ? (
+                <img
+                  className="public-accepted-avatar"
+                  src={equipment.acceptedBy.avatarUrl}
+                  alt={equipment.acceptedBy.fullName}
+                  title={t('viewPhoto')}
+                  loading="lazy"
+                  role="button"
+                  tabIndex={0}
+                  onClick={() =>
+                    viewImage(equipment.acceptedBy!.avatarUrl!, equipment.acceptedBy!.fullName)
+                  }
+                  onKeyDown={(e) => {
+                    if (e.key !== 'Enter' && e.key !== ' ') return;
+                    e.preventDefault();
+                    viewImage(equipment.acceptedBy!.avatarUrl!, equipment.acceptedBy!.fullName);
+                  }}
+                />
+              ) : (
+                <span className="public-accepted-avatar fallback" aria-hidden="true">
+                  {initials(equipment.acceptedBy.fullName)}
+                </span>
+              )}
+              <div>
+                <strong>{equipment.acceptedBy.fullName}</strong>
+                {equipment.acceptedBy.phone && (
+                  <a href={'tel:' + equipment.acceptedBy.phone}>
+                    {formatPhone(equipment.acceptedBy.phone)}
+                  </a>
+                )}
+              </div>
+            </div>
+          </section>
+        )}
         <div className="public-card-footer">
           <LockKeyhole size={13} />
           <span>{t('publicPrivacy')}</span>

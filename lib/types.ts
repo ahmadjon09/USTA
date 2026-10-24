@@ -78,7 +78,13 @@ export interface Equipment {
   repairedAt: string | null;
   returnedAt: string | null;
   version: number;
+  /** Staff member who accepted (saved) the device; set from the session user. */
+  createdById: string;
   createdByName: string;
+  createdByPhone: string;
+  createdByAvatarUrl: string | null;
+  /** Optional note written after the repair: what was actually done. */
+  repairNote: string;
   /** Internal soft-delete marker; omitted from API projections. */
   deletedAt?: string | null;
   logs?: RepairLog[];
@@ -99,11 +105,23 @@ export interface PublicEquipment {
    * token of another.
    */
   photoUrl: string | null;
+  /**
+   * Staff member who accepted the device. The customer asked to see who is
+   * responsible, so name, avatar and phone are shown on the tracking page.
+   */
+  acceptedBy: PublicAcceptedBy | null;
+}
+export interface PublicAcceptedBy {
+  fullName: string;
+  phone: string;
+  avatarUrl: string | null;
 }
 export interface EquipmentInput {
   name: string;
-  serialNumber: string;
-  ownerName: string;
+  /** Optional at intake; the API stores 'xxxxxxxx' when it is empty. */
+  serialNumber?: string;
+  /** Optional at intake; the API stores '####' when it is empty. */
+  ownerName?: string;
   phone: string;
   organizationName: string;
   issue: string;
@@ -118,6 +136,8 @@ export interface EquipmentUpdate extends Partial<EquipmentInput> {
   status?: EquipmentStatus;
   receiptId?: string | null;
   receiptIds?: string[];
+  /** Free-form repair summary; only meaningful once the device is repaired. */
+  repairNote?: string;
 }
 export interface ListQuery {
   search?: string;

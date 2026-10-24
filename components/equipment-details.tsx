@@ -14,13 +14,19 @@ import {
   CheckCircle2,
   Trash2,
 } from 'lucide-react';
-import type { Equipment, EquipmentImage, Workspace } from '@/lib/types';
+import type { Equipment, EquipmentImage, RepairLog, Workspace } from '@/lib/types';
 import { api, errorMessage } from '@/lib/client/api';
-import { formatPhone } from '@/lib/utils';
+import { formatPhone, initials } from '@/lib/utils';
 import { useI18n, useImageViewer, useToast } from './providers';
-import { Button, DeviceArtwork, StatusBadge } from './ui/primitives';
+import { Button, DeviceArtwork, Field, StatusBadge } from './ui/primitives';
 import { UploadField } from './forms/upload-field';
 import { QRLabel } from './qr-label';
+
+/** The repair note recorded in a status-change log entry, if any. */
+function repairNoteFromLog(log: RepairLog) {
+  const after = (log.changes as { after?: Record<string, unknown> } | undefined)?.after;
+  return typeof after?.repairNote === 'string' ? after.repairNote : '';
+}
 export function EquipmentDetails({
   id,
   workspace,
@@ -45,6 +51,7 @@ export function EquipmentDetails({
     [uploading, setUploading] = useState(false),
     [repaired, setRepaired] = useState(false),
     [returned, setReturned] = useState(false),
+    [repairNote, setRepairNote] = useState(''),
     [receipts, setReceipts] = useState<EquipmentImage[]>([]),
     [confirmDelete, setConfirmDelete] = useState(false),
     [deleteBusy, setDeleteBusy] = useState(false),
@@ -54,6 +61,7 @@ export function EquipmentDetails({
     setRecord(e);
     setRepaired(e.status !== 'repairing');
     setReturned(e.status === 'returned');
+    setRepairNote(e.repairNote ?? '');
     setReceipts(
       e.receipts?.length
         ? e.receipts
@@ -78,6 +86,7 @@ export function EquipmentDetails({
   const dirty =
     record &&
     (nextStatus !== record.status ||
+      repairNote.trim() !== (record.repairNote ?? '') ||
       JSON.stringify(receiptIds) !== JSON.stringify(currentReceiptIds));
   const update = async () => {
     if (!record) return;
@@ -91,6 +100,7 @@ export function EquipmentDetails({
           status: nextStatus,
           receiptId: receiptIds[0] ?? null,
           receiptIds,
+          repairNote: repairNote.trim(),
         }),
       });
       // Seed the SWR cache with the saved record: the hydrate effect picks
@@ -271,6 +281,43 @@ export function EquipmentDetails({
               </dt>
               <dd>{record.organizationName || t('privateClient')}</dd>
             </div>
+            <div className="detail-accepted">
+              <dt>
+                <UserRound size={12} />
+                {t('acceptedByStaff')}
+              </dt>
+              <dd>
+                {record.createdByAvatarUrl ? (
+                  <img
+                    className="detail-accepted-avatar"
+                    src={record.createdByAvatarUrl}
+                    alt={record.createdByName}
+                    title={t('viewPhoto')}
+                    loading="lazy"
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => viewImage(record.createdByAvatarUrl!, record.createdByName)}
+                    onKeyDown={(e) => {
+                      if (e.key !== 'Enter' && e.key !== ' ') return;
+                      e.preventDefault();
+                      viewImage(record.createdByAvatarUrl!, record.createdByName);
+                    }}
+                  />
+                ) : (
+                  <span className="detail-accepted-avatar fallback" aria-hidden="true">
+                    {initials(record.createdByName)}
+                  </span>
+                )}
+                <span>
+                  <strong>{record.createdByName}</strong>
+                  {record.createdByPhone && (
+                    <a href={'tel:' + record.createdByPhone}>
+                      {formatPhone(record.createdByPhone)}
+                    </a>
+                  )}
+                </span>
+              </dd>
+            </div>
             <div>
               <dt>
                 <CalendarDays size={12} />
@@ -290,6 +337,12 @@ export function EquipmentDetails({
             <h4>{t('issue')}</h4>
             <p>{record.issue || t('issueEmpty')}</p>
           </div>
+          {record.repairNote && (
+            <div className="detail-issue detail-repair-note">
+              <h4>{t('repairNote')}</h4>
+              <p>{record.repairNote}</p>
+            </div>
+          )}
           <section className="status-editor">
             <h3>{t('updateStatus')}</h3>
             <label className={`check-option ${repaired ? 'checked' : ''}`}>
@@ -306,6 +359,22 @@ export function EquipmentDetails({
                 <small>{t('repairedHint')}</small>
               </span>
             </label>
+            {repaired && (
+              <Field
+                label={t('repairNote')}
+                optional={t('optional')}
+                hint={t('repairNoteHint')}
+                className="repair-note-field"
+              >
+                <textarea
+                  rows={3}
+                  maxLength={2000}
+                  placeholder={t('repairNotePlaceholder')}
+                  value={repairNote}
+                  onChange={(e) => setRepairNote(e.target.value)}
+                />
+              </Field>
+            )}
             <label className={`check-option ${returned ? 'checked' : ''}`}>
               <input
                 type="checkbox"
@@ -382,6 +451,11 @@ export function EquipmentDetails({
                 <small>
                   {t(log.fromStatus ?? 'repairing')} → {t(log.toStatus)}
                 </small>
+              )}
+              {repairNoteFromLog(log) && (
+                <p className="history-note">
+                  <strong>{t('repairNote')}:</strong> {repairNoteFromLog(log)}
+                </p>
               )}
             </li>
           ))}

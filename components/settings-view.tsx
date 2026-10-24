@@ -657,7 +657,6 @@ export function SettingsView({
                   <small className="workspace-label-preview-short">UXA341</small>
                 </div>
               </div>
-              <p className="workspace-label-preview-hint">{t('qrHint')}</p>
             </div>
             <p style={{ marginTop: 14 }}>{t('dataNoticeHint')}</p>
           </section>

@@ -53,9 +53,13 @@ async function dispatch(request: Request, repo: Repository): Promise<Response> {
   // Token-scoped device photo. Resolving the token (never an upload id) means a
   // customer link can only reach its own device photo, and the customer finally
   // sees the picture of the device they handed in.
-  const publicPhoto = path.match(/^\/api\/public\/([a-zA-Z0-9_-]{32})\/photo$/);
-  if (publicPhoto && method === 'GET') {
-    const upload = await repo.publicPhotoUpload(publicPhoto[1]);
+  const publicImage = path.match(/^\/api\/public\/([a-zA-Z0-9_-]{32})\/(photo|avatar)$/);
+  if (publicImage && method === 'GET') {
+    const [, token, kind] = publicImage;
+    const upload =
+      kind === 'avatar'
+        ? await repo.publicAvatarUpload(token)
+        : await repo.publicPhotoUpload(token);
     assert(upload, 404, 'Rasm topilmadi');
     const stored = await readUploadImage(upload);
     assert(stored, 404, 'Rasm topilmadi');

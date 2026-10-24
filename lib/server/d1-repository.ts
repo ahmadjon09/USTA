@@ -18,7 +18,7 @@ import type {
   Workspace,
 } from '@/lib/types';
 import { assert } from './errors';
-import { inferKind } from '@/lib/utils';
+import { fallbackOwnerName, fallbackSerialNumber, inferKind } from '@/lib/utils';
 import { randomId, shortId } from './ids';
 import { ACTIVITY_WINDOW_MS, creationDateRange } from '@/lib/date-range';
 
@@ -44,10 +44,14 @@ const orderSql = `CASE WHEN e.order_no < ${ORDER_LENGTH} THEN printf('%06d', e.o
 const equipmentSelect = `SELECT e.id,e.short_id AS "shortId",e.public_token AS "publicToken",${orderSql} AS "orderNumber",
  e.name,e.serial_number AS "serialNumber",e.owner_name AS "ownerName",e.phone,e.organization_id AS "organizationId",coalesce(o.name,'') AS "organizationName",
  e.issue,e.status,e.kind,e.photo_id AS "photoId",coalesce(p.path,p.url) AS "photoUrl",e.receipt_id AS "receiptId",coalesce(r.path,r.url) AS "receiptUrl",
- e.breakdown_at AS "breakdownAt",e.created_at AS "createdAt",e.updated_at AS "updatedAt",e.repaired_at AS "repairedAt",e.returned_at AS "returnedAt",e.version,coalesce(e.created_by_name,u.full_name) AS "createdByName"
+ e.breakdown_at AS "breakdownAt",e.created_at AS "createdAt",e.updated_at AS "updatedAt",e.repaired_at AS "repairedAt",e.returned_at AS "returnedAt",e.version,
+ coalesce(e.repair_note,'') AS "repairNote",e.created_by AS "createdById",coalesce(e.created_by_name,u.full_name) AS "createdByName",
+ CASE WHEN e.created_by_name IS NULL OR e.created_by_name=u.full_name THEN u.phone ELSE '' END AS "createdByPhone",
+ CASE WHEN e.created_by_name IS NULL OR e.created_by_name=u.full_name THEN coalesce(a.path,a.url) END AS "createdByAvatarUrl"
  FROM equipment e LEFT JOIN organizations o ON o.id=e.organization_id AND o.workspace_id=e.workspace_id
  LEFT JOIN uploads p ON p.id=e.photo_id AND p.workspace_id=e.workspace_id LEFT JOIN uploads r ON r.id=e.receipt_id AND r.workspace_id=e.workspace_id
- JOIN users u ON u.id=e.created_by AND u.workspace_id=e.workspace_id`;
+ JOIN users u ON u.id=e.created_by AND u.workspace_id=e.workspace_id
+ LEFT JOIN uploads a ON a.id=u.avatar_id AND a.workspace_id=u.workspace_id`;
 
 const userSelect = `SELECT u.id,u.workspace_id AS "workspaceId",u.full_name AS "fullName",u.phone,u.role,u.is_active AS active,u.created_at AS "createdAt",coalesce(a.path,a.url) AS "avatarUrl" FROM users u LEFT JOIN uploads a ON a.id=u.avatar_id AND a.workspace_id=u.workspace_id`;
 
@@ -346,16 +350,57 @@ export class D1Repository implements Repository {
   async publicEquipment(token: string) {
     const row = await this.db
       .prepare(
-        `SELECT e.id,e.workspace_id AS "workspaceId",e.short_id AS "shortId",${orderSql} AS "orderNumber",e.name,e.status,e.breakdown_at AS "breakdownAt",e.created_at AS "createdAt",e.repaired_at AS "repairedAt",e.returned_at AS "returnedAt",w.name AS "workspaceName",e.photo_id AS "photoId" FROM equipment e JOIN workspaces w ON w.id=e.workspace_id WHERE e.public_token=? AND e.deleted_at IS NULL`,
+        `SELECT e.id,e.workspace_id AS "workspaceId",e.short_id AS "shortId",${orderSql} AS "orderNumber",e.name,e.status,e.breakdown_at AS "breakdownAt",e.created_at AS "createdAt",e.repaired_at AS "repairedAt",e.returned_at AS "returnedAt",w.name AS "workspaceName",e.photo_id AS "photoId",
+         e.created_by_name AS "acceptedByName",u.full_name AS "acceptedByUserName",
+         CASE WHEN e.created_by_name IS NULL OR e.created_by_name=u.full_name THEN u.phone ELSE '' END AS "acceptedByPhone",
+         CASE WHEN e.created_by_name IS NULL OR e.created_by_name=u.full_name THEN a.id END AS "acceptedByAvatarId"
+         FROM equipment e JOIN workspaces w ON w.id=e.workspace_id
+         LEFT JOIN users u ON u.id=e.created_by AND u.workspace_id=e.workspace_id
+         LEFT JOIN uploads a ON a.id=u.avatar_id AND a.workspace_id=u.workspace_id
+         WHERE e.public_token=? AND e.deleted_at IS NULL`,
       )
       .bind(token)
       .first<Row & { photoId?: string | null }>();
     if (!row) return null;
-    const { photoId, ...rest } = row;
+    const {
+      photoId,
+      acceptedByName,
+      acceptedByUserName,
+      acceptedByPhone,
+      acceptedByAvatarId,
+      ...rest
+    } = row;
+    const acceptedName = (acceptedByName as string | null) || (acceptedByUserName as string | null);
     return {
       ...(rest as unknown as PublicEquipment & { id: string; workspaceId: string }),
       photoUrl: photoId ? `/api/public/${token}/photo` : null,
+      acceptedBy: acceptedName
+        ? {
+            fullName: acceptedName,
+            phone: (acceptedByPhone as string | null) ?? '',
+            // Token-scoped: the upload id itself never leaves the server.
+            avatarUrl: acceptedByAvatarId ? `/api/public/${token}/avatar` : null,
+          }
+        : null,
     };
+  }
+
+  /**
+   * Avatar of the worker who accepted the device, resolved through the device
+   * token exactly like the photo. A customer never learns an upload id.
+   */
+  async publicAvatarUpload(token: string) {
+    const row = await this.db
+      .prepare(
+        `SELECT uo.id,uo.workspace_id AS "workspaceId",uo.owner_id AS "ownerId",uo.kind,coalesce(uo.path,uo.url) AS url,uo.mime,uo.size_bytes AS size,uo.path,uo.data,uo.storage
+         FROM equipment e
+         JOIN users usr ON usr.id=e.created_by AND usr.workspace_id=e.workspace_id
+         JOIN uploads uo ON uo.id=usr.avatar_id AND uo.workspace_id=e.workspace_id
+         WHERE e.public_token=? AND e.deleted_at IS NULL`,
+      )
+      .bind(token)
+      .first<Upload>();
+    return row ? { ...row, size: Number(row.size) } : null;
   }
 
   /**
@@ -438,7 +483,10 @@ export class D1Repository implements Repository {
       short = shortId(),
       createdAt = iso(),
       kind = input.kind ?? inferKind(input.name),
-      breakdownAt = input.breakdownAt ? new Date(input.breakdownAt).toISOString() : createdAt;
+      breakdownAt = input.breakdownAt ? new Date(input.breakdownAt).toISOString() : createdAt,
+      // Optional intake fields get a printable placeholder instead of ''.
+      serialNumber = fallbackSerialNumber(input.serialNumber),
+      ownerName = fallbackOwnerName(input.ownerName);
     const insert = this.db.prepare(
       `INSERT INTO equipment(id,workspace_id,order_no,short_id,public_token,name,serial_number,owner_name,phone,organization_id,issue,kind,status,photo_id,breakdown_at,created_by,created_by_name,created_at,updated_at,search_text)
        VALUES(?,?,?,?,?,?,?,?,?,?,?,?,'repairing',?,?,?,?,?,?,?)`,
@@ -456,8 +504,8 @@ export class D1Repository implements Repository {
         short,
         randomId(24),
         input.name,
-        input.serialNumber,
-        input.ownerName,
+        serialNumber,
+        ownerName,
         input.phone,
         orgId,
         input.issue,
@@ -468,7 +516,7 @@ export class D1Repository implements Repository {
         user.fullName,
         createdAt,
         createdAt,
-        searchText(input.name, input.serialNumber, input.ownerName, input.phone, short),
+        searchText(input.name, serialNumber, ownerName, input.phone, short),
       ),
       log.bind(
         crypto.randomUUID(),
@@ -524,10 +572,11 @@ export class D1Repository implements Repository {
     const repairedAt = status === 'repairing' ? null : (current.repairedAt ?? now),
       returnedAt = status === 'returned' ? (current.returnedAt ?? now) : null;
     const name = input.name ?? current.name,
-      serialNumber = input.serialNumber ?? current.serialNumber,
-      ownerName = input.ownerName ?? current.ownerName,
+      serialNumber = fallbackSerialNumber(input.serialNumber ?? current.serialNumber),
+      ownerName = fallbackOwnerName(input.ownerName ?? current.ownerName),
       phone = input.phone ?? current.phone,
       issue = input.issue ?? current.issue,
+      repairNote = input.repairNote === undefined ? current.repairNote : input.repairNote.trim(),
       kind = input.kind ?? (input.name ? inferKind(input.name) : current.kind),
       breakdownAt = input.breakdownAt
         ? new Date(input.breakdownAt).toISOString()
@@ -549,6 +598,7 @@ export class D1Repository implements Repository {
     diff('issue', current.issue, issue);
     diff('kind', current.kind, kind);
     diff('status', current.status, status);
+    diff('repairNote', current.repairNote, repairNote);
     diff('organizationId', current.organizationId, orgId);
     diff(
       'photoIds',
@@ -564,7 +614,7 @@ export class D1Repository implements Repository {
     const changes = JSON.stringify({ before, after });
 
     const update = this.db.prepare(
-      `UPDATE equipment SET name=?,serial_number=?,owner_name=?,phone=?,organization_id=?,issue=?,photo_id=?,receipt_id=?,status=?,breakdown_at=?,repaired_at=?,returned_at=?,kind=?,search_text=?,version=version+1,updated_at=?
+      `UPDATE equipment SET name=?,serial_number=?,owner_name=?,phone=?,organization_id=?,issue=?,photo_id=?,receipt_id=?,status=?,breakdown_at=?,repaired_at=?,returned_at=?,kind=?,repair_note=?,search_text=?,version=version+1,updated_at=?
        WHERE workspace_id=? AND id=? AND version=? AND deleted_at IS NULL RETURNING id`,
     );
     // The audit row is only written when the guarded UPDATE actually applied,
@@ -589,6 +639,7 @@ export class D1Repository implements Repository {
         repairedAt,
         returnedAt,
         kind,
+        repairNote,
         searchText(name, serialNumber, ownerName, phone, short),
         now,
         user.workspaceId,
