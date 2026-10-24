@@ -37,6 +37,8 @@ export interface Repository {
   ): Promise<(PublicEquipment & { id: string; workspaceId: string }) | null>;
   /** Device photo addressed by the public token, or null when it has none. */
   publicPhotoUpload(token: string): Promise<Upload | null>;
+  /** Avatar of the staff member who accepted the device, addressed by token. */
+  publicAvatarUpload(token: string): Promise<Upload | null>;
   createEquipment(user: User, input: EquipmentInput): Promise<Equipment>;
   updateEquipment(user: User, id: string, input: EquipmentUpdate): Promise<Equipment>;
   deleteEquipment(user: User, id: string): Promise<void>;

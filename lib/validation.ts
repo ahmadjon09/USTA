@@ -21,8 +21,10 @@ const imageIds = z
 const equipmentBase = z
   .object({
     name: text(160).min(2),
-    serialNumber: text(120).min(2),
-    ownerName: text(120).min(2),
+    // Optional at intake: labels fall back to 'XXXXXXXX' / '####' when the
+    // customer does not know the serial number or refuses to give a name.
+    serialNumber: text(120).optional(),
+    ownerName: text(120).optional(),
     phone: phoneSchema,
     organizationName: text(160),
     issue: text(2000),
@@ -44,6 +46,7 @@ export const equipmentUpdateSchema = equipmentBase
     status: z.enum(['repairing', 'ready', 'returned']).optional(),
     receiptId: z.string().uuid().nullable().optional(),
     receiptIds: imageIds.optional(),
+    repairNote: text(2000).optional(),
   })
   .strict();
 export const profileSchema = z

@@ -2,6 +2,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { ChevronRight, Info } from 'lucide-react';
 import type { Equipment, EquipmentImage, EquipmentInput } from '@/lib/types';
+import { fallbackOwnerName, fallbackSerialNumber } from '@/lib/utils';
 import { api, ApiError, errorMessage } from '@/lib/client/api';
 import { useI18n, useToast } from '../providers';
 import { Button, Field } from '../ui/primitives';
@@ -76,6 +77,9 @@ export function EquipmentForm({
     try {
       const body = {
         ...values,
+        // Serial and owner name are optional: store the printable fallbacks.
+        serialNumber: fallbackSerialNumber(values.serialNumber),
+        ownerName: fallbackOwnerName(values.ownerName),
         photoId: photos[0]?.id ?? null,
         photoIds: photos.map((photo) => photo.id),
         ...(record ? { version: record.version } : {}),
@@ -113,10 +117,13 @@ export function EquipmentForm({
               autoComplete="off"
             />
           </Field>
-          <Field label={t('serialNumber')} required error={fields.serialNumber} className="span-2">
+          <Field
+            label={t('serialNumber')}
+            optional={t('optional')}
+            error={fields.serialNumber}
+            className="span-2"
+          >
             <input
-              required
-              minLength={2}
               maxLength={120}
               placeholder={t('serialPlaceholder')}
               value={values.serialNumber}
@@ -125,10 +132,8 @@ export function EquipmentForm({
               className="mono-input"
             />
           </Field>
-          <Field label={t('ownerName')} required error={fields.ownerName}>
+          <Field label={t('ownerName')} optional={t('optional')} error={fields.ownerName}>
             <input
-              required
-              minLength={2}
               maxLength={120}
               placeholder={t('ownerPlaceholder')}
               value={values.ownerName}

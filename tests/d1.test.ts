@@ -91,6 +91,38 @@ describe('D1 repository (real SQLite via the node:sqlite D1 shim)', () => {
     expect(workspaceA.dataVersion).toBeGreaterThan(1);
   });
 
+  it('keeps printable placeholders, the accepting staff member and the repair note', async () => {
+    const created = await repo.createEquipment(adminA, {
+      ...intake('Bosch Serie 4'),
+      serialNumber: '',
+      ownerName: '',
+    });
+    // Empty intake fields still produce a printable label.
+    expect(created.serialNumber).toBe('xxxxxxxx');
+    expect(created.ownerName).toBe('####');
+    // The signed-in user is recorded automatically as "accepted by".
+    expect(created.createdById).toBe(ADMIN_A);
+    expect(created.createdByName).toBe('Alpha Admin');
+    expect(created.createdByPhone).toBe('+998901110001');
+    expect(created.repairNote).toBe('');
+
+    // The customer page exposes the accepting staff member (no upload ids).
+    const publicView = await repo.publicEquipment(created.publicToken);
+    expect(publicView?.acceptedBy).toEqual({
+      fullName: 'Alpha Admin',
+      phone: '+998901110001',
+      avatarUrl: null,
+    });
+
+    const updated = await repo.updateEquipment(adminA, created.id, {
+      version: created.version,
+      status: 'ready',
+      repairNote: '  Ekran moduli almashtirildi  ',
+    });
+    expect(updated.repairNote).toBe('Ekran moduli almashtirildi');
+    expect(updated.repairedAt).toBeTruthy();
+  });
+
   it('rejects a stale version and leaves history untouched', async () => {
     const created = await repo.createEquipment(adminA, intake('HP LaserJet'));
     const updated = await repo.updateEquipment(workerA, created.id, {

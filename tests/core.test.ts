@@ -148,6 +148,8 @@ describe('public QR privacy', () => {
         // The customer page addresses its photo through the public token; the
         // property is null when the device has no picture.
         'photoUrl',
+        // The customer sees who accepted the device (name, avatar, phone).
+        'acceptedBy',
       ].sort(),
     );
   });
@@ -246,7 +248,6 @@ describe('thermal printer formatting', () => {
           name: 'iPhone 13 Pro',
           ownerName: 'Dilshod Karimov',
           phone: '+998 90 123 45 67',
-          scanHint: 'Qurilma holatini ko‘rish uchun skanerlang.',
         },
       );
       expect(printed).toBe(true);
@@ -299,7 +300,6 @@ describe('thermal printer formatting', () => {
         {
           client: 'Mijoz',
           phone: 'Telefon raqami',
-          scanHint: 'Qurilma holatini ko‘rish uchun skanerlang.',
           workspaceName: 'Texno Usta Markazi',
           logoUrl: '/api/images/logo-1',
         },

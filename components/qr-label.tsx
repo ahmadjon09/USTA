@@ -122,7 +122,6 @@ export function QRLabel({ record, workspace }: { record: Equipment; workspace?: 
                 name: record.name,
                 ownerName: record.ownerName,
                 phone: formatPhone(record.phone),
-                scanHint: t('qrHint'),
               },
             )
           }

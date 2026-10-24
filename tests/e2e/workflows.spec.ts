@@ -56,7 +56,7 @@ test('registers a device, remembers a new organization, updates status, protects
   });
   expect(conflict.status()).toBe(409);
   await page.goto('/q/' + before.publicToken + '?public=1');
-  await expect(page.getByRole('heading', { name: 'Qurilmangiz holati' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Qurilma holati' })).toBeVisible();
   await expect(page.getByText('QA Customer')).toHaveCount(0);
   await expect(page.getByText('Private issue that must not be public')).toHaveCount(0);
 });

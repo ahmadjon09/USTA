@@ -16,7 +16,7 @@ import type {
   UserCredential,
   Workspace,
 } from '@/lib/types';
-import { inferKind, publicRecord } from '@/lib/utils';
+import { fallbackOwnerName, fallbackSerialNumber, inferKind, publicRecord } from '@/lib/utils';
 import { hashPassword } from './password';
 import { assert } from './errors';
 import { randomId, shortId } from './ids';
@@ -177,7 +177,16 @@ async function seed(): Promise<DemoData> {
       repairedAt: status !== 'repairing' ? changed : null,
       returnedAt: status === 'returned' ? changed : null,
       version: 1,
+      createdById: users[i % 4].id,
       createdByName: users[i % 4].fullName,
+      createdByPhone: users[i % 4].phone,
+      createdByAvatarUrl: users[i % 4].avatarUrl,
+      repairNote:
+        status === 'repairing'
+          ? ''
+          : i % 2 === 0
+            ? 'Ekran moduli almashtirildi, korpus tozalandi.'
+            : 'Batareya yangilandi va quvvat porti tozalandi.',
     };
   });
   const logs: RepairLog[] = equipment.flatMap((e, i) => {
@@ -406,16 +415,40 @@ class DemoRepository implements Repository {
     );
     return e ? this.getEquipment(workspaceId, e.id) : null;
   }
+  /** The avatar upload of the worker who accepted the device, if any. */
+  private acceptedAvatar(e: Equipment) {
+    const creator = this.data.users.find((u) => u.id === e.createdById);
+    if (!creator?.avatarUrl) return null;
+    return (
+      this.data.uploads.find(
+        (u) =>
+          u.workspaceId === this.data.workspace.id &&
+          u.kind === 'avatar' &&
+          (u.path === creator.avatarUrl || u.url === creator.avatarUrl),
+      ) ?? null
+    );
+  }
   async publicEquipment(token: string) {
     const e = this.data.equipment.find((e) => e.publicToken === token && !e.deletedAt);
-    return e
-      ? {
-          ...publicRecord(e, this.data.workspace.name),
-          photoUrl: e.photoId ? `/api/public/${token}/photo` : null,
-          id: e.id,
-          workspaceId: this.data.workspace.id,
-        }
-      : null;
+    if (!e) return null;
+    const safe = publicRecord(e, this.data.workspace.name);
+    return {
+      ...safe,
+      photoUrl: e.photoId ? `/api/public/${token}/photo` : null,
+      acceptedBy: safe.acceptedBy
+        ? {
+            ...safe.acceptedBy,
+            // Token-scoped, exactly like the device photo.
+            avatarUrl: this.acceptedAvatar(e) ? `/api/public/${token}/avatar` : null,
+          }
+        : null,
+      id: e.id,
+      workspaceId: this.data.workspace.id,
+    };
+  }
+  async publicAvatarUpload(token: string) {
+    const e = this.data.equipment.find((e) => e.publicToken === token && !e.deletedAt);
+    return e ? this.acceptedAvatar(e) : null;
   }
   async publicPhotoUpload(token: string) {
     const e = this.data.equipment.find((e) => e.publicToken === token && !e.deletedAt);
@@ -429,12 +462,16 @@ class DemoRepository implements Repository {
   async createEquipment(user: User, input: EquipmentInput) {
     this.inWorkspace(user.workspaceId);
     const org = this.organization(input.organizationName);
+    const serialNumber = fallbackSerialNumber(input.serialNumber),
+      ownerName = fallbackOwnerName(input.ownerName);
     const photoIds = resolveImageIds(input.photoIds, input.photoId);
     const photos = this.gallery(photoIds, user.workspaceId, 'equipment');
     const now = new Date().toISOString();
     const { photoIds: _photoIds, ...fields } = input;
     const e: Equipment = {
       ...fields,
+      serialNumber,
+      ownerName,
       id: crypto.randomUUID(),
       shortId: shortId(),
       publicToken: randomId(),
@@ -455,7 +492,11 @@ class DemoRepository implements Repository {
       repairedAt: null,
       returnedAt: null,
       version: 1,
+      createdById: user.id,
       createdByName: user.fullName,
+      createdByPhone: user.phone,
+      createdByAvatarUrl: user.avatarUrl,
+      repairNote: '',
     };
     this.data.equipment.push(e);
     this.purgeExpiredLogs();
@@ -517,6 +558,9 @@ class DemoRepository implements Repository {
       ...fields
     } = input;
     Object.assign(e, fields);
+    e.serialNumber = fallbackSerialNumber(e.serialNumber);
+    e.ownerName = fallbackOwnerName(e.ownerName);
+    if (input.repairNote !== undefined) e.repairNote = input.repairNote.trim();
     if (organizationName !== undefined) {
       const org = this.organization(organizationName);
       e.organizationId = org?.id ?? null;

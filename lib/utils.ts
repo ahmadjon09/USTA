@@ -71,6 +71,18 @@ export function inferKind(name: string): DeviceKind {
   if (/bosch|dyson|sovut|artel|konditsioner|delonghi/i.test(name)) return 'appliance';
   return 'other';
 }
+/**
+ * Intake fields that may be left empty. Labels and the device card always show
+ * a printable placeholder instead of a blank line.
+ */
+export const FALLBACK_SERIAL_NUMBER = 'xxxxxxxx';
+export const FALLBACK_OWNER_NAME = '####';
+export function fallbackSerialNumber(value: string | null | undefined) {
+  return value?.trim() || FALLBACK_SERIAL_NUMBER;
+}
+export function fallbackOwnerName(value: string | null | undefined) {
+  return value?.trim() || FALLBACK_OWNER_NAME;
+}
 export function publicRecord(
   e: import('./types').Equipment,
   workspaceName: string,
@@ -86,5 +98,13 @@ export function publicRecord(
     returnedAt: e.returnedAt,
     workspaceName,
     photoUrl: null,
+    // The customer sees who accepted the device: name, avatar and phone.
+    acceptedBy: e.createdByName
+      ? {
+          fullName: e.createdByName,
+          phone: e.createdByPhone ?? '',
+          avatarUrl: e.createdByAvatarUrl ?? null,
+        }
+      : null,
   };
 }
