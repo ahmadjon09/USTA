@@ -5,7 +5,8 @@ import type { Repository } from './repository';
 import type { User } from '@/lib/types';
 import { isDemo, runtimeEnv } from './env';
 import { assert } from './errors';
-const COOKIE = process.env.NODE_ENV === 'production' ? '__Host-xolt_session' : 'xolt_session';
+import { PRODUCTION_SESSION_COOKIE } from '@/lib/security-policy';
+const COOKIE = process.env.NODE_ENV === 'production' ? PRODUCTION_SESSION_COOKIE : 'xolt_session';
 export function parseCookies(header: string | null) {
   const result: Record<string, string> = {};
   for (const item of (header ?? '').split(';')) {

@@ -4,7 +4,7 @@
 
 - Use Node 22 (`nvm use`) and the committed lockfile (`npm ci`).
 - Everything below fits the **Workers Free** plan: D1 (SQLite), a KV namespace, Workers rate-limit bindings, static assets. No PostgreSQL, no Hyperdrive, no Redis/Upstash, no paid add-ons.
-- Select one canonical HTTPS origin. This must be the exact `APP_ORIGIN` used by browser requests; do not use a wildcard CORS policy. `APP_ORIGIN` may list several full origins separated by commas (for example a custom domain plus `https://name.workers.dev`); every mutation must match one of them. A bare hostname is treated as `https://` + hostname.
+- Production API access is hardcoded to **`https://xolt.uz` and `https://www.xolt.uz`**. `APP_ORIGIN` cannot add `workers.dev` or any other host. `workers_dev` is `false`. Unauthenticated calls to every API except the customer page (`/api/public/<token>`), login and logout return **403**. Do not use a wildcard CORS policy.
 - Generate a fresh secret: `openssl rand -base64 48`.
 - Since 1.5 image uploads try three stores in order and only fail when all three refuse: **R2** (binding `UPLOADS`, enabled with `npm run r2:setup`), then **imgbb** (when `IMGBB_API_KEY` is set), then the **D1 row** itself (`/api/images/<id>` proxy, up to 1.4 MB of binary data). A missing imgbb key or an imgbb outage therefore no longer blocks uploads. imgbb images are public-by-URL, so prefer R2. The local demo is unaffected and never calls R2 or imgbb.
 - Photos are compressed in the browser (max 1600 px, 512 px for avatars) and iteratively re-encoded until they fit ~850 KB. Locally stored images are capped at 1.4 MB of binary data because base64 plus D1's 2 MB row limit leave no more room. Adjust the budget in `lib/client/images.ts` and the `1_400_000` guard in `lib/server/router.ts` together if you change it.
@@ -101,7 +101,7 @@ The primary deployment is Next.js + OpenNext on Workers with Static Assets. The 
 
 In `wrangler.toml`:
 
-1. Set `APP_ORIGIN` to the real public HTTPS origin. Multiple origins are allowed as a comma-separated list, each with its scheme; requests must match one of them exactly.
+1. Leave `APP_ORIGIN` as `https://xolt.uz,https://www.xolt.uz`. The live allowlist is hardcoded to those two origins; adding another value does not open the API.
 2. Keep `DEMO_MODE = "false"`.
 3. Leave `PASSWORD_ITERATIONS` at `100000`, or lower it deliberately (see below).
 4. Keep the self-service binding's service name equal to the Worker's name.
@@ -194,8 +194,9 @@ leaves production broken in between.
 > real release shows the Next.js/OpenNext build output and uploads new
 > hashed assets.
 
-The `xolt.uz` custom domain is declared in `wrangler.toml` (`[[routes]]`,
-with `workers_dev = true` keeping the workers.dev URL alive). If Wrangler
+The `xolt.uz` and `www.xolt.uz` custom domains are declared in `wrangler.toml`
+(`[[routes]]`, with `workers_dev = false` so the workers.dev URL is not a
+second public API). If Wrangler
 warns that the local configuration differs from the remote one set via the
 Cloudflare Dashboard, do not re-apply settings in the dashboard — reconcile
 them into `wrangler.toml` instead, so the next deploy stops overriding them.

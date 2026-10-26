@@ -3,7 +3,7 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { withRepository, type Repository } from './repository';
 import { authenticatedUser, issueSession, signedOutResponse, verifiedSessionId } from './auth';
-import { checkOrigin, rateLimit, readJson, readBounded } from './security';
+import { applyCors, checkOrigin, rateLimit, readJson, readBounded } from './security';
 import { sniffImage } from './imgbb';
 import { readUploadImage, storeImage } from './image-store';
 import { bootstrap } from './bootstrap';
@@ -80,7 +80,9 @@ async function dispatch(request: Request, repo: Repository): Promise<Response> {
     return NextResponse.json(safe);
   }
   const user = await authenticatedUser(request, repo);
-  assert(user, 401, 'Avval tizimga kiring', 'UNAUTHENTICATED');
+  // Client page (`/api/public/<token>`) and login/logout are handled above.
+  // Every other API is closed: no session is 403, not a public 401.
+  assert(user, 403, 'Avval tizimga kiring', 'UNAUTHENTICATED');
   const wid = user.workspaceId;
   if (path === '/api/bootstrap' && method === 'GET')
     return NextResponse.json(await bootstrap(repo, user));
@@ -300,11 +302,15 @@ export async function handleRequest(request: Request): Promise<Response> {
   let response: Response;
   try {
     checkOrigin(request);
-    const path = new URL(request.url).pathname;
-    if (path === '/api/auth/login') await rateLimit(request, 'AUTH_LIMITER');
-    if (path === '/api/uploads') await rateLimit(request, 'UPLOAD_LIMITER');
-    if (path.startsWith('/api/public/')) await rateLimit(request, 'PUBLIC_LIMITER');
-    response = await withRepository((repo) => dispatch(request, repo));
+    if (request.method === 'OPTIONS') {
+      response = new Response(null, { status: 204 });
+    } else {
+      const path = new URL(request.url).pathname;
+      if (path === '/api/auth/login') await rateLimit(request, 'AUTH_LIMITER');
+      if (path === '/api/uploads') await rateLimit(request, 'UPLOAD_LIMITER');
+      if (path.startsWith('/api/public/')) await rateLimit(request, 'PUBLIC_LIMITER');
+      response = await withRepository((repo) => dispatch(request, repo));
+    }
   } catch (error) {
     if (error instanceof z.ZodError)
       response = NextResponse.json(
@@ -355,6 +361,9 @@ export async function handleRequest(request: Request): Promise<Response> {
   response.headers.set('Vary', 'Cookie');
   response.headers.set('X-Request-ID', requestId);
   response.headers.set('X-Content-Type-Options', 'nosniff');
+  response.headers.set('X-Frame-Options', 'DENY');
+  response.headers.set('Cross-Origin-Resource-Policy', 'same-origin');
+  applyCors(request, response);
   if (response.status === 429) response.headers.set('Retry-After', '60');
   return response;
 }

@@ -1,3 +1,10 @@
+# xolt · API yopildi — faqat xolt.uz va www.xolt.uz
+
+Mijoz sahifasi (`/q/<token>` va `/api/public/<token>`) ochiq qoladi. Qolgan
+barcha API sessiya bo‘lmasa **403** qaytaradi. `workers.dev` o‘chiq.
+Login va logout sessiya talab qilmaydi, aks holda tizimga kirib bo‘lmaydi;
+ular ham faqat shu ikki domendan qabul qilinadi.
+
 # xolt · 1.10 — chop etish kodi va CSS alohida fayllarda
 
 2026-10-23.

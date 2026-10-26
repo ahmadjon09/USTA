@@ -128,7 +128,7 @@ test('rejects CSRF, persists a six-month cookie, and enforces Worker RBAC', asyn
         })
       ).status(),
     ).toBe(200);
-    expect((await context.request.get('http://localhost:3000/api/bootstrap')).status()).toBe(401);
+    expect((await context.request.get('http://localhost:3000/api/bootstrap')).status()).toBe(403);
   } finally {
     await context.close();
   }
@@ -266,10 +266,10 @@ test('changes the signed-in user password and signs out other devices', async ({
     expect((await current.request.get('http://localhost:3000/api/me')).status()).toBe(200);
     // ... every other session is revoked. In the demo an anonymous request
     // falls back to the demo administrator, so assert on identity: production
-    // returns 401 here, the demo must at least stop identifying as the worker.
+    // returns 403 here, the demo must at least stop identifying as the worker.
     const worker = await created.json();
     const revoked = await otherDevice.request.get('http://localhost:3000/api/me');
-    if (revoked.status() === 401) expect(revoked.status()).toBe(401);
+    if (revoked.status() === 403) expect(revoked.status()).toBe(403);
     else expect((await revoked.json()).id).not.toBe(worker.id);
     // ... and only the new password can sign in.
     const freshDevice = await browser.newContext();
