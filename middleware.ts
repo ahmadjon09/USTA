@@ -1,7 +1,53 @@
 import { NextResponse, type NextRequest } from 'next/server';
+import {
+  allowedCorsOrigin,
+  gateApiRequest,
+  isPublicApi,
+  PRODUCTION_SESSION_COOKIE,
+} from '@/lib/security-policy';
+
+function apiDenied(request: NextRequest, message: string, code: string) {
+  const response = NextResponse.json(
+    { error: message, code },
+    {
+      status: 403,
+      headers: {
+        'Cache-Control': 'private, no-store',
+        'CDN-Cache-Control': 'no-store',
+        'X-Content-Type-Options': 'nosniff',
+        'X-Frame-Options': 'DENY',
+        'Cross-Origin-Resource-Policy': 'same-origin',
+      },
+    },
+  );
+  const origin = allowedCorsOrigin(request.headers.get('origin'));
+  if (origin) {
+    response.headers.set('Access-Control-Allow-Origin', origin);
+    response.headers.set('Access-Control-Allow-Credentials', 'true');
+    response.headers.set('Vary', 'Origin');
+  }
+  return response;
+}
+
 export function middleware(request: NextRequest) {
-  const nonce = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16))));
   const dev = process.env.NODE_ENV !== 'production';
+  const pathname = request.nextUrl.pathname;
+  // Production API is closed except the customer page and login/logout.
+  // workers.dev and every other host get 403 before the route runs. The
+  // image cache headers below are unchanged.
+  if (!dev && pathname.startsWith('/api/')) {
+    const gate = gateApiRequest(request);
+    if (!gate.ok) return apiDenied(request, gate.message, gate.code);
+    const method = request.method.toUpperCase();
+    if (!['GET', 'HEAD', 'POST', 'PATCH', 'DELETE', 'OPTIONS'].includes(method))
+      return apiDenied(request, 'So‘rov manbasi ruxsat etilmagan', 'FORBIDDEN');
+    if (!isPublicApi(pathname, method)) {
+      const session = request.cookies.get(PRODUCTION_SESSION_COOKIE)?.value;
+      if (!session || session.length < 20)
+        return apiDenied(request, 'Avval tizimga kiring', 'UNAUTHENTICATED');
+    }
+  }
+  const nonce = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16))));
   const csp = [
     "default-src 'self'",
     dev
@@ -24,7 +70,6 @@ export function middleware(request: NextRequest) {
   response.headers.set('Content-Security-Policy', csp);
   // Images are immutable once uploaded (a replacement gets a new id), so they
   // can be cached per browser. Everything else — JSON, HTML — stays no-store.
-  const pathname = request.nextUrl.pathname;
   const cacheableImage =
     /^\/api\/images\/[^/]+$/.test(pathname) ||
     /^\/api\/public\/[a-zA-Z0-9_-]{32}\/photo$/.test(pathname);

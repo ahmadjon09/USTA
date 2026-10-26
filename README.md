@@ -228,7 +228,7 @@ This option is included, not merely described:
 1. Deploy the OpenNext Worker first.
 2. `npm run pages:prepare` copies its static assets and the Pages Advanced Mode proxy into `pages-artifact/`.
 3. Deploy with `wrangler pages deploy --config wrangler.pages.toml`.
-4. Set the Worker's `APP_ORIGIN` to the final public Pages/custom-domain origin.
+4. Leave `APP_ORIGIN` as `https://xolt.uz,https://www.xolt.uz`. Production ignores any wider list.
 
 Static assets are served on Pages; dynamic documents, QR routes, and APIs are forwarded over the `APP` service binding to the Worker. All browser URLs stay same-origin. Pages does not execute the Next server itself.
 

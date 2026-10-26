@@ -2,16 +2,20 @@ name = "xolt"
 main = ".open-next/worker.js"
 compatibility_date = "2026-10-01"
 compatibility_flags = ["nodejs_compat", "global_fetch_strictly_public"]
-# Keep the workers.dev URL live alongside the custom domain (APP_ORIGIN
-# allows both). Without this, declaring routes would disable workers.dev.
-workers_dev = true
+# The public workers.dev URL is closed. Only the two custom domains below
+# may reach the Worker; the API also rejects every other Host.
+workers_dev = false
 
-# Custom domain. Originally attached in the Cloudflare dashboard; declared
+# Custom domains. Originally attached in the Cloudflare dashboard; declared
 # here so wrangler.toml is the single source of truth — `wrangler deploy`
 # otherwise warns that local config overrides the remote one and could
-# detach the domain. Manage the domain here, not in the dashboard.
+# detach the domain. Manage the domains here, not in the dashboard.
 [[routes]]
 pattern = "xolt.uz"
+custom_domain = true
+
+[[routes]]
+pattern = "www.xolt.uz"
 custom_domain = true
 
 [assets]
@@ -19,7 +23,7 @@ directory = ".open-next/assets"
 binding = "ASSETS"
 
 [vars]
-APP_ORIGIN = "https://xolt.uz,https://xolt.youtobe83a61a.workers.dev"
+APP_ORIGIN = "https://xolt.uz,https://www.xolt.uz"
 DEMO_MODE = "false"
 
 PASSWORD_ITERATIONS = "100000"

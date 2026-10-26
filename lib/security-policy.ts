@@ -1,0 +1,171 @@
+/**
+ * Production API allowlist. Hardcoded on purpose: `APP_ORIGIN` and the
+ * workers.dev hostname must not be able to widen it. Local demo and tests
+ * stay open to localhost / the Arena preview; production does not.
+ */
+export const PRODUCTION_ORIGINS = ['https://xolt.uz', 'https://www.xolt.uz'] as const;
+export const PRODUCTION_HOSTS = ['xolt.uz', 'www.xolt.uz'] as const;
+export const PRODUCTION_SESSION_COOKIE = '__Host-xolt_session';
+
+const PRODUCTION_ORIGIN_SET = new Set<string>(PRODUCTION_ORIGINS);
+const PRODUCTION_HOST_SET = new Set<string>(PRODUCTION_HOSTS);
+
+export type ApiDenyCode = 'FORBIDDEN_HOST' | 'CSRF' | 'UNAUTHENTICATED' | 'FORBIDDEN';
+
+export interface ApiGate {
+  ok: boolean;
+  status: 403;
+  message: string;
+  code: ApiDenyCode;
+}
+
+const DENIED_HOST: ApiGate = {
+  ok: false,
+  status: 403,
+  message: 'So‘rov manbasi ruxsat etilmagan',
+  code: 'FORBIDDEN_HOST',
+};
+const DENIED_ORIGIN: ApiGate = {
+  ok: false,
+  status: 403,
+  message: 'So‘rov manbasi ruxsat etilmagan',
+  code: 'CSRF',
+};
+const MISSING_ORIGIN: ApiGate = {
+  ok: false,
+  status: 403,
+  message: 'So‘rov manbasi topilmadi',
+  code: 'CSRF',
+};
+const ALLOWED: ApiGate = { ok: true, status: 403, message: '', code: 'FORBIDDEN' };
+
+export function normalizePath(pathname: string) {
+  return pathname.replace(/\/+$/, '') || '/';
+}
+
+/** Customer QR page only. Staff APIs are not public. */
+export function isClientPageApi(pathname: string, method: string) {
+  if (method.toUpperCase() !== 'GET') return false;
+  return /^\/api\/public\/[a-zA-Z0-9_-]{32}(?:\/(?:photo|avatar))?$/.test(normalizePath(pathname));
+}
+
+/**
+ * Login and logout stay reachable without a session — otherwise nobody can
+ * sign in, and a dead session cannot clear its cookie. They are still
+ * origin-locked. Everything else except the client page requires a session.
+ */
+export function isAuthEntryApi(pathname: string, method: string) {
+  if (method.toUpperCase() !== 'POST') return false;
+  const path = normalizePath(pathname);
+  return path === '/api/auth/login' || path === '/api/auth/logout';
+}
+
+export function isPublicApi(pathname: string, method: string) {
+  const verb = method.toUpperCase();
+  const path = normalizePath(pathname);
+  // Preflight carries no session cookie. Origin is still required below.
+  if (verb === 'OPTIONS' && path.startsWith('/api/')) return true;
+  return isClientPageApi(path, verb) || isAuthEntryApi(path, verb);
+}
+
+export function requestHosts(request: {
+  url: string;
+  headers: { get(name: string): string | null };
+}) {
+  const hosts = new Set<string>();
+  const header = request.headers.get('host');
+  if (header) {
+    const host = header.split(',')[0]?.trim().split(':')[0]?.toLowerCase();
+    if (host) hosts.add(host);
+  }
+  try {
+    const hostname = new URL(request.url).hostname.toLowerCase();
+    if (hostname) hosts.add(hostname);
+  } catch {
+    /* Ignore a malformed URL and fail closed in production. */
+  }
+  return [...hosts];
+}
+
+/** Canonical `scheme://host[:port]`, or empty when the value is not an origin. */
+export function originKey(value: string) {
+  try {
+    const url = new URL(value);
+    if (url.username || url.password) return '';
+    if (url.protocol !== 'https:' && url.protocol !== 'http:') return '';
+    return url.protocol.toLowerCase() + '//' + url.host.toLowerCase();
+  } catch {
+    return '';
+  }
+}
+
+export function parseConfiguredOrigins(value: string | undefined) {
+  return (value ?? '')
+    .split(',')
+    .map((item) => item.trim())
+    .filter(Boolean)
+    .map((item) => (/^[a-z][a-z0-9+.-]*:\/\//i.test(item) ? item : 'https://' + item))
+    .map(originKey)
+    .filter(Boolean);
+}
+
+function devOriginAllowed(origin: string, extraOrigins: readonly string[]) {
+  const key = originKey(origin);
+  if (!key) return false;
+  if (PRODUCTION_ORIGIN_SET.has(key)) return true;
+  let url: URL;
+  try {
+    url = new URL(origin);
+  } catch {
+    return false;
+  }
+  const host = url.hostname.toLowerCase();
+  if (
+    (url.protocol === 'http:' || url.protocol === 'https:') &&
+    (host === 'localhost' || host === '127.0.0.1' || host === '::1' || host.endsWith('.e2b.app'))
+  )
+    return true;
+  return extraOrigins.some((allowed) => originKey(allowed) === key);
+}
+
+export function originAllowed(origin: string, extraOrigins: readonly string[] = []) {
+  if (process.env.NODE_ENV === 'production') return PRODUCTION_ORIGIN_SET.has(originKey(origin));
+  return devOriginAllowed(origin, extraOrigins);
+}
+
+/**
+ * Close the API to every host and origin except the two public sites.
+ * Same-origin GET often omits `Origin` (images, SWR); mutations and any
+ * request that names an origin must match the allowlist. A present
+ * `Sec-Fetch-Site: cross-site` is rejected even when the caller spoofs nothing
+ * else a browser would refuse to spoof.
+ */
+export function gateApiRequest(
+  request: { url: string; method: string; headers: { get(name: string): string | null } },
+  extraOrigins: readonly string[] = [],
+): ApiGate {
+  const production = process.env.NODE_ENV === 'production';
+  const extras = production ? [] : extraOrigins;
+  if (production) {
+    const hosts = requestHosts(request);
+    if (hosts.length === 0 || hosts.some((host) => !PRODUCTION_HOST_SET.has(host)))
+      return DENIED_HOST;
+  }
+  const origin = request.headers.get('origin');
+  const method = request.method.toUpperCase();
+  const needsOrigin = method !== 'GET' && method !== 'HEAD';
+  if (origin) {
+    if (!originAllowed(origin, extras)) return DENIED_ORIGIN;
+  } else if (needsOrigin) return MISSING_ORIGIN;
+  const site = request.headers.get('sec-fetch-site');
+  if (site === 'cross-site') return DENIED_ORIGIN;
+  if (production && site === 'same-site') {
+    if (!origin || !PRODUCTION_ORIGIN_SET.has(originKey(origin))) return DENIED_ORIGIN;
+  }
+  return ALLOWED;
+}
+
+export function allowedCorsOrigin(origin: string | null, extraOrigins: readonly string[] = []) {
+  if (!origin || !originAllowed(origin, extraOrigins)) return null;
+  return originKey(origin);
+}

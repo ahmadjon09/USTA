@@ -1,52 +1,39 @@
 import 'server-only';
 import { assert, AppError } from './errors';
-import { runtimeEnv, type RuntimeEnv } from './env';
+import { runtimeEnv } from './env';
+import { allowedCorsOrigin, gateApiRequest, parseConfiguredOrigins } from '@/lib/security-policy';
+
+function devOrigins() {
+  // Production ignores this list. APP_ORIGIN can no longer add workers.dev
+  // or any other host to the live allowlist.
+  if (process.env.NODE_ENV === 'production') return [];
+  return parseConfiguredOrigins(runtimeEnv().APP_ORIGIN);
+}
+
+/** Host, origin and fetch-site gate for every API method, including GET. */
 export function checkOrigin(request: Request) {
-  if (['GET', 'HEAD', 'OPTIONS'].includes(request.method)) return;
-  const origin = request.headers.get('origin');
-  assert(origin, 403, 'So‘rov manbasi topilmadi', 'CSRF');
-  const env = runtimeEnv();
-  // APP_ORIGIN may list more than one origin (custom domain plus workers.dev),
-  // separated by commas. Compare against every entry; a comma-joined string is
-  // not a valid origin and used to reject every mutation in production.
-  const allowed = (env.APP_ORIGIN ?? '')
-    .split(',')
-    .map((value) => value.trim())
-    .filter(Boolean)
-    // Accept `xolt.uz` as shorthand for `https://xolt.uz`; the scheme is
-    // required to compare origins, and production only allows HTTPS.
-    .map((value) => (/^[a-z][a-z0-9+.-]*:\/\//i.test(value) ? value : 'https://' + value));
-  const expected = allowed[0];
-  if (process.env.NODE_ENV === 'production') {
-    assert(
-      allowed.length > 0 && allowed.every((value) => /^https:\/\//.test(value)),
-      503,
-      'APP_ORIGIN HTTPS manzil bilan sozlanishi kerak',
-    );
-    const permitted = allowed.some((value) => {
-      try {
-        return origin === new URL(value).origin;
-      } catch {
-        return false;
-      }
-    });
-    assert(permitted, 403, 'So‘rov manbasi ruxsat etilmagan', 'CSRF');
-  } else {
-    let host = '';
-    try {
-      host = new URL(origin).hostname;
-    } catch {}
-    assert(
-      allowed.includes(origin) ||
-        origin === expected ||
-        host === 'localhost' ||
-        host === '127.0.0.1' ||
-        host.endsWith('.e2b.app'),
-      403,
-      'So‘rov manbasi ruxsat etilmagan',
-      'CSRF',
-    );
-  }
+  const gate = gateApiRequest(request, devOrigins());
+  if (!gate.ok) throw new AppError(gate.status, gate.message, gate.code);
+}
+
+/** Reflect only an allowlisted origin. Never `*`, never a caller-supplied host. */
+export function applyCors(request: Request, response: Response) {
+  const origin = allowedCorsOrigin(request.headers.get('origin'), devOrigins());
+  if (!origin) return;
+  response.headers.set('Access-Control-Allow-Origin', origin);
+  response.headers.set('Access-Control-Allow-Credentials', 'true');
+  response.headers.set('Access-Control-Allow-Methods', 'GET, HEAD, POST, PATCH, DELETE, OPTIONS');
+  response.headers.set('Access-Control-Allow-Headers', 'Content-Type, Cache-Control');
+  response.headers.set('Access-Control-Max-Age', '600');
+  const vary = response.headers.get('Vary');
+  if (!vary) response.headers.set('Vary', 'Origin');
+  else if (
+    !vary
+      .toLowerCase()
+      .split(',')
+      .some((part) => part.trim() === 'origin')
+  )
+    response.headers.set('Vary', vary + ', Origin');
 }
 export async function readBounded(request: Request | Response, limit: number) {
   const length = Number(request.headers.get('content-length') ?? 0);
