@@ -1,0 +1,125 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { SignJWT } from 'jose';
+import { handleRequest } from '@/lib/server/router';
+
+const mocks = vi.hoisted(() => ({
+  session: vi.fn(),
+  listEquipment: vi.fn(),
+  publicEquipment: vi.fn(),
+  withRepository: vi.fn(),
+}));
+vi.mock('@/lib/server/repository', () => ({
+  withRepository: mocks.withRepository,
+}));
+
+const secret = 'test-only-secret-at-least-thirty-two-characters';
+async function token(expires = '1h', key = secret) {
+  return new SignJWT({})
+    .setProtectedHeader({ alg: 'HS256' })
+    .setJti('test-session')
+    .setIssuer('xolt')
+    .setAudience('xolt-web')
+    .setExpirationTime(expires)
+    .sign(new TextEncoder().encode(key));
+}
+function request(path: string, cookie?: string, origin?: string, method = 'GET') {
+  return new Request('https://xolt.uz' + path, {
+    method,
+    headers: {
+      ...(cookie ? { Cookie: '__Host-xolt_session=' + cookie + '; xolt_session=' + cookie } : {}),
+      ...(origin ? { Origin: origin } : {}),
+    },
+  });
+}
+beforeEach(() => {
+  vi.stubEnv('NODE_ENV', 'production');
+  vi.stubEnv('AUTH_SECRET', secret);
+  mocks.withRepository.mockImplementation((fn) => fn(mocks));
+  mocks.session.mockResolvedValue(null);
+  mocks.listEquipment.mockResolvedValue({ items: [] });
+});
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.resetAllMocks();
+});
+
+describe('API authentication independent of middleware', () => {
+  it.each([
+    '/api/equipment',
+    '/api/equipment/',
+    '/api/bootstrap',
+    '/api/me',
+    '/api/workers',
+    '/api/export',
+    '/api/organizations',
+    '/api/settings',
+    '/api/uploads',
+    '/api/qr/resolve',
+    '/api/suggestions/phones',
+    '/api/images/11111111-1111-4111-8111-111111111111',
+    '/api/unknown',
+  ])('blocks anonymous access to %s before touching the database', async (path) => {
+    const response = await handleRequest(request(path));
+    expect(response.status).toBe(403);
+    expect((await response.json()).code).toBe('UNAUTHENTICATED');
+    expect(mocks.withRepository).not.toHaveBeenCalled();
+    expect(response.headers.get('Cache-Control')).toContain('no-store');
+  });
+  it('rejects a long fake cookie, forged signature and expired JWT', async () => {
+    for (const cookie of [
+      'x'.repeat(100),
+      await token('1h', secret + 'wrong'),
+      await token('-1h'),
+    ]) {
+      expect((await handleRequest(request('/api/equipment/', cookie))).status).toBe(403);
+    }
+    expect(mocks.withRepository).not.toHaveBeenCalled();
+  });
+  it('rejects a valid JWT whose database session was revoked', async () => {
+    const response = await handleRequest(request('/api/equipment', await token()));
+    expect(response.status).toBe(403);
+    expect(mocks.session).toHaveBeenCalledWith('test-session');
+    expect(mocks.listEquipment).not.toHaveBeenCalled();
+  });
+  it('allows equipment only with a valid JWT and live database session', async () => {
+    mocks.session.mockResolvedValue({ user: { id: 'staff', workspaceId: 'workspace' } });
+    expect((await handleRequest(request('/api/equipment/', await token()))).status).toBe(200);
+    expect(mocks.listEquipment).toHaveBeenCalledWith('workspace', expect.any(Object));
+  });
+  it('never auto-authenticates API callers in demo mode', async () => {
+    vi.stubEnv('NODE_ENV', 'test');
+    vi.stubEnv('DEMO_MODE', 'true');
+    const response = await handleRequest(request('/api/equipment'));
+    expect(response.status).toBe(403);
+    expect(mocks.withRepository).not.toHaveBeenCalled();
+  });
+  it('leaves the token-scoped client endpoint accessible without a session', async () => {
+    vi.stubEnv('NODE_ENV', 'test'); // local rate limiter
+    mocks.publicEquipment.mockResolvedValue({
+      id: 'private',
+      workspaceId: 'private',
+      status: 'ready',
+    });
+    const response = await handleRequest(request('/api/public/' + 'a'.repeat(32)));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ status: 'ready' });
+    expect(mocks.session).not.toHaveBeenCalled();
+  });
+  it('rejects foreign CORS origins even with a valid session', async () => {
+    const response = await handleRequest(
+      request('/api/equipment', await token(), 'https://evil.example'),
+    );
+    expect(response.status).toBe(403);
+    expect(response.headers.has('Access-Control-Allow-Origin')).toBe(false);
+    expect(mocks.withRepository).not.toHaveBeenCalled();
+  });
+  it('allows official preflight without exposing any data or requiring cookies', async () => {
+    const response = await handleRequest(
+      request('/api/equipment', undefined, 'https://xolt.uz', 'OPTIONS'),
+    );
+    expect(response.status).toBe(204);
+    expect(response.headers.get('Access-Control-Allow-Origin')).toBe('https://xolt.uz');
+    expect(response.headers.get('Access-Control-Allow-Credentials')).toBe('true');
+    expect(mocks.withRepository).not.toHaveBeenCalled();
+  });
+});

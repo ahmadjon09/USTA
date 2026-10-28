@@ -20,13 +20,14 @@ import {
   organizationSchema,
 } from '@/lib/validation';
 import type { EquipmentStatus, Upload, User } from '@/lib/types';
+import { isPublicApi, normalizePath } from '@/lib/security-policy';
 const uuid = z.string().uuid();
 function admin(user: User) {
   assert(user.role === 'admin', 403, 'Bu amal faqat administrator uchun', 'FORBIDDEN');
 }
 async function dispatch(request: Request, repo: Repository): Promise<Response> {
   const url = new URL(request.url),
-    path = url.pathname.replace(/\/$/, ''),
+    path = normalizePath(url.pathname),
     method = request.method;
   if (path === '/api/auth/login' && method === 'POST') {
     const input = z
@@ -79,7 +80,8 @@ async function dispatch(request: Request, repo: Repository): Promise<Response> {
     const { id: _id, workspaceId: _wid, ...safe } = item;
     return NextResponse.json(safe);
   }
-  const user = await authenticatedUser(request, repo);
+  // API authentication never uses the demo page auto-login fallback.
+  const user = await authenticatedUser(request, repo, true);
   // Client page (`/api/public/<token>`) and login/logout are handled above.
   // Every other API is closed: no session is 403, not a public 401.
   assert(user, 403, 'Avval tizimga kiring', 'UNAUTHENTICATED');
@@ -305,7 +307,13 @@ export async function handleRequest(request: Request): Promise<Response> {
     if (request.method === 'OPTIONS') {
       response = new Response(null, { status: 204 });
     } else {
-      const path = new URL(request.url).pathname;
+      const path = normalizePath(new URL(request.url).pathname);
+      // Fail closed before opening a repository, including when middleware is
+      // bypassed by an adapter. CORS/Origin and cookie presence are not auth.
+      // dispatch additionally checks that the session is still active in D1.
+      if (!isPublicApi(path, request.method)) {
+        assert(await verifiedSessionId(request), 403, 'Avval tizimga kiring', 'UNAUTHENTICATED');
+      }
       if (path === '/api/auth/login') await rateLimit(request, 'AUTH_LIMITER');
       if (path === '/api/uploads') await rateLimit(request, 'UPLOAD_LIMITER');
       if (path.startsWith('/api/public/')) await rateLimit(request, 'PUBLIC_LIMITER');
