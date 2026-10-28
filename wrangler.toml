@@ -14,9 +14,6 @@ workers_dev = false
 pattern = "xolt.uz"
 custom_domain = true
 
-[[routes]]
-pattern = "www.xolt.uz"
-custom_domain = true
 
 [assets]
 directory = ".open-next/assets"
