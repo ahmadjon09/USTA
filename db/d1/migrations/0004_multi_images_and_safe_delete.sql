@@ -1,4 +1,4 @@
--- 0004 — multiple intake/handover photos, safe deletion and current avatars.
+-- 0004 - multiple intake/handover photos, safe deletion and current avatars.
 --
 -- The original photo_id/receipt_id columns stay in place as the primary image.
 -- This keeps old API clients, public token-scoped photos and the handover-photo

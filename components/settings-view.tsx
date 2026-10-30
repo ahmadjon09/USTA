@@ -4,7 +4,6 @@ import {
   Building2,
   ShieldCheck,
   Smartphone,
-  Bluetooth,
   LogOut,
   Save,
   Download,
@@ -31,7 +30,7 @@ import { api, errorMessage } from '@/lib/client/api';
 import { uploadImage } from '@/lib/client/images';
 import { DATE_FORMATS, PREFERENCES_KEY, type DisplayPreferences } from '@/lib/display-preferences';
 import { formatDate } from '@/lib/utils';
-import { readLocal, writeLocal } from '@/lib/client/storage';
+import { writeLocal } from '@/lib/client/storage';
 import {
   LABEL_ORIENTATION_KEY,
   LABEL_ORIENTATION_OPTIONS,
@@ -109,9 +108,7 @@ export function SettingsView({
   const { preferences, updatePreferences, resetPreferences, storageAvailable } = usePreferences();
   const params = useLocationParams();
   const rawTab = params.get('tab') ?? 'appearance';
-  const tab = ['appearance', 'workspace', 'printer', 'security'].includes(rawTab)
-    ? rawTab
-    : 'appearance';
+  const tab = ['appearance', 'workspace', 'security'].includes(rawTab) ? rawTab : 'appearance';
   const [name, setName] = useState(data.workspace.name),
     [city, setCity] = useState(data.workspace.city),
     [requirePhoto, setRequirePhoto] = useState(data.workspace.requireHandoverPhoto),
@@ -134,22 +131,9 @@ export function SettingsView({
     data.workspace.logoId,
     data.workspace.logoUrl,
   ]);
-  const [service, setService] = useState(''),
-    [characteristic, setCharacteristic] = useState(''),
-    [mode, setMode] = useState('native'),
-    [orientation, setOrientation] = useState<LabelOrientation>('horizontal'),
+  const [orientation, setOrientation] = useState<LabelOrientation>('horizontal'),
     [calibrating, setCalibrating] = useState(false);
   useEffect(() => setOrientation(readLabelOrientation()), []);
-  useEffect(() => {
-    try {
-      const saved = JSON.parse(readLocal('xolt-printer') ?? readLocal('ustax-printer') ?? 'null');
-      if (saved) {
-        setService(saved.serviceUuid ?? '');
-        setCharacteristic(saved.characteristicUuid ?? '');
-        setMode(saved.qrMode ?? 'native');
-      }
-    } catch {}
-  }, []);
   const save = async (event: FormEvent) => {
     event.preventDefault();
     setBusy(true);
@@ -167,23 +151,6 @@ export function SettingsView({
       setBusy(false);
     }
   };
-  const savePrinter = () => {
-    const valid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-    if (!valid.test(service) || !valid.test(characteristic)) {
-      toast(t('printerNotConfigured'), true);
-      return;
-    }
-    const saved = writeLocal(
-      'xolt-printer',
-      JSON.stringify({
-        serviceUuid: service,
-        characteristicUuid: characteristic,
-        chunkSize: 20,
-        qrMode: mode,
-      }),
-    );
-    toast(t(saved ? 'localSettingsSaved' : 'sessionOnlySaved'));
-  };
   const saveAppearance = () => {
     const saved = writeLocal(PREFERENCES_KEY, JSON.stringify(preferences));
     toast(t(saved ? 'localSettingsSaved' : 'sessionOnlySaved'));
@@ -191,7 +158,6 @@ export function SettingsView({
   const tabs = [
     { key: 'appearance', label: 'appearanceTab', Icon: SlidersHorizontal },
     { key: 'workspace', label: 'workspaceTab', Icon: Building2 },
-    { key: 'printer', label: 'printerTab', Icon: Bluetooth },
     { key: 'security', label: 'securityTab', Icon: ShieldCheck },
   ];
   return (
@@ -410,8 +376,8 @@ export function SettingsView({
                     }
                     data-testid="settings-language"
                   >
-                    <option value="latn">O‘zbekcha — Lotin</option>
-                    <option value="cyrl">Ўзбекча — Кирилл</option>
+                    <option value="latn">O‘zbekcha (lotin)</option>
+                    <option value="cyrl">Ўзбекча (кирилл)</option>
                   </select>
                 </Field>
               </div>
@@ -660,40 +626,12 @@ export function SettingsView({
             </div>
             <p style={{ marginTop: 14 }}>{t('dataNoticeHint')}</p>
           </section>
-        </div>
-      )}
-      {tab === 'printer' && (
-        <div className="settings-grid">
-          <section className="panel settings-panel">
+          <section className="panel settings-panel" aria-label={t('labelPrintSettings')}>
             <h2>
-              <Bluetooth size={18} />
-              {t('printerSettings')}
+              <Printer size={18} />
+              {t('labelPrintSettings')}
             </h2>
-            <p className="settings-panel-description">{t('printerHint')}</p>
-            <Field label={t('serviceUuid')}>
-              <input
-                value={service}
-                onChange={(event) => setService(event.target.value.trim())}
-                placeholder="0000ffff-0000-1000-8000-00805f9b34fb"
-                maxLength={36}
-                autoComplete="off"
-              />
-            </Field>
-            <Field label={t('characteristicUuid')}>
-              <input
-                value={characteristic}
-                onChange={(event) => setCharacteristic(event.target.value.trim())}
-                placeholder="0000ff02-0000-1000-8000-00805f9b34fb"
-                maxLength={36}
-                autoComplete="off"
-              />
-            </Field>
-            <Field label="QR / ESC-POS">
-              <select value={mode} onChange={(event) => setMode(event.target.value)}>
-                <option value="native">ESC/POS QR (native)</option>
-                <option value="raster">ESC/POS GS v 0 (raster)</option>
-              </select>
-            </Field>
+            <p className="settings-panel-description">{t('localSettingsNote')}</p>
             <Field label={t('labelOrientation')} hint={t('labelOrientationHint')}>
               <select
                 value={orientation}
@@ -782,20 +720,6 @@ export function SettingsView({
                 </p>
               </div>
             </div>
-            <div className="settings-save">
-              <Button onClick={savePrinter}>
-                <Save size={15} />
-                {t('savePrinter')}
-              </Button>
-            </div>
-          </section>
-          <section className="panel settings-info">
-            <span className="info-icon">
-              <Info size={20} />
-            </span>
-            <h3>{t('deviceOnly')}</h3>
-            <p>{t('printerHint')}</p>
-            <p style={{ marginTop: 12 }}>{t('printFallback')}</p>
           </section>
         </div>
       )}

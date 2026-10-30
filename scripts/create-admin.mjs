@@ -5,7 +5,7 @@
 //   ADMIN_NAME="Service Administrator" \
 //   ADMIN_PHONE="+998901234567" \
 //   ADMIN_PASSWORD="..." \
-//   WORKSPACE_NAME="Xolt servis markazi" \
+//   WORKSPACE_NAME="Ustaxona servis markazi" \
 //   WORKSPACE_CITY="Toshkent" \
 //   npm run d1:admin
 //
@@ -24,7 +24,7 @@
 import { pbkdf2Sync, randomBytes, randomUUID } from 'node:crypto';
 import readline from 'node:readline';
 import { runWrangler, wranglerMode } from './lib/wrangler.mjs';
-import "dotenv/config"
+import 'dotenv/config';
 const DB_NAME = process.env.D1_DATABASE_NAME ?? 'xolt-db';
 const local = process.argv.includes('--local');
 const iterations = Math.min(
@@ -80,10 +80,12 @@ async function resolvePassword() {
 
 const fullName = flag('name') ?? process.env.ADMIN_NAME?.trim();
 const rawPhone = flag('phone') ?? process.env.ADMIN_PHONE;
-const workspace = flag('workspace') ?? process.env.WORKSPACE_NAME?.trim() ?? 'Xolt servis markazi';
+const workspace =
+  flag('workspace') ?? process.env.WORKSPACE_NAME?.trim() ?? 'Ustaxona servis markazi';
 const city = flag('city') ?? process.env.WORKSPACE_CITY?.trim() ?? 'Toshkent';
 
-if (!fullName || fullName.length < 2) fail('ADMIN_NAME is required (at least 2 characters).', hints.name);
+if (!fullName || fullName.length < 2)
+  fail('ADMIN_NAME is required (at least 2 characters).', hints.name);
 
 const phone = String(rawPhone ?? '').replace(/[^0-9]/g, '');
 if (!/^[1-9][0-9]{7,14}$/.test(phone))
@@ -91,7 +93,7 @@ if (!/^[1-9][0-9]{7,14}$/.test(phone))
 
 const password = await resolvePassword();
 if (password.length < 10 || new TextEncoder().encode(password).length > 72)
-  fail('The password must be 10–72 bytes long.', hints.password);
+  fail('The password must be 10-72 bytes long.', hints.password);
 
 const salt = randomBytes(16);
 const key = pbkdf2Sync(password, salt, iterations, 32, 'sha256');
@@ -112,10 +114,9 @@ const sql = [
 
 console.log(`Using Wrangler via: ${wranglerMode()}`);
 try {
-  runWrangler(
-    ['d1', 'execute', DB_NAME, local ? '--local' : '--remote', '--command', sql],
-    { inherit: true },
-  );
+  runWrangler(['d1', 'execute', DB_NAME, local ? '--local' : '--remote', '--command', sql], {
+    inherit: true,
+  });
 } catch {
   fail(
     'wrangler d1 execute failed.',

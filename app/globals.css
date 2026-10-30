@@ -115,23 +115,26 @@ textarea::placeholder {
 .brand {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
-  font-size: calc(29px * var(--text-scale, 1));
+  gap: 9px;
+  font-size: calc(25px * var(--text-scale, 1));
   font-weight: 750;
-  letter-spacing: -1.6px;
+  letter-spacing: -1.1px;
   line-height: 1;
+  white-space: nowrap;
 }
 .brand-mark {
   display: grid;
+  flex-shrink: 0;
   place-items: center;
   width: 35px;
   height: 35px;
   border-radius: 10px;
   background: var(--lime);
-  color: #27402d;
 }
-.brand-dot {
-  color: #5f7c4e;
+.brand-mark img {
+  display: block;
+  width: 100%;
+  height: 100%;
 }
 .brand-compact {
   gap: 0;
@@ -158,6 +161,14 @@ textarea::placeholder {
   display: flex;
   align-items: center;
   padding-left: 10px;
+}
+.sidebar-logo .brand {
+  gap: 7px;
+  font-size: clamp(21px, calc(22px * var(--text-scale, 1)), 24px);
+}
+.sidebar-logo .brand-mark {
+  width: 32px;
+  height: 32px;
 }
 .sidebar-mobile-close {
   display: none !important;
@@ -3803,7 +3814,7 @@ textarea::placeholder {
     padding-left: 10px;
   }
   .brand {
-    font-size: calc(27px * var(--text-scale, 1));
+    font-size: calc(24px * var(--text-scale, 1));
   }
   .nav-item {
     font-size: calc(11px * var(--text-scale, 1));
@@ -5259,7 +5270,7 @@ textarea::placeholder {
   }
 }
 
-/* xolt · device-local display preferences */
+/* Ustaxona device-local display preferences */
 body {
   font-weight: var(--body-text-weight, 400);
 }

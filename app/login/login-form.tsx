@@ -64,7 +64,7 @@ export default function LoginForm({ demo }: { demo: boolean }) {
             </div>
           </div>
         </div>
-        <span className="login-story-footer">© {new Date().getFullYear()} Xolt Workspace</span>
+        <span className="login-story-footer">© {new Date().getFullYear()} Ustaxona</span>
       </section>
       <main className="login-form-side">
         <button

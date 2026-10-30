@@ -39,7 +39,9 @@ test('all six pages, settings tabs, dialogs, Back and Forward work', async ({ pa
   }
   await page.goBack();
   await expect(page.getByTestId('date-format')).toBeVisible();
-  for (const label of ['Servis markazi', 'Printer', 'Xavfsizlik', 'Ko‘rinish']) {
+  await expect(page.getByRole('tab')).toHaveCount(3);
+  await expect(page.getByRole('tab', { name: 'Printer', exact: true })).toHaveCount(0);
+  for (const label of ['Servis markazi', 'Xavfsizlik', 'Ko‘rinish']) {
     await page.getByRole('tab', { name: label, exact: true }).click();
     await expect(page.getByRole('tab', { name: label, exact: true })).toHaveAttribute(
       'aria-selected',
@@ -263,10 +265,12 @@ test('Excel download uses the selected date/time and shifted UTC+5 values', asyn
     .getByRole('button', { name: 'Excel faylni yuklash', exact: true })
     .click();
   const download = await pending,
-    path = testInfo.outputPath('xolt-formats.xlsx');
+    path = testInfo.outputPath('ustaxona-formats.xlsx');
+  expect(download.suggestedFilename()).toMatch(/^ustaxona-\d{4}-\d{2}-\d{2}\.xlsx$/);
   await download.saveAs(path);
   const workbook = new ExcelJS.Workbook();
   await workbook.xlsx.readFile(path);
+  expect(workbook.creator).toBe('Ustaxona');
   const cell = workbook.worksheets[0].getRow(2).getCell(10);
   expect(cell.numFmt).toBe('yyyy-mm-dd hh:mm:ss AM/PM');
   const exported = await (await request.get('/api/export')).json();
@@ -281,16 +285,16 @@ test('workspace Save is functional while display preferences remain device-local
 }) => {
   await page.goto('/?view=settings');
   await page.getByRole('tab', { name: 'Servis markazi', exact: true }).click();
-  await page.locator('.settings-panel form input').first().fill('xolt — QA servis markazi');
+  await page.locator('.settings-panel form input').first().fill('Ustaxona QA servis markazi');
   const result = page.waitForResponse(
     (response) =>
       response.url().endsWith('/api/settings') && response.request().method() === 'PATCH',
   );
   await page.getByRole('button', { name: 'Saqlash', exact: true }).click();
   expect((await result).status()).toBe(200);
-  await expect(page.locator('.workspace-copy strong')).toHaveText('xolt — QA servis markazi');
+  await expect(page.locator('.workspace-copy strong')).toHaveText('Ustaxona QA servis markazi');
   expect((await (await request.get('/api/bootstrap')).json()).workspace.name).toBe(
-    'xolt — QA servis markazi',
+    'Ustaxona QA servis markazi',
   );
 });
 
@@ -327,6 +331,11 @@ test('workers can change local formats but cannot change workspace settings', as
     await expect(
       page.getByText('Bu amal uchun administrator huquqi kerak.', { exact: true }),
     ).toBeVisible();
+    // Label printing is device-local and remains available to non-admin staff.
+    await expect(page.getByTestId('label-orientation')).toBeVisible();
+    await expect(page.getByTestId('print-label-test')).toBeVisible();
+    await page.getByTestId('label-orientation').selectOption('upside-down');
+    await expect(page.getByTestId('label-orientation')).toHaveValue('upside-down');
     expect(
       (
         await context.request.patch('/api/settings', {

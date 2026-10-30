@@ -5,7 +5,6 @@ export const words: Record<string, string> = {
   settingsOpen: 'Sozlamalarni ochish',
   appearanceTab: 'Ko‘rinish',
   workspaceTab: 'Servis markazi',
-  printerTab: 'Printer',
   securityTab: 'Xavfsizlik',
   displaySubtitle:
     'Sana, vaqt va matnni o‘zingizga moslang. O‘zgarishlar barcha sahifalarga darhol qo‘llanadi.',
@@ -14,8 +13,8 @@ export const words: Record<string, string> = {
   dateAndTime: 'Sana va vaqt',
   dateFormat: 'Sana formati',
   timeFormat: 'Soat formati',
-  clock24: '24 soat — 14:45',
-  clock12: '12 soat — 02:45 PM',
+  clock24: '24 soat (14:45)',
+  clock12: '12 soat (02:45 PM)',
   showSeconds: 'Soniyalarni ko‘rsatish',
   showSecondsHint: 'Vaqt yonida soniyalar ham ko‘rsatiladi.',
   relativeTime: 'Faollikda nisbiy vaqt',
@@ -53,13 +52,14 @@ export const words: Record<string, string> = {
   permissionNotice: 'Bu amal uchun administrator huquqi kerak.',
   networkError: 'Ulanishni tekshiring va qayta urinib ko‘ring.',
   sandboxNetworkError:
-    'Sandbox ulanishi bloklandi. Ilovani jonli preview yoki alohida brauzer oynasida oching.',
+    'Ulanish cheklangan. Ilovani jonli ko‘rish rejimida yoki alohida brauzer oynasida oching.',
 
   overview: 'Umumiy ko‘rinish',
   equipment: 'Qurilmalar',
   organizations: 'Tashkilotlar',
   team: 'Xodimlar',
   reports: 'Hisobotlar',
+  analyticsEyebrow: 'USTAXONA TAHLILI',
   settings: 'Sozlamalar',
   workspace: 'Ish maydoni',
   tools: 'VOSITALAR',
@@ -69,14 +69,14 @@ export const words: Record<string, string> = {
   qrScanner: 'QR skaner',
   addEquipment: 'Qurilma qo‘shish',
   greeting: 'Har bir qurilma nazoratda.',
-  dashboardSubtitle: 'Servis markazingizdagi barcha jarayonlar — bir joyda.',
+  dashboardSubtitle: 'Servis markazingizdagi barcha jarayonlar bir joyda.',
   equipmentSubtitle: 'Qabuldan topshirishgacha. Barcha buyurtmalaringiz shu yerda.',
   organizationSubtitle: 'Hamkorlaringiz va ularga tegishli qurilmalar.',
   teamSubtitle: 'Yaxshi ishlar yaxshi jamoa bilan boshlanadi.',
-  reportSubtitle: 'Raqamlardan to‘liq tasavvurga. Servisingiz faoliyatini kuzating.',
+  reportSubtitle: 'Servis markazingiz faoliyatini raqamlar orqali kuzating.',
   settingsSubtitle: 'Ilova ko‘rinishi va servis markazingizni o‘zingizga moslang.',
   today: 'Bugun',
-  systemOnline: 'Tizim ishlayapti',
+  systemOnline: 'Tizim ishlamoqda',
   notifications: 'Bildirishnomalar',
   language: 'Tilni o‘zgartirish',
   totalEquipment: 'Jami qurilmalar',
@@ -116,13 +116,16 @@ export const words: Record<string, string> = {
   privateClient: 'Jismoniy shaxs',
   showing: 'Ko‘rsatilmoqda',
   of: 'dan',
+  upTo: 'gacha',
   previous: 'Oldingi',
   next: 'Keyingi',
   page: 'Sahifa',
   noEquipment: 'Hozircha qurilmalar yo‘q',
   noResults: 'Hech narsa topilmadi',
+  notAvailable: 'Ma’lumot yo‘q',
+  pending: 'Kutilmoqda',
   noResultsHint: 'Qidiruv so‘zini yoki filtrni o‘zgartirib ko‘ring.',
-  noEquipmentHint: 'Birinchi qurilmangizni qo‘shing. Qolganini Xolt tartibga soladi.',
+  noEquipmentHint: 'Birinchi qurilmangizni qo‘shing. Qolganini Ustaxona tartibga soladi.',
   clearFilters: 'Filtrlarni tozalash',
   newest: 'Avval yangilari',
   oldest: 'Avval eskilari',
@@ -190,8 +193,7 @@ export const words: Record<string, string> = {
   newOrganization: 'Yangi tashkilot sifatida saqlanadi',
   selectOrganization: 'Tashkilotni tanlang',
   noOrganizations: 'Tashkilotlar hali yo‘q',
-  organizationAutoHint:
-    'Birinchi buyurtmada tashkilot nomini kiriting — u shu yerda paydo bo‘ladi.',
+  organizationAutoHint: 'Birinchi buyurtmada tashkilot nomini kiriting. U shu yerda paydo bo‘ladi.',
   equipmentSaved: 'Qurilma muvaffaqiyatli qabul qilindi',
   equipmentDeleted: 'Qurilma o‘chirildi',
   delete: 'O‘chirish',
@@ -214,7 +216,7 @@ export const words: Record<string, string> = {
   repairNote: 'Tuzatish izohi',
   repairNoteLabel: 'Nima qilindi?',
   repairNoteHint:
-    'Ixtiyoriy. Bajarilgan ishlarni qisqa yozib qo‘ying — tarixda va qurilma kartasida saqlanadi.',
+    'Ixtiyoriy. Bajarilgan ishlarni qisqacha yozing. Izoh tarixda va qurilma kartasida saqlanadi.',
   repairNotePlaceholder: 'Masalan: ekran moduli almashtirildi, korpus tozalandi…',
   repairNoteEmpty: 'Tuzatish izohi kiritilmagan.',
   updateStatus: 'Holatni yangilash',
@@ -235,7 +237,6 @@ export const words: Record<string, string> = {
   clearSelection: 'Tanlovni tozalash',
   selectDevice: 'Qurilmani tanlash',
   selectPageDevices: 'Sahifadagi qurilmalarni tanlash',
-  bluetoothPrint: 'Bluetooth printer',
   downloadQR: 'QR kodni yuklash',
   publicPage: 'Mijoz sahifasi',
   copyLink: 'Havolani nusxalash',
@@ -299,7 +300,7 @@ export const words: Record<string, string> = {
   deleteWorker: 'Xodimni o‘chirish',
   deleteWorkerTitle: 'Xodim o‘chirilsinmi?',
   deleteWorkerHint:
-    'Xodim hisobi va barcha sessiyalari bazadan butunlay o‘chiriladi. U qabul qilgan buyurtmalarda xodim ismi saqlanib qoladi.',
+    'Xodim hisobi va barcha seanslari bazadan butunlay o‘chiriladi. U qabul qilgan buyurtmalarda xodim ismi saqlanib qoladi.',
   active: 'Faol',
   inactive: 'Nofaol',
   deactivate: 'Faoliyatni to‘xtatish',
@@ -323,13 +324,13 @@ export const words: Record<string, string> = {
   receiptSetting: 'Topshirish rasmi majburiy',
   receiptSettingHint: 'Qurilma egasiga topshirilganda tasdiqlovchi rasm talab qilinadi.',
   security: 'Xavfsizlik',
-  sessionDuration: '6 oylik xavfsiz sessiya',
+  sessionDuration: '6 oylik xavfsiz seans',
   sessionHint:
-    'Sessiyalar httpOnly cookie orqali himoyalangan. Chiqish sessiyani darhol bekor qiladi.',
-  installApp: 'Xolt doim yoningizda',
+    'Seanslar HttpOnly cookie orqali himoyalangan. Tizimdan chiqish seansni darhol tugatadi.',
+  installApp: 'Ustaxona doim yoningizda',
   installHint: 'Ilovani bosh ekranga o‘rnating. Bir bosishda ishga kirishing.',
   install: 'Ilovani o‘rnatish',
-  installManual: 'Brauzer menyusidan “Bosh ekranga qo‘shish” ni tanlang.',
+  installManual: 'Brauzer menyusidan “Bosh ekranga qo‘shish” bandini tanlang.',
   dataNotice: 'Ma’lumotlaringiz himoyada',
   dataNoticeHint:
     'Har bir ish maydoni alohida. Buyurtmalar va tarix faqat sizning jamoangizga ko‘rinadi.',
@@ -348,13 +349,17 @@ export const words: Record<string, string> = {
   loading: 'Yuklanmoqda…',
   retry: 'Qayta urinish',
   error: 'Xatolik yuz berdi',
+  errorDescription: 'Sahifani yuklab bo‘lmadi. Qayta urinib ko‘ring.',
+  notFoundTitle: 'Bu sahifa topilmadi.',
+  notFoundHint: 'QR kodni tekshiring yoki ish maydoningizga qayting.',
+  returnWorkspace: 'Ish maydoniga qaytish',
   back: 'Orqaga',
   close: 'Yopish',
   loginTitle: 'Ishingizga xush kelibsiz.',
   loginSubtitle: 'Servis markazingizni boshqarish uchun tizimga kiring.',
   login: 'Tizimga kirish',
   loginTagline: 'Tartibli servis. Xotirjam mijoz.',
-  loginDescription: 'Har bir qurilma, har bir buyurtma, har bir jarayon — nazorat ostida.',
+  loginDescription: 'Har bir qurilma, buyurtma va jarayon nazorat ostida.',
   remember: '6 oy davomida tizimda qolish',
   demoCredentials: 'Demo kirish',
   demoDataNote: 'Bu namoyish muhiti. O‘zgarishlar faqat demo ma’lumotlarga ta’sir qiladi.',
@@ -364,7 +369,7 @@ export const words: Record<string, string> = {
   publicReady: 'Yaxshi xabar! Qurilmangiz olib ketishga tayyor.',
   publicReturned: 'Qurilmangiz egasiga topshirildi. Ishonchingiz uchun rahmat!',
   staffLogin: 'Xodimlar uchun kirish',
-  poweredBy: 'Xolt orqali boshqariladi',
+  poweredBy: 'Ustaxona orqali boshqariladi',
   publicPrivacy: 'Shaxsiy ma’lumotlaringiz bu sahifada ko‘rsatilmaydi.',
   publicAcceptedBy: 'Qurilmani qabul qilgan mutaxassis',
   publicPhotoHint: 'Rasmni kattalashtirib ko‘rish uchun bosing',
@@ -372,44 +377,35 @@ export const words: Record<string, string> = {
   notificationHint: 'Faollik va topshirishga tayyor qurilmalar haqida shu yerda bilib olasiz.',
   exportProgress: 'qurilma tayyorlandi',
   imageFailure: 'Ayrim rasmlarni yuklab bo‘lmadi. Havolalar Excel faylda saqlandi.',
-  printFallback:
-    'Bu qurilma Web Bluetooth LE ni qo‘llamaydi. Tizimning chop etish oynasidan foydalaning.',
-  printerNotConfigured:
-    'Printer GATT sozlamalari kiritilmagan. Sozlamalarda xizmat va xarakteristika UUID larini kiriting.',
-  printerSettings: 'Bluetooth printer (BLE)',
-  printerHint:
-    'UUID larni printer yo‘riqnomasidan oling. Oddiy Bluetooth SPP printerlar Web Bluetooth bilan ishlamaydi.',
-  serviceUuid: 'GATT xizmat UUID',
-  characteristicUuid: 'Yozish xarakteristikasi UUID',
-  savePrinter: 'Printer sozlamalarini saqlash',
+  labelPrintSettings: 'Yorliq chop etish sozlamalari',
   labelOrientation: 'Yorliq yo‘nalishi (58×40 mm)',
   labelOrientationHorizontal: 'Burilmasdan (standart)',
-  labelOrientationVerticalReverse: '90° chapga burilgan — yonbosh chiqsa shu',
-  labelOrientationVertical: '90° o‘ngga burilgan — teskari yonbosh chiqsa',
-  labelOrientationPortrait: '40×58 sahifa — «Книжная» drayver uchun',
-  labelOrientationPortraitReverse: '40×58 sahifa — 180° teskari',
+  labelOrientationVerticalReverse: '90° chapga burilgan (yonboshlab chiqsa)',
+  labelOrientationVertical: '90° o‘ngga burilgan (teskari yonboshlab chiqsa)',
+  labelOrientationPortrait: '40×58 sahifa («Книжная» drayveri uchun)',
+  labelOrientationPortraitReverse: '40×58 sahifa (180° teskari)',
   labelOrientationHint:
-    'Matn 50×30 mm maydonda chop etiladi: yorliq chetidan 4–5 mm bo‘sh joy qoladi, shuning uchun surilishda ham matn kesilmaydi. «Sinov yorlig‘i» ni chop eting: ↑ strelka yorliqning tepasiga qarashi kerak. Yonboshlab chiqsa, yuqoridagi variantlardan birini tanlang.',
+    'Matn 54×36 mm xavfsiz maydonda joylashadi. Sinov yorlig‘ini chop etib, o‘q yo‘nalishini tekshiring. Yonboshlab chiqsa, printer drayveri sozlamalarini tekshiring.',
   labelPrintSize: 'Har bir sahifada bitta QR kod va qurilma ma’lumoti (58×40 mm).',
   printSetupTitle: 'Yorliq to‘g‘ri chiqishi uchun',
   printSetup1:
-    'Drayver (Seagull «Настройка печати» → Параметры страницы): Комплект — 58.0 × 40.0 mm (тип «Фасонные этикетки»), Ориентация — «Книжная» (teskari chiqsa «Книжная 180°»). O‘lchamni zazor bilan yozmang: 58×43 emas, 58×40.',
+    'Seagull drayverining «Настройка печати» → «Параметры страницы» bo‘limida «Комплект» o‘lchamini 58×40 mm, «Ориентация»ni esa «Книжная» qilib belgilang. Zarur bo‘lsa «Книжная 180°»ni tanlang.',
   printSetup2:
-    'O‘sha oynada: Метод — Прямая термопечать, Тип — Этикетки с зазорами, Высота зазора — 3.0 mm. Har dop etishdan keyin printerni o‘chirib-yoqing — XP-365B o‘zi kalibrovka qiladi.',
+    'O‘sha oynada «Метод» uchun «Прямая термопечать», «Тип» uchun «Этикетки с зазорами»ni tanlang. «Высота зазора»ni 3.0 mm qilib belgilang. Kerak bo‘lsa, printerni qayta yoqing. XP-365B yoqilganda kalibrlanadi.',
   printSetup3:
-    'Muhim: Chrome 58×40 kabi kichik yorliqlarni o‘zi 90° buradi. Chrome’da Ctrl+Shift+P («Печатать, используя системный диалог») yoki yorliqni Edge / Adobe Acrobat Reader orqali «Фактический размер» bilan chop eting.',
+    'Chrome kichik yorliqni avtomatik burishi mumkin. Ctrl+Shift+P orqali tizimning chop etish oynasini oching yoki yorliqni Edge yoxud Adobe Acrobat Reader orqali haqiqiy o‘lchamda chop eting.',
   printSetup4:
-    'Natijani tez tekshirish: quyidagi «Sinov yorlig‘ini chop etish» tugmasini bosing — bitta yorliqda ramka va o‘lcham chiqishi kerak. Yonboshlab chiqsa, pastdagi «Yorliq yo‘nalishi» ni almashtiring.',
+    'Natijani tekshirish uchun sinov yorlig‘ini chop eting. Bitta yorliqda ramka va o‘lcham ko‘rinishi kerak. Yonboshlab chiqsa, drayver va brauzer sozlamalarini tekshiring.',
   printSetupMore: 'Batafsil qo‘llanma: docs/XPRINTER-365B-SOZLASH.md',
-  printTest: 'Sinov yorlig‘ini chop etish (50×30)',
+  printTest: 'Sinov yorlig‘ini chop etish (58×40 mm)',
   printTestDone: 'Sinov yorlig‘i chop etish oynasiga yuborildi',
-  labelOrientationUpsideDown: '180° teskari (upSideDown chiqsa)',
-  calibrationAsk: 'Yorliq printerdan qanday chiqdi? ↑ strelka qayerga qaradi?',
+  labelOrientationUpsideDown: '180° teskari',
+  calibrationAsk: 'Yorliq printerdan qanday chiqdi? ↑ o‘q qayerga qaradi?',
   calibrateUpright: 'Tik chiqdi ✓',
-  calibrateLeft: '← Chapga yotdi (strelka chapga)',
-  calibrateRight: 'Yotdi → (strelka o‘ngga)',
-  calibrateFlip: 'Teskari chiqdi (strelka pastga)',
-  calibrationSaved: 'Yo‘nalish saqlandi — endi yorliq tik chiqadi',
+  calibrateLeft: '← Chapga burildi',
+  calibrateRight: 'O‘ngga burildi →',
+  calibrateFlip: 'Teskari chiqdi (o‘q pastga)',
+  calibrationSaved: 'Yo‘nalish tanlandi. Natijani sinov yorlig‘i bilan tekshiring.',
   currentOrientation: 'Joriy yo‘nalish',
   repairedDate: 'Tuzatilgan sana',
   returnedDate: 'Topshirilgan sana',
@@ -423,7 +419,7 @@ export const words: Record<string, string> = {
   historyRepairingDesc: 'Qurilma qabul qilingan, ustalar ish olib bormoqda.',
   repairDuration: 'Ta’mirlash muddati',
   totalDuration: 'Umumiy muddat',
-  lessThanMinute: '1 daq. dan kam',
+  lessThanMinute: '1 daqiqadan kam',
   minutesShort: 'daq.',
   hoursShort: 'soat',
   daysShort: 'kun',
@@ -448,6 +444,10 @@ const overrides: Record<string, string> = {
   exportExcel: 'Excelга экспорт',
   scanQR: 'QR сканерлаш',
   qrScanner: 'QR сканер',
+  analyticsEyebrow: 'USTAXONA ТАҲЛИЛИ',
+  livePreviewHint: 'Бу кўриниш жадваллар, тарих, профиль, мижоз саҳифаси ва экспортда қўлланади.',
+  noResultsHint: 'Қидирув сўзини ёки фильтрни ўзгартириб кўринг.',
+  clearFilters: 'Фильтрларни тозалаш',
   repairedCheck: 'Тузатилди',
   returnedCheck: 'Эгасига топширилди',
   equipmentName: 'Қурилма номи',
@@ -457,6 +457,11 @@ const overrides: Record<string, string> = {
   exporting: 'Ҳисобот тайёрланмоқда…',
   downloadExcel: 'Excel файлни юклаш',
 };
+// Product names, file formats, model numbers and keyboard shortcuts must stay
+// legible in both scripts rather than being transliterated letter by letter.
+const LATIN_TERMS =
+  /(docs\/XPRINTER-365B-SOZLASH\.md|XP-365B|UXA\d+|A\d+|(?:Ustaxona|USTAXONA|Samsung|Galaxy|Excel|Chrome|Edge|Adobe|Acrobat|Reader|Seagull)(?:[‘’'](?=[a-z]))?|\b(?:UTC|QR|ID|JPEG|PNG|WebP|HEIC|MB|mm|AM|PM|Ctrl|Shift|P|HttpOnly|cookie)\b)/g;
+
 export function toCyrillic(text: string) {
   const patterns: [RegExp, string][] = [
     [/o[‘’'ʻʼ`]/gi, 'ў'],
@@ -468,10 +473,6 @@ export function toCyrillic(text: string) {
     [/ya/gi, 'я'],
     [/ye/gi, 'е'],
   ];
-  let s = text;
-  for (const [pattern, char] of patterns)
-    s = s.replace(pattern, (m) => (m[0] === m[0].toUpperCase() ? char.toUpperCase() : char));
-  s = s.replace(/(^|[\s(])e/gi, (_, prefix: string) => prefix + 'э');
   const map: Record<string, string> = {
     a: 'а',
     b: 'б',
@@ -499,11 +500,26 @@ export function toCyrillic(text: string) {
     z: 'з',
     w: 'в',
   };
-  return s.replace(/[a-z‘’']/gi, (c) => {
-    if (/[‘’']/.test(c)) return 'ъ';
-    const out = map[c.toLowerCase()] ?? c;
-    return c === c.toUpperCase() ? out.toUpperCase() : out;
-  });
+  return text
+    .split(LATIN_TERMS)
+    .map((part, index) => {
+      if (index % 2 === 1) return part.replace(/[‘’']$/, '');
+      let result = part;
+      for (const [pattern, char] of patterns)
+        result = result.replace(pattern, (match) =>
+          match[0] === match[0].toUpperCase() ? char.toUpperCase() : char,
+        );
+      result = result.replace(
+        /(^|[\s(“«])e/gi,
+        (match, prefix: string) => prefix + (match.endsWith('E') ? 'Э' : 'э'),
+      );
+      return result.replace(/[a-z‘’']/gi, (char) => {
+        if (/[‘’']/.test(char)) return 'ъ';
+        const translated = map[char.toLowerCase()] ?? char;
+        return char === char.toUpperCase() ? translated.toUpperCase() : translated;
+      });
+    })
+    .join('');
 }
 export function translate(locale: Locale, key: string) {
   const word = words[key] ?? key;

@@ -32,7 +32,7 @@ for (const viewport of [
       await page.getByTestId('date-format').evaluate((el) => getComputedStyle(el).minHeight),
     ).toBe('46px');
 
-    // All four tabs remain accessible at a large text size, including on 360px screens.
+    // All three tabs remain accessible at a large text size, including on 360px screens.
     await page.getByTestId('text-size-large').click();
     await expect(page.locator('html')).toHaveAttribute('data-text-size', 'large');
     for (const tab of await page.getByRole('tab').all()) {
@@ -85,8 +85,16 @@ for (const viewport of [
       'true',
     );
     expect(
-      await page.locator('.settings-panel').evaluate((el) => getComputedStyle(el).borderRadius),
+      await page
+        .locator('.settings-panel')
+        .first()
+        .evaluate((el) => getComputedStyle(el).borderRadius),
     ).toBe('13px');
+    await expect(page.getByTestId('label-orientation')).toBeVisible();
+    await expect(page.getByTestId('print-label-test')).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+      true,
+    );
     expect(failedStyles, 'Stylesheets must load on a cold page').toEqual([]);
     expect(errors, 'No runtime/hydration errors').toEqual([]);
   });

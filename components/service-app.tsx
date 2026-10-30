@@ -144,7 +144,7 @@ export default function ServiceApp({ initialData }: { initialData: Bootstrap }) 
         <div className="sidebar-logo">
           <a
             href="/"
-            aria-label="Xolt"
+            aria-label="Ustaxona"
             onClick={(e) => {
               e.preventDefault();
               navigate('overview');
@@ -200,7 +200,7 @@ export default function ServiceApp({ initialData }: { initialData: Bootstrap }) 
           <div className="help-card">
             <div className="help-card-top">
               <Sparkles size={13} />
-              <span>XOLT WORKSPACE</span>
+              <span>USTAXONA</span>
             </div>
             <QrCode size={100} className="help-card-art" />
             <h3>{t('supportTitle')}</h3>
@@ -221,7 +221,7 @@ export default function ServiceApp({ initialData }: { initialData: Bootstrap }) 
           <div className="sidebar-demo">
             <span>
               <i />
-              {data.demo ? t('demo') : 'Xolt Workspace'}
+              {data.demo ? t('demo') : 'Ustaxona'}
             </span>
             <span>v1.4</span>
           </div>
@@ -472,7 +472,7 @@ export default function ServiceApp({ initialData }: { initialData: Bootstrap }) 
                 <div>
                   <span className="eyebrow">
                     <ShieldCheck size={12} />
-                    XOLT ANALYTICS
+                    {t('analyticsEyebrow')}
                   </span>
                   <h2>{t('exportTitle')}</h2>
                   <p>{t('exportSubtitle')}</p>
@@ -518,7 +518,7 @@ export default function ServiceApp({ initialData }: { initialData: Bootstrap }) 
           )}
           <footer className="footer">
             <span>
-              © {new Date().getFullYear()} Xolt. {t('poweredBy')}
+              © {new Date().getFullYear()} Ustaxona. {t('poweredBy')}
               <Heart size={10} className="footer-heart" />
             </span>
             <span>

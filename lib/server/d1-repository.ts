@@ -29,12 +29,12 @@ import { ACTIVITY_WINDOW_MS, creationDateRange } from '@/lib/date-range';
 // which is a single implicit transaction and rolls back as a unit. Anything the
 // previous PostgreSQL schema guaranteed with trigger functions (append-only
 // history, last active administrator, handover photo, data revision) is still
-// enforced in SQL — see db/d1/migrations/0001_init.sql.
+// enforced in SQL - see db/d1/migrations/0001_init.sql.
 //
 // Free-plan constraints that shaped the code:
-//   * 50 queries per Worker invocation — every method here stays far below.
-//   * 100 bound parameters per statement — inserts bind at most 18.
-//   * 10 ms CPU per request — no per-row JavaScript loops over result sets.
+//   * 50 queries per Worker invocation - every method here stays far below.
+//   * 100 bound parameters per statement - inserts bind at most 18.
+//   * 10 ms CPU per request - no per-row JavaScript loops over result sets.
 
 const iso = () => new Date().toISOString();
 const logCutoff = () => new Date(Date.now() - ACTIVITY_WINDOW_MS).toISOString();

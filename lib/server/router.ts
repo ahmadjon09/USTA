@@ -258,8 +258,8 @@ async function dispatch(request: Request, repo: Repository): Promise<Response> {
     assert(mime, 415, 'Faqat JPEG, PNG yoki WebP rasm tanlang');
     const id = crypto.randomUUID();
     // R2 is tried first, then imgbb (when a key exists), then the D1 row. The
-    // chain only fails when all three refuse, so an imgbb outage — or a
-    // deployment without IMGBB_API_KEY — no longer blocks device registration.
+    // chain only fails when all three refuse, so an imgbb outage - or a
+    // deployment without IMGBB_API_KEY - no longer blocks device registration.
     const stored = await storeImage({ id, workspaceId: wid, bytes: image, mime, kind });
     const upload: Upload = {
       id,

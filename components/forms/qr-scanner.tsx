@@ -93,7 +93,7 @@ export function QRScanner({ onFound }: { onFound: (id: string) => void }) {
             const codes = await detector.detect(video.current);
             value = codes[0]?.rawValue ?? '';
           } catch {
-            /* frame not decodable yet — try the next one */
+            /* frame not decodable yet - try the next one */
           }
           if (stopped.current) return;
           if (!value) failedCode.current = '';
@@ -105,7 +105,7 @@ export function QRScanner({ onFound }: { onFound: (id: string) => void }) {
               // The old loop swallowed resolve errors in the same catch as
               // detect errors, so scanning a code appeared to do nothing:
               // no error, no result, endless "scanning". Show the error,
-              // then keep scanning — a different code can still succeed.
+              // then keep scanning - a different code can still succeed.
               failedCode.current = value;
               setError(errorMessage(e));
             }

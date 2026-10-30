@@ -1,4 +1,4 @@
-# Xolt — implementation reference
+# Ustaxona: implementation reference
 
 The complete configurations, D1 (SQLite) DDL, and core code requested in the brief. These are separate source files, not a single file to paste into an application. See [README.md](README.md) for the running app, demo, tested workflows, and limitations, and [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) before deployment. The data layer is Cloudflare D1 + KV only: no PostgreSQL, no Hyperdrive, no Redis/Upstash.
 
@@ -28,7 +28,7 @@ Production credentials, real resource IDs, domain setup, and printer hardware ar
 > **1.5 changes to the reference below.** The excerpts in this document are the
 > 1.2/1.3 baseline; the source is authoritative. 1.5 changed:
 >
-> - `lib/server/image-store.ts` (new): one upload pipeline — R2
+> - `lib/server/image-store.ts` (new): one upload pipeline - R2
 >   (`UPLOADS` binding, key `uploads/<workspace>/<id>`) → imgbb → D1 row, plus
 >   `readUploadImage()` for the serving side. A single failing backend no longer
 >   aborts the upload.
@@ -56,7 +56,7 @@ app/                         Next.js App Router, dynamic server bootstrap
   login/                     phone + password
   q/[token]/                 public QR status, staff redirect
 components/                  responsive views, URL dialogs, forms
-lib/client/                  image optimization, Excel, BLE/ESC-POS
+lib/client/                  image optimization, Excel, browser printing
 lib/server/                  auth, scoped repositories, APIs, caching
 public/                      manifest, icons, headers, service worker
 middleware.ts                nonce CSP, dynamic-response cache controls
@@ -172,7 +172,7 @@ const config: NextConfig = {
         headers: [
           { key: 'X-Content-Type-Options', value: 'nosniff' },
           { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
-          { key: 'Permissions-Policy', value: 'camera=(self), bluetooth=(self), geolocation=()' },
+          { key: 'Permissions-Policy', value: 'camera=(self), geolocation=()' },
         ],
       },
       {
@@ -212,8 +212,8 @@ export default config;
 ```json
 {
   "id": "/",
-  "name": "Xolt — Servis markazi",
-  "short_name": "Xolt",
+  "name": "Ustaxona",
+  "short_name": "Ustaxona",
   "description": "Qabul qiling. Tuzating. Topshiring. Servis jarayonlari nazorat ostida.",
   "lang": "uz",
   "dir": "ltr",
@@ -225,10 +225,20 @@ export default config;
   "theme_color": "#f7f8f5",
   "categories": ["business", "productivity"],
   "icons": [
-    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
-    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
     {
-      "src": "/icons/maskable-512.png",
+      "src": "/icons/icon-192.png?v=ustaxona",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-512.png?v=ustaxona",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/maskable-512.png?v=ustaxona",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"
@@ -238,12 +248,12 @@ export default config;
     {
       "name": "Qurilma qo‘shish",
       "url": "/?modal=add",
-      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }]
+      "icons": [{ "src": "/icons/icon-192.png?v=ustaxona", "sizes": "192x192" }]
     },
     {
       "name": "QR skanerlash",
       "url": "/?modal=scan",
-      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }]
+      "icons": [{ "src": "/icons/icon-192.png?v=ustaxona", "sizes": "192x192" }]
     }
   ]
 }
@@ -254,14 +264,18 @@ export default config;
 ```js
 /* Private-by-design: never cache authenticated HTML, RSC, API responses, photos,
    customer data, or mutations. Offline mode is a static, non-sensitive shell. */
-const VERSION = 'xolt-static-v2';
+const VERSION = 'ustaxona-static-v3';
+const OFFLINE = '/offline.html?v=ustaxona';
 const CORE = [
-  '/offline.html',
-  '/manifest.json',
-  '/icons/icon-192.png',
-  '/icons/icon-512.png',
-  '/icons/icon.svg',
+  OFFLINE,
+  '/manifest.json?v=ustaxona',
+  '/icons/icon-192.png?v=ustaxona',
+  '/icons/icon-512.png?v=ustaxona',
+  '/icons/maskable-512.png?v=ustaxona',
+  '/icons/apple-touch-icon.png?v=ustaxona',
+  '/icons/icon.svg?v=ustaxona',
 ];
+const CORE_PATHS = new Set(CORE.map((path) => new URL(path, self.location.origin).pathname));
 self.addEventListener('install', (event) =>
   event.waitUntil(
     caches
@@ -277,7 +291,11 @@ self.addEventListener('activate', (event) =>
       .then((keys) =>
         Promise.all(
           keys
-            .filter((k) => (k.startsWith('xolt-') || k.startsWith('ustax-')) && k !== VERSION)
+            .filter(
+              (k) =>
+                (k.startsWith('ustaxona-') || k.startsWith('xolt-') || k.startsWith('ustax-')) &&
+                k !== VERSION,
+            )
             .map((k) => caches.delete(k)),
         ),
       )
@@ -289,10 +307,10 @@ self.addEventListener('fetch', (event) => {
     url = new URL(request.url);
   if (request.method !== 'GET' || url.origin !== self.location.origin) return;
   if (request.mode === 'navigate') {
-    event.respondWith(fetch(request).catch(() => caches.match('/offline.html')));
+    event.respondWith(fetch(request).catch(() => caches.match(OFFLINE)));
     return;
   }
-  const safe = url.pathname.startsWith('/_next/static/') || CORE.includes(url.pathname);
+  const safe = url.pathname.startsWith('/_next/static/') || CORE_PATHS.has(url.pathname);
   if (!safe) return;
   event.respondWith(
     caches.open(VERSION).then(async (cache) => {
@@ -307,7 +325,10 @@ self.addEventListener('fetch', (event) => {
             const keys = await cache.keys();
             if (keys.length > 100)
               await cache.delete(
-                keys.find((k) => !CORE.includes(new URL(k.url).pathname)) || keys[0],
+                keys.find((k) => {
+                  const cachedUrl = new URL(k.url);
+                  return !CORE.includes(cachedUrl.pathname + cachedUrl.search);
+                }) || keys[0],
               );
           })(),
         );
@@ -422,7 +443,7 @@ Design notes that differ from a PostgreSQL schema:
 
 ## 4. Core components & code snippets
 
-The following are the complete core modules. QR generation, Cropper, camera fallback, and Excel code are lazy loaded. BLE is model-specific and cannot support Classic SPP/iOS by pretending all printers share a GATT UUID. See the deployment guide for physical-printer acceptance testing and the browser print fallback.
+The following snippets illustrate core modules; the repository files are the source of truth. QR generation, Cropper, camera fallback, and Excel code are lazy loaded. See the deployment guide for browser-print setup and physical-printer acceptance testing.
 
 ### `components/forms/organization-input.tsx`
 
@@ -582,25 +603,18 @@ export function OrganizationInput({
 ```tsx
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import { Printer, Bluetooth, Download, ExternalLink, Copy, ShieldCheck } from 'lucide-react';
-import type { Equipment } from '@/lib/types';
+import { Printer, Download, ExternalLink, Copy, ShieldCheck } from 'lucide-react';
+import type { Equipment, Workspace } from '@/lib/types';
 import { useI18n, useToast } from './providers';
 import { Button } from './ui/primitives';
-import {
-  buildLabel,
-  printBluetooth,
-  printBrowserLabel,
-  type PrinterProfile,
-} from '@/lib/client/print';
-import { errorMessage } from '@/lib/client/api';
-import { readLocal } from '@/lib/client/storage';
+import { printBrowserLabel } from '@/lib/client/print';
 import { copyText } from '@/lib/client/clipboard';
-export function QRLabel({ record }: { record: Equipment }) {
+import { formatPhone } from '@/lib/utils';
+export function QRLabel({ record, workspace }: { record: Equipment; workspace?: Workspace }) {
   const { t } = useI18n();
   const toast = useToast();
   const canvas = useRef<HTMLCanvasElement>(null);
   const [url, setUrl] = useState(''),
-    [busy, setBusy] = useState(false),
     [ready, setReady] = useState(false);
   useEffect(() => {
     let cancelled = false;
@@ -623,28 +637,11 @@ export function QRLabel({ record }: { record: Equipment }) {
       cancelled = true;
     };
   }, [record.publicToken]);
-  const bluetooth = async () => {
-    if (!canvas.current) return;
-    try {
-      const saved = readLocal('xolt-printer') ?? readLocal('ustax-printer');
-      if (!saved) throw new Error(t('printerNotConfigured'));
-      const profile = JSON.parse(saved) as PrinterProfile;
-      setBusy(true);
-      await printBluetooth(
-        profile,
-        buildLabel(record.orderNumber, record.shortId, url, canvas.current, profile.qrMode),
-      );
-    } catch (error) {
-      if ((error as Error).name !== 'NotFoundError') toast(errorMessage(error), true);
-    } finally {
-      setBusy(false);
-    }
-  };
   const download = () => {
     if (!canvas.current) return;
     const a = document.createElement('a');
     a.href = canvas.current.toDataURL('image/png');
-    a.download = `xolt-${record.orderNumber}-qr.png`;
+    a.download = `ustaxona-${record.orderNumber}-qr.png`;
     a.click();
   };
   return (
@@ -654,7 +651,19 @@ export function QRLabel({ record }: { record: Equipment }) {
           <canvas ref={canvas} />
         </div>
         <div>
-          <span className="eyebrow">{t('qrLabel')}</span>
+          <div className="qr-brand-badge">
+            {workspace?.logoUrl && (
+              <img
+                src={workspace.logoUrl}
+                alt={workspace.name}
+                className="qr-brand-logo"
+                data-testid="qr-brand-logo"
+              />
+            )}
+            <span className="eyebrow" data-testid="qr-brand-name">
+              {workspace?.name || t('qrLabel')}
+            </span>
+          </div>
           <h3>#{record.orderNumber}</h3>
           <p>{t('qrHint')}</p>
           <div className="qr-small-actions">
@@ -673,16 +682,24 @@ export function QRLabel({ record }: { record: Equipment }) {
         <Button
           variant="secondary"
           onClick={() =>
-            canvas.current && printBrowserLabel(canvas.current, record.orderNumber, record.shortId)
+            canvas.current &&
+            printBrowserLabel(
+              canvas.current,
+              record.orderNumber,
+              record.shortId,
+              workspace?.name,
+              workspace?.logoUrl,
+              {
+                name: record.name,
+                ownerName: record.ownerName,
+                phone: formatPhone(record.phone),
+              },
+            )
           }
           disabled={!ready}
         >
           <Printer size={15} />
           {t('print')}
-        </Button>
-        <Button variant="secondary" loading={busy} disabled={!ready} onClick={bluetooth}>
-          <Bluetooth size={15} />
-          {t('bluetoothPrint')}
         </Button>
         <button
           className="icon-button copy-link"
@@ -710,160 +727,7 @@ export function QRLabel({ record }: { record: Equipment }) {
 
 ### `lib/client/print.ts` (+ `app/print.css`)
 
-```ts
-// Web Bluetooth only supports BLE GATT, not Bluetooth Classic/SPP or iOS Safari.
-// UUIDs/command support are model-specific; obtain them from the printer vendor.
-export interface PrinterProfile {
-  serviceUuid: string;
-  characteristicUuid: string;
-  chunkSize?: number;
-  qrMode?: 'native' | 'raster';
-}
-interface GattCharacteristic {
-  properties: { writeWithoutResponse?: boolean; write?: boolean };
-  writeValueWithoutResponse?: (data: BufferSource) => Promise<void>;
-  writeValueWithResponse?: (data: BufferSource) => Promise<void>;
-  writeValue?: (data: BufferSource) => Promise<void>;
-}
-interface BluetoothDevice {
-  gatt?: {
-    connect: () => Promise<{
-      getPrimaryService: (
-        uuid: string,
-      ) => Promise<{ getCharacteristic: (uuid: string) => Promise<GattCharacteristic> }>;
-    }>;
-    disconnect: () => void;
-  };
-}
-interface BluetoothNavigator {
-  requestDevice: (options: {
-    filters: { services: string[] }[];
-    optionalServices: string[];
-  }) => Promise<BluetoothDevice>;
-}
-const encode = (s: string) => new TextEncoder().encode(s);
-function concat(parts: Uint8Array[]) {
-  const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
-  let i = 0;
-  for (const p of parts) {
-    out.set(p, i);
-    i += p.length;
-  }
-  return out;
-}
-export function escPosQr(url: string): Uint8Array {
-  const data = encode(url);
-  if (data.length > 2000) throw new Error('QR URL too long');
-  const n = data.length + 3;
-  return concat([
-    new Uint8Array([29, 40, 107, 4, 0, 49, 65, 50, 0]),
-    new Uint8Array([29, 40, 107, 3, 0, 49, 67, 4]),
-    new Uint8Array([29, 40, 107, 3, 0, 49, 69, 49]),
-    new Uint8Array([29, 40, 107, n & 255, n >> 8, 49, 80, 48]),
-    data,
-    new Uint8Array([29, 40, 107, 3, 0, 49, 81, 48]),
-  ]);
-}
-export function escPosRaster(canvas: HTMLCanvasElement): Uint8Array {
-  const ctx = canvas.getContext('2d');
-  if (!ctx) throw new Error('Canvas unavailable');
-  const w = Math.ceil(canvas.width / 8),
-    h = canvas.height;
-  const pixels = ctx.getImageData(0, 0, canvas.width, h).data;
-  const data = new Uint8Array(w * h);
-  for (let y = 0; y < h; y++)
-    for (let x = 0; x < canvas.width; x++) {
-      const i = (y * canvas.width + x) * 4;
-      if (pixels[i] + pixels[i + 1] + pixels[i + 2] < 384) data[y * w + (x >> 3)] |= 128 >> x % 8;
-    }
-  return concat([new Uint8Array([29, 118, 48, 0, w & 255, w >> 8, h & 255, h >> 8]), data]);
-}
-export function buildLabel(
-  orderNumber: string,
-  shortId: string,
-  url: string,
-  canvas?: HTMLCanvasElement,
-  mode: 'native' | 'raster' = 'native',
-) {
-  // Only ASCII on the printer: Uzbek characters require a model-specific code page.
-  if (!/^\d+$/.test(orderNumber) || !/^[A-Z0-9]+$/.test(shortId)) throw new Error('Invalid label');
-  return concat([
-    new Uint8Array([27, 64, 27, 97, 1, 27, 69, 1]),
-    encode('XOLT SERVICE\n'),
-    new Uint8Array([27, 69, 0]),
-    encode(`Order #${orderNumber}\n`),
-    mode === 'raster' && canvas ? escPosRaster(canvas) : escPosQr(url),
-    encode(`\n${shortId}\n\n\n`),
-  ]);
-}
-export async function printBluetooth(profile: PrinterProfile, data: Uint8Array) {
-  const bluetooth = (navigator as Navigator & { bluetooth?: BluetoothNavigator }).bluetooth;
-  if (!bluetooth) throw new Error('Web Bluetooth LE mavjud emas. Brauzer orqali chop eting.');
-  const valid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-  if (!valid.test(profile.serviceUuid) || !valid.test(profile.characteristicUuid))
-    throw new Error('Printer GATT UUID sozlamalarini tekshiring.');
-  const device = await bluetooth.requestDevice({
-    filters: [{ services: [profile.serviceUuid] }],
-    optionalServices: [profile.serviceUuid],
-  });
-  try {
-    if (!device.gatt) throw new Error('GATT mavjud emas');
-    const server = await device.gatt.connect(),
-      service = await server.getPrimaryService(profile.serviceUuid),
-      characteristic = await service.getCharacteristic(profile.characteristicUuid);
-    const chunk = Math.max(1, Math.min(180, profile.chunkSize ?? 20));
-    for (let i = 0; i < data.length; i += chunk) {
-      const part = data.slice(i, i + chunk);
-      if (
-        characteristic.properties.writeWithoutResponse &&
-        characteristic.writeValueWithoutResponse
-      )
-        await characteristic.writeValueWithoutResponse(part);
-      else if (characteristic.writeValueWithResponse)
-        await characteristic.writeValueWithResponse(part);
-      else if (characteristic.writeValue) await characteristic.writeValue(part);
-      else throw new Error('Characteristic is not writable');
-      await new Promise((r) => setTimeout(r, 8));
-    }
-  } finally {
-    device.gatt?.disconnect();
-  }
-}
-export type LabelOrientation = 'horizontal' | 'vertical' | 'vertical-reverse';
-export function readLabelOrientation(): LabelOrientation {
-  // Per-device setting; defaults to 'horizontal' (nothing rotated).
-}
-
-// Both entry points build the same 58 × 40 mm card: brand + order number,
-// body (info + QR), scan hint. The card is absolutely positioned inside a
-// fixed-height page box, so it can never paginate onto the next sticker.
-function buildLabelCard(content: LabelCardContent, images: HTMLImageElement[]) {
-  /* textContent only — never innerHTML, labels come from user input */
-}
-
-/** One sticker: `@page { size: 58mm 40mm }`, auto-centered. */
-export async function printBrowserLabel(canvas, orderNumber, shortId, workspaceName, logoUrl, details) {
-  document.getElementById('thermal-print-root')?.remove();
-  const root = document.createElement('div');
-  root.id = 'thermal-print-root';
-  root.className = 'print-label-page';
-  const images: HTMLImageElement[] = [];
-  root.append(buildLabelCard({ orderNumber, shortId, qrSrc: canvas.toDataURL('image/png'), /* … */ }, images));
-  await finishPrint(root, 'thermal-print-root', images);
-}
-
-/** Batch: one identical 58 × 40 mm page per selected device. */
-export async function printBrowserLabelSheet(items: LabelSheetItem[], text: LabelSheetText) {
-  const root = document.createElement('div');
-  root.id = 'label-print-root';
-  for (const item of items) {
-    const page = document.createElement('div');
-    page.className = 'print-label-page'; // break-after: page in print CSS
-    page.append(buildLabelCard({ ...item, qrSrc: await qr.toDataURL(item.publicUrl) }, images));
-    root.append(page);
-  }
-}
-```
+Single labels, batch labels, and the calibration sticker use the browser/system print dialog. The first two share one card builder; each 58 × 40 mm page has a 54 × 36 mm content area. Label orientation and the test sticker are available under **Sozlamalar → Servis markazi** to every staff member. See the source files for the complete implementation.
 
 ### `components/url-modal.tsx`
 
@@ -1117,7 +981,7 @@ export default function AvatarCropper({
 
 ### Device-local display settings (1.1)
 
-Settings now has Appearance, Workspace, Printer and Security tabs. All staff can adjust local display preferences; workspace changes remain admin-only. See [docs/YANGILANISH.md](docs/YANGILANISH.md) for the complete Uzbek guide and the authenticated external-preview testing boundary. `components/settings-view.tsx` contains the live controls and preview; every date consumer uses the shared provider formatters. `lib/client/storage.ts` safely degrades to tab memory when persistence is denied.
+Settings has Appearance, Workspace and Security tabs. All staff can adjust local display and label-printing preferences; workspace changes remain admin-only. See [docs/YANGILANISH.md](docs/YANGILANISH.md) for the complete Uzbek guide and the authenticated external-preview testing boundary. `components/settings-view.tsx` contains the live controls and preview; every date consumer uses the shared provider formatters. `lib/client/storage.ts` safely degrades to tab memory when persistence is denied.
 
 ### `lib/display-preferences.ts`
 

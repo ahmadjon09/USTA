@@ -143,20 +143,9 @@ export function Brand({ compact = false }: { compact?: boolean }) {
   return (
     <span className={cn('brand', compact && 'brand-compact')}>
       <span className="brand-mark">
-        <svg width="23" height="23" viewBox="0 0 24 24" fill="none">
-          <path
-            d="M6 6l12 12M18 6L6 18"
-            stroke="currentColor"
-            strokeWidth="3.8"
-            strokeLinecap="round"
-          />
-        </svg>
+        <img src="/icons/icon.svg?v=ustaxona" alt="" aria-hidden="true" />
       </span>
-      {!compact && (
-        <span>
-          xolt<span className="brand-dot">.</span>
-        </span>
-      )}
+      <span className={compact ? 'sr-only' : undefined}>Ustaxona</span>
     </span>
   );
 }

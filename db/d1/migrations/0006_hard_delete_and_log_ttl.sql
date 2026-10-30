@@ -1,4 +1,4 @@
--- 0006 — permanent (hard) deletion for equipment/workers and 24-hour TTL purge for repair_logs.
+-- 0006 - permanent (hard) deletion for equipment/workers and 24-hour TTL purge for repair_logs.
 --
 -- 1. Keep the creator's display name on equipment so hard-deleting a worker
 --    from `users` never loses the name of the staff member who accepted it.

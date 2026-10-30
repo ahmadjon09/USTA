@@ -1,5 +1,5 @@
 /**
- * XOLT — PRINT MODULE
+ * USTAXONA: PRINT MODULE
  *
  * Browser labels are laid out for one landscape 58 × 40 mm sticker.
  * The content card is capped at 54 × 36 mm, leaving a real 2 mm inset on
@@ -10,247 +10,6 @@
  */
 
 import { readLocal } from './storage';
-
-// ─── ESC/POS + Web Bluetooth ────────────────────────────────────────────────
-
-/** BLE GATT values are printer-model-specific; use the UUIDs from the vendor. */
-export interface PrinterProfile {
-  serviceUuid: string;
-  characteristicUuid: string;
-  chunkSize?: number;
-  qrMode?: 'native' | 'raster';
-}
-
-interface GattCharacteristic {
-  properties: { writeWithoutResponse?: boolean; write?: boolean };
-  writeValueWithoutResponse?: (data: BufferSource) => Promise<void>;
-  writeValueWithResponse?: (data: BufferSource) => Promise<void>;
-  writeValue?: (data: BufferSource) => Promise<void>;
-}
-
-interface BluetoothDevice {
-  gatt?: {
-    connect: () => Promise<{
-      getPrimaryService: (
-        uuid: string,
-      ) => Promise<{ getCharacteristic: (uuid: string) => Promise<GattCharacteristic> }>;
-    }>;
-    disconnect: () => void;
-  };
-}
-
-interface BluetoothNavigator {
-  requestDevice: (options: {
-    filters: { services: string[] }[];
-    optionalServices: string[];
-  }) => Promise<BluetoothDevice>;
-}
-
-const encode = (value: string) => new TextEncoder().encode(value);
-
-function concat(parts: Uint8Array[]): Uint8Array {
-  const out = new Uint8Array(parts.reduce((total, part) => total + part.length, 0));
-  let offset = 0;
-  for (const part of parts) {
-    out.set(part, offset);
-    offset += part.length;
-  }
-  return out;
-}
-
-/** Build the ESC/POS QR command sequence (native QR support varies by model). */
-export function escPosQr(url: string): Uint8Array {
-  const data = encode(url);
-  if (!data.length) throw new Error('QR URL bo‘sh bo‘lishi mumkin emas.');
-  if (data.length > 2000) throw new Error('QR URL too long');
-
-  // pL/pH contain the stored-data length plus the three command bytes.
-  const commandLength = data.length + 3;
-  return concat([
-    // Select QR model 2.
-    new Uint8Array([29, 40, 107, 4, 0, 49, 65, 50, 0]),
-    // Module size: 4 printer dots per QR module.
-    new Uint8Array([29, 40, 107, 3, 0, 49, 67, 4]),
-    // Error correction level M.
-    new Uint8Array([29, 40, 107, 3, 0, 49, 69, 49]),
-    // Store data.
-    new Uint8Array([29, 40, 107, commandLength & 255, (commandLength >> 8) & 255, 49, 80, 48]),
-    data,
-    // Print the stored QR code.
-    new Uint8Array([29, 40, 107, 3, 0, 49, 81, 48]),
-  ]);
-}
-
-/** Convert a canvas to a monochrome ESC/POS raster image. */
-export function escPosRaster(canvas: HTMLCanvasElement): Uint8Array {
-  const context = canvas.getContext('2d', { willReadFrequently: true });
-  if (!context) throw new Error('Canvas unavailable');
-
-  const bytesPerRow = Math.ceil(canvas.width / 8);
-  const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
-  const raster = new Uint8Array(bytesPerRow * canvas.height);
-
-  for (let y = 0; y < canvas.height; y++) {
-    for (let x = 0; x < canvas.width; x++) {
-      const pixel = (y * canvas.width + x) * 4;
-      const alpha = pixels[pixel + 3];
-      const luminance =
-        0.2126 * pixels[pixel] + 0.7152 * pixels[pixel + 1] + 0.0722 * pixels[pixel + 2];
-      // Treat transparent canvas pixels as white so transparent backgrounds do
-      // not turn into a solid black block on thermal paper.
-      if (alpha > 0 && luminance < 160) {
-        raster[y * bytesPerRow + (x >> 3)] |= 128 >> (x & 7);
-      }
-    }
-  }
-
-  return concat([
-    // GS v 0, mode 0, width in bytes, height in dots.
-    new Uint8Array([
-      29,
-      118,
-      48,
-      0,
-      bytesPerRow & 255,
-      (bytesPerRow >> 8) & 255,
-      canvas.height & 255,
-      (canvas.height >> 8) & 255,
-    ]),
-    raster,
-  ]);
-}
-
-function asciiPrinterHeader(name?: string): string {
-  if (!name) return '';
-  const cyrillicMap: Record<string, string> = {
-    а: 'a',
-    б: 'b',
-    в: 'v',
-    г: 'g',
-    д: 'd',
-    е: 'e',
-    ё: 'yo',
-    ж: 'j',
-    з: 'z',
-    и: 'i',
-    й: 'y',
-    к: 'k',
-    л: 'l',
-    м: 'm',
-    н: 'n',
-    о: 'o',
-    п: 'p',
-    р: 'r',
-    с: 's',
-    т: 't',
-    у: 'u',
-    ф: 'f',
-    х: 'x',
-    ц: 'ts',
-    ч: 'ch',
-    ш: 'sh',
-    ъ: "'",
-    ь: '',
-    э: 'e',
-    ю: 'yu',
-    я: 'ya',
-    ў: "o'",
-    қ: 'q',
-    ғ: "g'",
-    ҳ: 'h',
-  };
-
-  const transliterated = name.replace(/[‘’ʻʼ`]/g, "'").replace(/[\u0400-\u04ff]/g, (character) => {
-    const lower = character.toLowerCase();
-    const mapped = cyrillicMap[lower] ?? '';
-    return character === lower ? mapped : mapped.toUpperCase();
-  });
-
-  return transliterated
-    .replace(/[^\x20-\x7e]/g, '')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, 40);
-}
-
-/**
- * Raw ESC/POS text mode. It intentionally uses compact feeds after the QR so
- * the printer does not advance through unnecessary blank lines. The browser
- * print functions below are the ones that use the full horizontal card layout.
- */
-export function buildLabel(
-  orderNumber: string,
-  shortId: string,
-  url: string,
-  canvas?: HTMLCanvasElement,
-  mode: 'native' | 'raster' = 'native',
-  workspaceName?: string,
-): Uint8Array {
-  if (!/^\d+$/.test(orderNumber) || !/^[A-Z0-9]+$/.test(shortId)) {
-    throw new Error('Invalid label');
-  }
-
-  const header = asciiPrinterHeader(workspaceName) || 'XOLT SERVICE';
-  const qr = mode === 'raster' && canvas ? escPosRaster(canvas) : escPosQr(url);
-
-  return concat([
-    new Uint8Array([27, 64, 27, 97, 1, 27, 69, 1]),
-    encode(`${header}\n`),
-    new Uint8Array([27, 69, 0]),
-    encode(`Order #${orderNumber}\n`),
-    qr,
-    // Keep this feed deliberately short; three extra line feeds can advance a
-    // gap-sensing label printer onto the next sticker.
-    encode(`\n${shortId}\n`),
-  ]);
-}
-
-export async function printBluetooth(profile: PrinterProfile, data: Uint8Array): Promise<void> {
-  const bluetooth = (navigator as Navigator & { bluetooth?: BluetoothNavigator }).bluetooth;
-  if (!bluetooth) {
-    throw new Error('Web Bluetooth LE mavjud emas. Brauzer orqali chop eting.');
-  }
-
-  const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-  if (!uuidPattern.test(profile.serviceUuid) || !uuidPattern.test(profile.characteristicUuid)) {
-    throw new Error('Printer GATT UUID sozlamalarini tekshiring.');
-  }
-
-  const device = await bluetooth.requestDevice({
-    filters: [{ services: [profile.serviceUuid] }],
-    optionalServices: [profile.serviceUuid],
-  });
-
-  try {
-    if (!device.gatt) throw new Error('GATT mavjud emas');
-    const server = await device.gatt.connect();
-    const service = await server.getPrimaryService(profile.serviceUuid);
-    const characteristic = await service.getCharacteristic(profile.characteristicUuid);
-    const chunkSize = Math.max(1, Math.min(180, profile.chunkSize ?? 20));
-
-    for (let offset = 0; offset < data.length; offset += chunkSize) {
-      const part = data.slice(offset, offset + chunkSize);
-
-      if (
-        characteristic.properties.writeWithoutResponse &&
-        characteristic.writeValueWithoutResponse
-      ) {
-        await characteristic.writeValueWithoutResponse(part);
-      } else if (characteristic.properties.write && characteristic.writeValueWithResponse) {
-        await characteristic.writeValueWithResponse(part);
-      } else if (characteristic.properties.write && characteristic.writeValue) {
-        await characteristic.writeValue(part);
-      } else {
-        throw new Error('Characteristic is not writable');
-      }
-
-      // A short pause avoids overfilling small BLE printer buffers.
-      await new Promise((resolve) => setTimeout(resolve, 8));
-    }
-  } finally {
-    device.gatt?.disconnect();
-  }
-}
 
 // ─── Fixed browser-print page contract ──────────────────────────────────────
 
@@ -387,7 +146,7 @@ function buildLabelCard(content: LabelCardContent, images: HTMLImageElement[]): 
   }
 
   const heading = document.createElement('h2');
-  heading.textContent = content.workspaceName?.trim() || 'XOLT';
+  heading.textContent = content.workspaceName?.trim() || 'Ustaxona';
   brand.append(heading);
 
   const order = document.createElement('span');
@@ -618,7 +377,7 @@ export async function printLabelTest(orientation: LabelOrientation, label: strin
 
   const note = document.createElement('small');
   note.className = 'print-label-test-note';
-  note.textContent = 'Sinov yorlig‘i · XOLT';
+  note.textContent = 'Sinov yorlig‘i · Ustaxona';
 
   frame.append(arrow, size, mode, ruler, note);
   card.append(frame);

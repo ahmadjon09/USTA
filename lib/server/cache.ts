@@ -6,7 +6,7 @@ import type { Summary } from '@/lib/types';
 // No auth, equipment lists, customer details, public status, or images are cached.
 //
 // Backing store is a Cloudflare KV namespace (`CACHE` binding) instead of an
-// external Redis/Upstash account — one less service and one less bill on the
+// external Redis/Upstash account - one less service and one less bill on the
 // Free plan. KV is eventually consistent, which is fine here: the key contains
 // the workspace data revision, and a miss simply recomputes from D1.
 const TTL_SECONDS = 30;

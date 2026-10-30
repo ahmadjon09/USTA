@@ -66,7 +66,7 @@ export default function PublicStatus({
   return (
     <div className="public-layout">
       <header className="public-top">
-        <a href="/" aria-label="Xolt">
+        <a href="/" aria-label="Ustaxona">
           <Brand />
         </a>
         <button className="language-button" onClick={toggleLocale} aria-label={t('language')}>
@@ -137,7 +137,7 @@ export default function PublicStatus({
                 {done ? <Icon size={11} /> : <Clock3 size={10} />}
               </span>
               <strong>{t(key)}</strong>
-              <small>{date ? displayDate(date, true) : '—'}</small>
+              <small>{date ? displayDate(date, true) : t('pending')}</small>
             </li>
           ))}
         </ol>

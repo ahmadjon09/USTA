@@ -1,5 +1,6 @@
 import type { DeviceKind, Locale } from './types';
 import { DEFAULT_PREFERENCES, type DisplayPreferences } from './display-preferences';
+import { translate } from './i18n';
 export function cn(...classes: (string | undefined | false | null)[]) {
   return classes.filter(Boolean).join(' ');
 }
@@ -25,7 +26,7 @@ export function normalizePhone(input: string) {
 }
 export function formatTime(value: string, preferences: DisplayPreferences = DEFAULT_PREFERENCES) {
   const d = new Date(new Date(value).getTime() + 5 * 3600000);
-  if (Number.isNaN(d.getTime())) return '—';
+  if (Number.isNaN(d.getTime())) return translate(preferences.locale, 'notAvailable');
   const hour = d.getUTCHours();
   const shownHour = preferences.timeFormat === '12h' ? hour % 12 || 12 : hour;
   return `${String(shownHour).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}${preferences.showSeconds ? ':' + String(d.getUTCSeconds()).padStart(2, '0') : ''}${preferences.timeFormat === '12h' ? (hour >= 12 ? ' PM' : ' AM') : ''}`;
@@ -38,7 +39,7 @@ export function formatDate(
 ) {
   // All pages use the same deterministic formatter; no browser-specific uz ICU data.
   const d = new Date(new Date(value).getTime() + 5 * 3600000);
-  if (Number.isNaN(d.getTime())) return '—';
+  if (Number.isNaN(d.getTime())) return translate(locale, 'notAvailable');
   const months =
     locale === 'cyrl'
       ? ['янв', 'фев', 'мар', 'апр', 'май', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек']

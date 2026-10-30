@@ -5,13 +5,13 @@ import { PWARegistration } from '@/components/pwa';
 import './globals.css';
 import './print.css';
 export const metadata: Metadata = {
-  title: { default: 'Xolt — Servis markazi boshqaruvi', template: '%s · Xolt' },
+  title: { default: 'Ustaxona: servis markazi boshqaruvi', template: '%s · Ustaxona' },
   description:
     'Qabul qiling. Tuzating. Topshiring. Servis markazingiz uchun sodda va tezkor boshqaruv tizimi.',
-  manifest: '/manifest.json',
-  applicationName: 'Xolt',
-  appleWebApp: { capable: true, statusBarStyle: 'default', title: 'Xolt' },
-  icons: { icon: '/icons/icon.svg', apple: '/icons/apple-touch-icon.png' },
+  manifest: '/manifest.json?v=ustaxona',
+  applicationName: 'Ustaxona',
+  appleWebApp: { capable: true, statusBarStyle: 'default', title: 'Ustaxona' },
+  icons: { icon: '/icons/icon.svg?v=ustaxona', apple: '/icons/apple-touch-icon.png?v=ustaxona' },
   robots: { index: false, follow: false },
 };
 export const viewport: Viewport = {

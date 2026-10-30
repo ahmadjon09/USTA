@@ -159,9 +159,15 @@ test('prints one 58×40 label per page and the single label with service center 
 }) => {
   const image = await readFile('public/icons/icon-192.png');
   await page.addInitScript(() => {
-    window.print = () => {};
+    const state = window as unknown as Window & { printCount: number };
+    state.printCount = 0;
+    window.print = () => {
+      state.printCount++;
+    };
+    // Old profiles must not affect ordinary browser printing.
+    localStorage.setItem('xolt-printer', JSON.stringify({ serviceUuid: 'legacy' }));
   });
-  await page.goto('/?view=settings&tab=workspace');
+  await page.goto('/?view=settings&tab=workspace', { waitUntil: 'networkidle' });
   await page.locator('.settings-panel form input').first().fill('Texno Usta Servis');
   await page.getByTestId('workspace-logo-input').setInputFiles({
     name: 'logo.png',
@@ -186,12 +192,17 @@ test('prints one 58×40 label per page and the single label with service center 
   });
   const createdDevice = await created.json();
 
-  await page.goto('/?view=equipment');
+  await page.goto('/?view=equipment', { waitUntil: 'networkidle' });
   const row = page
     .locator('.equipment-table tbody tr')
     .filter({ hasText: 'QA Print Label Device' });
   await row.locator('input[type="checkbox"]').check();
   await page.getByRole('button', { name: 'Yorliqlarni chop etish (58×40 mm)' }).click();
+  await expect
+    .poll(() =>
+      page.evaluate(() => (window as unknown as Window & { printCount: number }).printCount),
+    )
+    .toBe(1);
   const label = page.locator('#label-print-root .print-label-page .print-label').first();
   await expect(label.locator('header.print-label-head .print-label-brand h2')).toHaveText(
     'Texno Usta Servis',
@@ -213,11 +224,26 @@ test('prints one 58×40 label per page and the single label with service center 
     'horizontal',
   );
 
-  await page.goto('/?modal=equipment&id=' + createdDevice.id);
+  await page.goto('/?modal=equipment&id=' + createdDevice.id, { waitUntil: 'networkidle' });
   const dialog = page.getByRole('dialog');
   await expect(dialog.getByTestId('qr-brand-name')).toHaveText('Texno Usta Servis');
   await expect(dialog.getByTestId('qr-brand-logo')).toBeVisible();
+  await expect(dialog.getByRole('button', { name: /bluetooth/i })).toHaveCount(0);
+  const downloadReady = page.waitForEvent('download');
+  await dialog.getByRole('button', { name: 'QR kodni yuklash' }).click();
+  expect((await downloadReady).suggestedFilename()).toBe(
+    `ustaxona-${createdDevice.orderNumber}-qr.png`,
+  );
+  await expect(dialog.getByRole('link', { name: 'Mijoz sahifasi' })).toHaveAttribute(
+    'href',
+    `http://localhost:3000/q/${createdDevice.publicToken}`,
+  );
   await dialog.getByRole('button', { name: 'Chop etish', exact: true }).click();
+  await expect
+    .poll(() =>
+      page.evaluate(() => (window as unknown as Window & { printCount: number }).printCount),
+    )
+    .toBe(1);
   await expect(page.locator('#thermal-print-root header .print-label-brand h2')).toHaveText(
     'Texno Usta Servis',
   );
@@ -233,18 +259,21 @@ test('prints one 58×40 label per page and the single label with service center 
   await expect(page.locator('#thermal-print-root .print-label')).toHaveCount(1);
 });
 
-test('label orientation setting switches the pre-rotated variant and is remembered', async ({
+test('browser label orientation setting is available under workspace and is remembered', async ({
   page,
 }) => {
   await page.addInitScript(() => {
     window.print = () => {};
   });
-  await page.goto('/?view=settings&tab=printer');
-  await page.getByTestId('label-orientation').selectOption('vertical');
+  await page.goto('/?view=settings&tab=workspace', { waitUntil: 'networkidle' });
+  await page.getByTestId('label-orientation').selectOption('upside-down');
+  await expect
+    .poll(() => page.evaluate(() => localStorage.getItem('xolt-label-orientation')))
+    .toBe('upside-down');
   await expect(page.getByTestId('print-setup-hint')).toContainText('58×40');
   // The choice is device-local and survives a reload.
-  await page.reload();
-  await expect(page.getByTestId('label-orientation')).toHaveValue('vertical');
+  await page.reload({ waitUntil: 'networkidle' });
+  await expect(page.getByTestId('label-orientation')).toHaveValue('upside-down');
   await page.getByTestId('label-orientation').selectOption('horizontal');
   await expect(page.getByTestId('label-orientation')).toHaveValue('horizontal');
 });
@@ -253,14 +282,50 @@ test('the two-click calibrator stores the orientation that cancels the rotation'
   page,
 }) => {
   await page.addInitScript(() => {
-    window.print = () => {};
+    const state = window as unknown as Window & { printCount: number };
+    state.printCount = 0;
+    window.print = () => {
+      state.printCount++;
+    };
   });
-  await page.goto('/?view=settings&tab=printer');
+  await page.goto('/?view=settings&tab=workspace', { waitUntil: 'networkidle' });
   // Print the test sticker, then answer how it came out.
   await page.getByTestId('print-label-test').click();
+  await expect(page.locator('#label-print-root .print-label-test-size')).toHaveText('54 × 36 mm');
+  await expect
+    .poll(() =>
+      page.evaluate(() => (window as unknown as Window & { printCount: number }).printCount),
+    )
+    .toBe(1);
   await expect(page.getByTestId('print-calibrator')).toContainText('qanday chiqdi');
-  await page.getByTestId('calibrate-ccw').click();
-  await expect(page.getByTestId('label-orientation')).toHaveValue('vertical');
-  await page.reload();
-  await expect(page.getByTestId('label-orientation')).toHaveValue('vertical');
+  await page.getByTestId('calibrate-flip').click();
+  await expect(page.getByTestId('label-orientation')).toHaveValue('upside-down');
+  await page.reload({ waitUntil: 'networkidle' });
+  await expect(page.getByTestId('label-orientation')).toHaveValue('upside-down');
+});
+
+test('old printer settings links no longer show Bluetooth while other settings remain usable', async ({
+  page,
+}) => {
+  // Old device-local profiles must not restore the removed page or print action.
+  await page.addInitScript(() => {
+    localStorage.setItem('xolt-printer', JSON.stringify({ serviceUuid: 'legacy' }));
+    localStorage.setItem('ustax-printer', JSON.stringify({ characteristicUuid: 'legacy' }));
+  });
+  const response = await page.goto('/?view=settings&tab=printer');
+  const permissions = response?.headers()['permissions-policy'] ?? '';
+  expect(permissions).toContain('camera=(self)');
+  expect(permissions).not.toMatch(/bluetooth/i);
+  await expect(page.getByRole('tab')).toHaveCount(3);
+  await expect(page.getByRole('tab', { name: 'Ko‘rinish', exact: true })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+  await expect(page.getByText(/bluetooth|gatt|esc.?pos/i)).toHaveCount(0);
+  await expect(page.getByTestId('date-format')).toBeVisible();
+  await page.getByRole('tab', { name: 'Servis markazi', exact: true }).click();
+  await expect(page.getByTestId('label-orientation')).toBeVisible();
+  await expect(page.getByTestId('print-label-test')).toBeVisible();
+  await page.getByRole('tab', { name: 'Xavfsizlik', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Parolni o‘zgartirish' })).toBeVisible();
 });

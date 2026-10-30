@@ -1,10 +1,14 @@
-# xolt — service center & equipment tracking
+# Ustaxona: service center & equipment tracking
 
 A working Next.js 16 / React / TypeScript application with an Uzbek Latin/Cyrillic interface. Built for a small, fast initial mobile experience, with heavier tools loaded on demand.
 
-**This is tested application source, not a deployed production account.** The live workspace preview uses an explicitly labeled local demo. Production requires a Cloudflare **D1** database, a **KV** namespace, an HTTPS origin and an `AUTH_SECRET`. Since 1.5 photos go to a Cloudflare **R2** bucket (`npm run r2:setup`); if R2 is not configured, imgbb is used when `IMGBB_API_KEY` is set, and the D1 row is the last resort — an upload only fails when all three refuse. No PostgreSQL, no Hyperdrive, no Redis/Upstash, and nothing that needs a paid Workers plan. No Cloudflare resources or external image-storage account have been created on your behalf.
+**This is tested application source, not a deployed production account.** The live workspace preview uses an explicitly labeled local demo. Production requires a Cloudflare **D1** database, a **KV** namespace, an HTTPS origin and an `AUTH_SECRET`. Since 1.5 photos go to a Cloudflare **R2** bucket (`npm run r2:setup`); if R2 is not configured, imgbb is used when `IMGBB_API_KEY` is set, and the D1 row is the last resort - an upload only fails when all three refuse. No PostgreSQL, no Hyperdrive, no Redis/Upstash, and nothing that needs a paid Workers plan. No Cloudflare resources or external image-storage account have been created on your behalf.
 
-## Latest update — 24-hour activity, safe deletion, date filters and photo galleries
+## Brand and compatibility
+
+The application, public pages, exports, labels and installable app use the **Ustaxona** name and logo. User-owned service center names and logos remain unchanged. Existing `xolt.uz` production origins, Cloudflare resource names, authentication cookies, local preference keys and demo credentials are retained for compatibility; changing the brand does not rename a domain or cloud resource. PWA core assets are versioned so existing installations pick up the new identity.
+
+## Latest update - 24-hour activity, safe deletion, date filters and photo galleries
 
 - Dashboard and notification activity is limited to the **last 24 hours** and includes the actor's current avatar. Full per-device audit history is not truncated.
 - Administrators can delete team members; staff can delete devices from the detail drawer. Deletion is soft at the database layer so append-only audit rows and foreign keys remain intact, while deleted records disappear from lists, summaries, exports and public QR pages. Worker sessions are revoked immediately and the last-active-administrator/self-delete protections remain enforced.
@@ -12,7 +16,7 @@ A working Next.js 16 / React / TypeScript application with an Uzbek Latin/Cyrill
 - Intake and handover each accept **up to 10 photos**. Previews open only the full-screen viewer (never the file picker), and photos can be removed individually. The first photo remains the primary image for legacy clients and the public QR page.
 - Apply `db/d1/migrations/0004_multi_images_and_safe_delete.sql` with `npm run d1:migrate` before deploying. Existing primary photos are migrated into the new ordered gallery table automatically; old single-photo API payloads remain supported.
 
-## 1.5 update — customer sees the photo, clean Excel cells, R2 instead of imgbb
+## 1.5 update - customer sees the photo, clean Excel cells, R2 instead of imgbb
 
 **The customer finally sees the device photo.** The public tracking page
 (`/q/<token>`) now shows the picture taken at intake instead of only the generic
@@ -22,7 +26,7 @@ customer's link cannot read another device's photo (an unknown token is a plain
 `404`). Only the device photo is public; the handover/receipt photo stays behind
 authentication.
 
-**Excel.** The two photo columns no longer contain `/api/images/<id>` text — the
+**Excel.** The two photo columns no longer contain `/api/images/<id>` text - the
 cell is empty and holds only the picture, fitted with its aspect ratio and
 centered both horizontally and vertically inside a 208 × 128 px box. Previously
 the id/URL string was written into the cell next to the image.
@@ -47,7 +51,7 @@ never has to guess. Existing imgbb and D1 images keep working unchanged; only
 new uploads go to R2. The full Uzbek notes are in
 [docs/YANGILANISH.md](docs/YANGILANISH.md).
 
-## 1.3 update — image uploads that work without imgbb, self-service passwords, real phone inputs
+## 1.3 update - image uploads that work without imgbb, self-service passwords, real phone inputs
 
 **Image uploads.** Photos no longer depend on imgbb being configured. `/api/uploads`
 still prefers imgbb when `IMGBB_API_KEY` is set, but a missing key, an imgbb
@@ -65,7 +69,7 @@ arrive with an empty MIME type or `image/heic` no longer bounce, and any
 shown inline under the field as well as in a toast. **Run `npm run d1:migrate`
 after pulling this version.**
 
-**Self-service passwords.** Every signed-in user — administrator or worker —
+**Self-service passwords.** Every signed-in user - administrator or worker -
 can change their own password in **Sozlamalar → Xavfsizlik → Parolni
 o‘zgartirish**, or from **Profil → Parolni o‘zgartirish**. The server verifies
 the current password with the same PBKDF2 path as login, rate-limits the attempt
@@ -90,27 +94,27 @@ password change, phone validation and an upload with an empty MIME type),
 `npm run typecheck`, `next build`, and `npm run d1:migrate:local` applies both
 migrations.
 
-## 1.2 update — Cloudflare Free plan: D1 + KV, no PostgreSQL, no Redis
+## 1.2 update - Cloudflare Free plan: D1 + KV, no PostgreSQL, no Redis
 
 The whole data layer now runs on the Workers **Free** plan, without any external database or cache account:
 
 | Before                             | Now                                                            |
 | ---------------------------------- | -------------------------------------------------------------- |
 | PostgreSQL 17 + Hyperdrive (`pg`)  | **D1** (SQLite) binding `DB`; `db/d1/migrations/0001_init.sql` |
-| bcryptjs (60–250 ms CPU per login) | **PBKDF2-SHA256** via WebCrypto (`lib/server/password.ts`)     |
+| bcryptjs (60-250 ms CPU per login) | **PBKDF2-SHA256** via WebCrypto (`lib/server/password.ts`)     |
 | Upstash Redis summary cache        | **KV** namespace `CACHE`, 30 s TTL, revision key               |
 | Upstash Redis rate limiter         | Workers rate-limit bindings (free, no account)                 |
 | `db:migrate` / `db:admin` (psql)   | `d1:setup` / `d1:migrate` / `d1:admin` (wrangler)              |
 
-What did not change: multi-tenant isolation, append-only repair history, optimistic locking, the last-active-administrator rule and the handover-photo rule. They moved from PostgreSQL trigger functions to SQLite triggers (`db/d1/migrations/0001_init.sql`), and multi-statement writes use D1 `db.batch()` — a single atomic transaction — instead of `BEGIN`/`COMMIT`.
+What did not change: multi-tenant isolation, append-only repair history, optimistic locking, the last-active-administrator rule and the handover-photo rule. They moved from PostgreSQL trigger functions to SQLite triggers (`db/d1/migrations/0001_init.sql`), and multi-statement writes use D1 `db.batch()` - a single atomic transaction - instead of `BEGIN`/`COMMIT`.
 
 **Free-plan reality check.** Workers Free allows 10 ms of CPU per request and does not allow raising it. D1 Free allows 5M rows read / 100k rows written per day, 50 queries per invocation and 500 MB per database. PBKDF2 keeps login in the few-milliseconds range instead of the hundreds, but no Next.js SSR route is _guaranteed_ to stay under 10 ms; if Cloudflare returns error 1102 on a heavy page, the fix is the $5 Workers Paid plan, not a code change. This is documented, not hidden.
 
-## 1.1 update — device-local settings and sandbox resilience
+## 1.1 update - device-local settings and sandbox resilience
 
 Open **Sozlamalar** in the main sidebar, or the gear button in the top bar (also on mobile). **Ko‘rinish** configures all-page date formats, 12/24-hour time, optional seconds, relative activity timestamps, font family, text size/weight, spacing, and Latin/Cyrillic. Changes apply immediately, persist in `xolt.preferences.v1`, and synchronize between tabs. Date/time formats also apply to public QR and Excel; database timestamps remain UTC, presentation uses Tashkent UTC+5.
 
-Every staff member can use local appearance settings. **Servis markazi** remains an administrator-only, server-persisted form; **Printer** and **Xavfsizlik** have their own tabs. The live preview and reset/save controls are implemented, not placeholders.
+Every staff member can use local appearance and label-printing settings. **Servis markazi** contains the administrator-only, server-persisted workspace form and the device-local label-printing controls; **Xavfsizlik** contains account settings. The live preview and reset/save controls are implemented, not placeholders.
 
 Storage/cookie denial, corrupt settings, quota errors, and denied History APIs no longer tear down the app. When persistence is blocked, settings work for this session and show an explicit warning. Navigation has a direct URL-state subscription; normal Back/Forward still works. Development removes stale app service workers, uses a preview-compatible CSP, and retains strict production protections. API requests have a finite timeout and understandable proxy/network errors.
 
@@ -118,7 +122,7 @@ Storage/cookie denial, corrupt settings, quota errors, and denied History APIs n
 
 ### Visual polish: Settings and sticky header
 
-Settings now owns a scoped [`settings-view.module.css`](components/settings-view.module.css), loaded by the view itself instead of relying on appended global rules. Separate date/time and typography cards, legible controls, explicit selected states, a live sample and local-storage notice share the same responsive design. Mobile tabs form a 2×2 grid so all four sections remain visible at large text sizes. Font and size button groups use accessible groups rather than multi-control labels; tabs support Arrow/Home/End keys.
+Settings now owns a scoped [`settings-view.module.css`](components/settings-view.module.css), loaded by the view itself instead of relying on appended global rules. Separate date/time and typography cards, legible controls, explicit selected states, a live sample and local-storage notice share the same responsive design. Mobile tabs use a responsive grid so all three sections remain visible at large text sizes. Font and size button groups use accessible groups rather than multi-control labels; tabs support Arrow/Home/End keys.
 
 The application header now uses `position: sticky; top: 0` with an opaque background. Its stacking order stays below dialogs and the mobile navigation backdrop. New desktop/mobile tests assert actual scroll coordinates, successful stylesheet loading, no overflow and correct overlay ordering. The 18 browser scenarios were rerun after these visual changes; the earlier full Next/OpenNext/Wrangler validations were from the 1.1 baseline.
 
@@ -130,7 +134,7 @@ npm ci
 npm run demo               # http://localhost:3000, bound to 0.0.0.0
 ```
 
-The demo opens as an administrator. To test the login screen, use **Settings → Xavfsizlik → Sign out**, then:
+Sign in to the demo as an administrator using the demo-credentials button or:
 
 - Phone: `+998 90 123 45 67`
 - Password: `XoltDemo2026!`
@@ -153,7 +157,7 @@ Demo changes persist in `.data/demo.json`, which is never used in production. De
 | Display preferences  | Device-local all-page date/time, fonts, sizes/weight, spacing, live preview, reset and cross-tab sync                                                                                    |
 | Localization         | Instant Latin/Cyrillic switch, persistent locale, deterministic dates on older browsers                                                                                                  |
 | Exports              | Genuine `.xlsx`, all pages, with or without embedded equipment and handover photos, centered in empty cells                                                                              |
-| Printing             | Downloadable QR, one 58 × 40 mm label per page (centered, vertical or horizontal, single and batch), configurable BLE GATT + ESC/POS native/raster QR                                    |
+| Printing             | Downloadable QR, browser/system printing of single or batch 58 × 40 mm labels, and device-local label settings                                                                           |
 | PWA                  | Installable manifest, local icons/fonts, versioned static-asset cache, safe offline fallback                                                                                             |
 | Interface            | Responsive dashboard, mobile equipment cards, custom SVG/CSS charts, URL-driven dialogs                                                                                                  |
 
@@ -272,7 +276,7 @@ without echoing. `npm run d1:admin` also accepts `--name`, `--phone`,
 
 `npm run d1:setup` is idempotent: it reuses an existing `xolt-db` database or `xolt-cache` namespace and rewrites only the binding blocks it owns. Everything stays inside the Workers Free plan quotas.
 
-Every script runs the installed CLI directly (`node node_modules/wrangler/bin/wrangler.js`, `node node_modules/@opennextjs/cloudflare/dist/cli/index.js`) instead of an `npx`/`.cmd` shim, so `d1:*`, `cf:*` and `npm run wr -- …` behave the same in **PowerShell**, cmd.exe, Git Bash, macOS and Linux — Node ≥ 20 rejects spawning `npx.cmd` with `EINVAL`, and the OpenNext shim is what caused `"opennextjs-cloudflare" is not recognized`. The first line of the setup scripts (`Using Wrangler via: …`) confirms the resolved path; run `npm ci` if it is missing.
+Every script runs the installed CLI directly (`node node_modules/wrangler/bin/wrangler.js`, `node node_modules/@opennextjs/cloudflare/dist/cli/index.js`) instead of an `npx`/`.cmd` shim, so `d1:*`, `cf:*` and `npm run wr -- …` behave the same in **PowerShell**, cmd.exe, Git Bash, macOS and Linux - Node ≥ 20 rejects spawning `npx.cmd` with `EINVAL`, and the OpenNext shim is what caused `"opennextjs-cloudflare" is not recognized`. The first line of the setup scripts (`Using Wrangler via: …`) confirms the resolved path; run `npm ci` if it is missing.
 
 ## 4. Core components & code snippets
 
@@ -300,16 +304,11 @@ await qr.toCanvas(canvas, `${location.origin}/q/${record.publicToken}`, {
 });
 ```
 
-[`lib/client/print.ts`](lib/client/print.ts) holds every printing path — single label, batch labels, the calibration sticker, and the ESC/POS/Web Bluetooth fallback with sequential chunk writes and disconnect cleanup. Its stylesheet is [`app/print.css`](app/print.css), so all print markup, print logic and print CSS live in exactly those two files:
+[`lib/client/print.ts`](lib/client/print.ts) handles browser printing for single labels, batch labels, and the calibration sticker. Its stylesheet is [`app/print.css`](app/print.css).
 
-```ts
-const label = buildLabel(orderNumber, shortId, publicUrl, canvas, profile.qrMode);
-await printBluetooth(profile, label);
-```
+`printBrowserLabel` (single device) and `printBrowserLabelSheet` (batch) share the same card builder. Each device gets one 58 × 40 mm page with a QR code and device summary in a 54 × 36 mm content area. The printer driver supplies the physical inset. The device-local orientation defaults to horizontal; a 180° flip is available if the driver needs it. Open **Sozlamalar → Servis markazi** for label orientation and the test sticker; these local controls are available to all staff.
 
-`printBrowserLabel` (single device) and `printBrowserLabelSheet` (batch) share the same card builder, so both put exactly one QR code and one device summary on a 58 × 40 mm page. The page is declared with `@page { size: 58mm 40mm }` and the card is absolutely positioned and centered, so its height never joins the page flow and cannot spill a second sticker. The `label-orientation` setting defaults to `horizontal` (nothing rotated); `vertical` (90°) and `vertical-reverse` (270°) pre-rotate a 36 × 54 mm card inside the same sticker for drivers that turn the page themselves.
-
-**Bluetooth is not universal.** Web Bluetooth requires a compatible BLE GATT printer and a supporting HTTPS browser. Classic Bluetooth SPP printers and iOS Safari require a vendor/native bridge or the browser-print fallback. Enter the vendor's real service/characteristic UUIDs in Settings; sample UUID placeholders are not a universal printer profile. Physical printer compatibility was not tested.
+Printing uses the browser or operating system's print dialog. Test the driver, label dimensions and QR readability on the actual printer before use.
 
 ### URL-driven modal wrapper
 
@@ -342,7 +341,7 @@ const upload = await api<{ id: string; url: string }>('/api/uploads', {
 });
 ```
 
-imgbb images are public-by-URL third-party objects, **not private storage**. Authentication controls app records/proxy access, not the underlying imgbb URL. Obtain consent and never upload sensitive identity documents. If you leave `IMGBB_API_KEY` unset, images stay inside D1 and are only reachable through the authenticated `/api/images/<id>` proxy — closer to private, but they count against the Free-plan 500 MB database and the 2 MB row limit (each stored photo is under 1 MB). Access-controlled object storage is still the right answer for regulated receipts.
+imgbb images are public-by-URL third-party objects, **not private storage**. Authentication controls app records/proxy access, not the underlying imgbb URL. Obtain consent and never upload sensitive identity documents. If you leave `IMGBB_API_KEY` unset, images stay inside D1 and are only reachable through the authenticated `/api/images/<id>` proxy - closer to private, but they count against the Free-plan 500 MB database and the 2 MB row limit (each stored photo is under 1 MB). Access-controlled object storage is still the right answer for regulated receipts.
 
 ## 5. API / server actions
 
@@ -403,6 +402,6 @@ npm run test:e2e                # use a disposable demo, never a live customer w
 npm run build                   # Next build + OpenNext Worker bundle (npm run build:next for Next only)
 ```
 
-Not verified against external credentials or hardware: live imgbb API, a live D1/KV deployment in your Cloudflare account, real Bluetooth printer, and an actual Redmi 5 Plus. CPU headroom on the Workers Free plan (10 ms per request) must be measured on the deployed Worker. Mobile viewport behavior was browser-tested; no claim of a hardware-specific benchmark is made.
+Not verified against external credentials or hardware: live imgbb API, a live D1/KV deployment in your Cloudflare account, a physical label printer, and an actual Redmi 5 Plus. CPU headroom on the Workers Free plan (10 ms per request) must be measured on the deployed Worker. Mobile viewport behavior was browser-tested; no claim of a hardware-specific benchmark is made.
 
 For a detailed production checklist, see [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md). For the complete requested SQL/config reference in one document, see [`IMPLEMENTATION.md`](IMPLEMENTATION.md).

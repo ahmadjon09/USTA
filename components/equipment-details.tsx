@@ -710,7 +710,7 @@ export function EquipmentDetails({
                 ) : isRepaired ? (
                   <span className="history-stage-tag is-lime">{t('readyForPickup')}</span>
                 ) : (
-                  <span className="history-stage-tag is-muted">—</span>
+                  <span className="history-stage-tag is-muted">{t('pending')}</span>
                 )}
               </div>
               {isReturned ? (

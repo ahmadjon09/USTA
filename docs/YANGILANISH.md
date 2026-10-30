@@ -1,33 +1,45 @@
-# xolt · API yopildi — faqat xolt.uz va www.xolt.uz
+# Ustaxona: nom va logotip yangilandi
+
+Ilova Ustaxona nomi va yangi logotip bilan ishlaydi. Brauzer, o‘rnatiladigan ilova va offline sahifa ikonkalari yangilandi. Lotin va kirill matnlaridagi imlo, texnik qisqartmalar va tinish belgilariga aniqlik kiritildi.
+
+Mavjud servis markazi nomi va logotipi, ma’lumotlar, kirish seanslari, qurilma sozlamalari, domen va Cloudflare resurslari o‘zgartirilmaydi.
+
+# Ustaxona · Bluetooth funksiyasi olib tashlandi
+
+Bluetooth sahifasi va ilovadan to‘g‘ridan-to‘g‘ri Bluetooth printerga ulanish olib tashlandi. Oddiy QR yorliq, ommaviy yorliq va sinov yorlig‘ini brauzer orqali chop etish saqlanadi. Yorliq sozlamalari endi **Sozlamalar → Servis markazi** bo‘limida va barcha xodimlar uchun mavjud.
+
+Quyidagi avvalgi versiya yozuvlari tarixiy. Hozirgi yorliq sahifasi 58 × 40 mm, mazmun maydoni 54 × 36 mm; qo‘llab-quvvatlanadigan yo‘nalishlar odatiy va 180°.
+
+# xolt · API yopildi - faqat xolt.uz va www.xolt.uz
 
 Mijoz sahifasi (`/q/<token>` va `/api/public/<token>`) ochiq qoladi. Qolgan
 barcha API sessiya bo‘lmasa **403** qaytaradi. `workers.dev` o‘chiq.
 Login va logout sessiya talab qilmaydi, aks holda tizimga kirib bo‘lmaydi;
 ular ham faqat shu ikki domendan qabul qilinadi.
 
-# xolt · 1.10 — chop etish kodi va CSS alohida fayllarda
+# xolt · 1.10 - chop etish kodi va CSS alohida fayllarda
 
 2026-10-23.
 
-Chop etishga oid hamma narsa — **bitta yorliq**, **ko'p yorliq** (ommaviy
-chop etish) va **sinov yorlig'i** — endi ikkita faylda yig'ilgan. Boshqa
+Chop etishga oid hamma narsa - **bitta yorliq**, **ko'p yorliq** (ommaviy
+chop etish) va **sinov yorlig'i** - endi ikkita faylda yig'ilgan. Boshqa
 joyda chop etishga oid kod yoki stil qolmadi, shuning uchun bitta va ko'p
 yorliq hech qachon bir-biridan farq qilib qolmaydi.
 
-| Fayl                  | Nima saqlanadi                                                                                            |
-| --------------------- | --------------------------------------------------------------------------------------------------------- |
-| `app/print.css`       | `@page 58mm 40mm`, yorliq kartasi, 6 ta orientatsiya, `@media print`                                      |
-| `lib/client/print.ts` | `printBrowserLabel()` (bitta), `printBrowserLabelSheet()` (ko'p), `printLabelTest()`, ESC/POS + Bluetooth |
+| Fayl                  | Nima saqlanadi                                                                       |
+| --------------------- | ------------------------------------------------------------------------------------ |
+| `app/print.css`       | `@page 58mm 40mm`, yorliq kartasi, 6 ta orientatsiya, `@media print`                 |
+| `lib/client/print.ts` | `printBrowserLabel()` (bitta), `printBrowserLabelSheet()` (ko'p), `printLabelTest()` |
 
 - `lib/client/printer.ts` → `lib/client/print.ts` (nomi ham chop etishga mos);
 - `app/globals.css` 5941 → 5488 qator: `@media print` bloki shu yerdan
   `app/print.css` ga ko'chdi, sozlamalar ekranidagi printer vidjetlari esa
   `components/settings-view.module.css` ga;
 - `app/layout.tsx` `print.css` ni `globals.css` dan keyin yuklaydi;
-- `tests/print-module.test.ts` — fayllar ajralib qolmasligini tekshiradigan
+- `tests/print-module.test.ts` - fayllar ajralib qolmasligini tekshiradigan
   yangi test (bitta va ko'p yorliq bitta kartani ishlatadi).
 
-# xolt · 1.9 — 50×30 mm xavfsiz maydon va 2 klikli kalibrovka
+# xolt · 1.9 - 50×30 mm xavfsiz maydon va 2 klikli kalibrovka
 
 2026-10-23.
 
@@ -41,14 +53,14 @@ Yorliqning jismoniy o'lchami **58 × 40 mm** bo'lib qoladi, sahifa ham shunday
 (`@page`). Lekin chop etiladigan mazmun **50 × 30 mm**:
 
 - yonlarda **4 mm**, tepa/pastda **5 mm** bo'sh joy;
-- printer 2–4 mm surib yuborsa ham matn chetga chiqmaydi, kesilmaydi;
+- printer 2-4 mm surib yuborsa ham matn chetga chiqmaydi, kesilmaydi;
 - sahifa balandligi o'zgarmagani uchun ikkinchi yorliqqa o'tmaydi.
 
-QR 15 mm, matn 4.6–7.2 pt — barchasi to'liq o'qiladi.
+QR 15 mm, matn 4.6-7.2 pt - barchasi to'liq o'qiladi.
 
 ## 2. Ikki klikli kalibrovka
 
-`Настройки → Printer → «Sinov yorlig'ini chop etish (50×30)»` — yorliqda
+`Sozlamalar → Servis markazi → «Sinov yorlig'ini chop etish (50×30)»` - yorliqda
 **↑ strelka** chiqadi. U qayerga qaraganiga qarab bitta tugma bosiladi:
 
 | Natija       | Tugma            | Yoqiladigan rejim  |
@@ -58,15 +70,15 @@ QR 15 mm, matn 4.6–7.2 pt — barchasi to'liq o'qiladi.
 | O'ngga yotdi | «Yotdi →»        | 270° kompensatsiya |
 | Teskari      | «Teskari chiqdi» | 180° kompensatsiya |
 
-Tanlov qurilmada saqlanadi va keyingi barcha chop etishlarga qo'llanadi —
+Tanlov qurilmada saqlanadi va keyingi barcha chop etishlarga qo'llanadi -
 qaysi tomonga burilsa ham yorliq tik chiqadi.
 
-# xolt · 1.8 — «Книжная» drayveri uchun portret rejim va sinov yorlig‘i
+# xolt · 1.8 - «Книжная» drayveri uchun portret rejim va sinov yorlig‘i
 
 2026-10-23.
 
 Foydalanuvchi yuborgan skrinshotlarda BarTender/Seagull «Настройка печати»
-oynasi ko‘rindi: Комплект — **MED XOLT (58.0 mm × 40.0 mm)**, Ориентация —
+oynasi ko‘rindi: Комплект - **MED XOLT (58.0 mm × 40.0 mm)**, Ориентация -
 **Книжная (Portrait)**. Shu holatda drayver sahifani o‘zi 90° ga buradi, natijada
 yorliq yonboshlab chiqadi va uzun tomoni 58 mm bo‘lgani uchun **ikkinchi
 yorliqqa o‘tib ketadi**.
@@ -78,36 +90,36 @@ o‘lchamini** tanlash mumkin. Shuning uchun ikkita yangi rejim qo‘shildi:
 
 | Rejim                                | So‘raladigan sahifa | Qachon ishlatiladi                                                    |
 | ------------------------------------ | ------------------- | --------------------------------------------------------------------- |
-| `58×40 sahifa — burilmasdan`         | 58 × 40 mm          | Standart; drayverda Альбомная bo‘lsa                                  |
-| `40×58 sahifa — drayver o‘zi buradi` | 40 × 58 mm          | Drayverda **Книжная** bo‘lsa — drayver buradi, natija to‘g‘ri chiqadi |
-| `40×58 sahifa — 180° teskari`        | 40 × 58 mm          | Portret rejimda yorliq teskari chiqsa                                 |
-| `58×40 sahifa — 90° / 270°`          | 58 × 40 mm          | Boshqa drayverlar burab yuborsa                                       |
+| `58×40 sahifa - burilmasdan`         | 58 × 40 mm          | Standart; drayverda Альбомная bo‘lsa                                  |
+| `40×58 sahifa - drayver o‘zi buradi` | 40 × 58 mm          | Drayverda **Книжная** bo‘lsa - drayver buradi, natija to‘g‘ri chiqadi |
+| `40×58 sahifa - 180° teskari`        | 40 × 58 mm          | Portret rejimda yorliq teskari chiqsa                                 |
+| `58×40 sahifa - 90° / 270°`          | 58 × 40 mm          | Boshqa drayverlar burab yuborsa                                       |
 
 - `@page` qoidasi har bir chop etishda dinamik qo‘shiladi (`<style id="xolt-label-page-box">`),
-  shuning uchun tanlov darhol kuchga kiradi — sahifa o‘lchami CSS faylda
+  shuning uchun tanlov darhol kuchga kiradi - sahifa o‘lchami CSS faylda
   qotib qolmaydi.
 - Portret rejimlarda karta 36 × 54 mm qilib tuziladi; 40 × 58 sahifa ichida
   to‘liq markazda turadi va hech qachon oshib ketmaydi.
 
 ## Sinov yorlig‘i
 
-Sozlamalar → Printer bo‘limiga **«Sinov yorlig‘ini chop etish (58×40)»**
+Sozlamalar → Servis markazi bo‘limiga **«Sinov yorlig‘ini chop etish (58×40)»**
 tugmasi qo‘shildi. U bitta yorliqqa ramka, `58 × 40 mm` yozuvi, 10 mm
 o‘lchov chizig‘i va tanlangan rejim nomini chiqaradi:
 
-- ramka yorliq chetidan ~1 mm ichkarida va yozuv tik bo‘lsa — hammasi joyida;
-- yozuv yonboshlab chiqsa — boshqa rejimni tanlang;
-- ramka ikki yorliqqa bo‘linib ketsa — drayverda Комплект 58×40 mm va
+- ramka yorliq chetidan ~1 mm ichkarida va yozuv tik bo‘lsa - hammasi joyida;
+- yozuv yonboshlab chiqsa - boshqa rejimni tanlang;
+- ramka ikki yorliqqa bo‘linib ketsa - drayverda Комплект 58×40 mm va
   Высота зазора 3.0 mm ekanini tekshiring.
 
 ## Drayver sozlamalari (bir marta)
 
-BarTender/Seagull oynasida: Комплект — **58.0 × 40.0 mm**, Метод — **Прямая
-термопечать**, Тип — **Этикетки с зазорами**, Высота зазора — **3.0 mm**,
-Ориентация — **Альбомная** (yoki bizning tomonda «40×58 sahifa» rejimini
-tanlang). Chrome’da: Paper size 58×40 mm, Margins — None, Scale — 100%.
+BarTender/Seagull oynasida: Комплект - **58.0 × 40.0 mm**, Метод - **Прямая
+термопечать**, Тип - **Этикетки с зазорами**, Высота зазора - **3.0 mm**,
+Ориентация - **Альбомная** (yoki bizning tomonda «40×58 sahifa» rejimini
+tanlang). Chrome’da: Paper size 58×40 mm, Margins - None, Scale - 100%.
 
-# xolt · 1.7 — yorliq yonboshlab chiqishi va ikkinchi yorliqqa o‘tishi tuzatildi
+# xolt · 1.7 - yorliq yonboshlab chiqishi va ikkinchi yorliqqa o‘tishi tuzatildi
 
 2026-10-23.
 
@@ -118,7 +130,7 @@ egallardi).
 Sabab ikkita edi:
 
 1. **Aylantirish xatosi.** Avvalgi versiyada 54×36 mm karta 90° ga burilardi.
-   Burilgandan keyin uning egallagan maydoni 36×54 mm bo‘lib qoladi — ya’ni
+   Burilgandan keyin uning egallagan maydoni 36×54 mm bo‘lib qoladi - ya’ni
    balandligi 54 mm, sahifa esa 40 mm. Shu sababli karta sahifadan chiqib
    ketardi. Endi buriladigan (vertikal) rejimda karta **36×54 mm** qilib
    tuziladi: burilgandan keyin 54×36 mm bo‘lib, 58×40 mm sahifaga bemalol
@@ -126,40 +138,40 @@ Sabab ikkita edi:
 2. **Sahifa balandligi.** Karta sahifa oqimida turgani uchun balandligi
    sahifaga qo‘shilib, oxirgi millimetrlar keyingi yorliqqa o‘tardi. Endi
    karta `position: absolute` bilan markazga qo‘yiladi (oqimga balandlik
-   qo‘shmaydi), sahifa esa 39.6 mm — Chrome sahifani pikselga yumaloqlaganda
+   qo‘shmaydi), sahifa esa 39.6 mm - Chrome sahifani pikselga yumaloqlaganda
    ham ortib ketmaydi.
 
 ## Nima o‘zgardi
 
-- **Standart yo‘nalish — gorizontal:** hech narsa burilmaydi, dizayn qanday
-  bo‘lsa shunday chiqadi (`Sozlamalar → Printer → Yorliq yo‘nalishi`).
+- **Standart yo‘nalish - gorizontal:** hech narsa burilmaydi, dizayn qanday
+  bo‘lsa shunday chiqadi (`Sozlamalar → Servis markazi → Yorliq yo‘nalishi`).
   Vertikal variantlar faqat printer o‘zi 90° burab chiqarganda kerak:
-  `Vertikal — 90°` va `Vertikal — 270°`.
+  `Vertikal - 90°` va `Vertikal - 270°`.
 - **Ikkita holat ham bir xil o‘lchamda:** bitta yorliq va ommaviy chop etish
   bir xil 58×40 mm sahifani, bitta QR kod va bitta qurilma ma’lumotini
   chiqaradi; svertka qilingan karta hech qachon sahifadan oshmaydi.
 - **Sozlamalarda amaliy yo‘riqnoma:** printer drayveri (58×40 mm, Portrait,
-  Scale 100%, «Fit to page» yopiq), Chrome chop etish oynasi (Margins — None,
-  Scale — 100%) va «Print using system dialog» (Ctrl+Shift+P) bo‘yicha
+  Scale 100%, «Fit to page» yopiq), Chrome chop etish oynasi (Margins - None,
+  Scale - 100%) va «Print using system dialog» (Ctrl+Shift+P) bo‘yicha
   qadamlar ko‘rsatiladi.
 - Yorliq namunasi tanlangan yo‘nalishga moslashadi.
 
-# xolt · 1.6 — har bir sahifada bitta 58×40 yorliq va tik (vertikal) chiqarish
+# xolt · 1.6 - har bir sahifada bitta 58×40 yorliq va tik (vertikal) chiqarish
 
 2026-10-23.
 
-## 1. Bitta yorliq — bitta sahifa (58 × 40 mm)
+## 1. Bitta yorliq - bitta sahifa (58 × 40 mm)
 
 - **Bitta qurilma yorlig'i ham, «Hammasini chop etish» ham bir xil o'lchamda.**
   Tanlangan har bir qurilma uchun alohida sahifa ochiladi: sahifa 58×40 mm,
   ustida **bitta QR kod** va **bitta qurilma ma'lumoti** (markaz nomi +
   logo, buyurtma raqami, qurilma nomi, egasi, telefoni, qisqa kod).
-  Avvalgi A4 varaqdagi 2×4 katakli to'r olib tashlandi — endi termal
+  Avvalgi A4 varaqdagi 2×4 katakli to'r olib tashlandi - endi termal
   yorliq printerida to'g'ridan-to'g'ri chiqadi.
 - **Avtomatik markazlash.** Har bir sahifa gorizontal va vertikal markazga
   tekislanadi; chetlarda qo'shimcha bo'sh joy qolmaydi (`@page` margin 0).
 - Yorliq matni va QR o'lchamlari 58×40 mm ichiga to'liq sig'adigan qilib
-  qayta hisoblandi (QR 20–22 mm, matn 6–8 pt), hech qanday matn kesilmaydi.
+  qayta hisoblandi (QR 20-22 mm, matn 6-8 pt), hech qanday matn kesilmaydi.
 
 ## 2. Vertikal (tik) chiqarish
 
@@ -167,8 +179,8 @@ Sabab ikkita edi:
   burilib** chiqadi: yorliq 36×54 mm tik joylashuvda tuziladi va 90° ga
   buriladi. Shu tufayli ba'zi drayverlar «landshaft» sahifani 90° ga
   aylantirib yuborganda ham yorliq printerdan tik holatda chiqadi.
-- **Sozlamalar → Printer → «Yorliq yo'nalishi»**: `Vertikal — 90°`
-  (standart), `Vertikal — 270°`, `Gorizontal — burilmasdan`. Tanlov shu
+- **Sozlamalar → Servis markazi → «Yorliq yo'nalishi»**: `Vertikal - 90°`
+  (standart), `Vertikal - 270°`, `Gorizontal - burilmasdan`. Tanlov shu
   qurilmada saqlanadi va bitta chop etishda ham, ommaviy chop etishda ham
   qo'llanadi. Agar printer yorliqni teskari tomonga burab chiqarsa, 270°
   variantini tanlash kifoya.
@@ -189,14 +201,14 @@ Sabab ikkita edi:
 - Qurilma qabulida ham, egasiga topshirishda ham **10 tagacha rasm** yuklanadi. Bir nechta faylni birgalikda tanlash yoki sudrab tashlash mumkin. Preview’ni bosish faqat katta rasm modalini ochadi, fayl tanlash oynasini ochmaydi. Har bir rasmni alohida olib tashlash mumkin; birinchi rasm eski API va ochiq QR sahifa uchun asosiy rasm bo‘lib qoladi.
 - Production’ga chiqarishdan oldin `npm run d1:migrate` bilan **0004_multi_images_and_safe_delete.sql** migratsiyasini qo‘llang. Mavjud rasmlar avtomatik ravishda yangi galereya jadvaliga ko‘chadi, eski bir-rasmli API so‘rovlar ham ishlayveradi.
 
-# xolt · 1.5 — mijoz sahifasida rasm, markazlashgan Excel, R2 saqlash
+# xolt · 1.5 - mijoz sahifasida rasm, markazlashgan Excel, R2 saqlash
 
 2026-10-22.
 
 ## 1. Mijoz QR sahifasida qurilma rasmi
 
 Muammo: mijoz QR kodni skanerlagan (`/q/<token>`) sahifada qurilmaning
-haqiqiy surati ko‘rinmasdi — faqat ikonka chiqardi. Endi:
+haqiqiy surati ko‘rinmasdi - faqat ikonka chiqardi. Endi:
 
 - **Qurilma rasmi mijoz sahifasida ko‘rinadi.** Rasm qabul paytida yuklangan
   surat; rasm bo‘lmasa avvalgi `DeviceArtwork` ikonkasi qoladi, ya’ni
@@ -206,7 +218,7 @@ haqiqiy surati ko‘rinmasdi — faqat ikonka chiqardi. Endi:
   boshqa qurilma rasmini so‘rab bo‘lmaydi (noto‘g‘ri token → `404`).
 - Ochiq sahifada faqat **qurilma surati** ko‘rsatiladi. Qabul dalolatnomasi
   (`receipt`) va boshqa ichki rasmlar avvalgidek yopiq qoladi.
-- Rasmsiz qurilmalar uchun API `photoUrl: null` qaytaradi — mijoz sahifasi va
+- Rasmsiz qurilmalar uchun API `photoUrl: null` qaytaradi - mijoz sahifasi va
   har 30 soniyalik yangilanish ikkalasi ham shu maydondan foydalanadi.
 
 ## 2. Excel: katakda ID yo‘q, rasm o‘rtada
@@ -216,7 +228,7 @@ haqiqiy surati ko‘rinmasdi — faqat ikonka chiqardi. Endi:
   Avval bu matn katakda ko‘rinib, rasm esa uning ustida turardi.
 - Har bir surat o‘z ustuniga (jadvalda 12 va 13-ustun) joylashadi, katak
   ichida **proporsiya saqlanib, gorizontal va vertikal markazga** tekislanadi.
-  Ustun kengligi 208 px, qator balandligi 128 px — surat chegaraga yopishmaydi.
+  Ustun kengligi 208 px, qator balandligi 128 px - surat chegaraga yopishmaydi.
 - Rasm yuklanmasa eksport to‘xtamaydi; hisobot oxirida nechta rasm
   qo‘shilmagani ko‘rsatiladi (avvalgidek).
 
@@ -227,7 +239,7 @@ o‘zgartirildi. Endi tartib quyidagicha:
 
 | Tartib | Qayerda saqlanadi                     | Qachon ishlatiladi                                       |
 | ------ | ------------------------------------- | -------------------------------------------------------- |
-| 1      | **Cloudflare R2** (`UPLOADS` binding) | bucket ulangan bo‘lsa — asosiy yo‘l                      |
+| 1      | **Cloudflare R2** (`UPLOADS` binding) | bucket ulangan bo‘lsa - asosiy yo‘l                      |
 | 2      | imgbb                                 | R2 yo‘q yoki R2 xato bersa va `IMGBB_API_KEY` bor bo‘lsa |
 | 3      | D1 satri (`/api/images/<id>` proksi)  | ikkalasi ishlamasa; 1.4 MB gacha                         |
 
@@ -248,7 +260,7 @@ o‘zgartirildi. Endi tartib quyidagicha:
 
 - R2 ning bepul tarifi yetadi (10 GB saqlash, oyiga 1 mln Class A va 10 mln
   Class B amal). R2 ni Cloudflare dashboard’ida bir marta «Enable R2» qilish
-  kerak; to‘lov kartasi talab qilinishi mumkin — bu Cloudflare tomonda.
+  kerak; to‘lov kartasi talab qilinishi mumkin - bu Cloudflare tomonda.
 - `uploads` jadvaliga `storage` ustuni qo‘shildi (`r2` / `imgbb` / `d1`,
   eski satrlarda `NULL`). Shu sababli rasm qayerdan o‘qilishini taxmin qilish
   shart emas. Jadval qayta qurilmadi (0002 dagi kabi sabab: `equipment`
@@ -256,7 +268,7 @@ o‘zgartirildi. Endi tartib quyidagicha:
 - **Eski rasmlar o‘z joyida qoladi:** avval imgbb’ga yuklanganlari ham, D1 da
   saqlanganlari ham avvalgidek ko‘rinadi. R2 ga faqat yangi rasmlar tushadi.
 
-# xolt · 1.4 — A4 yorliqlar, kesh va imgbb
+# xolt · 1.4 - A4 yorliqlar, kesh va imgbb
 
 2026-10-22.
 
@@ -264,19 +276,19 @@ o‘zgartirildi. Endi tartib quyidagicha:
 
 Qurilmalar jadvalida har bir qator oldida tanlash katakchasi (checkbox) paydo
 bo'ldi; sarlavhadagi katakcha sahifadagi hammasini tanlaydi. Qurilmalarni
-turli sahifalardan ham yig'ib borsangiz bo'ladi — tanlov sahifa almashganda
+turli sahifalardan ham yig'ib borsangiz bo'ladi - tanlov sahifa almashganda
 yo'qolmaydi. Tanlanganlar soni chiqib turgan panelda **«Yorliqlarni chop
 etish (A4)»** tugmasi bor: brauzerning chop etish oynasi ochiladi (printerga
 ham, «Save as PDF» qilsa ham bo'ladi).
 
-- A4 varaq 2×4 qilib **teng sakkiz bo'lakka** bo'linadi — **bitta varaqda
+- A4 varaq 2×4 qilib **teng sakkiz bo'lakka** bo'linadi - **bitta varaqda
   8 ta yorliq** (orada 5 mm bo'shliq). Har bir yorliqda **mijoz ismi,
   telefon raqami va QR kod** (buyurtma raqami va qurilma nomi bilan) chiqadi;
   matn chapda, QR o'ngda joylashadi.
 - Yorliqlar chegarasi kesishga qulay qilib **uzuq-uzuq (dashed) chiziq**
-  bilan chizilgan — bir-biriga yopishmaydi.
+  bilan chizilgan - bir-biriga yopishmaydi.
 - 8 tadan ko'p tanlansa, keyingilari ikkinchi varaqqa o'tadi. QR kod
-  mijozning kuzatuv sahifasiga (`/q/…`) olib boradi — avvalgi bitta yorliq
+  mijozning kuzatuv sahifasiga (`/q/…`) olib boradi - avvalgi bitta yorliq
   chop etishdagi kabi. Bitta yorliq chop etishda QR endi rasm tayyor
   bo'lgachgina chiqariladi (bo'sh QR bilan chiqib ketmaydi).
 
@@ -286,7 +298,7 @@ Barcha API so'rovlar endi **axios** asosidagi yagona mijoz (`lib/client/api.ts`)
 orqali ketadi, o'qishlar esa **SWR** keshida saqlanadi:
 
 - Qurilma tafsilotlari (modal) bir marta ochilgach, qayta ochishda keshdan
-  darhol chiqadi — serverga yangi so'rov bormaydi; «Tahrirlash» ham shu
+  darhol chiqadi - serverga yangi so'rov bormaydi; «Tahrirlash» ham shu
   keshni ishlatadi.
 - Jadval sahifalari/filtrlari ham keshlanadi: oldinga-orqaga o'tishda
   qayta yuklanmaydi. Ma'lumot o'zgarganda (qo'shish, status, tahrir)
@@ -300,37 +312,37 @@ orqali ketadi, o'qishlar esa **SWR** keshida saqlanadi:
 shart (`npm run wr -- secret put IMGBB_API_KEY`). 1.3 dagi «kalit bo'lmasa
 D1 ga saqlash» rejimi olib tashlandi:
 
-- Kalit bo'lsa — rasm imgbb'ga yuklanadi (`i.ibb.co` manzil).
-- Kalit yo'q bo'lsa — yuklash `503 UPLOAD_NOT_CONFIGURED` xatosi bilan to'xtaydi.
-- imgbb rad etsa — xato chiqadi, rasm jimgina D1 ga yashirib qo'yilmaydi.
+- Kalit bo'lsa - rasm imgbb'ga yuklanadi (`i.ibb.co` manzil).
+- Kalit yo'q bo'lsa - yuklash `503 UPLOAD_NOT_CONFIGURED` xatosi bilan to'xtaydi.
+- imgbb rad etsa - xato chiqadi, rasm jimgina D1 ga yashirib qo'yilmaydi.
 - 1.3 da D1 ga saqlangan eski rasmlar `/api/images/<id>` orqali ishlab
   turaveradi. Demo rejimi o'zgarmaydi (imgbb chaqirilmaydi).
 
 ## 4. Excel eksporti tartibga keltirildi
 
 - Ustunlar kengaytirildi, qatorlar balandroq; **barcha katakchalar markazda**
-  (gorizontal + vertikal) — matn endi chiziqlarga yopishib qolmaydi.
+  (gorizontal + vertikal) - matn endi chiziqlarga yopishib qolmaydi.
   Katakchalarga chegaralar (border) qo'shildi, varaq A4 landscape chop
   etishga moslangan.
 - Rasmlar katakka **proporsiyani saqlab, markazda** joylashadi (avval
-  132×98 qutiga majburan cho'zilardi — suratlar ezilib chiqardi).
+  132×98 qutiga majburan cho'zilardi - suratlar ezilib chiqardi).
 
 ## 5. Har bir rasmni kattalashtirib ko'rish (viewer)
 
 Qurilma rasmini (jadvaldagi kichik rasm, tafsilotlardagi rasm yoki forma
-previewsi) bossangiz — rasm butun ekranga katta bo'lib ochiladi. Yopish:
+previewsi) bossangiz - rasm butun ekranga katta bo'lib ochiladi. Yopish:
 orqa fonni bosish, ✕ tugma yoki `Esc`.
 
 ## 6. QR skaner tuzatildi
 
 Kamera bilan skaner qilganda xatolar (topilmadi, noto'g'ri kod) endi ekranda
 ko'rinadi. Avval BarcodeDetector rejimida xato «yutilib» ketib, skaner
-jim-jit qidirishda qolib ketardi — qurilma hech qachon ochilmasdi. Bir xil
+jim-jit qidirishda qolib ketardi - qurilma hech qachon ochilmasdi. Bir xil
 o'qilmagan kod endi API'ni har kadrda qayta so'rab bezovta qilmaydi.
 
 ---
 
-# xolt · 1.3 — rasmlar, parollar va telefon maydonlari
+# xolt · 1.3 - rasmlar, parollar va telefon maydonlari
 
 2026-10-22. Bu versiya uchta amaliy muammoni hal qiladi.
 
@@ -340,7 +352,7 @@ o'qilmagan kod endi API'ni har kadrda qayta so'rab bezovta qilmaydi.
 bo‘lmasa API `503 UPLOAD_NOT_CONFIGURED` qaytarardi, ya’ni mahalliy demo va kalitsiz
 o‘rnatishda hech qanday rasm qabul qilinmasdi. Bundan tashqari:
 
-- fayl turi `file.type` bo‘yicha tekshirilardi — telefonlar ko‘pincha `image/heic`
+- fayl turi `file.type` bo‘yicha tekshirilardi - telefonlar ko‘pincha `image/heic`
   yoki bo‘sh MIME yuboradi va sog‘lom rasm ham rad etilardi;
 - siqish bir marta, 0.78 sifat bilan bajarilardi va katta suratlar 5 MB limitdan
   oshib ketishi mumkin edi;
@@ -383,13 +395,13 @@ o‘zgartirish**. Administrator ham, xodim ham o‘z parolini o‘zi almashtirad
 Barcha telefon maydonlari (kirish, qabul qilish, tahrirlash, profil, yangi xodim)
 `react-phone-number-input` kutubxonasiga o‘tkazildi:
 
-- Standart davlat — O‘zbekiston (`+998`), davlatni ro‘yxatdan almashtirish mumkin.
+- Standart davlat - O‘zbekiston (`+998`), davlatni ro‘yxatdan almashtirish mumkin.
 - Yozish paytida formatlanadi; API’ga har doim E.164 ko‘rinishi (`+998901234567`) ketadi.
 - `+998 90 ...` ko‘rinishida yozilgan yoki paste qilingan raqam ham to‘g‘ri qabul
   qilinadi (takroriy davlat kodi avtomatik olib tashlanadi).
 - Mijoz maydonida avval qabul qilingan raqamlar taklif qilinadi (kamida 5 raqam
   terilganda).
-- Noto‘g‘ri raqam bilan forma yuborilmaydi — maydon ostida
+- Noto‘g‘ri raqam bilan forma yuborilmaydi - maydon ostida
   “Telefon raqamini tekshiring” chiqadi.
 - Davlat bayroqlari tashqi rasm emas, kichik ISO belgisi sifatida chiziladi:
   shu bilan CSP yumshartirilmaydi va PWA oflayn rejimda ham ishlaydi.
@@ -405,7 +417,7 @@ Barcha telefon maydonlari (kirish, qabul qilish, tahrirlash, profil, yangi xodim
 
 ---
 
-# xolt · 1.1 — sozlamalar va sandbox tuzatishlari
+# xolt · 1.1 - sozlamalar va sandbox tuzatishlari
 
 2026-10-22. Loyiha katalogi: `xolt/`. Yangilangan manba arxivi: `xolt-source.zip`.
 
@@ -415,10 +427,9 @@ Chap menyudagi **Sozlamalar** yoki yuqoridagi ⚙ tugmasini bosing. Telefonda ha
 
 Bo‘limlar:
 
-- **Ko‘rinish** — har bir foydalanuvchi uchun qurilmada saqlanadigan shaxsiy sozlamalar.
-- **Servis markazi** — markaz nomi, shahar, topshirish rasmi siyosati. Buni faqat administrator o‘zgartiradi; serverga saqlanadi.
-- **Printer** — shu qurilmaning BLE GATT UUID va ESC/POS sozlamalari.
-- **Xavfsizlik** — profil, tizimdan chiqish va PWA o‘rnatish.
+- **Ko‘rinish** - har bir foydalanuvchi uchun qurilmada saqlanadigan shaxsiy sozlamalar.
+- **Servis markazi** - markaz nomi, shahar, topshirish rasmi siyosati. Buni faqat administrator o‘zgartiradi; serverga saqlanadi.
+- **Xavfsizlik** - profil, tizimdan chiqish va PWA o‘rnatish.
 
 ### Ko‘rinish sozlamalari
 
@@ -436,13 +447,13 @@ Bo‘limlar:
 
 O‘zgarishlar darhol qo‘llanadi va **avtomatik saqlanadi**. “Sozlamalarni saqlash” tugmasi ham mavjud. “Standartga qaytarish” foydalanuvchi ma’lumotlarini emas, faqat ko‘rinish sozlamalarini tiklaydi. Yon tomondagi jonli namuna natijani ko‘rsatadi.
 
-Ular bosh sahifa, qurilmalar jadvali, qurilma tafsiloti/tarixi, faollik, hisobotlar, xodimlar, profil va ochiq QR sahifasidagi tegishli matn/sanalarga qo‘llanadi. Excel ham tanlangan sana/soat formatidan foydalanadi; vaqt Toshkent vaqtida chiqadi. Offline sahifa matn sozlamalarini xavfsiz o‘qiydi. Sana/vaqt ko‘rinishini almashtirish bazadagi ISO/UTC qiymatlarini, saralashni yoki tarixni o‘zgartirmaydi. Vaqt mintaqasi — Toshkent, UTC+5.
+Ular bosh sahifa, qurilmalar jadvali, qurilma tafsiloti/tarixi, faollik, hisobotlar, xodimlar, profil va ochiq QR sahifasidagi tegishli matn/sanalarga qo‘llanadi. Excel ham tanlangan sana/soat formatidan foydalanadi; vaqt Toshkent vaqtida chiqadi. Offline sahifa matn sozlamalarini xavfsiz o‘qiydi. Sana/vaqt ko‘rinishini almashtirish bazadagi ISO/UTC qiymatlarini, saralashni yoki tarixni o‘zgartirmaydi. Vaqt mintaqasi - Toshkent, UTC+5.
 
 ### Lokal saqlash
 
-Kalit: `localStorage['xolt.preferences.v1']`. Bu shaxsiy formatlar serverga yuborilmaydi, admin huquqini talab qilmaydi va boshqa xodimlarning qurilmasiga ta’sir qilmaydi. Bir brauzer profilidagi ochiq xolt tablari o‘zaro yangilanadi. Bir origin/brauzer profilida turli akkauntlar bir xil qurilma sozlamalaridan foydalanadi. Boshqa domen yoki brauzer — alohida xotira.
+Kalit: `localStorage['xolt.preferences.v1']`. Bu shaxsiy formatlar serverga yuborilmaydi, admin huquqini talab qilmaydi va boshqa xodimlarning qurilmasiga ta’sir qilmaydi. Bir brauzer profilidagi ochiq xolt tablari o‘zaro yangilanadi. Bir origin/brauzer profilida turli akkauntlar bir xil qurilma sozlamalaridan foydalanadi. Boshqa domen yoki brauzer - alohida xotira.
 
-Oldingi `ustax-locale` va `ustax-printer` kalitlari moslik uchun o‘qiladi. Autentifikatsiya tokenlari localStorage’da saqlanmaydi. Rebrendingda sessiya cookie nomi `xolt_session` (production’da `__Host-xolt_session`) bo‘ldi; oldingi tab login so‘rasa qayta kiring. Bazadagi yozuvlar o‘chirilmaydi.
+Oldingi `ustax-locale` kaliti moslik uchun o‘qiladi. Autentifikatsiya tokenlari localStorage’da saqlanmaydi. Rebrendingda sessiya cookie nomi `xolt_session` (production’da `__Host-xolt_session`) bo‘ldi; oldingi tab login so‘rasa qayta kiring. Bazadagi yozuvlar o‘chirilmaydi.
 
 **Muhim:** brauzer yoki iframe lokal xotirani taqiqlasa yoki disk kvotasi to‘lsa, doimiy saqlashni ilova majburlay olmaydi. Bunda xolt ishlashda davom etadi, tanlovlar joriy seans xotirasida turadi va Sozlamalarda ogohlantirish chiqadi. Doimiy saqlash uchun alohida oynada oching va sayt xotirasiga ruxsat bering. Brauzer ma’lumotlarini o‘chirish sozlamalarni ham o‘chiradi.
 
@@ -450,7 +461,7 @@ Oldingi `ustax-locale` va `ustax-printer` kalitlari moslik uchun o‘qiladi. Aut
 
 Bu o‘zgarishlar foydalanuvchi duch kelgan har bir xatoning yagona sababi tasdiqlandi degani emas. Quyidagi buzilish yo‘llari tuzatildi va regressiya sinovlari qo‘shildi:
 
-1. **Xotira xatolari butun interfeysni yiqitmaydi.** Avval locale o‘qish/yozish va printer saqlashda himoyalanmagan localStorage murojaatlari bor edi. Endi SecurityError, kvota, buzilgan JSON va cookie cheklovlari ushlanadi.
+1. **Xotira xatolari butun interfeysni yiqitmaydi.** Avval locale o‘qish/yozish va sozlamalarni saqlashda himoyalanmagan localStorage murojaatlari bor edi. Endi SecurityError, kvota, buzilgan JSON va cookie cheklovlari ushlanadi.
 2. **Navigatsiya mustaqil kuzatiladi.** Sahifalar, filtrlar va URL-modal holati `useSyncExternalStore`, o‘zgarish hodisasi va `popstate` orqali yangilanadi. Next’ning ichki `__NA` holati ko‘chirilmaydi. Oddiy rejimda Back/Forward ishlaydi. History API taqiqlansa, seans ichida navigatsiya davom etadi; brauzer taqiqlagan manzil/Back tarixini bu rejimda majburan yozib bo‘lmaydi.
 3. **Mobil menyu tuzatildi.** Menyudan sahifa tanlash menyu history yozuvini almashtiradi. Sidebar kichik balandlikda scroll bo‘ladi; Sozlamalar asosiy menyuga va yuqori panelga chiqarildi.
 4. **Cheksiz kutish va tushunarsiz API xatolari kamaytirildi.** So‘rovlar 20 soniyali limitga ega; proxy JSON o‘rniga bloklovchi HTML yuborsa, foydalanuvchiga tushunarli xabar chiqadi. Backend xatolari va CSRF/RBAC tekshiruvlari saqlanadi.
@@ -467,7 +478,7 @@ Bu o‘zgarishlar foydalanuvchi duch kelgan har bir xatoning yagona sababi tasdi
 
 Tashqi `e2b.app` manziliga bevosita, platforma tokenisiz kirish urinishida gateway **403 “Missing traffic access token”** qaytardi. Shu sababli Arena’ning autentifikatsiyalangan tashqi iframe’ini shu tekshiruvdan to‘liq tasdiqlash mumkin emas. Lokal testlar tashqi platforma tekshiruvi deb ko‘rsatilmaydi. Preview’ni Arena’dagi **Live Preview** boshqaruvi orqali oching; eski tab bo‘lsa qayta yuklang. Gateway ruxsatini ilova ichidagi CSRF’ni o‘chirib yoki haqiqiy secret’larni brauzerga chiqarib hal qilish mumkin emas.
 
-File viewer’dagi tarmoqsiz `allow-scripts` preview Next.js serverining o‘rnini bosmaydi: to‘liq ilova uchun Live Preview yoki `npm run demo` kerak. Kamera, Bluetooth, yuklab olish, popup va print ruxsatlari iframe/brauzer tomonidan alohida cheklanishi mumkin. Bunday apparat/platforma ruxsatlarini dastur yashirincha chetlab o‘tmaydi; QR uchun qo‘lda qidirish mavjud. Fizik printer sinovdan o‘tkazilmagan.
+File viewer’dagi tarmoqsiz `allow-scripts` preview Next.js serverining o‘rnini bosmaydi: to‘liq ilova uchun Live Preview yoki `npm run demo` kerak. Kamera, yuklab olish, popup va print ruxsatlari iframe/brauzer tomonidan alohida cheklanishi mumkin. Bunday apparat/platforma ruxsatlarini dastur yashirincha chetlab o‘tmaydi; QR uchun qo‘lda qidirish mavjud. Fizik printer sinovdan o‘tkazilmagan.
 
 ## Qo‘shimcha: dizayn va sticky header
 

@@ -3,7 +3,7 @@ import { runtimeEnv } from './env';
 
 // PBKDF2-SHA256 via WebCrypto instead of bcrypt.
 //
-// Why: bcrypt (bcryptjs is a pure-JS implementation) costs 60–250 ms of CPU per
+// Why: bcrypt (bcryptjs is a pure-JS implementation) costs 60-250 ms of CPU per
 // hash on a Worker, which cannot fit in the Workers Free plan's 10 ms CPU per
 // request. PBKDF2 runs in the platform's native crypto implementation, so the
 // same protection costs a fraction of that.
@@ -12,7 +12,7 @@ import { runtimeEnv } from './env';
 //
 // Iteration count is configurable with the PASSWORD_ITERATIONS var. 100k is the
 // recommended baseline; on Workers Free there is a documented trade-off (see
-// docs/DEPLOYMENT.md): lower it to 25k–50k for the 10 ms CPU ceiling, or move
+// docs/DEPLOYMENT.md): lower it to 25k-50k for the 10 ms CPU ceiling, or move
 // to Workers Paid and keep 100k+.
 
 const ALGORITHM = 'PBKDF2';

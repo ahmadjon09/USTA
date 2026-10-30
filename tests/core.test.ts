@@ -6,10 +6,15 @@ import {
   passwordSchema,
   passwordChangeSchema,
 } from '@/lib/validation';
-import { formatDate, formatTime, weekDay, normalizePhone, publicRecord } from '@/lib/utils';
 import {
-  escPosQr,
-  buildLabel,
+  formatDate,
+  formatTime,
+  weekDay,
+  normalizePhone,
+  publicRecord,
+  inferKind,
+} from '@/lib/utils';
+import {
   printBrowserLabel,
   printBrowserLabelSheet,
   printLabelTest,
@@ -26,6 +31,13 @@ describe('validation and normalization', () => {
   it('normalizes Uzbek phone numbers', () =>
     expect(phoneSchema.parse('90 123 45 67')).toBe('+998901234567'));
   it('rejects malformed phone numbers', () => expect(() => phoneSchema.parse('123')).toThrow());
+  it('still accepts printers as repairable equipment', () => {
+    expect(inferKind('Epson EcoTank')).toBe('printer');
+    expect(
+      equipmentSchema.parse({ name: 'Epson EcoTank', phone: '+998901234567', kind: 'printer' })
+        .kind,
+    ).toBe('printer');
+  });
   it('does not apply CREATE defaults to PATCH', () =>
     expect(equipmentUpdateSchema.parse({ version: 4, status: 'ready' })).toEqual({
       version: 4,
@@ -155,28 +167,6 @@ describe('public QR privacy', () => {
   });
 });
 describe('thermal printer formatting', () => {
-  it('stores the actual public QR URL in ESC/POS GS(k', () => {
-    const url = 'https://example.com/q/unguessable';
-    const bytes = escPosQr(url);
-    expect([...bytes.slice(0, 9)]).toEqual([29, 40, 107, 4, 0, 49, 65, 50, 0]);
-    expect(Buffer.from(bytes).includes(Buffer.from(url))).toBe(true);
-  });
-  it('rejects untrusted label metadata', () =>
-    expect(() => buildLabel('000001\nCUT', 'ABC', 'https://example.com')).toThrow());
-  it('includes readable order, short ID and custom service center name in printer output', () => {
-    const bytes = buildLabel(
-      '000001',
-      'A1B2C3',
-      'https://example.com',
-      undefined,
-      'native',
-      'Texno Usta Servis',
-    );
-    expect(Buffer.from(bytes).includes(Buffer.from('Texno Usta Servis'))).toBe(true);
-    expect(Buffer.from(bytes).includes(Buffer.from('XOLT SERVICE'))).toBe(false);
-    expect(Buffer.from(bytes).includes(Buffer.from('Order #000001'))).toBe(true);
-    expect(Buffer.from(bytes).includes(Buffer.from('A1B2C3'))).toBe(true);
-  });
   it('renders single and batch 58×40 labels with workspace name and compact logo', async () => {
     class MockElement {
       tagName: string;
@@ -233,6 +223,13 @@ describe('thermal printer formatting', () => {
     } as unknown as Document;
     globalThis.window = {
       addEventListener() {},
+      removeEventListener() {},
+      requestAnimationFrame: (callback: FrameRequestCallback) => {
+        callback(0);
+        return 1;
+      },
+      setTimeout: () => 1,
+      clearTimeout() {},
       print: () => {
         printed = true;
       },
@@ -306,7 +303,7 @@ describe('thermal printer formatting', () => {
       );
       expect(printed).toBe(true);
       expect(appendedRoot).not.toBeNull();
-      // Batch printing is one 58 × 40 mm page per device — never a shared A4 sheet.
+      // Batch printing is one 58 × 40 mm page per device - never a shared A4 sheet.
       expect(appendedRoot!.id).toBe('label-print-root');
       const pages = appendedRoot!.findByClass('print-label-page');
       expect(pages.map((p) => p.findByClass('print-label').length)).toEqual([1, 1]);
@@ -334,7 +331,7 @@ describe('thermal printer formatting', () => {
       globalThis.window = prevWin;
     }
   });
-  it('honours the saved label orientation and never stacks two labels on one page', async () => {
+  it('honours supported orientations, normalizes old values and prints one label per page', async () => {
     class MockElement {
       tagName: string;
       id = '';
@@ -381,6 +378,13 @@ describe('thermal printer formatting', () => {
       } as unknown as Document;
       globalThis.window = {
         addEventListener() {},
+        removeEventListener() {},
+        requestAnimationFrame: (callback: FrameRequestCallback) => {
+          callback(0);
+          return 1;
+        },
+        setTimeout: () => 1,
+        clearTimeout() {},
         print() {},
         localStorage: {
           getItem: (key: string) => (key === 'xolt-label-orientation' ? saved : null),
@@ -398,26 +402,27 @@ describe('thermal printer formatting', () => {
       }
       return { appendedRoot: state.root as MockElement | null, bodyClasses };
     };
-    for (const orientation of [
-      'vertical',
-      'vertical-reverse',
-      'upside-down',
-      'portrait',
-      'portrait-reverse',
+    for (const [saved, expected] of [
+      ['horizontal', 'horizontal'],
+      ['upside-down', 'upside-down'],
+      ['vertical', 'horizontal'],
+      ['vertical-reverse', 'horizontal'],
+      ['portrait', 'horizontal'],
+      ['portrait-reverse', 'horizontal'],
+      ['invalid', 'horizontal'],
     ]) {
-      const { appendedRoot, bodyClasses } = await render(orientation);
-      expect(appendedRoot!.dataset.orientation).toBe(orientation);
-      expect(bodyClasses).toContain(`label-orientation-${orientation}`);
+      const { appendedRoot, bodyClasses } = await render(saved);
+      expect(appendedRoot!.dataset.orientation).toBe(expected);
+      expect(bodyClasses).toContain(`label-orientation-${expected}`);
       // One card per page: a second card would print on the next sticker.
       expect(appendedRoot!.findByClass('print-label-page')).toHaveLength(1);
       expect(appendedRoot!.findByClass('print-label')).toHaveLength(1);
     }
   });
-  it('keeps the printed content inside a 50 × 30 mm safe area on a 58 × 40 sticker', () => {
-    // 4 mm of slack on the sides and 5 mm top/bottom absorbs feed error, so a
-    // shifted page still prints one complete label instead of clipping text.
-    expect(LABEL_SAFE_WIDTH_MM).toBe(50);
-    expect(LABEL_SAFE_HEIGHT_MM).toBe(30);
+  it('keeps the printed content inside a 54 × 36 mm safe area on a 58 × 40 sticker', () => {
+    // The driver supplies a 2 mm physical inset on each edge.
+    expect(LABEL_SAFE_WIDTH_MM).toBe(54);
+    expect(LABEL_SAFE_HEIGHT_MM).toBe(36);
     expect(LABEL_SAFE_WIDTH_MM).toBeLessThan(58);
     expect(LABEL_SAFE_HEIGHT_MM).toBeLessThan(40);
   });
@@ -430,14 +435,13 @@ describe('thermal printer formatting', () => {
     expect(LABEL_ROTATION_FIX.flip).toBe('upside-down');
   });
   it('requests a matching @page box for each orientation', () => {
-    // 58 × 40 stickers are asked for directly; the portrait modes hand the
-    // driver a 40 × 58 page so its own 90° rotation still yields a label.
+    // Even legacy orientations request the same physical sticker size.
     expect(LABEL_PAGE_BOX.horizontal).toEqual({ width: 58, height: 40 });
     expect(LABEL_PAGE_BOX['upside-down']).toEqual({ width: 58, height: 40 });
     expect(LABEL_PAGE_BOX.vertical).toEqual({ width: 58, height: 40 });
     expect(LABEL_PAGE_BOX['vertical-reverse']).toEqual({ width: 58, height: 40 });
-    expect(LABEL_PAGE_BOX.portrait).toEqual({ width: 40, height: 58 });
-    expect(LABEL_PAGE_BOX['portrait-reverse']).toEqual({ width: 40, height: 58 });
+    expect(LABEL_PAGE_BOX.portrait).toEqual({ width: 58, height: 40 });
+    expect(LABEL_PAGE_BOX['portrait-reverse']).toEqual({ width: 58, height: 40 });
   });
   it('prints a single calibration label that names the page size and mode', async () => {
     class MockElement {
@@ -487,12 +491,19 @@ describe('thermal printer formatting', () => {
     } as unknown as Document;
     globalThis.window = {
       addEventListener() {},
+      removeEventListener() {},
+      requestAnimationFrame: (callback: FrameRequestCallback) => {
+        callback(0);
+        return 1;
+      },
+      setTimeout: () => 1,
+      clearTimeout() {},
       print: () => {
         printed = true;
       },
     } as unknown as Window & typeof globalThis;
     try {
-      await printLabelTest('vertical', 'Vertikal — 90°');
+      await printLabelTest('upside-down', '180° teskari');
     } finally {
       globalThis.document = prevDoc;
       globalThis.window = prevWin;
@@ -502,10 +513,11 @@ describe('thermal printer formatting', () => {
     const card = appendedRoot!.children[0];
     expect(card.className).toContain('print-label-test');
     expect(appendedRoot!.findByClass('print-label-page')).toHaveLength(1);
-    expect(appendedRoot!.allText()).toContain('50 × 30 mm');
+    expect(appendedRoot!.allText()).toContain('54 × 36 mm');
+    expect(appendedRoot!.allText()).toContain('Sinov yorlig‘i · Ustaxona');
     // The arrow tells the user which way is up when the page is turned.
     expect(appendedRoot!.allText()).toContain('↑');
-    expect(appendedRoot!.allText()).toContain('Vertikal — 90°');
-    expect(bodyClasses).toContain('label-orientation-vertical');
+    expect(appendedRoot!.allText()).toContain('180° teskari');
+    expect(bodyClasses).toContain('label-orientation-upside-down');
   });
 });
