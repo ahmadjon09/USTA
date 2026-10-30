@@ -217,7 +217,12 @@ async function seed(): Promise<DemoData> {
         fromStatus: 'repairing',
         toStatus: e.status,
         createdAt: e.updatedAt,
-        changes: { status: e.status },
+        changes: {
+          after: {
+            status: e.status,
+            ...(e.repairNote ? { repairNote: e.repairNote } : {}),
+          },
+        },
       });
     return logs;
   });
@@ -584,15 +589,18 @@ class DemoRepository implements Repository {
       e.repairedAt = e.repairedAt ?? now;
       e.returnedAt = status === 'returned' ? (e.returnedAt ?? now) : null;
     }
-    const changes = Object.fromEntries(
-      Object.entries(e)
-        .filter(
-          ([k, v]) =>
-            !['version', 'updatedAt', 'logs'].includes(k) &&
-            JSON.stringify(v) !== JSON.stringify(before[k as keyof Equipment]),
-        )
-        .map(([k, v]) => [k, { from: before[k as keyof Equipment], to: v }]),
+    const diffEntries = Object.entries(e).filter(
+      ([k, v]) =>
+        !['version', 'updatedAt', 'logs'].includes(k) &&
+        JSON.stringify(v) !== JSON.stringify(before[k as keyof Equipment]),
     );
+    const changes: Record<string, unknown> = {
+      ...Object.fromEntries(
+        diffEntries.map(([k, v]) => [k, { from: before[k as keyof Equipment], to: v }]),
+      ),
+      before: Object.fromEntries(diffEntries.map(([k]) => [k, before[k as keyof Equipment]])),
+      after: Object.fromEntries(diffEntries.map(([k, v]) => [k, v])),
+    };
     this.purgeExpiredLogs();
     this.log(
       user,

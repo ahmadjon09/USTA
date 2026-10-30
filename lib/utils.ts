@@ -63,6 +63,32 @@ export function weekDay(value: string, locale: Locale = 'latn') {
       : ['Yak', 'Dush', 'Sesh', 'Chor', 'Pay', 'Jum', 'Shan'];
   return labels[d.getUTCDay()];
 }
+export function formatDuration(
+  fromIso: string | null | undefined,
+  toIso: string | null | undefined,
+  t: (key: string) => string,
+): string | null {
+  if (!fromIso || !toIso) return null;
+  const from = new Date(fromIso).getTime();
+  const to = new Date(toIso).getTime();
+  if (Number.isNaN(from) || Number.isNaN(to)) return null;
+  const diffMs = Math.max(0, to - from);
+  const totalMinutes = Math.floor(diffMs / 60_000);
+  if (totalMinutes < 1) return t('lessThanMinute');
+  if (totalMinutes < 60) return `${totalMinutes} ${t('minutesShort')}`;
+  const totalHours = Math.floor(totalMinutes / 60);
+  const remMinutes = totalMinutes % 60;
+  if (totalHours < 24) {
+    return remMinutes > 0
+      ? `${totalHours} ${t('hoursShort')} ${remMinutes} ${t('minutesShort')}`
+      : `${totalHours} ${t('hoursShort')}`;
+  }
+  const days = Math.floor(totalHours / 24);
+  const remHours = totalHours % 24;
+  return remHours > 0
+    ? `${days} ${t('daysShort')} ${remHours} ${t('hoursShort')}`
+    : `${days} ${t('daysShort')}`;
+}
 export function inferKind(name: string): DeviceKind {
   if (/iphone|samsung|redmi|telefon|galaxy|poco|xiaomi/i.test(name)) return 'phone';
   if (/macbook|lenovo|notebook|noutbuk|asus|acer|dell|hp.*book/i.test(name)) return 'laptop';

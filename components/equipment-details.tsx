@@ -13,62 +13,84 @@ import {
   LoaderCircle,
   CheckCircle2,
   Trash2,
+  Wrench,
+  PackagePlus,
+  PackageCheck,
+  Clock3,
 } from 'lucide-react';
 import type { Equipment, EquipmentImage, RepairLog, Workspace } from '@/lib/types';
 import { api, errorMessage } from '@/lib/client/api';
-import { formatPhone, initials } from '@/lib/utils';
+import { formatDuration, formatPhone, initials } from '@/lib/utils';
 import { useI18n, useImageViewer, useToast } from './providers';
-import { Button, DeviceArtwork, Field, StatusBadge } from './ui/primitives';
+import { Avatar, Button, DeviceArtwork, Field, StatusBadge } from './ui/primitives';
 import { UploadField } from './forms/upload-field';
 import { QRLabel } from './qr-label';
 
 /** The repair note recorded in a status-change log entry, if any. */
 function repairNoteFromLog(log: RepairLog) {
-  const after = (log.changes as { after?: Record<string, unknown> } | undefined)?.after;
-  return typeof after?.repairNote === 'string' ? after.repairNote : '';
+  const changes = log.changes as
+    | {
+        after?: Record<string, unknown>;
+        repairNote?: { to?: unknown } | string;
+      }
+    | undefined;
+  if (typeof changes?.after?.repairNote === 'string') return changes.after.repairNote;
+  if (typeof changes?.repairNote === 'string') return changes.repairNote;
+  if (
+    changes?.repairNote &&
+    typeof changes.repairNote === 'object' &&
+    typeof changes.repairNote.to === 'string'
+  ) {
+    return changes.repairNote.to;
+  }
+  return '';
 }
+function extractReceipts(e?: Equipment | null): EquipmentImage[] {
+  if (!e) return [];
+  if (e.receipts?.length) return e.receipts;
+  return e.receiptId && e.receiptUrl ? [{ id: e.receiptId, url: e.receiptUrl }] : [];
+}
+
 export function EquipmentDetails({
   id,
   workspace,
   onEdit,
   onUpdated,
   onDeleted,
+  initialTab = 'information',
 }: {
   id: string;
   workspace: Workspace;
   onEdit: () => void;
   onUpdated: () => void;
   onDeleted: () => void;
+  initialTab?: 'information' | 'history';
 }) {
   const { t, date } = useI18n(),
     toast = useToast(),
     viewImage = useImageViewer();
   const { data: fetched, error: fetchError, mutate } = useSWR<Equipment>('/api/equipment/' + id);
-  const [record, setRecord] = useState<Equipment | null>(null),
+  const [record, setRecord] = useState<Equipment | null>(() => fetched ?? null),
     [error, setError] = useState(''),
-    [tab, setTab] = useState<'information' | 'history'>('information'),
+    [tab, setTab] = useState<'information' | 'history'>(initialTab),
     [busy, setBusy] = useState(false),
     [uploading, setUploading] = useState(false),
-    [repaired, setRepaired] = useState(false),
-    [returned, setReturned] = useState(false),
-    [repairNote, setRepairNote] = useState(''),
-    [receipts, setReceipts] = useState<EquipmentImage[]>([]),
+    [repaired, setRepaired] = useState(() => (fetched ? fetched.status !== 'repairing' : false)),
+    [returned, setReturned] = useState(() => (fetched ? fetched.status === 'returned' : false)),
+    [repairNote, setRepairNote] = useState(() => fetched?.repairNote ?? ''),
+    [receipts, setReceipts] = useState<EquipmentImage[]>(() => extractReceipts(fetched)),
     [confirmDelete, setConfirmDelete] = useState(false),
     [deleteBusy, setDeleteBusy] = useState(false),
     [deleteError, setDeleteError] = useState('');
-  const hydratedFor = useRef('');
+  const hydratedFor = useRef(
+    fetched ? `${fetched.id}:${fetched.version}:${fetched.updatedAt}` : '',
+  );
   const hydrate = (e: Equipment) => {
     setRecord(e);
     setRepaired(e.status !== 'repairing');
     setReturned(e.status === 'returned');
     setRepairNote(e.repairNote ?? '');
-    setReceipts(
-      e.receipts?.length
-        ? e.receipts
-        : e.receiptId && e.receiptUrl
-          ? [{ id: e.receiptId, url: e.receiptUrl }]
-          : [],
-    );
+    setReceipts(extractReceipts(e));
   };
   // Reopening the drawer reuses the SWR cache instead of refetching. The
   // editable checkbox state re-hydrates only when the record actually
@@ -153,6 +175,28 @@ export function EquipmentDetails({
     : record.photoId && record.photoUrl
       ? [{ id: record.photoId, url: record.photoUrl }]
       : [];
+  const handoverPhotos = record.receipts?.length
+    ? record.receipts
+    : record.receiptId && record.receiptUrl
+      ? [{ id: record.receiptId, url: record.receiptUrl }]
+      : [];
+  const isRepaired = record.status !== 'repairing';
+  const isReturned = record.status === 'returned';
+  const completedCount = isReturned ? 4 : isRepaired ? 3 : 2;
+  const repairDurationText = isRepaired
+    ? formatDuration(record.createdAt, record.repairedAt, t)
+    : null;
+  const totalDurationText = isReturned
+    ? formatDuration(record.createdAt, record.returnedAt, t)
+    : null;
+  const repairedLog = record.logs?.find(
+    (log) =>
+      log.action === 'status_changed' &&
+      (log.toStatus === 'ready' || (log.toStatus === 'returned' && log.fromStatus === 'repairing')),
+  );
+  const returnedLog = record.logs?.find(
+    (log) => log.action === 'status_changed' && log.toStatus === 'returned',
+  );
   return (
     <div className="details-body">
       <div className="detail-hero">
@@ -332,6 +376,24 @@ export function EquipmentDetails({
               </dt>
               <dd>{date(record.breakdownAt, true)}</dd>
             </div>
+            {record.repairedAt && (
+              <div>
+                <dt>
+                  <CheckCircle2 size={12} />
+                  {t('repairedDate')}
+                </dt>
+                <dd>{date(record.repairedAt, true)}</dd>
+              </div>
+            )}
+            {record.returnedAt && (
+              <div>
+                <dt>
+                  <PackageCheck size={12} />
+                  {t('returnedDate')}
+                </dt>
+                <dd>{date(record.returnedAt, true)}</dd>
+              </div>
+            )}
           </dl>
           <div className="detail-issue">
             <h4>{t('issue')}</h4>
@@ -430,36 +492,333 @@ export function EquipmentDetails({
           </section>
         </>
       ) : (
-        <ol className="detail-history">
-          {record.logs?.map((log) => (
-            <li className="history-item" key={log.id}>
-              <span className="history-dot" />
-              <h4>
-                {t(
-                  log.action === 'created'
-                    ? 'received'
-                    : log.action === 'updated'
-                      ? 'updated'
-                      : log.toStatus,
+        <div className="history-view" data-testid="equipment-history">
+          <div className={`history-summary-card is-${record.status}`}>
+            <div className="history-summary-top">
+              <span className="history-summary-icon" aria-hidden="true">
+                {isReturned ? (
+                  <PackageCheck size={18} strokeWidth={1.7} />
+                ) : isRepaired ? (
+                  <CheckCircle2 size={18} strokeWidth={1.7} />
+                ) : (
+                  <Wrench size={18} strokeWidth={1.7} />
                 )}
-              </h4>
-              <p>
-                {log.actorName}
-                <time>· {date(log.createdAt, true)}</time>
-              </p>
-              {log.action === 'status_changed' && (
-                <small>
-                  {t(log.fromStatus ?? 'repairing')} → {t(log.toStatus)}
-                </small>
-              )}
-              {repairNoteFromLog(log) && (
-                <p className="history-note">
-                  <strong>{t('repairNote')}:</strong> {repairNoteFromLog(log)}
+              </span>
+              <div className="history-summary-copy">
+                <h4>
+                  {t(
+                    isReturned
+                      ? 'historyReturnedTitle'
+                      : isRepaired
+                        ? 'historyReadyTitle'
+                        : 'historyRepairingTitle',
+                  )}
+                </h4>
+                <p>
+                  {t(
+                    isReturned
+                      ? 'historyReturnedDesc'
+                      : isRepaired
+                        ? 'historyReadyDesc'
+                        : 'historyRepairingDesc',
+                  )}
                 </p>
+              </div>
+              <span className="history-step-pill">
+                {completedCount}/4 {t('historyCompletedBadge')}
+              </span>
+            </div>
+            <div className="history-progress" aria-hidden="true">
+              <span className="is-done" />
+              <span className="is-done" />
+              <span className={isRepaired ? 'is-done' : 'is-current'} />
+              <span className={isReturned ? 'is-done' : isRepaired ? 'is-current' : ''} />
+            </div>
+            {(repairDurationText || totalDurationText || record.repairedAt) && (
+              <div className="history-metrics">
+                {repairDurationText && (
+                  <div className="history-metric">
+                    <span>
+                      <Clock3 size={11} />
+                      {t('repairDuration')}
+                    </span>
+                    <strong>{repairDurationText}</strong>
+                  </div>
+                )}
+                {totalDurationText ? (
+                  <div className="history-metric">
+                    <span>
+                      <PackageCheck size={11} />
+                      {t('totalDuration')}
+                    </span>
+                    <strong>{totalDurationText}</strong>
+                  </div>
+                ) : (
+                  record.repairedAt && (
+                    <div className="history-metric">
+                      <span>
+                        <CalendarDays size={11} />
+                        {t('repairedDate')}
+                      </span>
+                      <strong>{date(record.repairedAt)}</strong>
+                    </div>
+                  )
+                )}
+              </div>
+            )}
+          </div>
+
+          <div className="history-section-title">{t('historyStagesLabel')}</div>
+          <ol className="detail-history history-timeline" data-testid="equipment-history-timeline">
+            <li className="history-item history-stage is-done">
+              <span className="history-marker is-done" aria-hidden="true">
+                <Wrench size={11} />
+              </span>
+              <div className="history-stage-head">
+                <h4>{t('breakdownDate')}</h4>
+                <time dateTime={record.breakdownAt}>{date(record.breakdownAt, true)}</time>
+              </div>
+              <p className="history-stage-desc">{t('breakdownStageDesc')}</p>
+              {record.issue && (
+                <div className="history-callout">
+                  <strong>{t('issue')}:</strong> {record.issue}
+                </div>
               )}
             </li>
-          ))}
-        </ol>
+
+            <li className="history-item history-stage is-done">
+              <span className="history-marker is-done" aria-hidden="true">
+                <PackagePlus size={11} />
+              </span>
+              <div className="history-stage-head">
+                <h4>{t('received')}</h4>
+                <time dateTime={record.createdAt}>{date(record.createdAt, true)}</time>
+              </div>
+              <div className="history-meta-row">
+                <div className="history-person-chip">
+                  <Avatar name={record.createdByName} url={record.createdByAvatarUrl} size="sm" />
+                  <span>
+                    <small>{t('acceptedBy')}</small>
+                    <strong>{record.createdByName}</strong>
+                  </span>
+                </div>
+                <div className="history-person-chip">
+                  <span className="history-chip-icon" aria-hidden="true">
+                    <UserRound size={12} />
+                  </span>
+                  <span>
+                    <small>{t('client')}</small>
+                    <strong>{record.ownerName}</strong>
+                  </span>
+                </div>
+              </div>
+              {devicePhotos.length > 0 && (
+                <div className="history-thumbs">
+                  <span>{t('devicePhoto')}</span>
+                  <div>
+                    {devicePhotos.map((photo, index) => (
+                      <button
+                        type="button"
+                        key={photo.id}
+                        title={t('viewPhoto')}
+                        aria-label={`${t('devicePhoto')}: ${index + 1}`}
+                        onClick={() =>
+                          viewImage(
+                            photo.url,
+                            `${record.name} · #${record.orderNumber} (${index + 1}/${devicePhotos.length})`,
+                          )
+                        }
+                      >
+                        <img src={photo.url} alt={`${record.name} ${index + 1}`} loading="lazy" />
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </li>
+
+            <li className={`history-item history-stage ${isRepaired ? 'is-done' : 'is-current'}`}>
+              <span
+                className={`history-marker ${isRepaired ? 'is-done' : 'is-current'}`}
+                aria-hidden="true"
+              >
+                {isRepaired ? <CheckCircle2 size={11} /> : <Wrench size={11} />}
+              </span>
+              <div className="history-stage-head">
+                <h4>{t(isRepaired ? 'repairedStageTitle' : 'repairing')}</h4>
+                {isRepaired && record.repairedAt ? (
+                  <time dateTime={record.repairedAt}>{date(record.repairedAt, true)}</time>
+                ) : (
+                  <span className="history-stage-tag is-amber">{t('inProgress')}</span>
+                )}
+              </div>
+              {isRepaired ? (
+                <>
+                  {repairedLog ? (
+                    <div className="history-meta-row">
+                      <div className="history-person-chip">
+                        <Avatar
+                          name={repairedLog.actorName}
+                          url={repairedLog.actorAvatarUrl}
+                          size="sm"
+                        />
+                        <span>
+                          <small>{t('repairedByStaff')}</small>
+                          <strong>{repairedLog.actorName}</strong>
+                        </span>
+                      </div>
+                    </div>
+                  ) : (
+                    <p className="history-stage-desc">{t('repairedStageDoneDesc')}</p>
+                  )}
+                  {record.repairNote && (
+                    <div className="history-callout is-repair">
+                      <strong>{t('repairNote')}:</strong> {record.repairNote}
+                    </div>
+                  )}
+                </>
+              ) : (
+                <p className="history-stage-desc">{t('inProgress')}</p>
+              )}
+            </li>
+
+            <li
+              className={`history-item history-stage ${
+                isReturned ? 'is-done' : isRepaired ? 'is-current' : 'is-pending'
+              }`}
+            >
+              <span
+                className={`history-marker ${
+                  isReturned ? 'is-done' : isRepaired ? 'is-ready-wait' : 'is-pending'
+                }`}
+                aria-hidden="true"
+              >
+                {isReturned ? <PackageCheck size={11} /> : <Clock3 size={11} />}
+              </span>
+              <div className="history-stage-head">
+                <h4>
+                  {t(
+                    isReturned
+                      ? 'returnedCheck'
+                      : isRepaired
+                        ? 'awaitingHandover'
+                        : 'returnedCheck',
+                  )}
+                </h4>
+                {isReturned && record.returnedAt ? (
+                  <time dateTime={record.returnedAt}>{date(record.returnedAt, true)}</time>
+                ) : isRepaired ? (
+                  <span className="history-stage-tag is-lime">{t('readyForPickup')}</span>
+                ) : (
+                  <span className="history-stage-tag is-muted">—</span>
+                )}
+              </div>
+              {isReturned ? (
+                <>
+                  <div className="history-meta-row">
+                    {returnedLog && (
+                      <div className="history-person-chip">
+                        <Avatar
+                          name={returnedLog.actorName}
+                          url={returnedLog.actorAvatarUrl}
+                          size="sm"
+                        />
+                        <span>
+                          <small>{t('returnedByStaff')}</small>
+                          <strong>{returnedLog.actorName}</strong>
+                        </span>
+                      </div>
+                    )}
+                    <div className="history-person-chip">
+                      <span className="history-chip-icon" aria-hidden="true">
+                        <UserRound size={12} />
+                      </span>
+                      <span>
+                        <small>{t('handedOverTo')}</small>
+                        <strong>
+                          {record.ownerName}
+                          {record.phone ? ` · ${formatPhone(record.phone)}` : ''}
+                        </strong>
+                      </span>
+                    </div>
+                  </div>
+                  {handoverPhotos.length > 0 && (
+                    <div className="history-thumbs">
+                      <span>{t('handoverPhoto')}</span>
+                      <div>
+                        {handoverPhotos.map((receipt, index) => (
+                          <button
+                            type="button"
+                            key={receipt.id}
+                            title={t('viewPhoto')}
+                            aria-label={`${t('handoverPhoto')}: ${index + 1}`}
+                            onClick={() =>
+                              viewImage(
+                                receipt.url,
+                                `${t('handoverPhoto')} · #${record.orderNumber} (${index + 1}/${handoverPhotos.length})`,
+                              )
+                            }
+                          >
+                            <img
+                              src={receipt.url}
+                              alt={`${t('handoverPhoto')} ${index + 1}`}
+                              loading="lazy"
+                            />
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </>
+              ) : isRepaired ? (
+                <p className="history-stage-desc">{t('readyForPickup')}</p>
+              ) : (
+                <p className="history-stage-desc">{t('pendingRepairFirst')}</p>
+              )}
+            </li>
+          </ol>
+
+          {record.logs && record.logs.length > 0 && (
+            <div className="history-recent-logs" data-testid="equipment-recent-logs">
+              <div className="history-section-title">{t('recentActionsTitle')}</div>
+              <ol className="detail-history history-log-list">
+                {record.logs.map((log) => (
+                  <li className="history-item history-log-item" key={log.id}>
+                    <span className="history-dot" />
+                    <div className="history-log-row">
+                      <Avatar name={log.actorName} url={log.actorAvatarUrl} size="sm" />
+                      <div className="history-log-copy">
+                        <h4>
+                          {t(
+                            log.action === 'created'
+                              ? 'received'
+                              : log.action === 'updated'
+                                ? 'updated'
+                                : log.toStatus,
+                          )}
+                        </h4>
+                        <p>
+                          {log.actorName}
+                          <time dateTime={log.createdAt}>· {date(log.createdAt, true)}</time>
+                        </p>
+                        {log.action === 'status_changed' && (
+                          <small>
+                            {t(log.fromStatus ?? 'repairing')} → {t(log.toStatus)}
+                          </small>
+                        )}
+                        {repairNoteFromLog(log) && (
+                          <p className="history-note">
+                            <strong>{t('repairNote')}:</strong> {repairNoteFromLog(log)}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                  </li>
+                ))}
+              </ol>
+            </div>
+          )}
+        </div>
       )}
       <QRLabel record={record} workspace={workspace} />
     </div>

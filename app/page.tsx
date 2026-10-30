@@ -9,7 +9,7 @@ export const dynamic = 'force-dynamic';
 export default async function HomePage() {
   const request = new Request('http://internal/', { headers: await headers() });
   const data = await withRepository(async (repo) => {
-    const user = await authenticatedUser(request, repo);
+    const user = await authenticatedUser(request, repo, true);
     if (!user) return null;
     return bootstrap(repo, user);
   });
