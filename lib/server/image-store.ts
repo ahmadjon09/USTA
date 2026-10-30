@@ -8,7 +8,7 @@ import { AppError } from './errors';
 /**
  * Where an uploaded image physically lives.
  *
- *   r2     Cloudflare R2 (binding `UPLOADS`) — the preferred store since 1.5.
+ *   r2     Cloudflare R2 (binding `UPLOADS`) - the preferred store since 1.5.
  *   imgbb  The third-party imgbb API, used only when R2 is not configured or
  *          R2 fails and an IMGBB_API_KEY is present.
  *   d1     The bytes sit in the D1 row and are served by /api/images/<id>.

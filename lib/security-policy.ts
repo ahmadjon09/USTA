@@ -50,7 +50,7 @@ export function isClientPageApi(pathname: string, method: string) {
 }
 
 /**
- * Login and logout stay reachable without a session — otherwise nobody can
+ * Login and logout stay reachable without a session - otherwise nobody can
  * sign in, and a dead session cannot clear its cookie. They are still
  * origin-locked. Everything else except the client page requires a session.
  */

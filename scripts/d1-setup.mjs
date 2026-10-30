@@ -14,7 +14,7 @@
 //   1. an active binding block already in wrangler.toml,
 //   2. a commented example block in wrangler.toml (half-finished manual setup),
 //   3. `wrangler d1 list` / `wrangler kv namespace list`,
-//   4. creating the resource — "already exists" is treated as success, not error.
+//   4. creating the resource - "already exists" is treated as success, not error.
 
 import { readFileSync, writeFileSync } from 'node:fs';
 import { runWrangler, tryWrangler, wranglerMode } from './lib/wrangler.mjs';
@@ -90,7 +90,7 @@ function createDatabase() {
     if (alreadyExists(detail)) {
       const existing = remoteDatabaseId();
       if (existing) {
-        console.log(`D1 database "${DB_NAME}" already exists — reusing it.`);
+        console.log(`D1 database "${DB_NAME}" already exists - reusing it.`);
         return existing;
       }
       throw new Error(
@@ -113,7 +113,7 @@ function createKv() {
     if (alreadyExists(detail)) {
       const existing = remoteKvId();
       if (existing) {
-        console.log(`KV namespace "${KV_NAME}" already exists — reusing it.`);
+        console.log(`KV namespace "${KV_NAME}" already exists - reusing it.`);
         return existing;
       }
       throw new Error(
@@ -133,10 +133,10 @@ function main() {
 
   if (fromConfigD1?.commented)
     console.log(
-      `wrangler.toml has a commented D1 block (binding "${fromConfigD1.binding}") — will be activated as "DB".`,
+      `wrangler.toml has a commented D1 block (binding "${fromConfigD1.binding}") - will be activated as "DB".`,
     );
   if (fromConfigKv?.commented)
-    console.log('wrangler.toml has a commented KV block — will be activated as "CACHE".');
+    console.log('wrangler.toml has a commented KV block - will be activated as "CACHE".');
 
   const databaseId = fromConfigD1?.id ?? remoteDatabaseId();
   const kvId = fromConfigKv?.id ?? remoteKvId();
@@ -188,7 +188,7 @@ function main() {
   console.log(
     next === config
       ? `${CONFIG} already up to date.`
-      : `${CONFIG} updated — commit it so CI deployments get the bindings.`,
+      : `${CONFIG} updated - commit it so CI deployments get the bindings.`,
   );
   console.log('Next steps:');
   console.log('  1. npm run d1:migrate     # apply the schema (remote)');

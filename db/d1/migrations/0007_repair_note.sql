@@ -1,4 +1,4 @@
--- 0007 — optional repair summary.
+-- 0007 - optional repair summary.
 --
 -- Written by the staff member who marks the device as repaired: a free-form
 -- note about what was actually done (part replaced, board cleaned, …). It is

@@ -956,6 +956,10 @@
     font-size: calc(12px * var(--text-scale, 1));
     min-height: 45px;
   }
+  .page :global(.settings-tabs button:last-child) {
+    grid-column: 1 / -1;
+    justify-content: center;
+  }
   .page :global(.settings-tabs button svg) {
     width: 15px;
     height: 15px;
@@ -1089,7 +1093,7 @@
   }
 }
 
-/* Settings → Printer: driver checklist and the two-click calibrator. */
+/* Label-printing checklist and the two-click calibrator. */
 :global(.print-setup-hint) {
   margin: 4px 0 18px;
   padding: 12px 14px;

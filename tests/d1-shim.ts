@@ -22,7 +22,7 @@ export function createD1Shim() {
 
   const run = (statement: StatementSync, params: unknown[], sql = ''): D1Result => {
     // SQLite only exposes RETURNING rows through all()/get(), so a statement
-    // that returns rows is executed that way — mirroring D1, whose batch
+    // that returns rows is executed that way - mirroring D1, whose batch
     // results carry `results` for RETURNING statements.
     if (/\bRETURNING\b/i.test(sql)) {
       const rows = statement.all(...(params as never[]));

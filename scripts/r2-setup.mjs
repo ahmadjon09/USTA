@@ -84,7 +84,7 @@ function main() {
     console.log(`Creating R2 bucket "${bucketName}"…`);
     createBucket();
   } else {
-    console.log(`R2 bucket "${bucketName}" already exists — reusing it.`);
+    console.log(`R2 bucket "${bucketName}" already exists - reusing it.`);
   }
 
   const next = activateR2(config, bucketName);
@@ -94,7 +94,7 @@ function main() {
   console.log(
     next === config
       ? `${CONFIG} already up to date.`
-      : `${CONFIG} updated — commit it so CI deployments get the binding.`,
+      : `${CONFIG} updated - commit it so CI deployments get the binding.`,
   );
   console.log('Next steps:');
   console.log('  1. npm run d1:migrate     # apply 0003_upload_r2.sql (remote)');

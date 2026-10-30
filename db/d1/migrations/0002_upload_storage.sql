@@ -1,4 +1,4 @@
--- 0002 — images can be stored in D1 itself.
+-- 0002 - images can be stored in D1 itself.
 --
 -- Before this migration every upload URL had to be an imgbb URL, so a
 -- deployment without an IMGBB_API_KEY could not accept photos at all. Uploads

@@ -7,10 +7,7 @@ export default function ErrorPage({ reset }: { reset: () => void }) {
     <div className="error-page">
       <Brand />
       <h1>{t('error')}</h1>
-      <p>
-        Ulanish sozlamalarini tekshiring va qayta urinib ko‘ring. PostgreSQL, AUTH_SECRET va
-        APP_ORIGIN serverda sozlangan bo‘lishi kerak.
-      </p>
+      <p>{t('errorDescription')}</p>
       <Button onClick={reset}>{t('retry')}</Button>
     </div>
   );

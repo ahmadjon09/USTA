@@ -69,7 +69,7 @@ export function middleware(request: NextRequest) {
   const response = NextResponse.next({ request: { headers } });
   response.headers.set('Content-Security-Policy', csp);
   // Images are immutable once uploaded (a replacement gets a new id), so they
-  // can be cached per browser. Everything else — JSON, HTML — stays no-store.
+  // can be cached per browser. Everything else - JSON, HTML - stays no-store.
   const cacheableImage =
     /^\/api\/images\/[^/]+$/.test(pathname) ||
     /^\/api\/public\/[a-zA-Z0-9_-]{32}\/photo$/.test(pathname);

@@ -1,7 +1,7 @@
 {
   "id": "/",
-  "name": "Xolt — Servis markazi",
-  "short_name": "Xolt",
+  "name": "Ustaxona",
+  "short_name": "Ustaxona",
   "description": "Qabul qiling. Tuzating. Topshiring. Servis jarayonlari nazorat ostida.",
   "lang": "uz",
   "dir": "ltr",
@@ -13,10 +13,20 @@
   "theme_color": "#f7f8f5",
   "categories": ["business", "productivity"],
   "icons": [
-    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
-    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
     {
-      "src": "/icons/maskable-512.png",
+      "src": "/icons/icon-192.png?v=ustaxona",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-512.png?v=ustaxona",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/maskable-512.png?v=ustaxona",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"
@@ -26,12 +36,12 @@
     {
       "name": "Qurilma qo‘shish",
       "url": "/?modal=add",
-      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }]
+      "icons": [{ "src": "/icons/icon-192.png?v=ustaxona", "sizes": "192x192" }]
     },
     {
       "name": "QR skanerlash",
       "url": "/?modal=scan",
-      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }]
+      "icons": [{ "src": "/icons/icon-192.png?v=ustaxona", "sizes": "192x192" }]
     }
   ]
 }

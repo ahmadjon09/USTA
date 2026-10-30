@@ -3,7 +3,7 @@
 //
 // `npm run cf:deploy` used to rely on the `opennextjs-cloudflare` bin shim being
 // on PATH. On Windows that shim is a `.cmd` file, and it is also what
-// `wrangler deploy` looks up when it delegates to OpenNext — when the lookup
+// `wrangler deploy` looks up when it delegates to OpenNext - when the lookup
 // fails you get:
 //     "opennextjs-cloudflare" is not recognized as an internal or external command
 //     npm error could not determine executable to run

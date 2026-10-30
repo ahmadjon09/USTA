@@ -367,7 +367,7 @@ export function EquipmentTable({
                     </td>
                     <td className="organization-col">
                       <span className={e.organizationName ? 'org-tag' : 'muted'}>
-                        {e.organizationName || '—'}
+                        {e.organizationName || t('notAvailable')}
                       </span>
                     </td>
                     <td>
@@ -415,7 +415,9 @@ export function EquipmentTable({
         <span>
           {loading ? <LoaderCircle size={14} className="spin" /> : null}
           <span>
-            {result.total ? `${(page - 1) * 8 + 1}–${Math.min(page * 8, result.total)}` : '0'}{' '}
+            {result.total
+              ? `${(page - 1) * 8 + 1} ${t('of')} ${Math.min(page * 8, result.total)} ${t('upTo')}`
+              : '0'}{' '}
             <span className="pagination-separator">/</span> {result.total} {t('devices')}
           </span>
         </span>

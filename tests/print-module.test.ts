@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import * as printModule from '@/lib/client/print';
 
 /**
  * Guard for the printing split: everything print-related must stay in
@@ -22,17 +23,10 @@ describe('print module separation', () => {
     expect(printCss).toContain('size: 58mm 40mm');
     expect(printCss).toContain('.print-label-page');
     expect(printCss).toContain('.print-label');
-    // Every orientation the TypeScript can produce has a layout rule.
-    for (const orientation of [
-      'horizontal',
-      'upside-down',
-      'vertical',
-      'vertical-reverse',
-      'portrait',
-      'portrait-reverse',
-    ]) {
-      expect(printCss).toContain(`body.label-orientation-${orientation} .print-label`);
-    }
+    // The default uses the base card layout; only the supported 180° flip
+    // overrides it. Legacy 90° values are normalized before printing.
+    expect(printCss).toContain('body.label-orientation-upside-down .print-label');
+    expect(printCss).not.toMatch(/rotate\((90|270)deg\)/);
   });
 
   it('leaves no print rules behind in the global stylesheet', () => {
@@ -56,8 +50,6 @@ describe('print module separation', () => {
       'printBrowserLabel',
       'printBrowserLabelSheet',
       'printLabelTest',
-      'buildLabel',
-      'printBluetooth',
       'LABEL_ORIENTATION_OPTIONS',
       'LABEL_ROTATION_FIX',
       'LABEL_SAFE_WIDTH_MM',
@@ -76,6 +68,27 @@ describe('print module separation', () => {
       const source = read(file);
       expect(source).not.toContain('@/lib/client/printer');
       expect(source).toContain('@/lib/client/print');
+    }
+  });
+
+  it('does not ship the removed direct Bluetooth printer functionality', () => {
+    for (const removed of [
+      'printBluetooth',
+      'PrinterProfile',
+      'buildLabel',
+      'escPosQr',
+      'escPosRaster',
+    ]) {
+      expect(printModule).not.toHaveProperty(removed);
+    }
+    for (const file of [
+      'lib/client/print.ts',
+      'components/qr-label.tsx',
+      'components/settings-view.tsx',
+      'lib/i18n.ts',
+      'next.config.ts',
+    ]) {
+      expect(read(file), file).not.toMatch(/bluetooth|gatt|esc.?pos|xolt-printer|ustax-printer/i);
     }
   });
 

@@ -72,10 +72,10 @@ scripts print `Using Wrangler via: …`; if that path does not exist, run `npm c
 `npm run d1:setup` is idempotent and resolves each id in this order:
 
 1. an active `[[d1_databases]]` / `[[kv_namespaces]]` block in `wrangler.toml`,
-2. a **commented** example block (a half-finished manual edit — this is activated
+2. a **commented** example block (a half-finished manual edit - this is activated
    and the stale comment is removed),
 3. `wrangler d1 list` / `wrangler kv namespace list`,
-4. creating the resource — "A database with that name already exists" is treated
+4. creating the resource - "A database with that name already exists" is treated
    as success and the existing id is reused.
 
 Check the state without changing anything:
@@ -141,11 +141,11 @@ real, authenticated address in `path`. Storage is per the table below:
 | bound | any | the image goes to R2 (preferred); if the put fails, the chain continues |
 | absent | set | the image goes to imgbb; a rejection falls through to D1 |
 | absent | unset | the bytes are stored in the D1 row (≤ 1.4 MB) |
-| demo (`npm run demo`) | — | file-backed `.data/demo.json`, never R2, never imgbb |
+| demo (`npm run demo`) | - | file-backed `.data/demo.json`, never R2, never imgbb |
 
 If all three fail the client gets a single `502 UPLOAD_FAILED` and the Worker
 log names the reason per backend (`console.error`/`console.warn`). Rows written
-by 1.2–1.4 keep working: `uploads.path` selects the proxy, a real `i.ibb.co`
+by 1.2-1.4 keep working: `uploads.path` selects the proxy, a real `i.ibb.co`
 URL is fetched, and inline base64 is served directly. Migration `0003` adds
 `uploads.storage` so new rows record which of the three was used.
 
@@ -161,13 +161,13 @@ npm run cf:deploy
 The binding block ships commented out because `wrangler deploy` fails on a
 binding that points at a bucket which does not exist. R2 must be activated once
 in the Cloudflare dashboard for the account (free tier is enough). The object
-key is deterministic — `uploads/<workspace_id>/<upload_id>` — and bytes are
+key is deterministic - `uploads/<workspace_id>/<upload_id>` - and bytes are
 served through the same authenticated `/api/images/<id>` proxy, so no bucket
 CORS or public bucket access is needed.
 
 ### Updating production (every release)
 
-`wrangler deploy` uploads code only — it **never** applies D1 migrations.
+`wrangler deploy` uploads code only - it **never** applies D1 migrations.
 When a release adds a file under `db/d1/migrations/`, the new code queries
 columns that do not exist yet, so requests fail with `no such column` (login
 included) until the migration runs. Always update in this order:
@@ -176,7 +176,7 @@ included) until the migration runs. Always update in this order:
 git pull
 npm ci
 npm run d1:migrate      # remote D1; a no-op when everything is applied
-npm run cf:deploy       # build + deploy — never bare `wrangler deploy` (below)
+npm run cf:deploy       # build + deploy - never bare `wrangler deploy` (below)
 ```
 
 Migrating first is safe: migrations here are additive (new nullable columns),
@@ -188,7 +188,7 @@ leaves production broken in between.
 > and delegates to `opennextjs-cloudflare deploy`, which uploads the existing
 > `.open-next/` output **without rebuilding**. `.open-next/` is gitignored,
 > so after a `git pull` it still contains the *previous* release's build:
-> the deploy reports success — watch for `No updated asset files to upload` —
+> the deploy reports success - watch for `No updated asset files to upload` -
 > while production keeps serving the old UI (this is exactly what happened
 > to the 1.3 rollout on 2026-10-22). `npm run cf:deploy` builds first; a
 > real release shows the Next.js/OpenNext build output and uploads new
@@ -198,15 +198,15 @@ The `xolt.uz` and `www.xolt.uz` custom domains are declared in `wrangler.toml`
 (`[[routes]]`, with `workers_dev = false` so the workers.dev URL is not a
 second public API). If Wrangler
 warns that the local configuration differs from the remote one set via the
-Cloudflare Dashboard, do not re-apply settings in the dashboard — reconcile
+Cloudflare Dashboard, do not re-apply settings in the dashboard - reconcile
 them into `wrangler.toml` instead, so the next deploy stops overriding them.
 
 ### Free plan and password hashing
 
-`lib/server/password.ts` uses PBKDF2-SHA256 through WebCrypto, with the work factor in `PASSWORD_ITERATIONS` (default 100000, allowed range 10000–1000000). It replaces bcryptjs, which cost 60–250 ms of CPU per login and could never fit the 10 ms budget.
+`lib/server/password.ts` uses PBKDF2-SHA256 through WebCrypto, with the work factor in `PASSWORD_ITERATIONS` (default 100000, allowed range 10000-1000000). It replaces bcryptjs, which cost 60-250 ms of CPU per login and could never fit the 10 ms budget.
 
 - 100000 iterations is the recommended baseline; on Free, login may still exceed 10 ms on a cold isolate.
-- Lowering to 25000–50000 measurably reduces CPU at a real security cost. Only do it deliberately, and raise it again on Workers Paid.
+- Lowering to 25000-50000 measurably reduces CPU at a real security cost. Only do it deliberately, and raise it again on Workers Paid.
 - If any route returns **error 1102 (Worker exceeded resource limits)**, the honest fix is Workers Paid ($5/month), which raises the ceiling to 30 s. No code change is required.
 
 The rate limiter bindings are declared in `wrangler.toml`. In production a missing limiter fails closed on protected endpoints rather than quietly using an unbounded in-memory map.
@@ -231,7 +231,7 @@ the plain Next build (used by the Docker/Node path). To avoid recursion,
 
 ### Local Workers preview
 
-`wrangler dev` serves the real Worker with a local D1 database and a local KV namespace — no remote resources and no extra configuration.
+`wrangler dev` serves the real Worker with a local D1 database and a local KV namespace - no remote resources and no extra configuration.
 
 ```bash
 npm run d1:migrate:local    # once, applies the schema to .wrangler/state
@@ -288,20 +288,15 @@ Cloudflare rate limit bindings are location-scoped, best-effort protection, not 
 - Change the `VERSION` constant in `public/sw.js` when changing the offline core.
 - SW fetch handlers only cache an allowlist of static same-origin resources. They never cache API or authenticated document responses.
 - Offline navigation renders a non-sensitive reconnect page. Repair/status mutations are intentionally online-only.
-- Camera and Bluetooth need HTTPS and supporting browsers. The UI has manual code lookup and browser-print fallbacks.
-- An embedded preview or OS policy may block camera/Bluetooth even when the application code is correct. Test these features in a normal installed/browser tab.
+- Camera scanning needs HTTPS and a supporting browser; manual code lookup remains available.
+- An embedded preview or OS policy may block camera access or the print dialog. Test these features in a normal installed/browser tab.
 
-## 6. BLE printer setup
+## 6. Browser label printing
 
-1. Confirm the printer uses **BLE GATT**, not only Bluetooth Classic SPP.
-2. Obtain service UUID, writable characteristic UUID, and supported ESC/POS QR commands from the vendor.
-3. Enter the UUIDs in Settings on the tablet/phone. Profiles are device-local in localStorage; auth tokens are not.
-4. Choose native `GS ( k` QR if supported, or raster `GS v 0`.
-5. Pair from a user gesture in a supporting Chrome/Android browser.
-6. The helper sends sequential, conservative 20-byte chunks with a delay and disconnects cleanly.
-7. Test darkness, QR module size, label margins, and 58 mm paper settings on real hardware.
-
-ASCII order numbers/short IDs are printed. Uzbek text on ESC/POS printers requires a model-specific code page; do not assume UTF-8 support. iOS/Safari and SPP-only printers need a native/vendor bridge or browser/system print.
+1. Configure the operating-system printer driver for 58 × 40 mm labels and the correct gap.
+2. Open **Sozlamalar → Servis markazi** to check the device-local label orientation and print a test sticker.
+3. Print individual QR labels or selected batches using the browser/system print dialog.
+4. Test the 54 × 36 mm content area, feed alignment, and QR readability on the actual printer.
 
 ## 7. Excel scaling
 

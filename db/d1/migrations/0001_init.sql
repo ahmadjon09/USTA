@@ -1,4 +1,4 @@
--- xolt — Cloudflare D1 (SQLite) schema.
+-- xolt - Cloudflare D1 (SQLite) schema.
 -- Apply with:  npm run d1:migrate           (remote)
 --              npm run d1:migrate:local     (local miniflare database)
 --

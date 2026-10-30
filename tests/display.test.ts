@@ -46,9 +46,11 @@ describe('global date/time preferences', () => {
   });
   it('crosses the UTC+5 date boundary', () =>
     expect(formatDate('2026-12-31T23:00:00Z')).toBe('01.01.2027'));
-  it('gracefully handles invalid dates', () => {
-    expect(formatDate('bad')).toBe('—');
-    expect(formatTime('bad')).toBe('—');
+  it('renders unavailable dates in the selected language', () => {
+    expect(formatDate('bad')).toBe('Ma’lumot yo‘q');
+    expect(formatTime('bad')).toBe('Ma’lumot yo‘q');
+    expect(formatDate('bad', 'cyrl')).toBe('Маълумот йўқ');
+    expect(formatTime('bad', { ...DEFAULT_PREFERENCES, locale: 'cyrl' })).toBe('Маълумот йўқ');
   });
   it('builds equivalent Excel formats', () => {
     expect(

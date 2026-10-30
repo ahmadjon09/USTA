@@ -16,10 +16,10 @@ export async function exportEquipment(
 ) {
   const ExcelJS = await import('exceljs');
   const workbook = new ExcelJS.Workbook();
-  workbook.creator = 'Xolt';
+  workbook.creator = 'Ustaxona';
   workbook.created = new Date();
   const t = (key: string) => translate(locale, key);
-  // Generous geometry — wide columns, tall rows and centered content keep
+  // Generous geometry - wide columns, tall rows and centered content keep
   // text off the cell borders (the old sheet felt cramped). Photo cells get
   // a fixed pixel box so embedded images can be fitted and centered:
   // ExcelJS column width 29 ≈ 29*7+5 = 208px; row height is set in points
@@ -191,7 +191,7 @@ export async function exportEquipment(
   const url = URL.createObjectURL(blob),
     a = document.createElement('a');
   a.href = url;
-  a.download = `xolt-${new Date().toISOString().slice(0, 10)}${withImages ? '-images' : ''}.xlsx`;
+  a.download = `ustaxona-${new Date().toISOString().slice(0, 10)}${withImages ? '-images' : ''}.xlsx`;
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 30000);
   return { count, imageFailures };

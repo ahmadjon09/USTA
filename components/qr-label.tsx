@@ -1,17 +1,10 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import { Printer, Bluetooth, Download, ExternalLink, Copy, ShieldCheck } from 'lucide-react';
+import { Printer, Download, ExternalLink, Copy, ShieldCheck } from 'lucide-react';
 import type { Equipment, Workspace } from '@/lib/types';
 import { useI18n, useToast } from './providers';
 import { Button } from './ui/primitives';
-import {
-  buildLabel,
-  printBluetooth,
-  printBrowserLabel,
-  type PrinterProfile,
-} from '@/lib/client/print';
-import { errorMessage } from '@/lib/client/api';
-import { readLocal } from '@/lib/client/storage';
+import { printBrowserLabel } from '@/lib/client/print';
 import { copyText } from '@/lib/client/clipboard';
 import { formatPhone } from '@/lib/utils';
 export function QRLabel({ record, workspace }: { record: Equipment; workspace?: Workspace }) {
@@ -19,7 +12,6 @@ export function QRLabel({ record, workspace }: { record: Equipment; workspace?: 
   const toast = useToast();
   const canvas = useRef<HTMLCanvasElement>(null);
   const [url, setUrl] = useState(''),
-    [busy, setBusy] = useState(false),
     [ready, setReady] = useState(false);
   useEffect(() => {
     let cancelled = false;
@@ -42,35 +34,11 @@ export function QRLabel({ record, workspace }: { record: Equipment; workspace?: 
       cancelled = true;
     };
   }, [record.publicToken]);
-  const bluetooth = async () => {
-    if (!canvas.current) return;
-    try {
-      const saved = readLocal('xolt-printer') ?? readLocal('ustax-printer');
-      if (!saved) throw new Error(t('printerNotConfigured'));
-      const profile = JSON.parse(saved) as PrinterProfile;
-      setBusy(true);
-      await printBluetooth(
-        profile,
-        buildLabel(
-          record.orderNumber,
-          record.shortId,
-          url,
-          canvas.current,
-          profile.qrMode,
-          workspace?.name,
-        ),
-      );
-    } catch (error) {
-      if ((error as Error).name !== 'NotFoundError') toast(errorMessage(error), true);
-    } finally {
-      setBusy(false);
-    }
-  };
   const download = () => {
     if (!canvas.current) return;
     const a = document.createElement('a');
     a.href = canvas.current.toDataURL('image/png');
-    a.download = `xolt-${record.orderNumber}-qr.png`;
+    a.download = `ustaxona-${record.orderNumber}-qr.png`;
     a.click();
   };
   return (
@@ -129,10 +97,6 @@ export function QRLabel({ record, workspace }: { record: Equipment; workspace?: 
         >
           <Printer size={15} />
           {t('print')}
-        </Button>
-        <Button variant="secondary" loading={busy} disabled={!ready} onClick={bluetooth}>
-          <Bluetooth size={15} />
-          {t('bluetoothPrint')}
         </Button>
         <button
           className="icon-button copy-link"

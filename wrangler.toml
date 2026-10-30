@@ -7,7 +7,7 @@ compatibility_flags = ["nodejs_compat", "global_fetch_strictly_public"]
 workers_dev = false
 
 # Custom domains. Originally attached in the Cloudflare dashboard; declared
-# here so wrangler.toml is the single source of truth — `wrangler deploy`
+# here so wrangler.toml is the single source of truth - `wrangler deploy`
 # otherwise warns that local config overrides the remote one and could
 # detach the domain. Manage the domains here, not in the dashboard.
 [[routes]]
@@ -67,7 +67,7 @@ binding = "CACHE"
 id = "d48362ed3769440c86b4ef9619f2ff37"
 
 # R2 bucket for uploaded photos (since 1.5). Kept commented until the bucket
-# actually exists — `wrangler deploy` fails on a binding whose bucket is
+# actually exists - `wrangler deploy` fails on a binding whose bucket is
 # missing. Create the bucket and activate this block with:
 #
 #     npm run r2:setup

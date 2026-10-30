@@ -10,7 +10,7 @@ import { formatDuration } from '@/lib/utils';
 
 const workspace: Workspace = {
   id: '22222222-2222-4222-8222-222222222222',
-  name: 'Xolt servis markazi',
+  name: 'Ustaxona servis markazi',
   city: 'Toshkent',
   requireHandoverPhoto: false,
   logoId: null,
@@ -84,7 +84,7 @@ describe('equipment history timeline and duration formatting', () => {
     const tCyrl = (key: string) => translate('cyrl', key);
 
     expect(formatDuration('2026-10-21T08:00:00.000Z', '2026-10-21T08:00:25.000Z', tLatn)).toBe(
-      '1 daq. dan kam',
+      '1 daqiqadan kam',
     );
     expect(formatDuration('2026-10-21T08:00:00.000Z', '2026-10-21T08:45:00.000Z', tLatn)).toBe(
       '45 daq.',

@@ -229,7 +229,7 @@ async function seed(): Promise<DemoData> {
   return {
     workspace: {
       id: DEMO_WORKSPACE_ID,
-      name: 'Xolt servis markazi',
+      name: 'Ustaxona servis markazi',
       city: 'Toshkent',
       requireHandoverPhoto: false,
       logoId: null,

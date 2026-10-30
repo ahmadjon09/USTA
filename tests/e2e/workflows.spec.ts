@@ -175,7 +175,7 @@ test('uploads a validated image and exports a real XLSX with embedded images', a
   expect(sheet.getImages().length).toBeGreaterThanOrEqual(1);
   expect(sheet.getRow(1).getCell(1).value).toBe('Buyurtma');
   // Pictures sit in the two photo columns (zero-based 11/12) and the cells hold
-  // no upload id or proxy URL — only the centered image.
+  // no upload id or proxy URL - only the centered image.
   for (const image of sheet.getImages()) {
     expect(image.range.tl.col).toBeGreaterThanOrEqual(11);
     expect(image.range.tl.col).toBeLessThan(13);

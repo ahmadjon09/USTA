@@ -4,8 +4,10 @@ export default defineConfig({
   fullyParallel: false,
   workers: 1,
   timeout: 90000,
+  globalSetup: './tests/e2e-setup.ts',
   use: {
     baseURL: 'http://localhost:3000',
+    storageState: '.data/playwright-admin.json',
     headless: true,
     viewport: { width: 1440, height: 1000 },
     launchOptions: { args: ['--no-sandbox'] },

@@ -46,7 +46,12 @@ export function PWARegistration() {
               .then((keys) =>
                 Promise.all(
                   keys
-                    .filter((key) => key.startsWith('xolt-') || key.startsWith('ustax-'))
+                    .filter(
+                      (key) =>
+                        key.startsWith('ustaxona-') ||
+                        key.startsWith('xolt-') ||
+                        key.startsWith('ustax-'),
+                    )
                     .map((key) => caches.delete(key)),
                 ),
               )
