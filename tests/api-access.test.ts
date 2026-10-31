@@ -1,6 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SignJWT } from 'jose';
 import { handleRequest } from '@/lib/server/router';
+import {
+  DEVELOPMENT_SESSION_COOKIE,
+  LEGACY_SESSION_COOKIES,
+  PRODUCTION_SESSION_COOKIE,
+} from '@/lib/security-policy';
 
 const mocks = vi.hoisted(() => ({
   session: vi.fn(),
@@ -26,7 +31,18 @@ function request(path: string, cookie?: string, origin?: string, method = 'GET')
   return new Request('https://xolt.uz' + path, {
     method,
     headers: {
-      ...(cookie ? { Cookie: '__Host-xolt_session=' + cookie + '; xolt_session=' + cookie } : {}),
+      ...(cookie
+        ? {
+            Cookie:
+              PRODUCTION_SESSION_COOKIE +
+              '=' +
+              cookie +
+              '; ' +
+              DEVELOPMENT_SESSION_COOKIE +
+              '=' +
+              cookie,
+          }
+        : {}),
       ...(origin ? { Origin: origin } : {}),
     },
   });
@@ -73,6 +89,16 @@ describe('API authentication independent of middleware', () => {
     ]) {
       expect((await handleRequest(request('/api/equipment/', cookie))).status).toBe(403);
     }
+    expect(mocks.withRepository).not.toHaveBeenCalled();
+  });
+  it('ignores the retired v1 session cookie names, so everybody signs in again', async () => {
+    const legacyToken = await token();
+    const cookie = LEGACY_SESSION_COOKIES.map((name) => name + '=' + legacyToken).join('; ');
+    const response = await handleRequest(
+      new Request('https://xolt.uz/api/equipment', { headers: { Cookie: cookie } }),
+    );
+    expect(response.status).toBe(403);
+    expect((await response.json()).code).toBe('UNAUTHENTICATED');
     expect(mocks.withRepository).not.toHaveBeenCalled();
   });
   it('rejects a valid JWT whose database session was revoked', async () => {

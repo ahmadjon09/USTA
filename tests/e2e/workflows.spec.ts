@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { readFile, writeFile } from 'node:fs/promises';
 import ExcelJS from 'exceljs';
+import { DEVELOPMENT_SESSION_COOKIE } from '../../lib/security-policy';
 let backup: string;
 const origin = { Origin: 'http://localhost:3000' };
 test.beforeAll(async ({ request }) => {
@@ -106,7 +107,7 @@ test('rejects CSRF, persists a six-month cookie, and enforces Worker RBAC', asyn
     });
     expect(login.status()).toBe(200);
     const cookies = await context.cookies();
-    const session = cookies.find((c) => c.name === 'xolt_session');
+    const session = cookies.find((c) => c.name === DEVELOPMENT_SESSION_COOKIE);
     expect(session?.httpOnly).toBe(true);
     expect(session?.sameSite).toBe('Lax');
     expect(session!.expires - Date.now() / 1000).toBeGreaterThan(170 * 86400);

@@ -367,7 +367,9 @@ Next.js route handlers are used; a duplicate Server Actions layer is intentional
 | `/api/images/:id`         | GET       | Same-workspace image retrieval for safe Excel embedding     |
 | `/api/export`             | GET       | Both staff roles; 250-row keyset batches                    |
 
-Auth is implemented in [`lib/server/auth.ts`](lib/server/auth.ts). Production uses `__Host-xolt_session` with `HttpOnly`, `Secure`, `SameSite=Lax`, `Path=/`, no Domain, a clamped six-calendar-month expiry, and a signed HS256 JWT. Its `jti` must still exist in the D1 `sessions` table, and the user must remain active. No token is stored in browser localStorage.
+Auth is implemented in [`lib/server/auth.ts`](lib/server/auth.ts). Production uses `__Host-xolt_session_v2` with `HttpOnly`, `Secure`, `SameSite=Lax`, `Path=/`, no Domain, a clamped six-calendar-month expiry, and a signed HS256 JWT. Its `jti` must still exist in the D1 `sessions` table, and the user must remain active. No token is stored in browser localStorage.
+
+The cookie name carries a version (`SESSION_COOKIE_VERSION` in [`lib/security-policy.ts`](lib/security-policy.ts)). Bumping it is the supported way to sign every browser out on deploy: the previous names are no longer read, so old sessions are anonymous, and the middleware plus the login/logout responses expire them. Users land on `/login` once, sign in again, and continue normally. Sessions in D1 are untouched, so no data or credentials are lost.
 
 All business APIs return `private, no-store` and explicit Cloudflare/CDN no-store headers. Writes require an exact trusted Origin. SQL uses parameters; React escapes rendered input; schemas reject unknown fields and controls. API error responses do not disclose SQL or credentials. A nonce-based CSP protects Next scripts.
 

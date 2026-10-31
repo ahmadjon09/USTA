@@ -3,6 +3,7 @@ import {
   allowedCorsOrigin,
   gateApiRequest,
   isPublicApi,
+  LEGACY_SESSION_COOKIES,
   PRODUCTION_SESSION_COOKIE,
 } from '@/lib/security-policy';
 
@@ -68,6 +69,18 @@ export function middleware(request: NextRequest) {
   headers.set('Content-Security-Policy', csp);
   const response = NextResponse.next({ request: { headers } });
   response.headers.set('Content-Security-Policy', csp);
+  // Retired session cookie names are never trusted; drop them as soon as we
+  // see them so an old login cannot linger on a shared computer.
+  for (const name of LEGACY_SESSION_COOKIES) {
+    if (!request.cookies.has(name)) continue;
+    response.cookies.set(name, '', {
+      httpOnly: true,
+      secure: !dev || name.startsWith('__Host-'),
+      sameSite: 'lax',
+      path: '/',
+      maxAge: 0,
+    });
+  }
   // Images are immutable once uploaded (a replacement gets a new id), so they
   // can be cached per browser. Everything else - JSON, HTML - stays no-store.
   const cacheableImage =

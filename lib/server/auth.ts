@@ -5,8 +5,31 @@ import type { Repository } from './repository';
 import type { User } from '@/lib/types';
 import { isDemo, runtimeEnv } from './env';
 import { assert } from './errors';
-import { PRODUCTION_SESSION_COOKIE } from '@/lib/security-policy';
-const COOKIE = process.env.NODE_ENV === 'production' ? PRODUCTION_SESSION_COOKIE : 'xolt_session';
+import {
+  DEVELOPMENT_SESSION_COOKIE,
+  LEGACY_SESSION_COOKIES,
+  PRODUCTION_SESSION_COOKIE,
+} from '@/lib/security-policy';
+const PRODUCTION = process.env.NODE_ENV === 'production';
+const COOKIE = PRODUCTION ? PRODUCTION_SESSION_COOKIE : DEVELOPMENT_SESSION_COOKIE;
+
+/**
+ * Expire the retired pre-v2 cookie names. They are never read, but leaving
+ * them in the browser would keep a stale token around (and on a shared PC the
+ * next person would carry it). `__Host-` cookies are only accepted - and only
+ * removable - with `Secure`, even on a localhost dev server.
+ */
+function clearLegacyCookies(response: NextResponse) {
+  for (const name of LEGACY_SESSION_COOKIES) {
+    response.cookies.set(name, '', {
+      httpOnly: true,
+      secure: PRODUCTION || name.startsWith('__Host-'),
+      sameSite: 'lax',
+      path: '/',
+      maxAge: 0,
+    });
+  }
+}
 export function parseCookies(header: string | null) {
   const result: Record<string, string> = {};
   for (const item of (header ?? '').split(';')) {
@@ -89,24 +112,26 @@ export async function issueSession(user: User, repo: Repository) {
   const response = NextResponse.json({ user });
   response.cookies.set(COOKIE, token, {
     httpOnly: true,
-    secure: process.env.NODE_ENV === 'production',
+    secure: PRODUCTION,
     sameSite: 'lax',
     path: '/',
     expires,
     maxAge: Math.floor((expires.getTime() - now.getTime()) / 1000),
   });
   response.cookies.delete('xolt_demo_signedout');
+  clearLegacyCookies(response);
   return response;
 }
 export function signedOutResponse() {
   const response = NextResponse.json({ ok: true });
   response.cookies.set(COOKIE, '', {
     httpOnly: true,
-    secure: process.env.NODE_ENV === 'production',
+    secure: PRODUCTION,
     sameSite: 'lax',
     path: '/',
     maxAge: 0,
   });
+  clearLegacyCookies(response);
   if (isDemo())
     response.cookies.set('xolt_demo_signedout', '1', {
       httpOnly: true,

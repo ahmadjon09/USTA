@@ -1,3 +1,20 @@
+# xolt · sessiya cookie nomi v2 - hamma qaytadan kiradi
+
+2026-10-31.
+
+Umumiy kompyuterda eski login osilib qolmasligi uchun sessiya cookie nomlari
+versiyalandi: production’da `__Host-xolt_session_v2`, lokalda `xolt_session_v2`.
+Eski `__Host-xolt_session` va `xolt_session` nomlari **o‘qilmaydi**; ularni
+ko‘rgan javob (middleware, login, logout) ularni darhol o‘chiradi.
+
+Shu sabab hozir login bo‘lgan barcha foydalanuvchi bir marta `/login`
+sahifasiga tushadi, qaytadan kiradi va ilova avvalgidek ishlayveradi. Bazadagi
+sessiya yozuvlari, hisoblar va ma’lumotlar o‘chirilmaydi.
+
+Keyingi safar hammani chiqarish kerak bo‘lsa, `lib/security-policy.ts` dagi
+`SESSION_COOKIE_VERSION` ni oshirish va iste’fodagi nomni
+`LEGACY_SESSION_COOKIES` ro‘yxatiga qo‘shish kifoya.
+
 # Ustaxona: nom va logotip yangilandi
 
 Ilova Ustaxona nomi va yangi logotip bilan ishlaydi. Brauzer, o‘rnatiladigan ilova va offline sahifa ikonkalari yangilandi. Lotin va kirill matnlaridagi imlo, texnik qisqartmalar va tinish belgilariga aniqlik kiritildi.
