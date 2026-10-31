@@ -5,7 +5,22 @@
  */
 export const PRODUCTION_ORIGINS = ['https://xolt.uz', 'https://www.xolt.uz'] as const;
 export const PRODUCTION_HOSTS = ['xolt.uz', 'www.xolt.uz'] as const;
-export const PRODUCTION_SESSION_COOKIE = '__Host-xolt_session';
+/**
+ * Session cookie names carry an explicit version. Bumping the version is the
+ * supported way to sign every browser out on deploy: the old names are no
+ * longer read, requests that still carry them are treated as anonymous, and
+ * the middleware/login/logout responses expire them. The user simply logs in
+ * again and everything keeps working with the new name. v1 was the
+ * unversioned pair below (`__Host-xolt_session` / `xolt_session`).
+ */
+export const SESSION_COOKIE_VERSION = 2;
+export const PRODUCTION_SESSION_COOKIE = `__Host-xolt_session_v${SESSION_COOKIE_VERSION}`;
+export const DEVELOPMENT_SESSION_COOKIE = `xolt_session_v${SESSION_COOKIE_VERSION}`;
+/** Retired names, longest-lived last. They are cleared, never trusted. */
+export const LEGACY_SESSION_COOKIES = [
+  '__Host-xolt_session', // v1 production
+  'xolt_session', // v1 local development / tests
+] as const;
 
 const PRODUCTION_ORIGIN_SET = new Set<string>(PRODUCTION_ORIGINS);
 const PRODUCTION_HOST_SET = new Set<string>(PRODUCTION_HOSTS);
