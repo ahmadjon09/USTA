@@ -259,49 +259,16 @@ test('prints one 58×40 label per page and the single label with service center 
   await expect(page.locator('#thermal-print-root .print-label')).toHaveCount(1);
 });
 
-test('browser label orientation setting is available under workspace and is remembered', async ({
-  page,
-}) => {
-  await page.addInitScript(() => {
-    window.print = () => {};
-  });
+test('label print settings are hidden from the workspace settings page', async ({ page }) => {
   await page.goto('/?view=settings&tab=workspace', { waitUntil: 'networkidle' });
-  await page.getByTestId('label-orientation').selectOption('upside-down');
-  await expect
-    .poll(() => page.evaluate(() => localStorage.getItem('xolt-label-orientation')))
-    .toBe('upside-down');
-  await expect(page.getByTestId('print-setup-hint')).toContainText('58×40');
-  // The choice is device-local and survives a reload.
-  await page.reload({ waitUntil: 'networkidle' });
-  await expect(page.getByTestId('label-orientation')).toHaveValue('upside-down');
-  await page.getByTestId('label-orientation').selectOption('horizontal');
-  await expect(page.getByTestId('label-orientation')).toHaveValue('horizontal');
-});
-
-test('the two-click calibrator stores the orientation that cancels the rotation', async ({
-  page,
-}) => {
-  await page.addInitScript(() => {
-    const state = window as unknown as Window & { printCount: number };
-    state.printCount = 0;
-    window.print = () => {
-      state.printCount++;
-    };
-  });
-  await page.goto('/?view=settings&tab=workspace', { waitUntil: 'networkidle' });
-  // Print the test sticker, then answer how it came out.
-  await page.getByTestId('print-label-test').click();
-  await expect(page.locator('#label-print-root .print-label-test-size')).toHaveText('54 × 36 mm');
-  await expect
-    .poll(() =>
-      page.evaluate(() => (window as unknown as Window & { printCount: number }).printCount),
-    )
-    .toBe(1);
-  await expect(page.getByTestId('print-calibrator')).toContainText('qanday chiqdi');
-  await page.getByTestId('calibrate-flip').click();
-  await expect(page.getByTestId('label-orientation')).toHaveValue('upside-down');
-  await page.reload({ waitUntil: 'networkidle' });
-  await expect(page.getByTestId('label-orientation')).toHaveValue('upside-down');
+  // Removed from the settings page on request; nothing of the printer card is
+  // rendered, while the rest of the workspace tab still works.
+  await expect(page.getByText('Yorliq chop etish sozlamalari')).toHaveCount(0);
+  await expect(page.getByTestId('label-orientation')).toHaveCount(0);
+  await expect(page.getByTestId('print-setup-hint')).toHaveCount(0);
+  await expect(page.getByTestId('print-calibrator')).toHaveCount(0);
+  await expect(page.getByTestId('spare-parts-manager')).toBeVisible();
+  await expect(page.getByLabel('Markaz nomi')).toBeVisible();
 });
 
 test('old printer settings links no longer show Bluetooth while other settings remain usable', async ({
@@ -324,8 +291,8 @@ test('old printer settings links no longer show Bluetooth while other settings r
   await expect(page.getByText(/bluetooth|gatt|esc.?pos/i)).toHaveCount(0);
   await expect(page.getByTestId('date-format')).toBeVisible();
   await page.getByRole('tab', { name: 'Servis markazi', exact: true }).click();
-  await expect(page.getByTestId('label-orientation')).toBeVisible();
-  await expect(page.getByTestId('print-label-test')).toBeVisible();
+  await expect(page.getByTestId('spare-parts-manager')).toBeVisible();
+  await expect(page.getByTestId('label-orientation')).toHaveCount(0);
   await page.getByRole('tab', { name: 'Xavfsizlik', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Parolni o‘zgartirish' })).toBeVisible();
 });
