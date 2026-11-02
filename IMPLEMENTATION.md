@@ -25,6 +25,33 @@ Production credentials, real resource IDs, domain setup, and printer hardware ar
 > - Login, intake, edit, profile and worker forms now use `PhoneField`; upload
 >   errors are inline.
 
+> **1.6 changes to the reference below.** Source is authoritative; these files
+> changed in 1.6:
+>
+> - `db/d1/migrations/0008_accessories.sql` (new): `equipment.accessories`
+>   (JSON array, default `'[]'`). Run `npm run d1:migrate` before deploying.
+> - `lib/types.ts`: `Equipment.accessories`, `EquipmentInput.accessories`,
+>   `ExportPeriod`, `ExportFilter`.
+> - `lib/accessories.ts` (new): per-device accessory suggestions (`220V kabel`
+>   always first), custom-entry de-duplication.
+> - `lib/search-normalize.ts` (new): Cyrillic ↔ Latin normalization used by the
+>   client caches, the accessory suggestions and D1 `search_text`.
+> - `lib/date-range.ts`: `exportDateRange()` resolves the export period to one
+>   half-open Tashkent window; `isIsoDate()` validates custom bounds.
+> - `lib/server/d1-repository.ts`: accessories read/write, normalized search
+>   haystack, `exportPage(..., filter)` applied to every keyset page.
+> - `lib/server/demo-repository.ts`: the same behaviour for the local demo.
+> - `lib/server/router.ts`: `/api/export` accepts `status`, `range`, `from`,
+>   `to` (all optional; `range=all` keeps the old behaviour).
+> - `components/providers.tsx`: organization cache + refresh controller
+>   (manual and two-minute background invalidation of `/api/*` SWR keys).
+> - `components/forms/accessories-input.tsx`,
+>   `components/forms/export-form.tsx`, `components/refresh-button.tsx` (new),
+>   `components/forms/organization-input.tsx` (local filtering only),
+>   `components/forms/equipment-form.tsx`, `components/service-app.tsx`.
+> - `lib/client/export.ts`: filter options, `.xlsx` filename per filter and an
+>   `Aksessuarlar` column (photo column indexes unchanged).
+
 > **1.5 changes to the reference below.** The excerpts in this document are the
 > 1.2/1.3 baseline; the source is authoritative. 1.5 changed:
 >

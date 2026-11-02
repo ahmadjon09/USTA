@@ -10,6 +10,7 @@ import {
 const mocks = vi.hoisted(() => ({
   session: vi.fn(),
   listEquipment: vi.fn(),
+  exportPage: vi.fn(),
   publicEquipment: vi.fn(),
   withRepository: vi.fn(),
 }));
@@ -111,6 +112,54 @@ describe('API authentication independent of middleware', () => {
     mocks.session.mockResolvedValue({ user: { id: 'staff', workspaceId: 'workspace' } });
     expect((await handleRequest(request('/api/equipment/', await token()))).status).toBe(200);
     expect(mocks.listEquipment).toHaveBeenCalledWith('workspace', expect.any(Object));
+  });
+  it('passes Excel status and Tashkent date filters to the repository', async () => {
+    mocks.session.mockResolvedValue({ user: { id: 'staff', workspaceId: 'workspace' } });
+    mocks.exportPage.mockResolvedValue({ items: [], nextCursor: null, snapshot: 'now' });
+    const response = await handleRequest(
+      request('/api/export?status=ready&range=custom&from=2026-10-01&to=2026-10-02', await token()),
+    );
+    expect(response.status).toBe(200);
+    const [workspaceId, cursor, snapshot, filter] = mocks.exportPage.mock.calls[0];
+    expect(workspaceId).toBe('workspace');
+    expect(cursor).toBeNull();
+    expect(typeof snapshot).toBe('string');
+    // Tashkent (UTC+5) days: from is inclusive, to becomes the next midnight.
+    expect(filter).toEqual({
+      status: 'ready',
+      from: '2026-09-30T19:00:00.000Z',
+      to: '2026-10-02T19:00:00.000Z',
+    });
+  });
+  it('accepts from_date / to_date as aliases of the custom range', async () => {
+    mocks.session.mockResolvedValue({ user: { id: 'staff', workspaceId: 'workspace' } });
+    mocks.exportPage.mockResolvedValue({ items: [], nextCursor: null, snapshot: 'now' });
+    const response = await handleRequest(
+      request('/api/export?range=custom&from_date=2026-10-01&to_date=2026-10-02', await token()),
+    );
+    expect(response.status).toBe(200);
+    expect(mocks.exportPage.mock.calls[0][3]).toMatchObject({
+      from: '2026-09-30T19:00:00.000Z',
+      to: '2026-10-02T19:00:00.000Z',
+    });
+  });
+  it('defaults the export to the whole history', async () => {
+    mocks.session.mockResolvedValue({ user: { id: 'staff', workspaceId: 'workspace' } });
+    mocks.exportPage.mockResolvedValue({ items: [], nextCursor: null, snapshot: 'now' });
+    expect((await handleRequest(request('/api/export', await token()))).status).toBe(200);
+    expect(mocks.exportPage.mock.calls[0][3]).toEqual({});
+  });
+  it.each([
+    '/api/export?range=custom',
+    '/api/export?range=custom&from=2026-10-05&to=2026-10-01',
+    '/api/export?range=custom&from=2026-02-31',
+    '/api/export?range=quarter',
+    '/api/export?status=lost',
+  ])('rejects an invalid export filter: %s', async (path) => {
+    mocks.session.mockResolvedValue({ user: { id: 'staff', workspaceId: 'workspace' } });
+    const response = await handleRequest(request(path, await token()));
+    expect(response.status).toBe(400);
+    expect(mocks.exportPage).not.toHaveBeenCalled();
   });
   it('never auto-authenticates API callers in demo mode', async () => {
     vi.stubEnv('NODE_ENV', 'test');

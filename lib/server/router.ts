@@ -19,7 +19,8 @@ import {
   settingsSchema,
   organizationSchema,
 } from '@/lib/validation';
-import type { EquipmentStatus, Upload, User } from '@/lib/types';
+import type { EquipmentStatus, ExportFilter, Upload, User } from '@/lib/types';
+import { exportDateRange, isIsoDate } from '@/lib/date-range';
 import { isPublicApi, normalizePath } from '@/lib/security-policy';
 const uuid = z.string().uuid();
 function admin(user: User) {
@@ -240,7 +241,33 @@ async function dispatch(request: Request, repo: Repository): Promise<Response> {
     const snapshot = z.iso
       .datetime({ offset: true })
       .parse(url.searchParams.get('snapshot') ?? new Date().toISOString());
-    return NextResponse.json(await repo.exportPage(wid, cursor, snapshot));
+    // Excel filters: status plus an intake-date window. `range=all` keeps the
+    // previous "everything up to this snapshot" behaviour for old clients.
+    const status = z
+      .enum(['all', 'repairing', 'ready', 'returned'])
+      .parse(url.searchParams.get('status') ?? 'all');
+    const range = z
+      .enum(['all', 'month', 'year', 'custom'])
+      .parse(url.searchParams.get('range') ?? 'all');
+    // `from_date` / `to_date` are accepted as aliases of the shorter names.
+    const dateParam = (name: string, alias: string) => {
+      const value = url.searchParams.get(name) ?? url.searchParams.get(alias);
+      if (!value) return null;
+      assert(isIsoDate(value), 400, 'Sana YYYY-MM-DD formatida bo‘lsin', 'INVALID_DATE');
+      return value;
+    };
+    const from = dateParam('from', 'from_date'),
+      to = dateParam('to', 'to_date');
+    if (range === 'custom') {
+      assert(from, 400, 'Eksport uchun boshlanish sanasini tanlang', 'INVALID_DATE');
+      assert(!to || to >= from, 400, 'Tugash sanasi boshlanishdan keyin bo‘lsin', 'INVALID_DATE');
+    }
+    const bounds = exportDateRange(range, from, to);
+    const filter: ExportFilter = {
+      ...(status === 'all' ? {} : { status: status as EquipmentStatus }),
+      ...(bounds ?? {}),
+    };
+    return NextResponse.json(await repo.exportPage(wid, cursor, snapshot, filter));
   }
   if (path === '/api/uploads' && method === 'POST') {
     const bytes = await readBounded(request, 5 * 1024 * 1024 + 8192);

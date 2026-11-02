@@ -3,9 +3,11 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { ChevronRight, Info } from 'lucide-react';
 import type { Equipment, EquipmentImage, EquipmentInput } from '@/lib/types';
 import { fallbackOwnerName, fallbackSerialNumber } from '@/lib/utils';
+import { normalizeAccessoryList } from '@/lib/accessories';
 import { api, ApiError, errorMessage } from '@/lib/client/api';
-import { useI18n, useToast } from '../providers';
+import { useI18n, useOrganizations, useToast } from '../providers';
 import { Button, Field } from '../ui/primitives';
+import { AccessoriesInput } from './accessories-input';
 import { OrganizationInput } from './organization-input';
 import { UploadField } from './upload-field';
 import { isValidPhoneNumber, PhoneField } from './phone-field';
@@ -20,6 +22,7 @@ export function EquipmentForm({
 }) {
   const { t } = useI18n();
   const toast = useToast();
+  const { remember: rememberOrganization } = useOrganizations();
   const [busy, setBusy] = useState(false),
     [uploading, setUploading] = useState(false),
     [error, setError] = useState(''),
@@ -40,7 +43,9 @@ export function EquipmentForm({
           ? [{ id: record.photoId, url: record.photoUrl }]
           : [],
     ),
-    [phones, setPhones] = useState<string[]>([]);
+    [phones, setPhones] = useState<string[]>([]),
+    // Suggested per device name; the technician can always add custom ones.
+    [accessories, setAccessories] = useState<string[]>(normalizeAccessoryList(record?.accessories));
   useEffect(() => {
     if (values.phone.replace(/\D/g, '').length < 3) {
       setPhones([]);
@@ -82,12 +87,14 @@ export function EquipmentForm({
         ownerName: fallbackOwnerName(values.ownerName),
         photoId: photos[0]?.id ?? null,
         photoIds: photos.map((photo) => photo.id),
+        accessories: normalizeAccessoryList(accessories),
         ...(record ? { version: record.version } : {}),
       };
       const saved = await api<Equipment>(
         record ? '/api/equipment/' + record.id : '/api/equipment',
         { method: record ? 'PATCH' : 'POST', body: JSON.stringify(body) },
       );
+      rememberOrganization(values.organizationName);
       toast(t(record ? 'updated' : 'equipmentSaved'));
       onSaved(saved);
     } catch (error) {
@@ -170,6 +177,24 @@ export function EquipmentForm({
             onChange={(e) => set('issue', e.target.value)}
           />
         </Field>
+        <div className="form-section-label">
+          <span>03</span>
+          {t('accessories')}
+        </div>
+        {/* Not wrapped in <Field>: the accessory chips/suggestions are
+            interactive controls and a <label> may only wrap one. */}
+        <div className="field accessories-field">
+          <span className="field-label">
+            {t('accessories')}
+            <span className="optional">{t('optional')}</span>
+          </span>
+          <AccessoriesInput
+            value={accessories}
+            onChange={setAccessories}
+            deviceName={values.name}
+            disabled={busy}
+          />
+        </div>
         <Field label={t('devicePhoto')} optional={t('optional')}>
           <UploadField value={photos} onChange={setPhotos} onBusy={setUploading} />
         </Field>

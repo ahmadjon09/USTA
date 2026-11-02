@@ -7,6 +7,7 @@ import type {
   EquipmentInput,
   EquipmentUpdate,
   EquipmentStatus,
+  ExportFilter,
   ListQuery,
   Organization,
   PublicEquipment,
@@ -21,6 +22,8 @@ import { assert } from './errors';
 import { fallbackOwnerName, fallbackSerialNumber, inferKind } from '@/lib/utils';
 import { randomId, shortId } from './ids';
 import { ACTIVITY_WINDOW_MS, creationDateRange } from '@/lib/date-range';
+import { normalizeAccessoryList } from '@/lib/accessories';
+import { normalizeSearch } from '@/lib/search-normalize';
 
 // Cloudflare D1 (SQLite) implementation.
 //
@@ -45,7 +48,7 @@ const equipmentSelect = `SELECT e.id,e.short_id AS "shortId",e.public_token AS "
  e.name,e.serial_number AS "serialNumber",e.owner_name AS "ownerName",e.phone,e.organization_id AS "organizationId",coalesce(o.name,'') AS "organizationName",
  e.issue,e.status,e.kind,e.photo_id AS "photoId",coalesce(p.path,p.url) AS "photoUrl",e.receipt_id AS "receiptId",coalesce(r.path,r.url) AS "receiptUrl",
  e.breakdown_at AS "breakdownAt",e.created_at AS "createdAt",e.updated_at AS "updatedAt",e.repaired_at AS "repairedAt",e.returned_at AS "returnedAt",e.version,
- coalesce(e.repair_note,'') AS "repairNote",e.created_by AS "createdById",coalesce(e.created_by_name,u.full_name) AS "createdByName",
+ coalesce(e.repair_note,'') AS "repairNote",coalesce(e.accessories,'[]') AS accessories,e.created_by AS "createdById",coalesce(e.created_by_name,u.full_name) AS "createdByName",
  CASE WHEN e.created_by_name IS NULL OR e.created_by_name=u.full_name THEN u.phone ELSE '' END AS "createdByPhone",
  CASE WHEN e.created_by_name IS NULL OR e.created_by_name=u.full_name THEN coalesce(a.path,a.url) END AS "createdByAvatarUrl"
  FROM equipment e LEFT JOIN organizations o ON o.id=e.organization_id AND o.workspace_id=e.workspace_id
@@ -65,8 +68,37 @@ function like(value: string) {
   return '%' + value.replace(/[\\%_]/g, '\\$&') + '%';
 }
 
-const searchText = (name: string, serial: string, owner: string, phone: string, short: string) =>
-  [name, serial, owner, phone, short].join(' ').toLowerCase();
+/**
+ * Build the haystack that powers search. Both the raw values and their
+ * alphabet-normalized forms (Cyrillic → Latin) are stored, so a Cyrillic query
+ * finds a Latin device name and vice versa.
+ */
+const searchText = (
+  name: string,
+  serial: string,
+  owner: string,
+  phone: string,
+  short: string,
+  accessories: readonly string[] = [],
+) => {
+  const values = [name, serial, owner, phone, short, ...accessories];
+  return [...values, ...values.map((value) => normalizeSearch(value))]
+    .filter(Boolean)
+    .join(' ')
+    .toLowerCase();
+};
+
+/** `accessories` is stored as JSON; a malformed legacy value must not break a row. */
+function parseAccessories(value: unknown): string[] {
+  if (Array.isArray(value)) return normalizeAccessoryList(value as string[]);
+  if (typeof value !== 'string' || !value.trim()) return [];
+  try {
+    const parsed: unknown = JSON.parse(value);
+    return Array.isArray(parsed) ? normalizeAccessoryList(parsed as string[]) : [];
+  } catch {
+    return [];
+  }
+}
 
 const normalize = (name: string) => name.trim().toLowerCase();
 
@@ -230,7 +262,14 @@ export class D1Repository implements Repository {
     const enriched = new Map(
       records.map((record) => [
         record.id,
-        { ...record, photos: [] as EquipmentImage[], receipts: [] as EquipmentImage[] },
+        {
+          ...record,
+          accessories: parseAccessories(
+            (record as unknown as { accessories?: unknown }).accessories,
+          ),
+          photos: [] as EquipmentImage[],
+          receipts: [] as EquipmentImage[],
+        },
       ]),
     );
     for (let offset = 0; offset < records.length; offset += 80) {
@@ -277,7 +316,7 @@ export class D1Repository implements Repository {
       params.push(createdRange.from, createdRange.to);
     }
     if (query.search) {
-      const pattern = like(query.search.toLowerCase());
+      const pattern = like(normalizeSearch(query.search));
       where += ` AND (e.search_text LIKE ? ESCAPE '\\' OR o.normalized_name LIKE ? ESCAPE '\\' OR printf('%06d', e.order_no) LIKE ? ESCAPE '\\')`;
       params.push(pattern, pattern, pattern);
     }
@@ -486,10 +525,11 @@ export class D1Repository implements Repository {
       breakdownAt = input.breakdownAt ? new Date(input.breakdownAt).toISOString() : createdAt,
       // Optional intake fields get a printable placeholder instead of ''.
       serialNumber = fallbackSerialNumber(input.serialNumber),
-      ownerName = fallbackOwnerName(input.ownerName);
+      ownerName = fallbackOwnerName(input.ownerName),
+      accessories = normalizeAccessoryList(input.accessories);
     const insert = this.db.prepare(
-      `INSERT INTO equipment(id,workspace_id,order_no,short_id,public_token,name,serial_number,owner_name,phone,organization_id,issue,kind,status,photo_id,breakdown_at,created_by,created_by_name,created_at,updated_at,search_text)
-       VALUES(?,?,?,?,?,?,?,?,?,?,?,?,'repairing',?,?,?,?,?,?,?)`,
+      `INSERT INTO equipment(id,workspace_id,order_no,short_id,public_token,name,serial_number,owner_name,phone,organization_id,issue,kind,status,photo_id,breakdown_at,created_by,created_by_name,created_at,updated_at,search_text,accessories)
+       VALUES(?,?,?,?,?,?,?,?,?,?,?,?,'repairing',?,?,?,?,?,?,?,?)`,
     );
     const log = this.db.prepare(
       `INSERT INTO repair_logs(id,workspace_id,equipment_id,actor_id,actor_name,action,from_status,to_status,changes,created_at)
@@ -516,7 +556,8 @@ export class D1Repository implements Repository {
         user.fullName,
         createdAt,
         createdAt,
-        searchText(input.name, serialNumber, ownerName, input.phone, short),
+        searchText(input.name, serialNumber, ownerName, input.phone, short, accessories),
+        JSON.stringify(accessories),
       ),
       log.bind(
         crypto.randomUUID(),
@@ -577,6 +618,10 @@ export class D1Repository implements Repository {
       phone = input.phone ?? current.phone,
       issue = input.issue ?? current.issue,
       repairNote = input.repairNote === undefined ? current.repairNote : input.repairNote.trim(),
+      accessories =
+        input.accessories === undefined
+          ? current.accessories
+          : normalizeAccessoryList(input.accessories),
       kind = input.kind ?? (input.name ? inferKind(input.name) : current.kind),
       breakdownAt = input.breakdownAt
         ? new Date(input.breakdownAt).toISOString()
@@ -599,6 +644,7 @@ export class D1Repository implements Repository {
     diff('kind', current.kind, kind);
     diff('status', current.status, status);
     diff('repairNote', current.repairNote, repairNote);
+    diff('accessories', JSON.stringify(current.accessories), JSON.stringify(accessories));
     diff('organizationId', current.organizationId, orgId);
     diff(
       'photoIds',
@@ -614,7 +660,7 @@ export class D1Repository implements Repository {
     const changes = JSON.stringify({ before, after });
 
     const update = this.db.prepare(
-      `UPDATE equipment SET name=?,serial_number=?,owner_name=?,phone=?,organization_id=?,issue=?,photo_id=?,receipt_id=?,status=?,breakdown_at=?,repaired_at=?,returned_at=?,kind=?,repair_note=?,search_text=?,version=version+1,updated_at=?
+      `UPDATE equipment SET name=?,serial_number=?,owner_name=?,phone=?,organization_id=?,issue=?,photo_id=?,receipt_id=?,status=?,breakdown_at=?,repaired_at=?,returned_at=?,kind=?,repair_note=?,search_text=?,accessories=?,version=version+1,updated_at=?
        WHERE workspace_id=? AND id=? AND version=? AND deleted_at IS NULL RETURNING id`,
     );
     // The audit row is only written when the guarded UPDATE actually applied,
@@ -640,7 +686,8 @@ export class D1Repository implements Repository {
         returnedAt,
         kind,
         repairNote,
-        searchText(name, serialNumber, ownerName, phone, short),
+        searchText(name, serialNumber, ownerName, phone, short, accessories),
+        JSON.stringify(accessories),
         now,
         user.workspaceId,
         id,
@@ -1043,14 +1090,34 @@ export class D1Repository implements Repository {
     return row ? { ...row, size: Number(row.size) } : null;
   }
 
-  async exportPage(workspaceId: string, cursor: string | null, snapshot: string) {
+  async exportPage(
+    workspaceId: string,
+    cursor: string | null,
+    snapshot: string,
+    filter: ExportFilter = {},
+  ) {
     const before = cursor ? Number(cursor) : null;
+    // The same filter is applied to every keyset page, so the snapshot,
+    // status and date slice cannot drift between page 1 and page N.
+    const params: unknown[] = [workspaceId, snapshot];
+    let where = ' WHERE e.workspace_id=? AND e.deleted_at IS NULL AND e.created_at<=?';
+    if (filter.status) {
+      where += ' AND e.status=?';
+      params.push(filter.status);
+    }
+    if (filter.from) {
+      where += ' AND e.created_at>=?';
+      params.push(filter.from);
+    }
+    if (filter.to) {
+      where += ' AND e.created_at<?';
+      params.push(filter.to);
+    }
+    where += ' AND (? IS NULL OR e.order_no<?)';
+    params.push(before, before);
     const rows = await this.db
-      .prepare(
-        equipmentSelect +
-          ' WHERE e.workspace_id=? AND e.deleted_at IS NULL AND e.created_at<=? AND (? IS NULL OR e.order_no<?) ORDER BY e.order_no DESC LIMIT 251',
-      )
-      .bind(workspaceId, snapshot, before, before)
+      .prepare(equipmentSelect + where + ' ORDER BY e.order_no DESC LIMIT 251')
+      .bind(...params)
       .all<Row>();
     const pageRows = rows.results.slice(0, 250);
     const items = await this.attachImages(

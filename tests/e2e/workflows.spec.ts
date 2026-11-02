@@ -163,7 +163,9 @@ test('uploads a validated image and exports a real XLSX with embedded images', a
   expect(created.status()).toBe(201);
   await page.goto('/?modal=export');
   const dialog = page.getByRole('dialog');
-  await dialog.getByRole('radio').nth(1).check();
+  // The whole history, with images.
+  await dialog.getByRole('radio', { name: 'Barcha vaqt', exact: true }).click();
+  await dialog.getByRole('radio', { name: /Rasmlar bilan/ }).check();
   const downloadPromise = page.waitForEvent('download', { timeout: 90000 });
   await dialog.getByRole('button', { name: 'Excel faylni yuklash' }).click();
   const download = await downloadPromise;

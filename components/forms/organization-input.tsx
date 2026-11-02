@@ -1,9 +1,17 @@
 'use client';
-import { useEffect, useId, useState } from 'react';
-import { Building2, Check, Plus, LoaderCircle, ChevronDown } from 'lucide-react';
-import type { Organization } from '@/lib/types';
-import { api } from '@/lib/client/api';
-import { useI18n } from '../providers';
+import { useId, useMemo, useState } from 'react';
+import { Building2, Check, Plus, LoaderCircle, ChevronDown, Zap } from 'lucide-react';
+import { filterLocal, normalizeSearch } from '@/lib/search-normalize';
+import { useI18n, useOrganizations } from '../providers';
+
+/**
+ * Organization autocomplete backed by the in-memory cache.
+ *
+ * The organization list is loaded once (bootstrap on first paint, with a
+ * one-time `/api/organizations` fallback) and then filtered locally. Typing
+ * never sends a request to the Worker; Cyrillic and Latin spellings match the
+ * same organization.
+ */
 export function OrganizationInput({
   value,
   onChange,
@@ -15,40 +23,21 @@ export function OrganizationInput({
 }) {
   const { t } = useI18n();
   const id = useId();
+  const { organizations, loaded, ensureLoaded } = useOrganizations();
   const [open, setOpen] = useState(false),
-    [items, setItems] = useState<Organization[]>([]),
-    [loading, setLoading] = useState(false),
-    [active, setActive] = useState(-1),
-    [focusVersion, setFocusVersion] = useState(0);
-  useEffect(() => {
-    if (!open) return;
-    const abort = new AbortController();
-    const timeout = setTimeout(() => {
-      setLoading(true);
-      api<Organization[]>('/api/organizations?q=' + encodeURIComponent(value), {
-        signal: abort.signal,
-      })
-        .then((items) => {
-          setItems(items);
-          setActive(-1);
-        })
-        .catch(() => {})
-        .finally(() => {
-          if (!abort.signal.aborted) setLoading(false);
-        });
-    }, 180);
-    return () => {
-      clearTimeout(timeout);
-      abort.abort();
-    };
-  }, [value, open, focusVersion]);
+    [active, setActive] = useState(-1);
+  const items = useMemo(
+    () => filterLocal(organizations, value, (org) => org.name).slice(0, 6),
+    [organizations, value],
+  );
   const select = (name: string) => {
     onChange(name);
     setOpen(false);
   };
   const isNew =
     value.trim().length >= 2 &&
-    !items.some((o) => o.name.toLowerCase() === value.trim().toLowerCase());
+    !organizations.some((o) => normalizeSearch(o.name) === normalizeSearch(value));
+  const loading = !loaded && organizations.length === 0;
   return (
     <div className="autocomplete">
       <div className="input-with-icon">
@@ -67,10 +56,14 @@ export function OrganizationInput({
           onChange={(e) => {
             onChange(e.target.value);
             setOpen(true);
+            setActive(-1);
           }}
           onFocus={() => {
+            // The app shell hydrates the cache from bootstrap on first paint.
+            // This fallback only runs on a screen that never received it, and
+            // still fires at most once per session - never per keystroke.
+            if (!loaded) void ensureLoaded();
             setOpen(true);
-            setFocusVersion((v) => v + 1);
           }}
           onBlur={() => setTimeout(() => setOpen(false), 120)}
           onKeyDown={(e) => {
@@ -106,7 +99,7 @@ export function OrganizationInput({
           role="listbox"
           aria-label={t('selectOrganization')}
         >
-          {items.slice(0, 6).map((item, index) => (
+          {items.map((item, index) => (
             <button
               type="button"
               role="option"
@@ -126,7 +119,7 @@ export function OrganizationInput({
                   {item.equipmentCount} {t('devices')}
                 </small>
               </span>
-              {item.name.toLowerCase() === value.toLowerCase() && <Check size={15} />}
+              {normalizeSearch(item.name) === normalizeSearch(value) && <Check size={15} />}
             </button>
           ))}
           {isNew && (
@@ -140,6 +133,12 @@ export function OrganizationInput({
           )}
           {!items.length && !isNew && !loading && (
             <div className="autocomplete-empty">{t('organizationPlaceholder')}</div>
+          )}
+          {organizations.length > 0 && (
+            <div className="autocomplete-local">
+              <Zap size={11} />
+              {t('localSearchHint')}
+            </div>
           )}
         </div>
       )}

@@ -116,6 +116,15 @@ npm run wr -- secret put IMGBB_API_KEY   # optional since 1.5 (R2 preferred, D1 
 
 There is no Redis secret to set: the KV binding replaces it.
 
+### Equipment accessories (migration 0008)
+
+`db/d1/migrations/0008_accessories.sql` adds `equipment.accessories`, a JSON
+array of short labels (`["220V kabel","EKG kabeli"]`, default `'[]'`). It is a
+plain additive column, so nothing is rebuilt and existing rows stay exportable.
+Apply it with `npm run d1:migrate` before deploying the 1.6 frontend; the API
+writes accessories on intake/edit and reads them back defensively (a malformed
+legacy value becomes `[]` instead of failing the row).
+
 ### Image storage and migrations 0002/0003
 
 `db/d1/migrations/0002_upload_storage.sql` adds `uploads.path` and `uploads.data`;

@@ -4,6 +4,7 @@ import type {
   EquipmentInput,
   EquipmentUpdate,
   EquipmentPage,
+  ExportFilter,
   ExportPage,
   ListQuery,
   Organization,
@@ -61,7 +62,17 @@ export interface Repository {
   updatePassword(userId: string, passwordHash: string): Promise<void>;
   saveUpload(upload: Upload): Promise<void>;
   getUpload(workspaceId: string, id: string): Promise<Upload | null>;
-  exportPage(workspaceId: string, cursor: string | null, snapshot: string): Promise<ExportPage>;
+  /**
+   * One keyset page of the Excel export. `filter` narrows the snapshot by
+   * status and intake date; it is applied identically to every page so a
+   * multi-page export always describes the same slice.
+   */
+  exportPage(
+    workspaceId: string,
+    cursor: string | null,
+    snapshot: string,
+    filter?: ExportFilter,
+  ): Promise<ExportPage>;
 }
 /**
  * The only production data store is Cloudflare D1 (SQLite). There is no

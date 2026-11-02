@@ -10,9 +10,10 @@ import {
   type ReactNode,
 } from 'react';
 import { CheckCircle2, AlertCircle, X } from 'lucide-react';
-import { SWRConfig } from 'swr';
-import type { Locale } from '@/lib/types';
-import { fetcher } from '@/lib/client/api';
+import { SWRConfig, useSWRConfig } from 'swr';
+import type { Locale, Organization } from '@/lib/types';
+import { api, fetcher } from '@/lib/client/api';
+import { normalizeSearch } from '@/lib/search-normalize';
 import { translate } from '@/lib/i18n';
 import { formatDate, formatTime, weekDay } from '@/lib/utils';
 import {
@@ -66,6 +67,139 @@ const ImageViewerContext = createContext<(url: string, alt?: string) => void>(()
 /** Open any photo (device, handover receipt, table thumbnail) full-size. */
 export const useImageViewer = () => useContext(ImageViewerContext);
 
+/**
+ * In-memory organization cache.
+ *
+ * The bootstrap payload already carries the workspace's organizations, so the
+ * list is hydrated once on first load and every autocomplete filters it
+ * locally. No keystroke ever reaches the Worker. `ensureLoaded()` is a
+ * one-time fallback for screens that mount without bootstrap data; concurrent
+ * callers share the same in-flight promise.
+ */
+interface OrganizationsContextValue {
+  organizations: Organization[];
+  loaded: boolean;
+  hydrate: (list: Organization[]) => void;
+  ensureLoaded: () => Promise<void>;
+  /** Remember a freshly typed organization for the rest of the session. */
+  remember: (name: string) => void;
+}
+const OrganizationsContext = createContext<OrganizationsContextValue>({
+  organizations: [],
+  loaded: false,
+  hydrate: () => {},
+  ensureLoaded: async () => {},
+  remember: () => {},
+});
+export const useOrganizations = () => useContext(OrganizationsContext);
+
+/**
+ * Manual + background data refresh.
+ *
+ * Pages register their own loader (bootstrap in the app shell, SWR keyed reads
+ * everywhere else); `refresh()` re-runs those loaders and revalidates every
+ * cached `/api/*` read without a browser reload. A background timer repeats the
+ * same work silently so stale rows do not linger.
+ */
+const BACKGROUND_REFRESH_MS = 120_000;
+interface RefreshContextValue {
+  refreshing: boolean;
+  lastRefreshedAt: number | null;
+  /** Resolves `false` when a registered loader failed. */
+  refresh: () => Promise<boolean>;
+  register: (handler: () => Promise<unknown>) => () => void;
+}
+const RefreshContext = createContext<RefreshContextValue>({
+  refreshing: false,
+  lastRefreshedAt: null,
+  refresh: async () => true,
+  register: () => () => {},
+});
+export const useRefresh = () => useContext(RefreshContext);
+
+/** Keys that must not be revalidated by a background/manual refresh. */
+function revalidatable(key: unknown) {
+  return (
+    typeof key === 'string' &&
+    key.startsWith('/api/') &&
+    !key.startsWith('/api/suggestions') &&
+    !key.startsWith('/api/auth')
+  );
+}
+
+function RefreshProvider({ children }: { children: ReactNode }) {
+  const { mutate } = useSWRConfig();
+  const handlers = useRef(new Set<() => Promise<unknown>>());
+  const running = useRef(false);
+  const lastRef = useRef<number | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+  const [lastRefreshedAt, setLastRefreshedAt] = useState<number | null>(null);
+  const run = useCallback(
+    async (silent = false): Promise<boolean> => {
+      // A refresh is already running: its own result is reported.
+      if (running.current) return true;
+      running.current = true;
+      if (!silent) setRefreshing(true);
+      let ok = true;
+      try {
+        const results = await Promise.allSettled([...handlers.current].map((handler) => handler()));
+        ok = results.every((result) => result.status === 'fulfilled');
+        // Revalidate cached page reads (equipment lists, details drawers, …).
+        // `populateCache: false` keeps the current data on screen while the
+        // fresh copy is loading, instead of flashing an empty table.
+        await mutate(revalidatable, undefined, {
+          revalidate: true,
+          populateCache: false,
+        });
+        lastRef.current = Date.now();
+        setLastRefreshedAt(lastRef.current);
+      } catch {
+        ok = false;
+      } finally {
+        running.current = false;
+        if (!silent) setRefreshing(false);
+      }
+      return ok;
+    },
+    [mutate],
+  );
+  useEffect(() => {
+    const tick = () => {
+      if (running.current) return;
+      if (document.visibilityState !== 'visible') return;
+      if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+      void run(true);
+    };
+    // Periodic background invalidation: cached data never stays stale for
+    // longer than one interval while the tab is open.
+    const timer = window.setInterval(tick, BACKGROUND_REFRESH_MS);
+    const onVisible = () => {
+      if (document.visibilityState !== 'visible') return;
+      if (!lastRef.current || Date.now() - lastRef.current < BACKGROUND_REFRESH_MS) return;
+      tick();
+    };
+    const onOnline = () => tick();
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('online', onOnline);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('online', onOnline);
+    };
+  }, [run]);
+  const register = useCallback((handler: () => Promise<unknown>) => {
+    handlers.current.add(handler);
+    return () => {
+      handlers.current.delete(handler);
+    };
+  }, []);
+  const value = useMemo<RefreshContextValue>(
+    () => ({ refreshing, lastRefreshedAt, refresh: () => run(false), register }),
+    [refreshing, lastRefreshedAt, run, register],
+  );
+  return <RefreshContext.Provider value={value}>{children}</RefreshContext.Provider>;
+}
+
 export function Providers({
   children,
   initialLocale = 'latn',
@@ -82,6 +216,51 @@ export function Providers({
   const [storageAvailable, setStorageAvailable] = useState(true);
   const [toasts, setToasts] = useState<{ id: number; message: string; error: boolean }[]>([]);
   const [viewing, setViewing] = useState<{ url: string; alt: string } | null>(null);
+  const [organizations, setOrganizations] = useState<Organization[]>([]);
+  const organizationsLoaded = useRef(false);
+  const organizationsRequest = useRef<Promise<void> | null>(null);
+  const hydrateOrganizations = useCallback((list: Organization[]) => {
+    setOrganizations(list);
+    organizationsLoaded.current = true;
+  }, []);
+  const ensureOrganizations = useCallback(async () => {
+    if (organizationsLoaded.current) return;
+    if (!organizationsRequest.current)
+      organizationsRequest.current = api<Organization[]>('/api/organizations')
+        .then((list) => {
+          setOrganizations(list);
+          organizationsLoaded.current = true;
+        })
+        .catch(() => {
+          /* The form still accepts a free-form organization name. */
+        })
+        .finally(() => {
+          organizationsRequest.current = null;
+        });
+    await organizationsRequest.current;
+  }, []);
+  const rememberOrganization = useCallback((name: string) => {
+    const trimmed = name.trim();
+    if (trimmed.length < 2) return;
+    setOrganizations((current) => {
+      const key = normalizeSearch(trimmed);
+      if (current.some((org) => normalizeSearch(org.name) === key)) return current;
+      return [
+        ...current,
+        { id: 'local-' + key.replace(/\s+/g, '-'), name: trimmed, equipmentCount: 0 },
+      ];
+    });
+  }, []);
+  const organizationsValue = useMemo<OrganizationsContextValue>(
+    () => ({
+      organizations,
+      loaded: organizationsLoaded.current,
+      hydrate: hydrateOrganizations,
+      ensureLoaded: ensureOrganizations,
+      remember: rememberOrganization,
+    }),
+    [organizations, hydrateOrganizations, ensureOrganizations, rememberOrganization],
+  );
   const viewImage = useCallback((url: string, alt = '') => setViewing({ url, alt }), []);
   useEffect(() => {
     if (!viewing) return;
@@ -199,56 +378,58 @@ export function Providers({
         errorRetryCount: 2,
       }}
     >
-    <PreferencesContext.Provider
-      value={{ preferences, updatePreferences, resetPreferences, storageAvailable, hydrated }}
-    >
-      <LocaleContext.Provider value={localeValue}>
-        <ToastContext.Provider value={toast}>
-          <ImageViewerContext.Provider value={viewImage}>{children}</ImageViewerContext.Provider>
-          {viewing && (
-            <div
-              className="image-viewer-overlay"
-              role="dialog"
-              aria-modal="true"
-              aria-label={viewing.alt || translate(preferences.locale, 'viewPhoto')}
-              onClick={() => setViewing(null)}
-            >
-              <button
-                type="button"
-                className="icon-button image-viewer-close"
-                aria-label={translate(preferences.locale, 'close')}
-                onClick={() => setViewing(null)}
-              >
-                <X size={20} />
-              </button>
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={viewing.url}
-                alt={viewing.alt}
-                onClick={(e) => e.stopPropagation()}
-              />
-              {viewing.alt && <p className="image-viewer-caption">{viewing.alt}</p>}
-            </div>
-          )}
-          <div className="toast-stack" aria-live="polite">
-            {toasts.map((item) => (
-              <div key={item.id} className={`toast ${item.error ? 'toast-error' : ''}`}>
-                {item.error ? <AlertCircle size={19} /> : <CheckCircle2 size={19} />}
-                <span>{item.message}</span>
-                <button
-                  type="button"
-                  className="icon-button"
-                  onClick={() => setToasts((old) => old.filter((t) => t.id !== item.id))}
-                  aria-label={translate(preferences.locale, 'close')}
-                >
-                  <X size={15} />
-                </button>
-              </div>
-            ))}
-          </div>
-        </ToastContext.Provider>
-      </LocaleContext.Provider>
-    </PreferencesContext.Provider>
+      <PreferencesContext.Provider
+        value={{ preferences, updatePreferences, resetPreferences, storageAvailable, hydrated }}
+      >
+        <RefreshProvider>
+          <OrganizationsContext.Provider value={organizationsValue}>
+            <LocaleContext.Provider value={localeValue}>
+              <ToastContext.Provider value={toast}>
+                <ImageViewerContext.Provider value={viewImage}>
+                  {children}
+                </ImageViewerContext.Provider>
+                {viewing && (
+                  <div
+                    className="image-viewer-overlay"
+                    role="dialog"
+                    aria-modal="true"
+                    aria-label={viewing.alt || translate(preferences.locale, 'viewPhoto')}
+                    onClick={() => setViewing(null)}
+                  >
+                    <button
+                      type="button"
+                      className="icon-button image-viewer-close"
+                      aria-label={translate(preferences.locale, 'close')}
+                      onClick={() => setViewing(null)}
+                    >
+                      <X size={20} />
+                    </button>
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={viewing.url} alt={viewing.alt} onClick={(e) => e.stopPropagation()} />
+                    {viewing.alt && <p className="image-viewer-caption">{viewing.alt}</p>}
+                  </div>
+                )}
+                <div className="toast-stack" aria-live="polite">
+                  {toasts.map((item) => (
+                    <div key={item.id} className={`toast ${item.error ? 'toast-error' : ''}`}>
+                      {item.error ? <AlertCircle size={19} /> : <CheckCircle2 size={19} />}
+                      <span>{item.message}</span>
+                      <button
+                        type="button"
+                        className="icon-button"
+                        onClick={() => setToasts((old) => old.filter((t) => t.id !== item.id))}
+                        aria-label={translate(preferences.locale, 'close')}
+                      >
+                        <X size={15} />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </ToastContext.Provider>
+            </LocaleContext.Provider>
+          </OrganizationsContext.Provider>
+        </RefreshProvider>
+      </PreferencesContext.Provider>
     </SWRConfig>
   );
 }

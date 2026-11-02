@@ -259,6 +259,9 @@ test('Excel download uses the selected date/time and shifted UTC+5 values', asyn
   await view(page, 'Hisobotlar');
   await page.getByRole('button', { name: 'Excelga eksport', exact: true }).first().click();
   await expect(page.getByRole('dialog')).toBeVisible();
+  // The dialog now defaults to "this month"; pick the full history so the
+  // sheet is directly comparable with the unfiltered API snapshot.
+  await page.getByRole('dialog').getByRole('radio', { name: 'Barcha vaqt', exact: true }).click();
   const pending = page.waitForEvent('download');
   await page
     .getByRole('dialog')
@@ -266,7 +269,7 @@ test('Excel download uses the selected date/time and shifted UTC+5 values', asyn
     .click();
   const download = await pending,
     path = testInfo.outputPath('ustaxona-formats.xlsx');
-  expect(download.suggestedFilename()).toMatch(/^ustaxona-\d{4}-\d{2}-\d{2}\.xlsx$/);
+  expect(download.suggestedFilename()).toMatch(/^ustaxona-\d{4}-\d{2}-\d{2}-all-history\.xlsx$/);
   await download.saveAs(path);
   const workbook = new ExcelJS.Workbook();
   await workbook.xlsx.readFile(path);

@@ -8,6 +8,7 @@ import type {
   EquipmentInput,
   EquipmentUpdate,
   EquipmentStatus,
+  ExportFilter,
   ListQuery,
   Organization,
   RepairLog,
@@ -21,6 +22,8 @@ import { hashPassword } from './password';
 import { assert } from './errors';
 import { randomId, shortId } from './ids';
 import { ACTIVITY_WINDOW_MS, creationDateRange } from '@/lib/date-range';
+import { accessorySuggestions, normalizeAccessoryList } from '@/lib/accessories';
+import { normalizeSearch } from '@/lib/search-normalize';
 interface DemoData {
   workspace: Workspace;
   users: UserCredential[];
@@ -187,6 +190,9 @@ async function seed(): Promise<DemoData> {
           : i % 2 === 0
             ? 'Ekran moduli almashtirildi, korpus tozalandi.'
             : 'Batareya yangilandi va quvvat porti tozalandi.',
+      // Demo devices carry the suggested accessories so the field, the
+      // details drawer and the Excel column are visible out of the box.
+      accessories: accessorySuggestions(name).slice(0, i % 3 === 0 ? 1 : 2),
     };
   });
   const logs: RepairLog[] = equipment.flatMap((e, i) => {
@@ -263,6 +269,7 @@ class DemoRepository implements Repository {
     return {
       ...record,
       organizationName: this.data.organizations.find((o) => o.id === e.organizationId)?.name ?? '',
+      accessories: normalizeAccessoryList(e.accessories),
       photos: e.photos?.length ? e.photos : primaryPhotos,
       receipts: e.receipts?.length ? e.receipts : primaryReceipts,
       logs: undefined,
@@ -365,7 +372,7 @@ class DemoRepository implements Repository {
   }
   async listEquipment(workspaceId: string, query: ListQuery) {
     this.inWorkspace(workspaceId);
-    const q = (query.search ?? '').toLowerCase();
+    const q = normalizeSearch(query.search ?? '');
     const createdRange = creationDateRange(query.created);
     const items = this.data.equipment
       .filter((e) => !e.deletedAt)
@@ -385,7 +392,8 @@ class DemoRepository implements Repository {
               e.organizationName,
               e.orderNumber,
               e.shortId,
-            ].some((v) => v.toLowerCase().includes(q))),
+              ...e.accessories,
+            ].some((v) => normalizeSearch(v).includes(q))),
       );
     items.sort(
       (a, b) =>
@@ -502,6 +510,7 @@ class DemoRepository implements Repository {
       createdByPhone: user.phone,
       createdByAvatarUrl: user.avatarUrl,
       repairNote: '',
+      accessories: normalizeAccessoryList(input.accessories),
     };
     this.data.equipment.push(e);
     this.purgeExpiredLogs();
@@ -566,6 +575,7 @@ class DemoRepository implements Repository {
     e.serialNumber = fallbackSerialNumber(e.serialNumber);
     e.ownerName = fallbackOwnerName(e.ownerName);
     if (input.repairNote !== undefined) e.repairNote = input.repairNote.trim();
+    e.accessories = normalizeAccessoryList(e.accessories);
     if (organizationName !== undefined) {
       const org = this.organization(organizationName);
       e.organizationId = org?.id ?? null;
@@ -809,13 +819,21 @@ class DemoRepository implements Repository {
   async getUpload(workspaceId: string, id: string) {
     return this.data.uploads.find((u) => u.workspaceId === workspaceId && u.id === id) ?? null;
   }
-  async exportPage(workspaceId: string, cursor: string | null, snapshot: string) {
+  async exportPage(
+    workspaceId: string,
+    cursor: string | null,
+    snapshot: string,
+    filter: ExportFilter = {},
+  ) {
     this.inWorkspace(workspaceId);
     const items = this.data.equipment
       .filter(
         (e) =>
           !e.deletedAt &&
           e.createdAt <= snapshot &&
+          (!filter.status || e.status === filter.status) &&
+          (!filter.from || e.createdAt >= filter.from) &&
+          (!filter.to || e.createdAt < filter.to) &&
           (!cursor || Number(e.orderNumber) < Number(cursor)),
       )
       .sort((a, b) => Number(b.orderNumber) - Number(a.orderNumber));

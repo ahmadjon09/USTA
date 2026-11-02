@@ -251,6 +251,76 @@ describe('D1 repository (real SQLite via the node:sqlite D1 shim)', () => {
     expect(summary.thisMonth).toBe(summary.total);
   });
 
+  it('stores accessories and finds devices by Cyrillic name or accessory', async () => {
+    const created = await repo.createEquipment(adminA, {
+      ...intake('ЭКГ аппарати'),
+      accessories: ['EKG kabeli', '220V kabel', 'ekg KABELI'],
+    });
+    // Case/alphabet duplicates collapse to one entry, order preserved.
+    expect(created.accessories).toEqual(['EKG kabeli', '220V kabel']);
+    const fetched = await repo.getEquipment(WORKSPACE_A, created.id);
+    expect(fetched?.accessories).toEqual(['EKG kabeli', '220V kabel']);
+    // Latin query finds the Cyrillic device name, Cyrillic finds Latin.
+    expect(
+      (await repo.listEquipment(WORKSPACE_A, { search: 'ekg apparati' })).items.map((i) => i.id),
+    ).toContain(created.id);
+    expect(
+      (await repo.listEquipment(WORKSPACE_A, { search: 'ЭКГ' })).items.map((i) => i.id),
+    ).toContain(created.id);
+    // Accessories are searchable too.
+    expect(
+      (await repo.listEquipment(WORKSPACE_A, { search: '220v kabel' })).items.map((i) => i.id),
+    ).toContain(created.id);
+
+    const updated = await repo.updateEquipment(adminA, created.id, {
+      version: created.version,
+      accessories: ['220V kabel'],
+    });
+    expect(updated.accessories).toEqual(['220V kabel']);
+    // The audit trail records the accessory change.
+    expect(updated.logs?.[0]?.changes).toMatchObject({
+      after: { accessories: '["220V kabel"]' },
+    });
+  });
+
+  it('filters export pages by status and intake date', async () => {
+    const ready = await repo.createEquipment(adminA, intake('Export ready unique'));
+    await repo.updateEquipment(adminA, ready.id, {
+      version: ready.version,
+      status: 'ready',
+    });
+    const repairing = await repo.createEquipment(adminA, intake('Export repairing unique'));
+    const snapshot = new Date(Date.now() + 60_000).toISOString();
+
+    const all = await repo.exportPage(WORKSPACE_A, null, snapshot);
+    const readyOnly = await repo.exportPage(WORKSPACE_A, null, snapshot, { status: 'ready' });
+    expect(readyOnly.items.map((item) => item.id)).toContain(ready.id);
+    expect(readyOnly.items.map((item) => item.id)).not.toContain(repairing.id);
+    expect(readyOnly.items.every((item) => item.status === 'ready')).toBe(true);
+    expect(all.items.length).toBeGreaterThan(readyOnly.items.length);
+
+    // A future lower bound matches nothing; the full history does.
+    const tomorrow = new Date(Date.now() + 86_400_000).toISOString();
+    expect(
+      (await repo.exportPage(WORKSPACE_A, null, snapshot, { from: tomorrow })).items,
+    ).toHaveLength(0);
+    const history = await repo.exportPage(WORKSPACE_A, null, snapshot, {
+      from: new Date(Date.now() - 86_400_000).toISOString(),
+    });
+    expect(history.items.map((item) => item.id)).toContain(repairing.id);
+
+    // The status filter also applies to every keyset page, not just the first.
+    const firstPage = await repo.exportPage(WORKSPACE_A, null, snapshot, { status: 'ready' });
+    if (firstPage.nextCursor)
+      expect(
+        (
+          await repo.exportPage(WORKSPACE_A, firstPage.nextCursor, snapshot, {
+            status: 'ready',
+          })
+        ).items.every((item) => item.status === 'ready'),
+      ).toBe(true);
+  });
+
   it('exports keyset pages of 250 rows without duplicates', async () => {
     // Give workspace B enough rows to require a second export page.
     await db
