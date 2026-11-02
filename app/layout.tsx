@@ -13,12 +13,19 @@ export const metadata: Metadata = {
   appleWebApp: { capable: true, statusBarStyle: 'default', title: 'Ustaxona' },
   icons: { icon: '/icons/icon.svg?v=ustaxona', apple: '/icons/apple-touch-icon.png?v=ustaxona' },
   robots: { index: false, follow: false },
+  // Repair order numbers and serial numbers must never turn into phone links.
+  formatDetection: { telephone: false, email: false, address: false },
+  other: { 'mobile-web-app-capable': 'yes' },
 };
 export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
+  // Draw under the notch when installed; the stylesheet adds the safe-area
+  // padding only in standalone mode.
+  viewportFit: 'cover',
   themeColor: '#f7f8f5',
   colorScheme: 'light',
+  interactiveWidget: 'resizes-content',
 };
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const locale = (await cookies()).get('xolt_locale')?.value === 'cyrl' ? 'cyrl' : 'latn';

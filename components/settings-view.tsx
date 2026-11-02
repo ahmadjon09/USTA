@@ -44,6 +44,7 @@ import { useLocationParams, updateQuery } from '@/lib/client/navigation';
 import { useI18n, useToast, usePreferences } from './providers';
 import { Button, Field, Brand, StatusBadge } from './ui/primitives';
 import { PasswordForm } from './forms/password-form';
+import { SettingsCatalog } from './settings-catalog';
 import { installApp } from './pwa';
 import styles from './settings-view.module.css';
 
@@ -285,6 +286,17 @@ export function SettingsView({
                   title={t('relativeTime')}
                   hint={t('relativeTimeHint')}
                   testId="relative-time"
+                />
+                <Toggle
+                  checked={preferences.motion === 'reduced'}
+                  onChange={() =>
+                    updatePreferences({
+                      motion: preferences.motion === 'reduced' ? 'auto' : 'reduced',
+                    })
+                  }
+                  title={t('reduceMotion')}
+                  hint={t('reduceMotionHint')}
+                  testId="reduce-motion"
                 />
               </div>
             </div>
@@ -626,6 +638,7 @@ export function SettingsView({
             </div>
             <p style={{ marginTop: 14 }}>{t('dataNoticeHint')}</p>
           </section>
+          <SettingsCatalog canDelete={data.user.role === 'admin'} />
           <section className="panel settings-panel" aria-label={t('labelPrintSettings')}>
             <h2>
               <Printer size={18} />

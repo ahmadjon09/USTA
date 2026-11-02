@@ -1,5 +1,6 @@
 import 'server-only';
 import type {
+  CatalogItem,
   Equipment,
   EquipmentInput,
   EquipmentUpdate,
@@ -16,6 +17,7 @@ import type {
   UserCredential,
   Workspace,
 } from '@/lib/types';
+import type { CatalogEntryInput } from '@/lib/catalog';
 import { assert } from './errors';
 export interface Repository {
   getWorkspace(id: string): Promise<Workspace>;
@@ -45,6 +47,14 @@ export interface Repository {
   deleteEquipment(user: User, id: string): Promise<void>;
   organizations(workspaceId: string, query?: string): Promise<Organization[]>;
   renameOrganization(workspaceId: string, id: string, name: string): Promise<void>;
+  /**
+   * Workspace catalog of manually entered device types and spare parts.
+   * Returned with the bootstrap payload and cached in the browser.
+   */
+  catalog(workspaceId: string): Promise<CatalogItem[]>;
+  /** Insert-or-touch entries; returns the complete, freshly ordered catalog. */
+  rememberCatalogItems(workspaceId: string, items: CatalogEntryInput[]): Promise<CatalogItem[]>;
+  deleteCatalogItem(workspaceId: string, id: string): Promise<void>;
   phoneSuggestions(workspaceId: string, query: string): Promise<string[]>;
   summary(workspaceId: string): Promise<Summary>;
   activity(workspaceId: string): Promise<RepairLog[]>;

@@ -2,6 +2,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { readSchema } from './d1-harness';
 import { createD1Shim } from './d1-shim';
 import { createD1Repository } from '@/lib/server/d1-repository';
+import { bootstrap } from '@/lib/server/bootstrap';
 import type { D1Database } from '@/lib/server/env';
 import type { Equipment, User } from '@/lib/types';
 import { ACTIVITY_WINDOW_MS, creationDateRange } from '@/lib/date-range';
@@ -609,6 +610,54 @@ describe('D1 repository (real SQLite via the node:sqlite D1 shim)', () => {
     expect(preserved?.logs?.[0]?.actorName).toBe('Deleted Worker');
     expect(preserved?.logs?.[0]?.actorAvatarUrl).toBeNull();
     await expect(repo.deleteWorker(adminA, ADMIN_A)).rejects.toMatchObject({ status: 400 });
+  });
+
+  it('stores manually entered device types and spare parts in the catalog', async () => {
+    const initial = await repo.catalog(WORKSPACE_A);
+    expect(initial).toEqual([]);
+    const list = await repo.rememberCatalogItems(WORKSPACE_A, [
+      { kind: 'device', name: 'Rentgen apparati' },
+      { kind: 'part', name: 'EKG kabeli' },
+      // Same part in Cyrillic: one row, not two.
+      { kind: 'part', name: 'ЭКГ кабели' },
+    ]);
+    const device = list.find((item) => item.kind === 'device');
+    expect(device?.name).toBe('Rentgen apparati');
+    // The whole catalog travels with the first bootstrap payload, exactly like
+    // organizations, so the intake never asks for it per keystroke.
+    const payload = await bootstrap(repo, adminA);
+    expect(payload.catalog.map((entry) => entry.name)).toEqual(
+      expect.arrayContaining(['Rentgen apparati', 'EKG kabeli']),
+    );
+    expect(list.filter((item) => item.kind === 'part')).toHaveLength(1);
+    // The two spellings are one batch entry, so this first insert counts once.
+    expect(list.filter((item) => item.kind === 'part')[0].usageCount).toBe(1);
+
+    // The catalog is workspace-scoped.
+    expect(await repo.catalog(WORKSPACE_B)).toEqual([]);
+
+    const created = await repo.createEquipment(adminA, {
+      ...intake('Rentgen apparati 500'),
+      deviceType: 'Rentgen apparati',
+    });
+    expect(created.deviceType).toBe('Rentgen apparati');
+    expect((await repo.listEquipment(WORKSPACE_A, { search: 'rentgen' })).items).toContainEqual(
+      expect.objectContaining({ id: created.id, deviceType: 'Rentgen apparati' }),
+    );
+    const updated = await repo.updateEquipment(adminA, created.id, {
+      version: created.version,
+      deviceType: 'USI apparati',
+    });
+    expect(updated.deviceType).toBe('USI apparati');
+    expect(updated.logs?.[0]?.changes).toMatchObject({
+      after: { deviceType: 'USI apparati' },
+    });
+
+    await repo.deleteCatalogItem(WORKSPACE_A, device!.id);
+    expect((await repo.catalog(WORKSPACE_A)).some((item) => item.id === device!.id)).toBe(false);
+    await expect(repo.deleteCatalogItem(WORKSPACE_A, device!.id)).rejects.toMatchObject({
+      status: 404,
+    });
   });
 
   it('stores and clears the service center logo on the workspace', async () => {

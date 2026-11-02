@@ -1,5 +1,6 @@
 'use client';
 import { useEffect } from 'react';
+import { applyDevicePerf } from '@/lib/client/perf';
 interface InstallEvent extends Event {
   prompt: () => Promise<void>;
   userChoice: Promise<{ outcome: string }>;
@@ -14,6 +15,13 @@ export async function installApp() {
 }
 export function PWARegistration() {
   useEffect(() => {
+    // Label low-end phones once (CSS then skips blur/animation and flattens
+    // shadows) and mark an installed/standalone window for native-style CSS.
+    applyDevicePerf();
+    const displayMode = window.matchMedia('(display-mode: standalone)');
+    const syncStandalone = () =>
+      (document.documentElement.dataset.standalone = displayMode.matches ? 'true' : 'false');
+    displayMode.addEventListener?.('change', syncStandalone);
     const listener = (e: Event) => {
       e.preventDefault();
       installEvent = e as InstallEvent;
@@ -61,7 +69,10 @@ export function PWARegistration() {
     } catch {
       /* Restricted iframe: PWA capabilities are optional. */
     }
-    return () => window.removeEventListener('beforeinstallprompt', listener);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', listener);
+      displayMode.removeEventListener?.('change', syncStandalone);
+    };
   }, []);
   return null;
 }

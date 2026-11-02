@@ -206,6 +206,7 @@ export function EquipmentDetails({
             src={record.photoUrl}
             alt={record.name}
             title={t('viewPhoto')}
+            decoding="async"
             onClick={() => viewImage(record.photoUrl!, `${record.name} · #${record.orderNumber}`)}
           />
         ) : (
@@ -318,6 +319,15 @@ export function EquipmentDetails({
               </dt>
               <dd>{record.serialNumber}</dd>
             </div>
+            {record.deviceType && (
+              <div>
+                <dt>
+                  <Wrench size={12} />
+                  {t('deviceTypeLabel')}
+                </dt>
+                <dd>{record.deviceType}</dd>
+              </div>
+            )}
             <div>
               <dt>
                 <Building2 size={12} />
@@ -338,6 +348,7 @@ export function EquipmentDetails({
                     alt={record.createdByName}
                     title={t('viewPhoto')}
                     loading="lazy"
+                    decoding="async"
                     role="button"
                     tabIndex={0}
                     onClick={() => viewImage(record.createdByAvatarUrl!, record.createdByName)}

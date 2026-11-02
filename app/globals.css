@@ -6292,3 +6292,571 @@ html {
     padding: 0;
   }
 }
+
+/* --- Workspace catalog: manual device types and spare parts -------------- */
+.catalog-panel {
+  grid-column: 1 / -1;
+}
+.catalog-columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+  margin-top: 15px;
+}
+.catalog-group {
+  border: 1px solid #e7eee0;
+  border-radius: 11px;
+  background: #fcfdf9;
+  padding: 14px;
+  min-width: 0;
+}
+.catalog-group h3 {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0 0 10px;
+  font-size: calc(12px * var(--text-scale, 1));
+  color: #4f6a40;
+}
+.catalog-count {
+  margin-left: auto;
+  min-width: 20px;
+  padding: 1px 6px;
+  border-radius: 20px;
+  background: #eef5e4;
+  color: #6d8758;
+  font-size: calc(10px * var(--text-scale, 1));
+  text-align: center;
+}
+.catalog-add {
+  display: flex;
+  gap: 7px;
+  margin-bottom: 11px;
+}
+.catalog-add input {
+  flex: 1;
+  min-width: 0;
+  min-height: 40px;
+  border: 1px solid #e2ead7;
+  border-radius: 8px;
+  background: #fff;
+  color: #435d38;
+  padding: 8px 11px;
+  font: inherit;
+  font-size: calc(12px * var(--text-scale, 1));
+}
+.catalog-add button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 1px solid #d9e8c8;
+  border-radius: 8px;
+  background: #f1f8e8;
+  color: #4c6b32;
+  padding: 0 11px;
+  font-size: calc(11px * var(--text-scale, 1));
+  font-weight: 550;
+  white-space: nowrap;
+}
+.catalog-add button:disabled {
+  opacity: 0.45;
+}
+.catalog-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  max-height: 230px;
+  overflow-y: auto;
+}
+.catalog-list li {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 34px;
+  padding: 5px 8px;
+  border-radius: 7px;
+  background: #fff;
+  border: 1px solid #eef3e8;
+  font-size: calc(12px * var(--text-scale, 1));
+  color: #4d6342;
+}
+.catalog-list li > span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.catalog-list li > small {
+  color: #8a987e;
+  font-size: calc(9px * var(--text-scale, 1));
+  white-space: nowrap;
+}
+.catalog-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  background: transparent;
+  color: #9aa78e;
+}
+.catalog-remove:hover {
+  background: #fbeee8;
+  color: #a2664c;
+}
+.catalog-empty {
+  margin: 0;
+  color: #8a987e;
+  font-size: calc(11px * var(--text-scale, 1));
+  line-height: 1.7;
+}
+.catalog-note {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin: 12px 0 0;
+  color: #8a987e;
+  font-size: calc(10px * var(--text-scale, 1));
+}
+
+/* Intake: device type chips */
+.device-type-input {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.device-type-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.device-type-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 38px;
+  padding: 7px 11px;
+  border: 1px solid #e3ead9;
+  border-radius: 999px;
+  background: #fff;
+  color: #5d734d;
+  font-size: calc(12px * var(--text-scale, 1));
+  line-height: 1.2;
+  text-align: left;
+}
+.device-type-chip:hover {
+  border-color: #cfe0bd;
+  background: #fbfdf7;
+}
+.device-type-chip.selected {
+  border-color: #b4d48c;
+  background: #eef7e1;
+  color: #3f5c2a;
+  font-weight: 600;
+}
+.device-type-chip.device-type-add {
+  border-style: dashed;
+  color: #6f8a5c;
+  background: #fbfdf8;
+}
+.device-type-check {
+  color: #5d8a35;
+}
+.device-type-new {
+  display: flex;
+  gap: 8px;
+}
+.device-type-new input {
+  flex: 1;
+  min-width: 0;
+  min-height: 42px;
+  border: 1px solid #e3ead9;
+  border-radius: 8px;
+  background: #fff;
+  color: #435d38;
+  padding: 8px 12px;
+  font-size: calc(13px * var(--text-scale, 1));
+}
+.device-type-save {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 42px;
+  padding: 0 13px;
+  border-radius: 8px;
+  background: #eaf6da;
+  border: 1px solid #cfe4b4;
+  color: #43622c;
+  font-size: calc(11px * var(--text-scale, 1));
+  font-weight: 600;
+  white-space: nowrap;
+}
+.device-type-save:disabled {
+  opacity: 0.45;
+}
+.device-type-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  line-height: 1.6;
+}
+@media (max-width: 720px) {
+  .catalog-columns {
+    grid-template-columns: 1fr;
+  }
+  .device-type-chip {
+    min-height: 42px;
+    padding: 9px 12px;
+  }
+}
+
+/* ========================================================================
+   Native mobile shell, performance tiers and touch-first input ergonomics
+   ------------------------------------------------------------------------
+   Everything below is additive: desktop rules stay untouched. Phones get a
+   bottom tab bar within thumb reach, larger hit areas, 16px inputs (iOS no
+   longer zooms on focus) and safe-area padding when the PWA is installed.
+   `html[data-perf="low"]` / `html[data-motion="reduced"]` drop only cosmetic
+   effects (blur, shadows, animation) so old devices stay responsive.
+   ======================================================================== */
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+body {
+  overscroll-behavior-y: none;
+}
+button,
+a,
+[role='button'] {
+  touch-action: manipulation;
+}
+.app-shell .sidebar,
+.app-shell .topbar,
+.mobile-tabbar,
+.mobile-tabbar button {
+  -webkit-user-select: none;
+  user-select: none;
+}
+.field input,
+.field textarea,
+.field select {
+  scroll-margin-top: 90px;
+  scroll-margin-bottom: 140px;
+}
+
+.mobile-tabbar {
+  display: none;
+}
+
+@media (max-width: 760px) {
+  .mobile-tabbar {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 70;
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    align-items: end;
+    gap: 2px;
+    padding: 5px 7px calc(5px + env(safe-area-inset-bottom, 0px));
+    background: #fff;
+    border-top: 1px solid #e7eae3;
+    box-shadow: 0 -3px 14px rgba(38, 51, 44, 0.06);
+  }
+  .mobile-tab {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 1px;
+    min-width: 0;
+    min-height: 50px;
+    padding: 3px 2px;
+    border-radius: 10px;
+    background: none;
+    color: #7c8873;
+    font-size: calc(9.5px * var(--text-scale, 1));
+    font-weight: 500;
+    line-height: 1.2;
+  }
+  .mobile-tab.active {
+    color: #3f5c2a;
+    font-weight: 650;
+  }
+  .mobile-tab-icon {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 29px;
+    border-radius: 9px;
+  }
+  .mobile-tab.active .mobile-tab-icon {
+    background: #eef7e1;
+  }
+  .mobile-tab-badge {
+    position: absolute;
+    top: -3px;
+    right: 3px;
+    min-width: 16px;
+    height: 16px;
+    padding: 0 4px;
+    border-radius: 9px;
+    background: #4d7c2f;
+    color: #fff;
+    font-size: 9px;
+    font-weight: 650;
+    line-height: 16px;
+    text-align: center;
+  }
+  .mobile-tab-label {
+    width: 100%;
+    max-width: 100%;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .mobile-tab-add {
+    align-self: center;
+    justify-self: center;
+    display: grid;
+    place-items: center;
+    width: 52px;
+    height: 52px;
+    /* Transform, not a negative margin: the button lifts above the bar
+       without changing the grid row height. */
+    transform: translateY(-13px);
+    border: 3px solid #fff;
+    border-radius: 50%;
+    background: #4d7c2f;
+    color: #fff;
+    box-shadow: 0 6px 16px rgba(61, 97, 37, 0.28);
+  }
+  .mobile-tab-add:active {
+    transform: translateY(-13px) scale(0.94);
+  }
+  /* Keep the end of every page and the save buttons clear of the tab bar. */
+  .main-content {
+    padding-bottom: calc(92px + env(safe-area-inset-bottom, 0px));
+  }
+  .toast-stack {
+    bottom: calc(86px + env(safe-area-inset-bottom, 0px));
+  }
+  .footer {
+    padding-bottom: 4px;
+  }
+  .modal-footer {
+    position: sticky;
+    bottom: 0;
+    z-index: 2;
+    box-shadow: 0 -3px 12px rgba(38, 51, 44, 0.05);
+  }
+  /* A blurred full-screen overlay is the most expensive paint on old phones. */
+  .modal-overlay,
+  .mobile-nav-backdrop,
+  .image-viewer-overlay {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+  .modal-overlay,
+  .modal-card,
+  .modal-drawer .modal-card,
+  .toast {
+    animation: none;
+  }
+}
+
+@media (display-mode: standalone) {
+  .topbar {
+    height: calc(var(--app-header-height) + env(safe-area-inset-top, 0px));
+    padding-top: env(safe-area-inset-top, 0px);
+  }
+  .sidebar {
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  /* The installed app owns the whole screen: keep the shell's height stable
+     when a mobile keyboard or the browser chrome settles. */
+  .app-shell {
+    min-height: 100dvh;
+  }
+}
+/* A marketing footer inside an installed app reads as a website, and the tab
+   bar already carries the navigation. Browser users keep it. */
+@media (display-mode: standalone) and (max-width: 760px) {
+  .footer {
+    display: none;
+  }
+}
+
+/* Comfortable reading and 44px touch targets on phones. */
+@media (max-width: 620px) {
+  body {
+    font-size: calc(14px * var(--text-scale, 1));
+    line-height: 1.55;
+  }
+  .button {
+    min-height: 42px;
+    font-size: calc(12px * var(--text-scale, 1));
+  }
+  .page-actions .button {
+    min-height: 44px;
+    font-size: calc(12px * var(--text-scale, 1));
+  }
+  .icon-button {
+    min-width: 40px;
+    min-height: 40px;
+  }
+  .mobile-equipment-item {
+    min-height: 64px;
+    padding: 13px 14px;
+    gap: 12px;
+  }
+  .mobile-device-main strong {
+    font-size: calc(13px * var(--text-scale, 1));
+  }
+  .mobile-device-main > span {
+    font-size: calc(11px * var(--text-scale, 1));
+  }
+  .mobile-device-main small {
+    font-size: calc(10px * var(--text-scale, 1));
+  }
+  .mobile-equipment-item .status-badge {
+    font-size: calc(9px * var(--text-scale, 1));
+    padding: 4px 6px;
+  }
+  .status-tabs button {
+    min-height: 36px;
+    font-size: calc(11px * var(--text-scale, 1));
+  }
+  .status-tabs button > span {
+    font-size: calc(10px * var(--text-scale, 1));
+  }
+  .search-input {
+    height: 44px;
+  }
+  .sort-button {
+    width: 44px;
+    height: 44px;
+  }
+  .pagination-page,
+  .pagination-arrow {
+    width: 34px;
+    height: 34px;
+    font-size: calc(11px * var(--text-scale, 1));
+  }
+  .table-pagination > span {
+    font-size: calc(10px * var(--text-scale, 1));
+  }
+  .activity-copy,
+  .activity-copy b {
+    font-size: calc(12px * var(--text-scale, 1));
+  }
+  .activity-copy small,
+  .activity-time {
+    font-size: calc(10px * var(--text-scale, 1));
+  }
+  .page-heading h1 {
+    font-size: calc(24px * var(--text-scale, 1));
+  }
+  .page-heading p {
+    font-size: calc(12px * var(--text-scale, 1));
+    line-height: 1.65;
+  }
+  .modal-heading h2 {
+    font-size: calc(20px * var(--text-scale, 1));
+  }
+  .modal-heading p {
+    font-size: calc(12px * var(--text-scale, 1));
+  }
+  .modal-footer .button {
+    min-height: 46px;
+    font-size: calc(12px * var(--text-scale, 1));
+  }
+  .form-section-label {
+    font-size: calc(11px * var(--text-scale, 1));
+  }
+  .field-label {
+    font-size: calc(12px * var(--text-scale, 1));
+  }
+  .field-hint,
+  .form-note {
+    font-size: calc(11px * var(--text-scale, 1));
+    line-height: 1.6;
+  }
+  .catalog-add button {
+    min-height: 44px;
+  }
+  .catalog-remove {
+    width: 36px;
+    height: 36px;
+  }
+  .device-type-save {
+    min-height: 46px;
+  }
+  /* 16px stops iOS from zooming the whole page when a field is focused. */
+  .field input,
+  .field textarea,
+  .field select,
+  .search-input input,
+  .catalog-add input,
+  .device-type-new input,
+  .phone-field input,
+  .input-with-icon input {
+    font-size: max(16px, calc(13px * var(--text-scale, 1)));
+  }
+  .field input,
+  .field select,
+  .catalog-add input,
+  .device-type-new input {
+    min-height: 46px;
+  }
+  .modal-body {
+    padding-bottom: 4px;
+  }
+}
+
+/* Old/low-memory devices: keep every control, drop the expensive cosmetics. */
+html[data-perf='low'] .modal-overlay,
+html[data-perf='low'] .mobile-nav-backdrop,
+html[data-perf='low'] .image-viewer-overlay,
+html[data-perf='low'] .modal-card {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+html[data-perf='low'] .panel,
+html[data-perf='low'] .stat-card,
+html[data-perf='low'] .modal-card,
+html[data-perf='low'] .sidebar,
+html[data-perf='low'] .mobile-tabbar,
+html[data-perf='low'] .toast {
+  box-shadow: none;
+}
+html[data-perf='low'] *,
+html[data-perf='low'] *::before,
+html[data-perf='low'] *::after {
+  animation-duration: 0.001ms !important;
+  transition-duration: 0.001ms !important;
+}
+html[data-perf='low'] .spin {
+  animation-duration: 1s !important;
+}
+
+/* Explicit user preference: reduce animation everywhere, keep loaders. */
+html[data-motion='reduced'] *,
+html[data-motion='reduced'] *::before,
+html[data-motion='reduced'] *::after {
+  animation-duration: 0.001ms !important;
+  transition-duration: 0.001ms !important;
+  scroll-behavior: auto !important;
+}
+html[data-motion='reduced'] .spin {
+  animation-duration: 1s !important;
+}

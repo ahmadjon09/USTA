@@ -18,6 +18,7 @@ import {
   workerSchema,
   settingsSchema,
   organizationSchema,
+  catalogSchema,
 } from '@/lib/validation';
 import type { EquipmentStatus, ExportFilter, Upload, User } from '@/lib/types';
 import { exportDateRange, isIsoDate } from '@/lib/date-range';
@@ -181,6 +182,22 @@ async function dispatch(request: Request, repo: Repository): Promise<Response> {
   if (org && method === 'PATCH') {
     const { name } = organizationSchema.parse(await readJson(request));
     await repo.renameOrganization(wid, uuid.parse(org[1]), name);
+    return NextResponse.json({ ok: true });
+  }
+  if (path === '/api/catalog' && method === 'GET')
+    return NextResponse.json(await repo.catalog(wid));
+  // Device types and spare parts are entered by whoever receives the device,
+  // so any authenticated worker may extend the catalog. Removal is curated by
+  // an administrator.
+  if (path === '/api/catalog' && method === 'POST')
+    return NextResponse.json(
+      await repo.rememberCatalogItems(wid, catalogSchema.parse(await readJson(request)).items),
+      { status: 201 },
+    );
+  const catalogItem = path.match(/^\/api\/catalog\/([^/]+)$/);
+  if (catalogItem && method === 'DELETE') {
+    admin(user);
+    await repo.deleteCatalogItem(wid, uuid.parse(catalogItem[1]));
     return NextResponse.json({ ok: true });
   }
   if (path === '/api/suggestions/phones' && method === 'GET')

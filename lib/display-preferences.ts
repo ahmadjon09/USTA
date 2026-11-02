@@ -18,6 +18,8 @@ export interface DisplayPreferences {
   textWeight: 'regular' | 'medium';
   density: 'comfortable' | 'compact';
   relativeTime: boolean;
+  /** 'auto' follows the device; 'reduced' disables cosmetic motion. */
+  motion: 'auto' | 'reduced';
 }
 export const DEFAULT_PREFERENCES: DisplayPreferences = {
   locale: 'latn',
@@ -29,6 +31,7 @@ export const DEFAULT_PREFERENCES: DisplayPreferences = {
   textWeight: 'regular',
   density: 'comfortable',
   relativeTime: true,
+  motion: 'auto',
 };
 export const PREFERENCES_KEY = 'xolt.preferences.v1';
 
@@ -58,6 +61,7 @@ export function normalizePreferences(
     density: pick('density', ['comfortable', 'compact'], fallback.density),
     relativeTime:
       typeof input.relativeTime === 'boolean' ? input.relativeTime : fallback.relativeTime,
+    motion: pick('motion', ['auto', 'reduced'], fallback.motion),
   };
 }
 
