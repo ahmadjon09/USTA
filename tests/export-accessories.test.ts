@@ -70,6 +70,20 @@ describe('accessory suggestions', () => {
     expect(accessorySuggestions('УЗИ аппарати')).toContain('USI datchigi');
   });
 
+  it('adds the parts typed earlier in the workspace next to the built-in ones', () => {
+    const saved = ['QA kristall detali', 'EKG kabeli'];
+    const suggestions = accessorySuggestions('EKG apparati', saved);
+    expect(suggestions).toContain('EKG kabeli');
+    expect(suggestions).toContain('QA kristall detali');
+    // A saved part that the built-in table already knows is not repeated.
+    expect(suggestions.filter((item) => item === 'EKG kabeli')).toHaveLength(1);
+    // An unknown device still offers its saved parts first-class.
+    expect(accessorySuggestions('', ['QA kristall detali'])).toEqual([
+      DEFAULT_ACCESSORY,
+      'QA kristall detali',
+    ]);
+  });
+
   it('de-duplicates case- and alphabet-insensitively and keeps order', () => {
     expect(normalizeAccessoryList(['220V kabel', '220v KABEL', '  EKG kabeli  '])).toEqual([
       '220V kabel',

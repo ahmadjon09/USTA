@@ -8,28 +8,27 @@ A working Next.js 16 / React / TypeScript application with an Uzbek Latin/Cyrill
 
 The application, public pages, exports, labels and installable app use the **Ustaxona** name and logo. User-owned service center names and logos remain unchanged. Existing `xolt.uz` production origins, Cloudflare resource names, authentication cookies, local preference keys and demo credentials are retained for compatibility; changing the brand does not rename a domain or cloud resource. PWA core assets are versioned so existing installations pick up the new identity.
 
-## 1.7 update - manual catalog, mobile-first speed and a native PWA shell
+## 1.7 update - own spare parts in the suggestions, mobile-first speed and a native PWA shell
 
-**Any device, any part, entered by staff.** The six artwork families (phone,
-laptop, printer, monitor, appliance, other) are no longer the only choices. The
-intake form has a one-tap **Qurilma turi** row: built-in families, the
-workshop's own types (EKG, USI, infusion pump, ...) and **Yangi tur**, which
-saves a typed name without leaving the form. Spare parts work the same way:
-accessories already typed in the workspace are offered next to the
-device-specific suggestions. Everything can also be curated in **Sozlamalar →
-Servis markazi → Apparat turlari va ehtiyot qismlar** (add for every worker,
-delete for administrators).
+**"Tavsiya etilganlar" now remembers your own parts.** The intake form keeps its
+built-in suggestion table: type `EKG` as the device name and the accessory list
+offers `220V kabel`, `EKG kabeli`, `EKG qog'ozi`, `Elektrodlar`. On top of that,
+a part typed in the form (or added in **Sozlamalar → Servis markazi → Ehtiyot
+qismlar**) is stored once for the workspace and appears in the same suggestion
+row next time, one tap to add - no retyping, no per-keystroke request. The
+suggestions are ordinary buttons: tap one to add it, the chip list above shows
+what is already attached, and tapping the chip's × removes it. The intake form
+itself is unchanged otherwise; there is no extra "Qurilma turi" step.
 
 **Server-backed, one request, cached like organizations.** The new
-`catalog_items` table stores workspace-scoped entries, and `/api/bootstrap`
-returns the whole catalog together with the organizations, equipment page,
-summary and workers. `components/providers.tsx` keeps it in memory, so
-autocomplete never asks the Worker per keystroke; `GET/POST /api/catalog` and
-`DELETE /api/catalog/:id` are the fallback and write paths. A save sends at most
-one batched request, only for entries that are not in the cache yet.
-`equipment.device_type` stores the label selected at intake, so renaming or
-removing a catalog entry never rewrites history; the type is searchable and
-shown in the device drawer.
+`spare_parts` table stores workspace-scoped names, and `/api/bootstrap` returns
+the whole list together with the organizations, equipment page, summary and
+workers. `components/providers.tsx` keeps it in memory, so the suggestions never
+ask the Worker while the technician types; `GET/POST /api/spare-parts` and
+`DELETE /api/spare-parts/:id` are the fallback and write paths. A save sends at
+most one batched request, only for names that are not in the cache yet, and
+deleting a suggestion never rewrites a saved order (`equipment.accessories`
+keeps its own copy).
 
 **Phones first.** A native-style bottom bar (Umumiy, Qurilmalar, raised
 **Qo'shish**, Tashkilotlar, Sozlamalar) puts the frequent actions in thumb
@@ -49,14 +48,15 @@ and bottom bar clear of the notch/home indicator, the marketing footer is
 hidden in standalone mode, and pull-to-refresh overscroll is disabled. The service worker (v4) still never caches
 authenticated HTML, API responses or photos.
 
-Apply `db/d1/migrations/0009_catalog.sql` before deploying:
+Apply `db/d1/migrations/0009_spare_parts.sql` before deploying:
 `npm run d1:migrate`.
 
 Verified in this change: `npm test` (**181 unit/integration tests**, including
-the catalog and the bootstrap payload against the real SQLite migrations),
-`npx tsc --noEmit` and `next build` all pass. The Playwright specs were not
-re-run in this sandbox because the browser download is blocked; the new
-controls are covered by server-render tests instead (`tests/forms-render.test.ts`).
+the spare-parts list and the bootstrap payload against the real SQLite
+migrations), `npx tsc --noEmit` and `next build` all pass. The Playwright specs
+were not re-run in this sandbox because the browser download is blocked; the
+form and settings panels are covered by server-render tests
+(`tests/forms-render.test.ts`).
 
 ## 1.6 update - filtered Excel export, cached organizations, accessories and background refresh
 

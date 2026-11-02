@@ -2,7 +2,6 @@ import 'server-only';
 import type { Repository } from './repository';
 import type { D1Database, D1PreparedStatement } from './env';
 import type {
-  CatalogItem,
   Equipment,
   EquipmentImage,
   EquipmentInput,
@@ -13,6 +12,7 @@ import type {
   Organization,
   PublicEquipment,
   RepairLog,
+  SparePart,
   Summary,
   Upload,
   User,
@@ -24,12 +24,7 @@ import { fallbackOwnerName, fallbackSerialNumber, inferKind } from '@/lib/utils'
 import { randomId, shortId } from './ids';
 import { ACTIVITY_WINDOW_MS, creationDateRange } from '@/lib/date-range';
 import { normalizeAccessoryList } from '@/lib/accessories';
-import {
-  MAX_CATALOG_ITEMS,
-  newCatalogEntries,
-  normalizeCatalogName,
-  type CatalogEntryInput,
-} from '@/lib/catalog';
+import { MAX_SPARE_PARTS, newSpareParts } from '@/lib/spare-parts';
 import { normalizeSearch } from '@/lib/search-normalize';
 
 // Cloudflare D1 (SQLite) implementation.
@@ -53,7 +48,7 @@ const orderSql = `CASE WHEN e.order_no < ${ORDER_LENGTH} THEN printf('%06d', e.o
 
 const equipmentSelect = `SELECT e.id,e.short_id AS "shortId",e.public_token AS "publicToken",${orderSql} AS "orderNumber",
  e.name,e.serial_number AS "serialNumber",e.owner_name AS "ownerName",e.phone,e.organization_id AS "organizationId",coalesce(o.name,'') AS "organizationName",
- e.issue,e.status,e.kind,coalesce(e.device_type,'') AS "deviceType",e.photo_id AS "photoId",coalesce(p.path,p.url) AS "photoUrl",e.receipt_id AS "receiptId",coalesce(r.path,r.url) AS "receiptUrl",
+ e.issue,e.status,e.kind,e.photo_id AS "photoId",coalesce(p.path,p.url) AS "photoUrl",e.receipt_id AS "receiptId",coalesce(r.path,r.url) AS "receiptUrl",
  e.breakdown_at AS "breakdownAt",e.created_at AS "createdAt",e.updated_at AS "updatedAt",e.repaired_at AS "repairedAt",e.returned_at AS "returnedAt",e.version,
  coalesce(e.repair_note,'') AS "repairNote",coalesce(e.accessories,'[]') AS accessories,e.created_by AS "createdById",coalesce(e.created_by_name,u.full_name) AS "createdByName",
  CASE WHEN e.created_by_name IS NULL OR e.created_by_name=u.full_name THEN u.phone ELSE '' END AS "createdByPhone",
@@ -87,9 +82,8 @@ const searchText = (
   phone: string,
   short: string,
   accessories: readonly string[] = [],
-  deviceType = '',
 ) => {
-  const values = [name, serial, owner, phone, short, deviceType, ...accessories];
+  const values = [name, serial, owner, phone, short, ...accessories];
   return [...values, ...values.map((value) => normalizeSearch(value))]
     .filter(Boolean)
     .join(' ')
@@ -530,15 +524,14 @@ export class D1Repository implements Repository {
       short = shortId(),
       createdAt = iso(),
       kind = input.kind ?? inferKind(input.name),
-      deviceType = normalizeCatalogName(input.deviceType),
       breakdownAt = input.breakdownAt ? new Date(input.breakdownAt).toISOString() : createdAt,
       // Optional intake fields get a printable placeholder instead of ''.
       serialNumber = fallbackSerialNumber(input.serialNumber),
       ownerName = fallbackOwnerName(input.ownerName),
       accessories = normalizeAccessoryList(input.accessories);
     const insert = this.db.prepare(
-      `INSERT INTO equipment(id,workspace_id,order_no,short_id,public_token,name,serial_number,owner_name,phone,organization_id,issue,kind,status,photo_id,breakdown_at,created_by,created_by_name,created_at,updated_at,search_text,accessories,device_type)
-       VALUES(?,?,?,?,?,?,?,?,?,?,?,?,'repairing',?,?,?,?,?,?,?,?,?)`,
+      `INSERT INTO equipment(id,workspace_id,order_no,short_id,public_token,name,serial_number,owner_name,phone,organization_id,issue,kind,status,photo_id,breakdown_at,created_by,created_by_name,created_at,updated_at,search_text,accessories)
+       VALUES(?,?,?,?,?,?,?,?,?,?,?,?,'repairing',?,?,?,?,?,?,?,?)`,
     );
     const log = this.db.prepare(
       `INSERT INTO repair_logs(id,workspace_id,equipment_id,actor_id,actor_name,action,from_status,to_status,changes,created_at)
@@ -565,17 +558,8 @@ export class D1Repository implements Repository {
         user.fullName,
         createdAt,
         createdAt,
-        searchText(
-          input.name,
-          serialNumber,
-          ownerName,
-          input.phone,
-          short,
-          accessories,
-          deviceType,
-        ),
+        searchText(input.name, serialNumber, ownerName, input.phone, short, accessories),
         JSON.stringify(accessories),
-        deviceType,
       ),
       log.bind(
         crypto.randomUUID(),
@@ -641,10 +625,6 @@ export class D1Repository implements Repository {
           ? current.accessories
           : normalizeAccessoryList(input.accessories),
       kind = input.kind ?? (input.name ? inferKind(input.name) : current.kind),
-      deviceType =
-        input.deviceType === undefined
-          ? (current.deviceType ?? '')
-          : normalizeCatalogName(input.deviceType),
       breakdownAt = input.breakdownAt
         ? new Date(input.breakdownAt).toISOString()
         : current.breakdownAt;
@@ -664,7 +644,6 @@ export class D1Repository implements Repository {
     diff('phone', current.phone, phone);
     diff('issue', current.issue, issue);
     diff('kind', current.kind, kind);
-    diff('deviceType', current.deviceType ?? '', deviceType);
     diff('status', current.status, status);
     diff('repairNote', current.repairNote, repairNote);
     diff('accessories', JSON.stringify(current.accessories), JSON.stringify(accessories));
@@ -683,7 +662,7 @@ export class D1Repository implements Repository {
     const changes = JSON.stringify({ before, after });
 
     const update = this.db.prepare(
-      `UPDATE equipment SET name=?,serial_number=?,owner_name=?,phone=?,organization_id=?,issue=?,photo_id=?,receipt_id=?,status=?,breakdown_at=?,repaired_at=?,returned_at=?,kind=?,device_type=?,repair_note=?,search_text=?,accessories=?,version=version+1,updated_at=?
+      `UPDATE equipment SET name=?,serial_number=?,owner_name=?,phone=?,organization_id=?,issue=?,photo_id=?,receipt_id=?,status=?,breakdown_at=?,repaired_at=?,returned_at=?,kind=?,repair_note=?,search_text=?,accessories=?,version=version+1,updated_at=?
        WHERE workspace_id=? AND id=? AND version=? AND deleted_at IS NULL RETURNING id`,
     );
     // The audit row is only written when the guarded UPDATE actually applied,
@@ -708,9 +687,8 @@ export class D1Repository implements Repository {
         repairedAt,
         returnedAt,
         kind,
-        deviceType,
         repairNote,
-        searchText(name, serialNumber, ownerName, phone, short, accessories, deviceType),
+        searchText(name, serialNumber, ownerName, phone, short, accessories),
         JSON.stringify(accessories),
         now,
         user.workspaceId,
@@ -878,51 +856,42 @@ export class D1Repository implements Repository {
     assert(result, 404, 'Tashkilot topilmadi');
   }
 
-  async catalog(workspaceId: string) {
+  async spareParts(workspaceId: string) {
     const rows = await this.db
       .prepare(
-        `SELECT id,kind,name,usage_count AS "usageCount" FROM catalog_items
-         WHERE workspace_id=? ORDER BY kind,usage_count DESC,name COLLATE NOCASE LIMIT ?`,
+        `SELECT id,name,usage_count AS "usageCount" FROM spare_parts
+         WHERE workspace_id=? ORDER BY usage_count DESC,name COLLATE NOCASE LIMIT ?`,
       )
-      .bind(workspaceId, MAX_CATALOG_ITEMS)
-      .all<CatalogItem>();
+      .bind(workspaceId, MAX_SPARE_PARTS)
+      .all<SparePart>();
     return rows.results.map((row) => ({ ...row, usageCount: Number(row.usageCount) }));
   }
 
-  async rememberCatalogItems(workspaceId: string, items: CatalogEntryInput[]) {
-    const entries = newCatalogEntries(items);
-    if (!entries.length) return this.catalog(workspaceId);
+  async rememberSpareParts(workspaceId: string, names: string[]) {
+    const fresh = newSpareParts(names);
+    if (!fresh.length) return this.spareParts(workspaceId);
     const now = iso();
     const upsert = this.db.prepare(
-      `INSERT INTO catalog_items(id,workspace_id,kind,name,normalized_name,usage_count,created_at,updated_at)
-       VALUES(?,?,?,?,?,1,?,?)
-       ON CONFLICT(workspace_id,kind,normalized_name) DO UPDATE SET
-         usage_count=catalog_items.usage_count+1,
-         name=excluded.name,
+      `INSERT INTO spare_parts(id,workspace_id,name,normalized_name,usage_count,created_at,updated_at)
+       VALUES(?,?,?,?,1,?,?)
+       ON CONFLICT(workspace_id,normalized_name) DO UPDATE SET
+         usage_count=spare_parts.usage_count+1,
          updated_at=excluded.updated_at`,
     );
     await this.db.batch(
-      entries.map((entry) =>
-        upsert.bind(
-          crypto.randomUUID(),
-          workspaceId,
-          entry.kind,
-          entry.name,
-          normalizeSearch(entry.name),
-          now,
-          now,
-        ),
+      fresh.map((name) =>
+        upsert.bind(crypto.randomUUID(), workspaceId, name, normalizeSearch(name), now, now),
       ),
     );
-    return this.catalog(workspaceId);
+    return this.spareParts(workspaceId);
   }
 
-  async deleteCatalogItem(workspaceId: string, id: string) {
+  async deleteSparePart(workspaceId: string, id: string) {
     const row = await this.db
-      .prepare('DELETE FROM catalog_items WHERE workspace_id=? AND id=? RETURNING id')
+      .prepare('DELETE FROM spare_parts WHERE workspace_id=? AND id=? RETURNING id')
       .bind(workspaceId, id)
       .first<{ id: string }>();
-    assert(row, 404, 'Katalog yozuvi topilmadi');
+    assert(row, 404, 'Ehtiyot qism topilmadi');
   }
 
   async phoneSuggestions(workspaceId: string, query: string) {

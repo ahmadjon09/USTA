@@ -6293,47 +6293,18 @@ html {
   }
 }
 
-/* --- Workspace catalog: manual device types and spare parts -------------- */
-.catalog-panel {
+/* --- Spare parts typed by the workshop --------------------------------- */
+/* The built-in suggestions live in the intake form; these are the parts the
+   staff added themselves ("220V kabel", "EKG kabeli", ...). */
+.spare-parts-panel {
   grid-column: 1 / -1;
 }
-.catalog-columns {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 18px;
-  margin-top: 15px;
-}
-.catalog-group {
-  border: 1px solid #e7eee0;
-  border-radius: 11px;
-  background: #fcfdf9;
-  padding: 14px;
-  min-width: 0;
-}
-.catalog-group h3 {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  margin: 0 0 10px;
-  font-size: calc(12px * var(--text-scale, 1));
-  color: #4f6a40;
-}
-.catalog-count {
-  margin-left: auto;
-  min-width: 20px;
-  padding: 1px 6px;
-  border-radius: 20px;
-  background: #eef5e4;
-  color: #6d8758;
-  font-size: calc(10px * var(--text-scale, 1));
-  text-align: center;
-}
-.catalog-add {
+.spare-part-add {
   display: flex;
   gap: 7px;
-  margin-bottom: 11px;
+  margin: 14px 0 12px;
 }
-.catalog-add input {
+.spare-part-add input {
   flex: 1;
   min-width: 0;
   min-height: 40px;
@@ -6345,7 +6316,7 @@ html {
   font: inherit;
   font-size: calc(12px * var(--text-scale, 1));
 }
-.catalog-add button {
+.spare-part-add button {
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -6358,64 +6329,61 @@ html {
   font-weight: 550;
   white-space: nowrap;
 }
-.catalog-add button:disabled {
+.spare-part-add button:disabled {
   opacity: 0.45;
 }
-.catalog-list {
+.spare-part-list {
   list-style: none;
   margin: 0;
   padding: 0;
   display: flex;
-  flex-direction: column;
-  gap: 5px;
-  max-height: 230px;
-  overflow-y: auto;
+  flex-wrap: wrap;
+  gap: 6px;
 }
-.catalog-list li {
+.spare-part-list li {
   display: flex;
   align-items: center;
   gap: 7px;
   min-height: 34px;
-  padding: 5px 8px;
-  border-radius: 7px;
-  background: #fff;
-  border: 1px solid #eef3e8;
+  padding: 4px 6px 4px 11px;
+  border-radius: 999px;
+  background: #fcfdf9;
+  border: 1px solid #e7eee0;
   font-size: calc(12px * var(--text-scale, 1));
   color: #4d6342;
 }
-.catalog-list li > span {
-  flex: 1;
-  min-width: 0;
+.spare-part-list li > span {
+  max-width: 220px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.catalog-list li > small {
+.spare-part-list li > small {
   color: #8a987e;
   font-size: calc(9px * var(--text-scale, 1));
   white-space: nowrap;
 }
-.catalog-remove {
+.spare-part-remove {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   width: 28px;
   height: 28px;
-  border-radius: 6px;
+  border-radius: 50%;
   background: transparent;
   color: #9aa78e;
 }
-.catalog-remove:hover {
+.spare-part-remove:hover {
   background: #fbeee8;
   color: #a2664c;
 }
-.catalog-empty {
+.spare-part-empty {
   margin: 0;
   color: #8a987e;
   font-size: calc(11px * var(--text-scale, 1));
   line-height: 1.7;
 }
-.catalog-note {
+.spare-part-note {
   display: flex;
   align-items: center;
   gap: 5px;
@@ -6423,95 +6391,9 @@ html {
   color: #8a987e;
   font-size: calc(10px * var(--text-scale, 1));
 }
-
-/* Intake: device type chips */
-.device-type-input {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-.device-type-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-.device-type-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 38px;
-  padding: 7px 11px;
-  border: 1px solid #e3ead9;
-  border-radius: 999px;
-  background: #fff;
-  color: #5d734d;
-  font-size: calc(12px * var(--text-scale, 1));
-  line-height: 1.2;
-  text-align: left;
-}
-.device-type-chip:hover {
-  border-color: #cfe0bd;
-  background: #fbfdf7;
-}
-.device-type-chip.selected {
-  border-color: #b4d48c;
-  background: #eef7e1;
-  color: #3f5c2a;
-  font-weight: 600;
-}
-.device-type-chip.device-type-add {
-  border-style: dashed;
-  color: #6f8a5c;
-  background: #fbfdf8;
-}
-.device-type-check {
-  color: #5d8a35;
-}
-.device-type-new {
-  display: flex;
-  gap: 8px;
-}
-.device-type-new input {
-  flex: 1;
-  min-width: 0;
-  min-height: 42px;
-  border: 1px solid #e3ead9;
-  border-radius: 8px;
-  background: #fff;
-  color: #435d38;
-  padding: 8px 12px;
-  font-size: calc(13px * var(--text-scale, 1));
-}
-.device-type-save {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  min-height: 42px;
-  padding: 0 13px;
-  border-radius: 8px;
-  background: #eaf6da;
-  border: 1px solid #cfe4b4;
-  color: #43622c;
-  font-size: calc(11px * var(--text-scale, 1));
-  font-weight: 600;
-  white-space: nowrap;
-}
-.device-type-save:disabled {
-  opacity: 0.45;
-}
-.device-type-hint {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  line-height: 1.6;
-}
-@media (max-width: 720px) {
-  .catalog-columns {
-    grid-template-columns: 1fr;
-  }
-  .device-type-chip {
-    min-height: 42px;
-    padding: 9px 12px;
+@media (max-width: 620px) {
+  .spare-part-list li > span {
+    max-width: 150px;
   }
 }
 
@@ -6791,31 +6673,26 @@ a,
     font-size: calc(11px * var(--text-scale, 1));
     line-height: 1.6;
   }
-  .catalog-add button {
+  .spare-part-add button {
     min-height: 44px;
   }
-  .catalog-remove {
+  .spare-part-remove {
     width: 36px;
     height: 36px;
-  }
-  .device-type-save {
-    min-height: 46px;
   }
   /* 16px stops iOS from zooming the whole page when a field is focused. */
   .field input,
   .field textarea,
   .field select,
   .search-input input,
-  .catalog-add input,
-  .device-type-new input,
+  .spare-part-add input,
   .phone-field input,
   .input-with-icon input {
     font-size: max(16px, calc(13px * var(--text-scale, 1)));
   }
   .field input,
   .field select,
-  .catalog-add input,
-  .device-type-new input {
+  .spare-part-add input {
     min-height: 46px;
   }
   .modal-body {

@@ -319,15 +319,6 @@ export function EquipmentDetails({
               </dt>
               <dd>{record.serialNumber}</dd>
             </div>
-            {record.deviceType && (
-              <div>
-                <dt>
-                  <Wrench size={12} />
-                  {t('deviceTypeLabel')}
-                </dt>
-                <dd>{record.deviceType}</dd>
-              </div>
-            )}
             <div>
               <dt>
                 <Building2 size={12} />

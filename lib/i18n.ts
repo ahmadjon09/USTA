@@ -283,35 +283,22 @@ export const words: Record<string, string> = {
   dateRangeInvalid: 'Tugash sanasi boshlanish sanasidan keyin bo‘lsin',
   exportEmpty: 'Tanlangan filtr bo‘yicha qurilma topilmadi',
   accessories: 'Aksessuarlar',
-  accessoriesHint: 'Aparat bilan birga topshirilgan kabel va qismlar.',
+  accessoriesHint:
+    'Tavsiya etilganlardan bir bosishda qo‘shing yoki nomini o‘zingiz yozing. Qo‘shilganlar yuqorida chiqadi.',
 
-  // Workspace catalog: manually entered device types and spare parts.
-  deviceType: 'Qurilma turi',
-  deviceTypeLabel: 'Turi',
-  deviceTypeHint:
-    'Ro‘yxatda yo‘qmi? O‘zingiz qo‘shing. U serverga saqlanadi va keyingi qabulda tayyor turadi.',
-  addDeviceType: 'Yangi tur',
-  deviceTypePlaceholder: 'Masalan, Rentgen apparati',
-  kindPhone: 'Telefon',
-  kindLaptop: 'Noutbuk',
-  kindPrinter: 'Printer',
-  kindMonitor: 'Monitor',
-  kindAppliance: 'Maishiy texnika',
-  kindOther: 'Boshqa',
-  catalogTitle: 'Apparat turlari va ehtiyot qismlar',
-  catalogHint:
-    'O‘zingizning apparat turlari va ehtiyot qismlarini qo‘shing. Ular qabul formasida bir bosishda taklif qilinadi, bitta so‘rovda yuklanadi va qurilmada keshlanadi.',
-  deviceTypes: 'Apparat turlari',
-  spareParts: 'Ehtiyot qismlar',
+  // Spare parts typed by the workshop: offered next to the built-in
+  // suggestions ("EKG" → 220V kabel, EKG kabeli, ...).
+  sparePartsTitle: 'Ehtiyot qismlar',
+  sparePartsHint:
+    'O‘zingiz ishlatadigan ehtiyot qismlarni qo‘shing. Ular qabul formasidagi “Tavsiya etilganlar” ro‘yxatida chiqadi, bitta so‘rovda yuklanadi va qurilmada keshlanadi.',
   addSparePart: 'Ehtiyot qism qo‘shish',
   sparePartPlaceholder: 'Masalan, EKG kabeli',
-  catalogEmptyDevices: 'Hali apparat turi yo‘q. Birinchi turni qo‘shing.',
-  catalogEmptyParts: 'Hali ehtiyot qism yo‘q.',
-  catalogAdded: 'Katalogga qo‘shildi',
-  catalogRemoved: 'Katalogdan o‘chirildi',
-  catalogUsage: 'marta ishlatilgan',
-  catalogDelete: 'Katalog yozuvini o‘chirish',
-  catalogAdminOnly: 'O‘chirish faqat administrator uchun.',
+  sparePartsEmpty: 'Hali ehtiyot qism yo‘q. Birinchisini qo‘shing.',
+  sparePartAdded: 'Ehtiyot qism qo‘shildi',
+  sparePartRemoved: 'Ehtiyot qism o‘chirildi',
+  sparePartUsage: 'marta ishlatilgan',
+  sparePartDelete: 'Ehtiyot qismni o‘chirish',
+  sparePartAdminOnly: 'O‘chirish faqat administrator uchun.',
   reduceMotion: 'Harakatni kamaytirish',
   reduceMotionHint: 'Animatsiyalarni o‘chiradi; kuchsiz qurilmalarda avtomatik qo‘llanadi.',
   mobileNav: 'Tezkor menyu',

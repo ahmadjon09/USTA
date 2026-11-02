@@ -3,7 +3,6 @@ import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import type { Repository } from './repository';
 import type {
-  CatalogItem,
   Equipment,
   EquipmentImage,
   EquipmentInput,
@@ -13,6 +12,7 @@ import type {
   ListQuery,
   Organization,
   RepairLog,
+  SparePart,
   Upload,
   User,
   UserCredential,
@@ -24,19 +24,14 @@ import { assert } from './errors';
 import { randomId, shortId } from './ids';
 import { ACTIVITY_WINDOW_MS, creationDateRange } from '@/lib/date-range';
 import { accessorySuggestions, normalizeAccessoryList } from '@/lib/accessories';
-import {
-  MAX_CATALOG_ITEMS,
-  newCatalogEntries,
-  normalizeCatalogName,
-  type CatalogEntryInput,
-} from '@/lib/catalog';
+import { MAX_SPARE_PARTS, newSpareParts } from '@/lib/spare-parts';
 import { normalizeSearch } from '@/lib/search-normalize';
 interface DemoData {
   workspace: Workspace;
   users: UserCredential[];
   equipment: Equipment[];
   organizations: Organization[];
-  catalog: CatalogItem[];
+  spareParts: SparePart[];
   logs: RepairLog[];
   uploads: Upload[];
   sessions: { id: string; userId: string; expiresAt: string }[];
@@ -58,24 +53,17 @@ function resolveImageIds(
   if (primaryId !== undefined) return primaryId ? [primaryId] : [];
   return current.map((image) => image.id);
 }
-/** Demo catalog: a workshop repairs more than phones, and reuses parts. */
-function demoCatalog(): CatalogItem[] {
-  const entries: [CatalogItem['kind'], string, number][] = [
-    ['device', 'EKG apparati', 4],
-    ['device', 'USI apparati', 3],
-    ['device', 'Infuzion nasos', 2],
-    ['device', 'Laboratoriya analizatori', 1],
-    ['part', '220V kabel', 6],
-    ['part', 'EKG kabeli', 4],
-    ['part', 'USI datchigi', 3],
-    ['part', 'Kartridj', 2],
+/** Demo spare parts: reused parts appear next to the built-in suggestions. */
+function demoSpareParts(): SparePart[] {
+  const entries: [string, number][] = [
+    ['220V kabel', 6],
+    ['EKG kabeli', 4],
+    ['USI datchigi', 3],
+    ['Quvvat adapteri', 3],
+    ['Kartridj', 2],
+    ['Elektrodlar', 1],
   ];
-  return entries.map(([kind, name, usageCount]) => ({
-    id: crypto.randomUUID(),
-    kind,
-    name,
-    usageCount,
-  }));
+  return entries.map(([name, usageCount]) => ({ id: crypto.randomUUID(), name, usageCount }));
 }
 
 async function seed(): Promise<DemoData> {
@@ -273,7 +261,7 @@ async function seed(): Promise<DemoData> {
     users,
     equipment,
     organizations,
-    catalog: demoCatalog(),
+    spareParts: demoSpareParts(),
     logs,
     uploads: [],
     sessions: [],
@@ -298,7 +286,6 @@ class DemoRepository implements Repository {
     return {
       ...record,
       organizationName: this.data.organizations.find((o) => o.id === e.organizationId)?.name ?? '',
-      deviceType: normalizeCatalogName(e.deviceType),
       accessories: normalizeAccessoryList(e.accessories),
       photos: e.photos?.length ? e.photos : primaryPhotos,
       receipts: e.receipts?.length ? e.receipts : primaryReceipts,
@@ -523,7 +510,6 @@ class DemoRepository implements Repository {
       organizationName: org?.name ?? '',
       status: 'repairing',
       kind: input.kind ?? inferKind(input.name),
-      deviceType: normalizeCatalogName(input.deviceType),
       photoId: photoIds[0] ?? null,
       photoUrl: photos[0]?.url ?? null,
       photos,
@@ -613,7 +599,6 @@ class DemoRepository implements Repository {
       e.organizationName = org?.name ?? '';
     }
     if (input.name) e.kind = input.kind ?? inferKind(input.name);
-    if (input.deviceType !== undefined) e.deviceType = normalizeCatalogName(input.deviceType);
     const now = new Date().toISOString();
     e.status = status;
     e.photoId = photoIds[0] ?? null;
@@ -710,45 +695,40 @@ class DemoRepository implements Repository {
     org.name = name;
     this.changed();
   }
-  async catalog(workspaceId: string) {
+  async spareParts(workspaceId: string) {
     this.inWorkspace(workspaceId);
-    return [...(this.data.catalog ?? [])]
-      .sort((a, b) => a.kind.localeCompare(b.kind) || b.usageCount - a.usageCount)
-      .slice(0, MAX_CATALOG_ITEMS)
-      .map((item) => ({ ...item }));
+    return [...(this.data.spareParts ?? [])]
+      .sort((a, b) => b.usageCount - a.usageCount || a.name.localeCompare(b.name))
+      .slice(0, MAX_SPARE_PARTS)
+      .map((part) => ({ ...part }));
   }
 
-  async rememberCatalogItems(workspaceId: string, items: CatalogEntryInput[]) {
+  async rememberSpareParts(workspaceId: string, names: string[]) {
     this.inWorkspace(workspaceId);
-    this.data.catalog ??= [];
-    const entries = newCatalogEntries(items);
-    for (const entry of entries) {
-      const existing = this.data.catalog.find(
-        (item) =>
-          item.kind === entry.kind && normalizeSearch(item.name) === normalizeSearch(entry.name),
+    this.data.spareParts ??= [];
+    const fresh = newSpareParts(names);
+    for (const name of fresh) {
+      const existing = this.data.spareParts.find(
+        (part) => normalizeSearch(part.name) === normalizeSearch(name),
       );
       if (existing) {
+        // Keep the spelling stored first: a Cyrillic retype must not rename
+        // the suggestion for everyone else.
         existing.usageCount++;
-        existing.name = entry.name;
       } else {
-        this.data.catalog.push({
-          id: crypto.randomUUID(),
-          kind: entry.kind,
-          name: entry.name,
-          usageCount: 1,
-        });
+        this.data.spareParts.push({ id: crypto.randomUUID(), name, usageCount: 1 });
       }
     }
-    if (entries.length) this.dirty = true;
-    return this.catalog(workspaceId);
+    if (fresh.length) this.dirty = true;
+    return this.spareParts(workspaceId);
   }
 
-  async deleteCatalogItem(workspaceId: string, id: string) {
+  async deleteSparePart(workspaceId: string, id: string) {
     this.inWorkspace(workspaceId);
-    this.data.catalog ??= [];
-    const index = this.data.catalog.findIndex((item) => item.id === id);
-    assert(index !== -1, 404, 'Katalog yozuvi topilmadi');
-    this.data.catalog.splice(index, 1);
+    this.data.spareParts ??= [];
+    const index = this.data.spareParts.findIndex((part) => part.id === id);
+    assert(index !== -1, 404, 'Ehtiyot qism topilmadi');
+    this.data.spareParts.splice(index, 1);
     this.dirty = true;
   }
 
@@ -925,8 +905,8 @@ export async function withDemoRepository<T>(fn: (repo: Repository) => Promise<T>
     let data: DemoData;
     try {
       data = JSON.parse(await readFile(file, 'utf8'));
-      // A demo file written before 0009 has no catalog yet.
-      data.catalog ??= demoCatalog();
+      // A demo file written before 0009 has no spare parts yet.
+      data.spareParts ??= demoSpareParts();
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
       data = await seed();

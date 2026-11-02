@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { normalizePhone } from './utils';
 import { MAX_ACCESSORIES, MAX_ACCESSORY_LENGTH } from './accessories';
-import { MAX_CATALOG_BATCH, MAX_CATALOG_NAME_LENGTH } from './catalog';
+import { MAX_SPARE_PART_BATCH, MAX_SPARE_PART_NAME } from './spare-parts';
 const text = (max: number) =>
   z
     .string()
@@ -34,9 +34,6 @@ const equipmentBase = z
     photoIds: imageIds.optional(),
     breakdownAt: z.iso.datetime({ offset: true }).optional(),
     kind: z.enum(['phone', 'laptop', 'printer', 'monitor', 'appliance', 'other']).optional(),
-    // Custom device type typed from the workspace catalog. Empty for the
-    // six built-in families; length-limited to keep labels/labels printable.
-    deviceType: text(MAX_CATALOG_NAME_LENGTH).optional(),
     // Suggested per device name, but free-form: the technician can add any
     // accessory. Duplicates are collapsed when the row is written.
     accessories: z
@@ -94,12 +91,9 @@ export const settingsSchema = z
   })
   .strict();
 export const organizationSchema = z.object({ name: text(160).min(2) }).strict();
-export const catalogEntrySchema = z
+// Spare parts typed by staff: one batched write, no per-keystroke request.
+export const sparePartsSchema = z
   .object({
-    kind: z.enum(['device', 'part']),
-    name: text(MAX_CATALOG_NAME_LENGTH).min(2),
+    names: z.array(text(MAX_SPARE_PART_NAME).min(2)).min(1).max(MAX_SPARE_PART_BATCH),
   })
-  .strict();
-export const catalogSchema = z
-  .object({ items: z.array(catalogEntrySchema).min(1).max(MAX_CATALOG_BATCH) })
   .strict();

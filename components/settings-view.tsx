@@ -44,7 +44,7 @@ import { useLocationParams, updateQuery } from '@/lib/client/navigation';
 import { useI18n, useToast, usePreferences } from './providers';
 import { Button, Field, Brand, StatusBadge } from './ui/primitives';
 import { PasswordForm } from './forms/password-form';
-import { SettingsCatalog } from './settings-catalog';
+import { SettingsSpareParts } from './settings-spare-parts';
 import { installApp } from './pwa';
 import styles from './settings-view.module.css';
 
@@ -638,7 +638,7 @@ export function SettingsView({
             </div>
             <p style={{ marginTop: 14 }}>{t('dataNoticeHint')}</p>
           </section>
-          <SettingsCatalog canDelete={data.user.role === 'admin'} />
+          <SettingsSpareParts canDelete={data.user.role === 'admin'} />
           <section className="panel settings-panel" aria-label={t('labelPrintSettings')}>
             <h2>
               <Printer size={18} />

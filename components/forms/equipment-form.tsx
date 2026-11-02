@@ -4,12 +4,11 @@ import { ChevronRight, Info } from 'lucide-react';
 import type { Equipment, EquipmentImage, EquipmentInput } from '@/lib/types';
 import { fallbackOwnerName, fallbackSerialNumber } from '@/lib/utils';
 import { normalizeAccessoryList } from '@/lib/accessories';
-import { newCatalogEntries, type CatalogEntryInput } from '@/lib/catalog';
+import { newSpareParts } from '@/lib/spare-parts';
 import { api, ApiError, errorMessage } from '@/lib/client/api';
-import { useCatalog, useI18n, useOrganizations, useToast } from '../providers';
+import { useI18n, useOrganizations, useSpareParts, useToast } from '../providers';
 import { Button, Field } from '../ui/primitives';
 import { AccessoriesInput } from './accessories-input';
-import { DeviceTypeInput, type DeviceTypeValue } from './device-type-input';
 import { OrganizationInput } from './organization-input';
 import { UploadField } from './upload-field';
 import { isValidPhoneNumber, PhoneField } from './phone-field';
@@ -25,7 +24,7 @@ export function EquipmentForm({
   const { t } = useI18n();
   const toast = useToast();
   const { remember: rememberOrganization } = useOrganizations();
-  const { catalog, remember: rememberCatalog } = useCatalog();
+  const { parts, remember: rememberParts } = useSpareParts();
   const [busy, setBusy] = useState(false),
     [uploading, setUploading] = useState(false),
     [error, setError] = useState(''),
@@ -47,11 +46,6 @@ export function EquipmentForm({
           : [],
     ),
     [phones, setPhones] = useState<string[]>([]),
-    // Built-in family or a custom type from the workspace catalog.
-    [deviceType, setDeviceType] = useState<DeviceTypeValue>({
-      kind: record?.kind,
-      deviceType: record?.deviceType ?? '',
-    }),
     // Suggested per device name; the technician can always add custom ones.
     [accessories, setAccessories] = useState<string[]>(normalizeAccessoryList(record?.accessories));
   useEffect(() => {
@@ -96,8 +90,6 @@ export function EquipmentForm({
         ownerName: fallbackOwnerName(values.ownerName),
         photoId: photos[0]?.id ?? null,
         photoIds: photos.map((photo) => photo.id),
-        kind: deviceType.kind,
-        deviceType: deviceType.deviceType,
         accessories: normalizedAccessories,
         ...(record ? { version: record.version } : {}),
       };
@@ -106,17 +98,11 @@ export function EquipmentForm({
         { method: record ? 'PATCH' : 'POST', body: JSON.stringify(body) },
       );
       rememberOrganization(values.organizationName);
-      // Newly typed device types and spare parts roll into the workspace
-      // catalog with one batched request. Existing entries are skipped, so a
-      // normal save sends nothing extra.
-      const typed: CatalogEntryInput[] = [
-        ...(deviceType.deviceType
-          ? ([{ kind: 'device', name: deviceType.deviceType }] as CatalogEntryInput[])
-          : []),
-        ...normalizedAccessories.map((name) => ({ kind: 'part' as const, name })),
-      ];
-      const fresh = newCatalogEntries(typed, catalog);
-      if (fresh.length) void rememberCatalog(fresh);
+      // Parts typed for this device join the workspace suggestions with one
+      // batched request. Known names are skipped, so a normal save sends
+      // nothing extra.
+      const fresh = newSpareParts(normalizedAccessories, parts);
+      if (fresh.length) void rememberParts(fresh);
       toast(t(record ? 'updated' : 'equipmentSaved'));
       onSaved(saved);
     } catch (error) {
@@ -148,15 +134,6 @@ export function EquipmentForm({
               enterKeyHint="next"
             />
           </Field>
-          {/* Not wrapped in <Field>: the type chips are interactive controls
-              and a <label> may only wrap one. */}
-          <div className="field span-2 device-type-field">
-            <span className="field-label">
-              {t('deviceType')}
-              <span className="optional">{t('optional')}</span>
-            </span>
-            <DeviceTypeInput value={deviceType} onChange={setDeviceType} disabled={busy} />
-          </div>
           <Field
             label={t('serialNumber')}
             optional={t('optional')}

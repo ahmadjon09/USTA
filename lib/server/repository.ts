@@ -1,6 +1,5 @@
 import 'server-only';
 import type {
-  CatalogItem,
   Equipment,
   EquipmentInput,
   EquipmentUpdate,
@@ -11,13 +10,13 @@ import type {
   Organization,
   PublicEquipment,
   RepairLog,
+  SparePart,
   Summary,
   Upload,
   User,
   UserCredential,
   Workspace,
 } from '@/lib/types';
-import type { CatalogEntryInput } from '@/lib/catalog';
 import { assert } from './errors';
 export interface Repository {
   getWorkspace(id: string): Promise<Workspace>;
@@ -48,13 +47,13 @@ export interface Repository {
   organizations(workspaceId: string, query?: string): Promise<Organization[]>;
   renameOrganization(workspaceId: string, id: string, name: string): Promise<void>;
   /**
-   * Workspace catalog of manually entered device types and spare parts.
-   * Returned with the bootstrap payload and cached in the browser.
+   * Spare parts typed by the workshop. Returned with the bootstrap payload and
+   * cached in the browser, so the intake suggestions need no request.
    */
-  catalog(workspaceId: string): Promise<CatalogItem[]>;
-  /** Insert-or-touch entries; returns the complete, freshly ordered catalog. */
-  rememberCatalogItems(workspaceId: string, items: CatalogEntryInput[]): Promise<CatalogItem[]>;
-  deleteCatalogItem(workspaceId: string, id: string): Promise<void>;
+  spareParts(workspaceId: string): Promise<SparePart[]>;
+  /** Insert-or-touch names; returns the complete, freshly ordered list. */
+  rememberSpareParts(workspaceId: string, names: string[]): Promise<SparePart[]>;
+  deleteSparePart(workspaceId: string, id: string): Promise<void>;
   phoneSuggestions(workspaceId: string, query: string): Promise<string[]>;
   summary(workspaceId: string): Promise<Summary>;
   activity(workspaceId: string): Promise<RepairLog[]>;
