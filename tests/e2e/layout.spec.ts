@@ -90,8 +90,9 @@ for (const viewport of [
         .first()
         .evaluate((el) => getComputedStyle(el).borderRadius),
     ).toBe('13px');
-    await expect(page.getByTestId('label-orientation')).toBeVisible();
-    await expect(page.getByTestId('print-label-test')).toBeVisible();
+    // The label-print card is hidden from the settings page on request.
+    await expect(page.getByTestId('label-orientation')).toHaveCount(0);
+    await expect(page.getByTestId('print-setup-hint')).toHaveCount(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
       true,
     );

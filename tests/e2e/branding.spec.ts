@@ -58,10 +58,10 @@ test('Cyrillic translations retain technical terms and persist after reload', as
   await page.goto('/?view=settings&tab=workspace', { waitUntil: 'networkidle' });
   await page.getByRole('button', { name: 'Tilni o‘zgartirish' }).click();
   await expect(page.locator('html')).toHaveAttribute('lang', 'uz-Cyrl');
-  await expect(page.getByTestId('print-setup-hint')).toContainText('XP-365B');
-  await expect(page.getByTestId('print-setup-hint')).toContainText('Ctrl+Shift+P');
-  await expect(page.getByTestId('print-setup-hint')).not.toContainText('доп этиш');
-  await expect(page.getByTestId('print-label-test')).toContainText('58×40 mm');
+  // The label-print card is hidden from settings, so nothing about the printer
+  // leaks into the Cyrillic workspace page.
+  await expect(page.getByTestId('print-setup-hint')).toHaveCount(0);
+  await expect(page.locator('.spare-parts-panel')).toContainText('Эҳтиёт қисмлар');
   await page.reload({ waitUntil: 'networkidle' });
   await expect(page.locator('html')).toHaveAttribute('lang', 'uz-Cyrl');
   await page.goto('/?view=equipment', { waitUntil: 'networkidle' });

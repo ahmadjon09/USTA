@@ -48,6 +48,14 @@ import { SettingsSpareParts } from './settings-spare-parts';
 import { installApp } from './pwa';
 import styles from './settings-view.module.css';
 
+/**
+ * The "Yorliq chop etish sozlamalari" card is hidden from the settings page on
+ * request (commented out of the UI). Printing itself is unchanged: labels are
+ * still printed from a device, and the stored orientation keeps being applied.
+ * Flip this to `true` to show the card again.
+ */
+const SHOW_LABEL_PRINT_SETTINGS: boolean = false;
+
 function ControlGroup({ label, children }: { label: string; children: ReactNode }) {
   const id = useId();
   return (
@@ -639,101 +647,105 @@ export function SettingsView({
             <p style={{ marginTop: 14 }}>{t('dataNoticeHint')}</p>
           </section>
           <SettingsSpareParts canDelete={data.user.role === 'admin'} />
-          <section className="panel settings-panel" aria-label={t('labelPrintSettings')}>
-            <h2>
-              <Printer size={18} />
-              {t('labelPrintSettings')}
-            </h2>
-            <p className="settings-panel-description">{t('localSettingsNote')}</p>
-            <Field label={t('labelOrientation')} hint={t('labelOrientationHint')}>
-              <select
-                value={orientation}
-                data-testid="label-orientation"
-                onChange={(event) => {
-                  const next = event.target.value as LabelOrientation;
-                  setOrientation(next);
-                  writeLocal(LABEL_ORIENTATION_KEY, next);
-                }}
-              >
-                {LABEL_ORIENTATION_OPTIONS.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {t(option.key)}
-                  </option>
-                ))}
-              </select>
-            </Field>
-            <p className="settings-panel-description">{t('labelPrintSize')}</p>
-            <div className="print-setup-hint" data-testid="print-setup-hint">
-              <h3>
-                <Info size={15} />
-                {t('printSetupTitle')}
-              </h3>
-              <ul>
-                <li>{t('printSetup1')}</li>
-                <li>{t('printSetup2')}</li>
-                <li>{t('printSetup3')}</li>
-                <li>{t('printSetup4')}</li>
-              </ul>
-              <p className="print-setup-source">{t('printSetupMore')}</p>
-              {/* Two-click calibration: print, say how it came out, done. The
-                  app then pre-rotates the label by the same amount in the
-                  opposite direction, so the sticker prints upright. */}
-              <div className="print-calibrator" data-testid="print-calibrator">
-                <Button
-                  variant="secondary"
-                  data-testid="print-label-test"
-                  onClick={() => {
-                    const option = LABEL_ORIENTATION_OPTIONS.find((o) => o.value === orientation);
-                    setCalibrating(true);
-                    toast(t('printTestDone'));
-                    void printLabelTest(orientation, option ? t(option.key) : orientation);
+          {/* Hidden from the settings page on request; see
+              SHOW_LABEL_PRINT_SETTINGS above. */}
+          {SHOW_LABEL_PRINT_SETTINGS && (
+            <section className="panel settings-panel" aria-label={t('labelPrintSettings')}>
+              <h2>
+                <Printer size={18} />
+                {t('labelPrintSettings')}
+              </h2>
+              <p className="settings-panel-description">{t('localSettingsNote')}</p>
+              <Field label={t('labelOrientation')} hint={t('labelOrientationHint')}>
+                <select
+                  value={orientation}
+                  data-testid="label-orientation"
+                  onChange={(event) => {
+                    const next = event.target.value as LabelOrientation;
+                    setOrientation(next);
+                    writeLocal(LABEL_ORIENTATION_KEY, next);
                   }}
                 >
-                  <Printer size={15} />
-                  {t('printTest')}
-                </Button>
-                {calibrating && (
-                  <div className="print-calibrator-ask">
-                    <p>{t('calibrationAsk')}</p>
-                    <div className="print-calibrator-options">
-                      {(
-                        [
-                          ['upright', 'calibrateUpright'],
-                          ['ccw', 'calibrateLeft'],
-                          ['cw', 'calibrateRight'],
-                          ['flip', 'calibrateFlip'],
-                        ] as [LabelRotationResult, string][]
-                      ).map(([result, key]) => (
-                        <button
-                          key={result}
-                          type="button"
-                          data-testid={`calibrate-${result}`}
-                          onClick={() => {
-                            const next = LABEL_ROTATION_FIX[result];
-                            setOrientation(next);
-                            writeLocal(LABEL_ORIENTATION_KEY, next);
-                            setCalibrating(false);
-                            toast(t('calibrationSaved'));
-                          }}
-                        >
-                          {t(key)}
-                        </button>
-                      ))}
+                  {LABEL_ORIENTATION_OPTIONS.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {t(option.key)}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <p className="settings-panel-description">{t('labelPrintSize')}</p>
+              <div className="print-setup-hint" data-testid="print-setup-hint">
+                <h3>
+                  <Info size={15} />
+                  {t('printSetupTitle')}
+                </h3>
+                <ul>
+                  <li>{t('printSetup1')}</li>
+                  <li>{t('printSetup2')}</li>
+                  <li>{t('printSetup3')}</li>
+                  <li>{t('printSetup4')}</li>
+                </ul>
+                <p className="print-setup-source">{t('printSetupMore')}</p>
+                {/* Two-click calibration: print, say how it came out, done. The
+                  app then pre-rotates the label by the same amount in the
+                  opposite direction, so the sticker prints upright. */}
+                <div className="print-calibrator" data-testid="print-calibrator">
+                  <Button
+                    variant="secondary"
+                    data-testid="print-label-test"
+                    onClick={() => {
+                      const option = LABEL_ORIENTATION_OPTIONS.find((o) => o.value === orientation);
+                      setCalibrating(true);
+                      toast(t('printTestDone'));
+                      void printLabelTest(orientation, option ? t(option.key) : orientation);
+                    }}
+                  >
+                    <Printer size={15} />
+                    {t('printTest')}
+                  </Button>
+                  {calibrating && (
+                    <div className="print-calibrator-ask">
+                      <p>{t('calibrationAsk')}</p>
+                      <div className="print-calibrator-options">
+                        {(
+                          [
+                            ['upright', 'calibrateUpright'],
+                            ['ccw', 'calibrateLeft'],
+                            ['cw', 'calibrateRight'],
+                            ['flip', 'calibrateFlip'],
+                          ] as [LabelRotationResult, string][]
+                        ).map(([result, key]) => (
+                          <button
+                            key={result}
+                            type="button"
+                            data-testid={`calibrate-${result}`}
+                            onClick={() => {
+                              const next = LABEL_ROTATION_FIX[result];
+                              setOrientation(next);
+                              writeLocal(LABEL_ORIENTATION_KEY, next);
+                              setCalibrating(false);
+                              toast(t('calibrationSaved'));
+                            }}
+                          >
+                            {t(key)}
+                          </button>
+                        ))}
+                      </div>
                     </div>
-                  </div>
-                )}
-                <p className="print-calibrator-current">
-                  {t('currentOrientation')}:{' '}
-                  <b>
-                    {t(
-                      LABEL_ORIENTATION_OPTIONS.find((o) => o.value === orientation)?.key ??
-                        'labelOrientationHorizontal',
-                    )}
-                  </b>
-                </p>
+                  )}
+                  <p className="print-calibrator-current">
+                    {t('currentOrientation')}:{' '}
+                    <b>
+                      {t(
+                        LABEL_ORIENTATION_OPTIONS.find((o) => o.value === orientation)?.key ??
+                          'labelOrientationHorizontal',
+                      )}
+                    </b>
+                  </p>
+                </div>
               </div>
-            </div>
-          </section>
+            </section>
+          )}
         </div>
       )}
       {tab === 'security' && (

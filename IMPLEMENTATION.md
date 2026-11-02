@@ -1041,7 +1041,7 @@ export default function AvatarCropper({
 
 ### Device-local display settings (1.1)
 
-Settings has Appearance, Workspace and Security tabs. All staff can adjust local display and label-printing preferences; workspace changes remain admin-only. See [docs/YANGILANISH.md](docs/YANGILANISH.md) for the complete Uzbek guide and the authenticated external-preview testing boundary. `components/settings-view.tsx` contains the live controls and preview; every date consumer uses the shared provider formatters. `lib/client/storage.ts` safely degrades to tab memory when persistence is denied.
+Settings has Appearance, Workspace and Security tabs. All staff can adjust local display preferences; workspace changes remain admin-only. The label-printing card is hidden on request behind `SHOW_LABEL_PRINT_SETTINGS` in `components/settings-view.tsx` (set it to `true` to bring the card back); the print helpers themselves are untouched. See [docs/YANGILANISH.md](docs/YANGILANISH.md) for the complete Uzbek guide and the authenticated external-preview testing boundary. `components/settings-view.tsx` contains the live controls and preview; every date consumer uses the shared provider formatters. `lib/client/storage.ts` safely degrades to tab memory when persistence is denied.
 
 ### `lib/display-preferences.ts`
 

@@ -334,11 +334,9 @@ test('workers can change local formats but cannot change workspace settings', as
     await expect(
       page.getByText('Bu amal uchun administrator huquqi kerak.', { exact: true }),
     ).toBeVisible();
-    // Label printing is device-local and remains available to non-admin staff.
-    await expect(page.getByTestId('label-orientation')).toBeVisible();
-    await expect(page.getByTestId('print-label-test')).toBeVisible();
-    await page.getByTestId('label-orientation').selectOption('upside-down');
-    await expect(page.getByTestId('label-orientation')).toHaveValue('upside-down');
+    // The label-print card is hidden on request; the spare-parts card stays.
+    await expect(page.getByText('Yorliq chop etish sozlamalari')).toHaveCount(0);
+    await expect(page.getByTestId('print-setup-hint')).toHaveCount(0);
     expect(
       (
         await context.request.patch('/api/settings', {
