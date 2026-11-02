@@ -2,6 +2,15 @@ export type Locale = 'latn' | 'cyrl';
 export type Role = 'admin' | 'worker';
 export type EquipmentStatus = 'repairing' | 'ready' | 'returned';
 export type DeviceKind = 'phone' | 'laptop' | 'printer' | 'monitor' | 'appliance' | 'other';
+/** A manually maintained catalog entry: an extra device type or a spare part. */
+export type CatalogKind = 'device' | 'part';
+export interface CatalogItem {
+  id: string;
+  kind: CatalogKind;
+  name: string;
+  /** How often staff picked/typed it; higher entries are suggested first. */
+  usageCount: number;
+}
 export type CreationDateFilter = 'today' | 'yesterday' | 'thisMonth';
 /** Time window offered by the Excel export dialog. */
 export type ExportPeriod = 'all' | 'month' | 'year' | 'custom';
@@ -95,6 +104,11 @@ export interface Equipment {
   createdByAvatarUrl: string | null;
   /** Optional note written after the repair: what was actually done. */
   repairNote: string;
+  /**
+   * Free-form device type typed by staff ("Rentgen apparati"). Empty when the
+   * device only uses one of the built-in `kind` families.
+   */
+  deviceType?: string;
   /** Cables and parts handed in with the device; returned with it. */
   accessories: string[];
   /** Internal soft-delete marker; omitted from API projections. */
@@ -142,6 +156,8 @@ export interface EquipmentInput {
   photoIds?: string[];
   breakdownAt?: string;
   kind?: DeviceKind;
+  /** Custom device type from the workspace catalog; empty for built-in kinds. */
+  deviceType?: string;
   /** Free-form accessories (suggested per device name, custom entries allowed). */
   accessories?: string[];
 }
@@ -188,6 +204,12 @@ export interface Bootstrap {
   equipment: EquipmentPage;
   summary: Summary;
   organizations: Organization[];
+  /**
+   * Workspace catalog (extra device types and spare parts). Delivered with the
+   * bootstrap payload so every autocomplete filters it locally: one request on
+   * first load, no per-keystroke traffic.
+   */
+  catalog: CatalogItem[];
   workers: User[];
   activity: RepairLog[];
   demo: boolean;

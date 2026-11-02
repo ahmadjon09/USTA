@@ -1,6 +1,6 @@
 /* Private-by-design: never cache authenticated HTML, RSC, API responses, photos,
    customer data, or mutations. Offline mode is a static, non-sensitive shell. */
-const VERSION = 'ustaxona-static-v3';
+const VERSION = 'ustaxona-static-v4';
 const OFFLINE = '/offline.html?v=ustaxona';
 const CORE = [
   OFFLINE,

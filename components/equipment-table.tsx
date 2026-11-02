@@ -346,6 +346,7 @@ export function EquipmentTable({
                             src={e.photoUrl}
                             alt=""
                             loading="lazy"
+                            decoding="async"
                             title={t('viewPhoto')}
                             onClick={(event) => {
                               event.stopPropagation();

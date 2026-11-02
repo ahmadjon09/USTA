@@ -2,8 +2,9 @@
 import { useMemo, useState, type KeyboardEvent } from 'react';
 import { Plus, Sparkles, X } from 'lucide-react';
 import { MAX_ACCESSORIES, accessorySuggestions, normalizeAccessoryList } from '@/lib/accessories';
+import { catalogOfKind } from '@/lib/catalog';
 import { normalizeSearch } from '@/lib/search-normalize';
-import { useI18n } from '../providers';
+import { useCatalog, useI18n } from '../providers';
 
 /**
  * Accessories delivered with the device: suggested per device name, plus a
@@ -22,10 +23,21 @@ export function AccessoriesInput({
   disabled?: boolean;
 }) {
   const { t } = useI18n();
+  const { catalog } = useCatalog();
   const [query, setQuery] = useState('');
+  // Parts entered earlier in this workspace are offered next to the
+  // device-specific suggestions. The list is already in memory (bootstrap),
+  // so this costs no request and works offline.
+  const savedParts = useMemo(
+    () => catalogOfKind(catalog, 'part').map((item) => item.name),
+    [catalog],
+  );
   // The dataset is small, so suggestions are computed locally for every
   // keystroke — no request, and the same list in either alphabet.
-  const suggestions = useMemo(() => accessorySuggestions(deviceName), [deviceName]);
+  const suggestions = useMemo(
+    () => accessorySuggestions(deviceName, savedParts),
+    [deviceName, savedParts],
+  );
   const available = useMemo(() => {
     const selected = new Set(value.map(normalizeSearch));
     const needle = normalizeSearch(query);

@@ -11,8 +11,9 @@ import {
 } from 'react';
 import { CheckCircle2, AlertCircle, X } from 'lucide-react';
 import { SWRConfig, useSWRConfig } from 'swr';
-import type { Locale, Organization } from '@/lib/types';
+import type { CatalogItem, Locale, Organization } from '@/lib/types';
 import { api, fetcher } from '@/lib/client/api';
+import { catalogKey, mergeCatalog, newCatalogEntries, type CatalogEntryInput } from '@/lib/catalog';
 import { normalizeSearch } from '@/lib/search-normalize';
 import { translate } from '@/lib/i18n';
 import { formatDate, formatTime, weekDay } from '@/lib/utils';
@@ -92,6 +93,34 @@ const OrganizationsContext = createContext<OrganizationsContextValue>({
   remember: () => {},
 });
 export const useOrganizations = () => useContext(OrganizationsContext);
+
+/**
+ * In-memory workspace catalog (custom device types + spare parts).
+ *
+ * Delivered with the bootstrap payload exactly like organizations, so the
+ * intake form never asks the Worker while the technician types. Adding an
+ * entry updates the cache immediately and is persisted with one batched POST;
+ * `ensureLoaded()` is the one-time fallback for screens without bootstrap data.
+ */
+interface CatalogContextValue {
+  catalog: CatalogItem[];
+  loaded: boolean;
+  hydrate: (items: CatalogItem[]) => void;
+  ensureLoaded: () => Promise<void>;
+  /** Persist manually typed device types / parts, optimistically cached. */
+  remember: (entries: CatalogEntryInput[]) => Promise<void>;
+  /** Remove an entry (administrator-only on the server). */
+  forget: (id: string) => Promise<void>;
+}
+const CatalogContext = createContext<CatalogContextValue>({
+  catalog: [],
+  loaded: false,
+  hydrate: () => {},
+  ensureLoaded: async () => {},
+  remember: async () => {},
+  forget: async () => {},
+});
+export const useCatalog = () => useContext(CatalogContext);
 
 /**
  * Manual + background data refresh.
@@ -261,6 +290,86 @@ export function Providers({
     }),
     [organizations, hydrateOrganizations, ensureOrganizations, rememberOrganization],
   );
+  const [catalog, setCatalog] = useState<CatalogItem[]>([]);
+  const catalogRef = useRef<CatalogItem[]>([]);
+  const catalogLoaded = useRef(false);
+  const catalogRequest = useRef<Promise<void> | null>(null);
+  useEffect(() => {
+    catalogRef.current = catalog;
+  }, [catalog]);
+  const hydrateCatalog = useCallback((items: CatalogItem[]) => {
+    setCatalog(items);
+    catalogLoaded.current = true;
+  }, []);
+  const ensureCatalog = useCallback(async () => {
+    if (catalogLoaded.current) return;
+    if (!catalogRequest.current)
+      catalogRequest.current = api<CatalogItem[]>('/api/catalog')
+        .then((items) => {
+          setCatalog(items);
+          catalogLoaded.current = true;
+        })
+        .catch(() => {
+          /* Manual entry still works; the next bootstrap re-syncs the list. */
+        })
+        .finally(() => {
+          catalogRequest.current = null;
+        });
+    await catalogRequest.current;
+  }, []);
+  const rememberCatalog = useCallback(async (entries: CatalogEntryInput[]) => {
+    // Skip names the workspace already knows: a normal save then sends no
+    // request at all, and only genuinely new chips reach the Worker.
+    const fresh = newCatalogEntries(entries, catalogRef.current);
+    if (!fresh.length) return;
+    // Show the new chips at once - a workshop phone may answer slowly.
+    setCatalog((current) => {
+      const next = [...current];
+      for (const entry of fresh) {
+        next.push({
+          id: 'local:' + catalogKey(entry.kind, entry.name),
+          kind: entry.kind,
+          name: entry.name,
+          usageCount: 1,
+        });
+      }
+      return next;
+    });
+    try {
+      const saved = await api<CatalogItem[]>('/api/catalog', {
+        method: 'POST',
+        body: JSON.stringify({ items: fresh }),
+      });
+      // Merge instead of replace: another chip may have been typed while the
+      // request was in flight, and it must not disappear.
+      setCatalog((current) => mergeCatalog(current, saved));
+      catalogLoaded.current = true;
+    } catch {
+      /* The local cache keeps the typed value for this session; the server
+         copy is refreshed by the next bootstrap / data refresh. */
+    }
+  }, []);
+  const forgetCatalog = useCallback(async (id: string) => {
+    const previous = catalogRef.current;
+    setCatalog(previous.filter((item) => item.id !== id));
+    try {
+      await api('/api/catalog/' + encodeURIComponent(id), { method: 'DELETE' });
+    } catch (error) {
+      setCatalog(previous);
+      throw error;
+    }
+  }, []);
+  const catalogValue = useMemo<CatalogContextValue>(
+    () => ({
+      catalog,
+      loaded: catalogLoaded.current,
+      hydrate: hydrateCatalog,
+      ensureLoaded: ensureCatalog,
+      remember: rememberCatalog,
+      forget: forgetCatalog,
+    }),
+    [catalog, hydrateCatalog, ensureCatalog, rememberCatalog, forgetCatalog],
+  );
   const viewImage = useCallback((url: string, alt = '') => setViewing({ url, alt }), []);
   useEffect(() => {
     if (!viewing) return;
@@ -315,6 +424,7 @@ export function Providers({
     root.lang = preferences.locale === 'cyrl' ? 'uz-Cyrl' : 'uz';
     root.dataset.density = preferences.density;
     root.dataset.textSize = preferences.textSize;
+    root.dataset.motion = preferences.motion;
     const families = {
       inter: "'Inter Variable', Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
       system: "-apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif",
@@ -348,6 +458,12 @@ export function Providers({
     () => commitPreferences({ ...DEFAULT_PREFERENCES }),
     [commitPreferences],
   );
+  // Memoized so a toast (which re-renders this provider) does not wake every
+  // settings control and table cell.
+  const preferencesValue = useMemo<PreferencesContextValue>(
+    () => ({ preferences, updatePreferences, resetPreferences, storageAvailable, hydrated }),
+    [preferences, updatePreferences, resetPreferences, storageAvailable, hydrated],
+  );
   const localeValue = useMemo<LocaleContextValue>(
     () => ({
       locale: preferences.locale,
@@ -378,55 +494,60 @@ export function Providers({
         errorRetryCount: 2,
       }}
     >
-      <PreferencesContext.Provider
-        value={{ preferences, updatePreferences, resetPreferences, storageAvailable, hydrated }}
-      >
+      <PreferencesContext.Provider value={preferencesValue}>
         <RefreshProvider>
           <OrganizationsContext.Provider value={organizationsValue}>
-            <LocaleContext.Provider value={localeValue}>
-              <ToastContext.Provider value={toast}>
-                <ImageViewerContext.Provider value={viewImage}>
-                  {children}
-                </ImageViewerContext.Provider>
-                {viewing && (
-                  <div
-                    className="image-viewer-overlay"
-                    role="dialog"
-                    aria-modal="true"
-                    aria-label={viewing.alt || translate(preferences.locale, 'viewPhoto')}
-                    onClick={() => setViewing(null)}
-                  >
-                    <button
-                      type="button"
-                      className="icon-button image-viewer-close"
-                      aria-label={translate(preferences.locale, 'close')}
+            <CatalogContext.Provider value={catalogValue}>
+              <LocaleContext.Provider value={localeValue}>
+                <ToastContext.Provider value={toast}>
+                  <ImageViewerContext.Provider value={viewImage}>
+                    {children}
+                  </ImageViewerContext.Provider>
+                  {viewing && (
+                    <div
+                      className="image-viewer-overlay"
+                      role="dialog"
+                      aria-modal="true"
+                      aria-label={viewing.alt || translate(preferences.locale, 'viewPhoto')}
                       onClick={() => setViewing(null)}
                     >
-                      <X size={20} />
-                    </button>
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={viewing.url} alt={viewing.alt} onClick={(e) => e.stopPropagation()} />
-                    {viewing.alt && <p className="image-viewer-caption">{viewing.alt}</p>}
-                  </div>
-                )}
-                <div className="toast-stack" aria-live="polite">
-                  {toasts.map((item) => (
-                    <div key={item.id} className={`toast ${item.error ? 'toast-error' : ''}`}>
-                      {item.error ? <AlertCircle size={19} /> : <CheckCircle2 size={19} />}
-                      <span>{item.message}</span>
                       <button
                         type="button"
-                        className="icon-button"
-                        onClick={() => setToasts((old) => old.filter((t) => t.id !== item.id))}
+                        className="icon-button image-viewer-close"
                         aria-label={translate(preferences.locale, 'close')}
+                        onClick={() => setViewing(null)}
                       >
-                        <X size={15} />
+                        <X size={20} />
                       </button>
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={viewing.url}
+                        alt={viewing.alt}
+                        decoding="async"
+                        onClick={(e) => e.stopPropagation()}
+                      />
+                      {viewing.alt && <p className="image-viewer-caption">{viewing.alt}</p>}
                     </div>
-                  ))}
-                </div>
-              </ToastContext.Provider>
-            </LocaleContext.Provider>
+                  )}
+                  <div className="toast-stack" aria-live="polite">
+                    {toasts.map((item) => (
+                      <div key={item.id} className={`toast ${item.error ? 'toast-error' : ''}`}>
+                        {item.error ? <AlertCircle size={19} /> : <CheckCircle2 size={19} />}
+                        <span>{item.message}</span>
+                        <button
+                          type="button"
+                          className="icon-button"
+                          onClick={() => setToasts((old) => old.filter((t) => t.id !== item.id))}
+                          aria-label={translate(preferences.locale, 'close')}
+                        >
+                          <X size={15} />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </ToastContext.Provider>
+              </LocaleContext.Provider>
+            </CatalogContext.Provider>
           </OrganizationsContext.Provider>
         </RefreshProvider>
       </PreferencesContext.Provider>

@@ -8,6 +8,56 @@ A working Next.js 16 / React / TypeScript application with an Uzbek Latin/Cyrill
 
 The application, public pages, exports, labels and installable app use the **Ustaxona** name and logo. User-owned service center names and logos remain unchanged. Existing `xolt.uz` production origins, Cloudflare resource names, authentication cookies, local preference keys and demo credentials are retained for compatibility; changing the brand does not rename a domain or cloud resource. PWA core assets are versioned so existing installations pick up the new identity.
 
+## 1.7 update - manual catalog, mobile-first speed and a native PWA shell
+
+**Any device, any part, entered by staff.** The six artwork families (phone,
+laptop, printer, monitor, appliance, other) are no longer the only choices. The
+intake form has a one-tap **Qurilma turi** row: built-in families, the
+workshop's own types (EKG, USI, infusion pump, ...) and **Yangi tur**, which
+saves a typed name without leaving the form. Spare parts work the same way:
+accessories already typed in the workspace are offered next to the
+device-specific suggestions. Everything can also be curated in **Sozlamalar →
+Servis markazi → Apparat turlari va ehtiyot qismlar** (add for every worker,
+delete for administrators).
+
+**Server-backed, one request, cached like organizations.** The new
+`catalog_items` table stores workspace-scoped entries, and `/api/bootstrap`
+returns the whole catalog together with the organizations, equipment page,
+summary and workers. `components/providers.tsx` keeps it in memory, so
+autocomplete never asks the Worker per keystroke; `GET/POST /api/catalog` and
+`DELETE /api/catalog/:id` are the fallback and write paths. A save sends at most
+one batched request, only for entries that are not in the cache yet.
+`equipment.device_type` stores the label selected at intake, so renaming or
+removing a catalog entry never rewrites history; the type is searchable and
+shown in the device drawer.
+
+**Phones first.** A native-style bottom bar (Umumiy, Qurilmalar, raised
+**Qo'shish**, Tashkilotlar, Sozlamalar) puts the frequent actions in thumb
+reach while the sidebar keeps team/reports. On phones controls are at least
+40-46 px, form fields use 16 px text (iOS no longer zooms on focus), the modal
+footer stays visible above the keyboard, and small labels were enlarged for
+older eyes. Low-memory/slow-network devices are detected once
+(`html[data-perf="low"]`) and lose blur, shadows and animation without losing
+data; **Sozlamalar → Ko'rinish** also has an explicit **Harakatni kamaytirish** switch.
+The settings view is now a lazily loaded chunk, so the first screen ships less
+JavaScript.
+
+**Installed = app.** The manifest uses `display_override` (`standalone` then
+`minimal-ui`), a `launch_handler`, an equipment shortcut and the existing
+maskable icons; `viewport-fit=cover` plus safe-area padding keeps the header
+and bottom bar clear of the notch/home indicator, the marketing footer is
+hidden in standalone mode, and pull-to-refresh overscroll is disabled. The service worker (v4) still never caches
+authenticated HTML, API responses or photos.
+
+Apply `db/d1/migrations/0009_catalog.sql` before deploying:
+`npm run d1:migrate`.
+
+Verified in this change: `npm test` (**181 unit/integration tests**, including
+the catalog and the bootstrap payload against the real SQLite migrations),
+`npx tsc --noEmit` and `next build` all pass. The Playwright specs were not
+re-run in this sandbox because the browser download is blocked; the new
+controls are covered by server-render tests instead (`tests/forms-render.test.ts`).
+
 ## 1.6 update - filtered Excel export, cached organizations, accessories and background refresh
 
 **Excel export is now a filter dialog, not a single button.** The report can be

@@ -32,18 +32,30 @@ import {
   WifiOff,
   Command,
   Trash2,
+  LoaderCircle,
 } from 'lucide-react';
 import type { Bootstrap } from '@/lib/types';
 import { ACTIVITY_WINDOW_MS } from '@/lib/date-range';
 import { api, errorMessage } from '@/lib/client/api';
 import { formatPhone } from '@/lib/utils';
-import { useI18n, useOrganizations, useRefresh, useToast } from './providers';
+import { useCatalog, useI18n, useOrganizations, useRefresh, useToast } from './providers';
 import { Avatar, Brand, Button, SectionHeading, EmptyState, ArrowLink } from './ui/primitives';
 import { useModalRouter } from './url-modal';
 import { StatCards, ReceiptChart, StatusChart, ActivityList } from './dashboard-charts';
 import { EquipmentTable } from './equipment-table';
 import { RefreshButton } from './refresh-button';
-import { SettingsView } from './settings-view';
+import { MobileTabBar } from './mobile-tabbar';
+// Settings (and the print/QR helpers it pulls in) is not part of the first
+// paint on a phone, so its chunk loads only when that view is opened.
+const SettingsView = dynamic(() => import('./settings-view').then((mod) => mod.SettingsView), {
+  ssr: false,
+  loading: () => (
+    <div className="panel loading-panel">
+      <LoaderCircle size={18} className="spin" />
+      Yuklanmoqda…
+    </div>
+  ),
+});
 const AppModals = dynamic(() => import('./app-modals'), { ssr: false });
 export default function ServiceApp({ initialData }: { initialData: Bootstrap }) {
   const { t, locale, toggleLocale, date } = useI18n(),
@@ -51,7 +63,8 @@ export default function ServiceApp({ initialData }: { initialData: Bootstrap }) 
     params = useLocationParams(),
     modalRouter = useModalRouter(),
     { register: registerRefresh } = useRefresh(),
-    { hydrate: hydrateOrganizations } = useOrganizations();
+    { hydrate: hydrateOrganizations } = useOrganizations(),
+    { hydrate: hydrateCatalog } = useCatalog();
   const [data, setData] = useState(initialData),
     [refreshKey, setRefreshKey] = useState(0),
     [online, setOnline] = useState(true);
@@ -119,6 +132,11 @@ export default function ServiceApp({ initialData }: { initialData: Bootstrap }) 
   useEffect(() => {
     hydrateOrganizations(data.organizations);
   }, [data.organizations, hydrateOrganizations]);
+  // Device types and spare parts travel with the same payload: hydrate the
+  // catalog cache here so every intake form filters it without a request.
+  useEffect(() => {
+    hydrateCatalog(data.catalog ?? []);
+  }, [data.catalog, hydrateCatalog]);
   const navigate = (next: string, values: Record<string, string> = {}) => {
     const url = new URL(window.location.href);
     url.search = '';
@@ -553,6 +571,16 @@ export default function ServiceApp({ initialData }: { initialData: Bootstrap }) 
           </footer>
         </main>
       </div>
+      {/* A full-screen dialog owns the phone; the bar would otherwise peek
+          through its translucent overlay. */}
+      {!modalRouter.modal && (
+        <MobileTabBar
+          view={view}
+          repairing={data.summary.repairing}
+          onNavigate={navigate}
+          onAdd={openAdd}
+        />
+      )}
       {modalRouter.modal && modalRouter.modal !== 'menu' && (
         <AppModals data={data} refresh={refresh} />
       )}

@@ -113,6 +113,8 @@ export function UploadField({
                     <img
                       src={image.url}
                       alt={`${label} ${index + 1}`}
+                      loading="lazy"
+                      decoding="async"
                       onError={() => setBroken((current) => new Set(current).add(image.id))}
                     />
                   )}

@@ -69,6 +69,7 @@ describe('API authentication independent of middleware', () => {
     '/api/workers',
     '/api/export',
     '/api/organizations',
+    '/api/catalog',
     '/api/settings',
     '/api/uploads',
     '/api/qr/resolve',
