@@ -1,3 +1,35 @@
+# Ustaxona · 1.6 - filtrlangan Excel, keshlangan tashkilotlar, aksessuarlar va fon yangilanishi
+
+2026-11-02.
+
+**Excel eksporti endi filtr oynasi.** Yuklab olishdan oldin ma’lumotni
+holat bo‘yicha (**Barchasi / Ta’mirlanmoqda / Tayyor / Topshirilgan**) va
+qabul davri bo‘yicha (**Shu oy / Shu yil / Tanlangan muddat / Barcha vaqt**)
+tanlash mumkin. «Tanlangan muddat» `from_date` va `to_date` sanalarini oladi;
+server ikkalasini Toshkent (UTC+5) vaqti bo‘yicha bitta yarim-ochiq oraliqqa
+aylantiradi va har bir sahifaga bir xil qo‘llaydi. Mos qurilma topilmasa, bo‘sh
+fayl yuklanmaydi — oyna ochiq qoladi. Jadvalga **Aksessuarlar** ustuni (18-ustun)
+qo‘shildi; rasm ustunlari o‘z o‘rnida qoldi.
+
+**Tashkilotlar xotirada keshlanadi.** Ro‘yxat birinchi yuklanishda (bootstrap
+javobi bilan) bir marta olinadi va `useOrganizations()` keshida saqlanadi.
+Qidiruv har bir harf uchun serverga so‘rov yubormasdan, lokal filtrlanadi;
+kirill va lotin yozuvlari bir xil natija beradi. `/api/organizations` faqat
+bootstrap ma’lumoti bo‘lmagan ekranlar uchun bir martalik zaxira so‘rov.
+
+**Yangi apparatga aksessuarlar.** Aparat nomiga qarab tez-tez ishlatiladigan
+aksessuarlar taklif qilinadi (masalan, *EKG* uchun `EKG kabeli`, `EKG qog‘ozi`),
+`220V kabel` doim mavjud va ustaxona o‘z aksessuarini qo‘lda qo‘shishi mumkin.
+Qidiruv kirill/lotin yozuviga moslashadi. Aksessuarlar qidiruvda, qurilma
+kartochkasida va Excel hisobotida ko‘rinadi.
+
+**Sahifani qayta yuklamasdan yangilash.** Har bir asosiy sahifada
+«Ma’lumotlarni yangilash» tugmasi bor: u bootstrap ma’lumotini qayta oladi va
+keshdagi `/api/*` so‘rovlarini joyida yangilaydi (skroll, filtr va ochiq oynalar
+saqlanadi). Fon taymeri har ikki daqiqada xuddi shu invalidsiyani takrorlaydi.
+
+Migratsiyani qo‘llash: `npm run d1:migrate` (`0008_accessories.sql`).
+
 # xolt · sessiya cookie nomi v2 - hamma qaytadan kiradi
 
 2026-10-31.

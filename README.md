@@ -8,6 +8,39 @@ A working Next.js 16 / React / TypeScript application with an Uzbek Latin/Cyrill
 
 The application, public pages, exports, labels and installable app use the **Ustaxona** name and logo. User-owned service center names and logos remain unchanged. Existing `xolt.uz` production origins, Cloudflare resource names, authentication cookies, local preference keys and demo credentials are retained for compatibility; changing the brand does not rename a domain or cloud resource. PWA core assets are versioned so existing installations pick up the new identity.
 
+## 1.6 update - filtered Excel export, cached organizations, accessories and background refresh
+
+**Excel export is now a filter dialog, not a single button.** The report can be
+limited by status (**Barchasi / Ta'mirlanmoqda / Tayyor / Topshirilgan**) and by
+intake period (**Shu oy / Shu yil / Tanlangan muddat / Barcha vaqt**). The custom
+period uses `from_date` / `to_date` inputs; the server resolves both into one
+half-open Asia/Tashkent window and applies it to every keyset page, so a
+multi-page workbook can never mix slices. An empty selection keeps the dialog
+open instead of downloading a blank sheet. The sheet gained an **Aksessuarlar**
+column (18th) - the photo columns keep their indexes.
+
+**Organizations are cached in memory.** The bootstrap payload already contains
+the workspace's organizations; the app stores that list in a context cache and
+`OrganizationInput` filters it locally. Typing an organization name (in Latin or
+Cyrillic) no longer sends a request per keystroke. `/api/organizations` remains
+the single fallback load for screens that mount without bootstrap data, and the
+same promise is shared, so it still runs at most once per session.
+
+**Accessories on intake.** New devices record which cables/parts arrived with
+them. Suggestions follow the device name (*EKG* → `EKG kabeli`, `EKG qog'ozi`,
+…), `220V kabel` is always offered, and any custom accessory can be typed in.
+Matching is alphabet-insensitive: `ЭКГ` and `EKG` produce the same suggestions.
+Accessories are searchable, shown in the device drawer and exported to Excel.
+
+**Refresh without a reload.** Every main page has a **"Ma'lumotlarni yangilash"**
+button. It re-fetches the bootstrap payload and revalidates every cached
+`/api/*` read in place (scroll position, filters and open dialogs survive). A
+background timer repeats the same invalidation every two minutes, and returning
+to the tab refreshes when the data is older than that interval.
+
+Apply the new migration before deploying: `npm run d1:migrate`
+(`0008_accessories.sql`).
+
 ## Latest update - 24-hour activity, safe deletion, date filters and photo galleries
 
 - Dashboard and notification activity is limited to the **last 24 hours** and includes the actor's current avatar. Full per-device audit history is not truncated.
@@ -282,7 +315,7 @@ Every script runs the installed CLI directly (`node node_modules/wrangler/bin/wr
 
 ### Smart organization autocomplete
 
-[`components/forms/organization-input.tsx`](components/forms/organization-input.tsx) implements a 180 ms debounce, request cancellation, accessible listbox semantics, keyboard selection, and refetch-on-focus. The server performs a normalized-name upsert when the actual equipment form is saved.
+[`components/forms/organization-input.tsx`](components/forms/organization-input.tsx) reads the organization list from an in-memory cache (`useOrganizations()`), filters it locally with alphabet-insensitive matching (Cyrillic ↔ Latin) and offers accessible listbox semantics with keyboard selection. The list is hydrated once from the bootstrap payload; `/api/organizations` is only a one-time fallback when a screen mounts without it. The server still performs a normalized-name upsert when the equipment form is saved.
 
 ```tsx
 <OrganizationInput

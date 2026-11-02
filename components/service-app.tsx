@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { useLocationParams, navigateUrl } from '@/lib/client/navigation';
 import {
@@ -37,18 +37,21 @@ import type { Bootstrap } from '@/lib/types';
 import { ACTIVITY_WINDOW_MS } from '@/lib/date-range';
 import { api, errorMessage } from '@/lib/client/api';
 import { formatPhone } from '@/lib/utils';
-import { useI18n, useToast } from './providers';
+import { useI18n, useOrganizations, useRefresh, useToast } from './providers';
 import { Avatar, Brand, Button, SectionHeading, EmptyState, ArrowLink } from './ui/primitives';
 import { useModalRouter } from './url-modal';
 import { StatCards, ReceiptChart, StatusChart, ActivityList } from './dashboard-charts';
 import { EquipmentTable } from './equipment-table';
+import { RefreshButton } from './refresh-button';
 import { SettingsView } from './settings-view';
 const AppModals = dynamic(() => import('./app-modals'), { ssr: false });
 export default function ServiceApp({ initialData }: { initialData: Bootstrap }) {
   const { t, locale, toggleLocale, date } = useI18n(),
     toast = useToast(),
     params = useLocationParams(),
-    modalRouter = useModalRouter();
+    modalRouter = useModalRouter(),
+    { register: registerRefresh } = useRefresh(),
+    { hydrate: hydrateOrganizations } = useOrganizations();
   const [data, setData] = useState(initialData),
     [refreshKey, setRefreshKey] = useState(0),
     [online, setOnline] = useState(true);
@@ -92,15 +95,30 @@ export default function ServiceApp({ initialData }: { initialData: Bootstrap }) 
       document.body.style.overflow = overflow;
     };
   }, [modalRouter.modal]);
-  const refresh = async () => {
+  // The app shell owns the bootstrap payload. Registering it with the refresh
+  // controller means the page button (and the background timer) re-fetch it
+  // along with every cached SWR read - no browser reload.
+  const loadBootstrap = useCallback(async () => {
+    const updated = await api<Bootstrap>('/api/bootstrap');
+    setData(updated);
+    setRefreshKey((k) => k + 1);
+  }, []);
+  // Modal callbacks use `refresh` (it reports its own error); the toolbar
+  // button and the background timer use the rejecting loader so they can
+  // tell success from failure.
+  const refresh = useCallback(async () => {
     try {
-      const updated = await api<Bootstrap>('/api/bootstrap');
-      setData(updated);
-      setRefreshKey((k) => k + 1);
+      await loadBootstrap();
     } catch (e) {
       toast(errorMessage(e), true);
     }
-  };
+  }, [loadBootstrap, toast]);
+  useEffect(() => registerRefresh(loadBootstrap), [registerRefresh, loadBootstrap]);
+  // Organizations are cached in memory for every autocomplete; the bootstrap
+  // list is the single source that keeps that cache fresh.
+  useEffect(() => {
+    hydrateOrganizations(data.organizations);
+  }, [data.organizations, hydrateOrganizations]);
   const navigate = (next: string, values: Record<string, string> = {}) => {
     const url = new URL(window.location.href);
     url.search = '';
@@ -223,7 +241,7 @@ export default function ServiceApp({ initialData }: { initialData: Bootstrap }) 
               <i />
               {data.demo ? t('demo') : 'Ustaxona'}
             </span>
-            <span>v1.4</span>
+            <span>v1.6</span>
           </div>
         </div>
       </aside>
@@ -291,39 +309,44 @@ export default function ServiceApp({ initialData }: { initialData: Bootstrap }) 
             title={t(view === 'overview' ? 'greeting' : view)}
             subtitle={t(subTitles[view])}
             action={
-              view === 'settings' ? undefined : view === 'team' ? (
-                data.user.role === 'admin' ? (
-                  <Button onClick={() => modalRouter.open('worker')}>
-                    <Plus size={16} />
-                    {t('addWorker')}
-                  </Button>
-                ) : undefined
-              ) : view === 'organizations' ? (
-                <Button variant="secondary" onClick={openAdd}>
-                  <Plus size={16} />
-                  {t('addEquipment')}
-                </Button>
-              ) : view === 'reports' ? (
-                <Button variant="secondary" onClick={openExport}>
-                  <Download size={15} />
-                  {t('exportExcel')}
-                </Button>
-              ) : (
-                <>
-                  <Button
-                    className="scan-button"
-                    variant="secondary"
-                    onClick={() => modalRouter.open('scan')}
-                  >
-                    <QrCode size={16} />
-                    <span>{t('scanQR')}</span>
-                  </Button>
-                  <Button onClick={openAdd}>
-                    <Plus size={17} />
-                    {t('addEquipment')}
-                  </Button>
-                </>
-              )
+              <>
+                {/* Every main page offers an in-place refresh (no page reload). */}
+                <RefreshButton />
+                {view !== 'settings' &&
+                  (view === 'team' ? (
+                    data.user.role === 'admin' ? (
+                      <Button onClick={() => modalRouter.open('worker')}>
+                        <Plus size={16} />
+                        {t('addWorker')}
+                      </Button>
+                    ) : null
+                  ) : view === 'organizations' ? (
+                    <Button variant="secondary" onClick={openAdd}>
+                      <Plus size={16} />
+                      {t('addEquipment')}
+                    </Button>
+                  ) : view === 'reports' ? (
+                    <Button variant="secondary" onClick={openExport}>
+                      <Download size={15} />
+                      {t('exportExcel')}
+                    </Button>
+                  ) : (
+                    <>
+                      <Button
+                        className="scan-button"
+                        variant="secondary"
+                        onClick={() => modalRouter.open('scan')}
+                      >
+                        <QrCode size={16} />
+                        <span>{t('scanQR')}</span>
+                      </Button>
+                      <Button onClick={openAdd}>
+                        <Plus size={17} />
+                        {t('addEquipment')}
+                      </Button>
+                    </>
+                  ))}
+              </>
             }
           />
           {view === 'overview' && (

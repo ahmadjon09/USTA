@@ -399,6 +399,16 @@ export function EquipmentDetails({
             <h4>{t('issue')}</h4>
             <p>{record.issue || t('issueEmpty')}</p>
           </div>
+          {!!record.accessories?.length && (
+            <div className="detail-accessories">
+              <h4>{t('accessories')}</h4>
+              <ul className="detail-accessory-chips">
+                {record.accessories.map((item) => (
+                  <li key={item}>{item}</li>
+                ))}
+              </ul>
+            </div>
+          )}
           {record.repairNote && (
             <div className="detail-issue detail-repair-note">
               <h4>{t('repairNote')}</h4>

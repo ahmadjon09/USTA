@@ -1,6 +1,7 @@
 import type { DeviceKind, Locale } from './types';
 import { DEFAULT_PREFERENCES, type DisplayPreferences } from './display-preferences';
 import { translate } from './i18n';
+import { normalizeSearch } from './search-normalize';
 export function cn(...classes: (string | undefined | false | null)[]) {
   return classes.filter(Boolean).join(' ');
 }
@@ -91,11 +92,14 @@ export function formatDuration(
     : `${days} ${t('daysShort')}`;
 }
 export function inferKind(name: string): DeviceKind {
-  if (/iphone|samsung|redmi|telefon|galaxy|poco|xiaomi/i.test(name)) return 'phone';
-  if (/macbook|lenovo|notebook|noutbuk|asus|acer|dell|hp.*book/i.test(name)) return 'laptop';
-  if (/printer|canon|epson|laserjet|pantum/i.test(name)) return 'printer';
-  if (/monitor|display|televizor|lg.*tv|artel.*(?:ah|tv)/i.test(name)) return 'monitor';
-  if (/bosch|dyson|sovut|artel|konditsioner|delonghi/i.test(name)) return 'appliance';
+  // Normalize first: the device name may be typed in Cyrillic ("Принтер").
+  const value = normalizeSearch(name);
+  if (/iphone|samsung|redmi|telefon|telephone|phone|galaxy|poco|xiaomi|planshet/.test(value))
+    return 'phone';
+  if (/macbook|lenovo|notebook|noutbuk|asus|acer|dell|hp.*book/.test(value)) return 'laptop';
+  if (/print|canon|epson|laserjet|pantum/.test(value)) return 'printer';
+  if (/monitor|display|televizor|lg.*tv|artel.*(?:ah|tv)/.test(value)) return 'monitor';
+  if (/bosch|dyson|sovut|artel|konditsioner|delonghi/.test(value)) return 'appliance';
   return 'other';
 }
 /**

@@ -30,6 +30,7 @@ function makeEquipment(overrides: Partial<Equipment> = {}): Equipment {
     phone: '+998901234567',
     organizationId: null,
     organizationName: 'Texnomart',
+    accessories: [],
     issue: 'Quvvatlash porti ishlamayapti.',
     status: 'repairing',
     kind: 'phone',

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { normalizePhone } from './utils';
+import { MAX_ACCESSORIES, MAX_ACCESSORY_LENGTH } from './accessories';
 const text = (max: number) =>
   z
     .string()
@@ -32,6 +33,12 @@ const equipmentBase = z
     photoIds: imageIds.optional(),
     breakdownAt: z.iso.datetime({ offset: true }).optional(),
     kind: z.enum(['phone', 'laptop', 'printer', 'monitor', 'appliance', 'other']).optional(),
+    // Suggested per device name, but free-form: the technician can add any
+    // accessory. Duplicates are collapsed when the row is written.
+    accessories: z
+      .array(text(MAX_ACCESSORY_LENGTH))
+      .max(MAX_ACCESSORIES, `Eng ko‘pi bilan ${MAX_ACCESSORIES} ta aksessuar`)
+      .optional(),
   })
   .strict();
 export const equipmentSchema = equipmentBase.extend({

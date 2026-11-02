@@ -3,6 +3,16 @@ export type Role = 'admin' | 'worker';
 export type EquipmentStatus = 'repairing' | 'ready' | 'returned';
 export type DeviceKind = 'phone' | 'laptop' | 'printer' | 'monitor' | 'appliance' | 'other';
 export type CreationDateFilter = 'today' | 'yesterday' | 'thisMonth';
+/** Time window offered by the Excel export dialog. */
+export type ExportPeriod = 'all' | 'month' | 'year' | 'custom';
+/** Status/date filter applied to an export; both sides are half-open. */
+export interface ExportFilter {
+  status?: EquipmentStatus;
+  /** Inclusive ISO timestamp lower bound (`created_at >= from`). */
+  from?: string;
+  /** Exclusive ISO timestamp upper bound (`created_at < to`). */
+  to?: string;
+}
 export interface EquipmentImage {
   id: string;
   url: string;
@@ -85,6 +95,8 @@ export interface Equipment {
   createdByAvatarUrl: string | null;
   /** Optional note written after the repair: what was actually done. */
   repairNote: string;
+  /** Cables and parts handed in with the device; returned with it. */
+  accessories: string[];
   /** Internal soft-delete marker; omitted from API projections. */
   deletedAt?: string | null;
   logs?: RepairLog[];
@@ -130,6 +142,8 @@ export interface EquipmentInput {
   photoIds?: string[];
   breakdownAt?: string;
   kind?: DeviceKind;
+  /** Free-form accessories (suggested per device name, custom entries allowed). */
+  accessories?: string[];
 }
 export interface EquipmentUpdate extends Partial<EquipmentInput> {
   version: number;

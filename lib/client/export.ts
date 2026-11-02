@@ -1,4 +1,4 @@
-import type { Equipment, ExportPage, Locale } from '@/lib/types';
+import type { EquipmentStatus, ExportPage, ExportPeriod, Locale } from '@/lib/types';
 import { api } from './api';
 import { optimizeImage } from './images';
 import { translate } from '@/lib/i18n';
@@ -7,13 +7,24 @@ import {
   excelDateFormat,
   type DisplayPreferences,
 } from '@/lib/display-preferences';
+/** Filters chosen in the export dialog. `all` keeps the full history. */
+export interface ExportOptions {
+  withImages: boolean;
+  status?: EquipmentStatus | 'all';
+  range?: ExportPeriod;
+  /** `YYYY-MM-DD`, only meaningful with `range: 'custom'`. */
+  from?: string;
+  to?: string;
+}
+
 // This module and ExcelJS are loaded only after the user requests an export.
 export async function exportEquipment(
-  withImages: boolean,
+  options: ExportOptions,
   locale: Locale,
   onProgress: (count: number) => void,
   preferences: DisplayPreferences = DEFAULT_PREFERENCES,
 ) {
+  const { withImages, status = 'all', range = 'all', from, to } = options;
   const ExcelJS = await import('exceljs');
   const workbook = new ExcelJS.Workbook();
   workbook.creator = 'Ustaxona';
@@ -58,6 +69,7 @@ export async function exportEquipment(
     ['returnedDate', 24],
     ['acceptedBy', 27],
     ['publicPage', 50],
+    ['accessories', 34],
   ] as const;
   sheet.columns = columns.map(([key, width]) => ({ header: t(key), key, width }));
   if (withImages) {
@@ -80,7 +92,7 @@ export async function exportEquipment(
     cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
     cell.border = cellBorder;
   });
-  sheet.autoFilter = { from: 'A1', to: 'Q1' };
+  sheet.autoFilter = { from: 'A1', to: 'R1' };
   let cursor: string | null = null,
     snapshot: string | undefined,
     count = 0,
@@ -89,6 +101,14 @@ export async function exportEquipment(
     const params = new URLSearchParams();
     if (cursor) params.set('cursor', cursor);
     if (snapshot) params.set('snapshot', snapshot);
+    // The server resolves this period into the same half-open intake window
+    // for every page, so a multi-page report cannot mix slices.
+    params.set('status', status);
+    params.set('range', range);
+    if (range === 'custom') {
+      if (from) params.set('from', from);
+      if (to) params.set('to', to);
+    }
     const page: ExportPage = await api('/api/export?' + params);
     snapshot = page.snapshot;
     for (const e of page.items) {
@@ -114,6 +134,7 @@ export async function exportEquipment(
         e.returnedAt ? new Date(new Date(e.returnedAt).getTime() + 5 * 3600000) : '',
         e.createdByName,
         window.location.origin + '/q/' + e.publicToken,
+        (e.accessories ?? []).join(', '),
       ]);
       row.font = {
         name: preferences.fontFamily === 'serif' ? 'Georgia' : 'Arial',
@@ -184,15 +205,19 @@ export async function exportEquipment(
     onProgress(count);
     cursor = page.nextCursor;
   } while (cursor);
+  // Nothing matched the selected status/date filters: keep the dialog open so
+  // the technician can adjust them instead of downloading an empty workbook.
+  if (count === 0) return { count, imageFailures, downloaded: false };
   const buffer = await workbook.xlsx.writeBuffer();
   const blob = new Blob([buffer as BlobPart], {
     type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
   });
   const url = URL.createObjectURL(blob),
     a = document.createElement('a');
+  const suffix = [status === 'all' ? 'all' : status, range === 'all' ? 'history' : range].join('-');
   a.href = url;
-  a.download = `ustaxona-${new Date().toISOString().slice(0, 10)}${withImages ? '-images' : ''}.xlsx`;
+  a.download = `ustaxona-${new Date().toISOString().slice(0, 10)}-${suffix}${withImages ? '-images' : ''}.xlsx`;
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 30000);
-  return { count, imageFailures };
+  return { count, imageFailures, downloaded: true };
 }

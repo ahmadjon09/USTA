@@ -6019,3 +6019,276 @@ html {
     gap: 8px;
   }
 }
+
+/* --- Excel export filters ------------------------------------------------ */
+.export-filter-group {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  margin-bottom: 17px;
+}
+.export-filter-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+.export-filter-head > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: calc(11px * var(--text-scale, 1));
+  font-weight: 500;
+  color: #55684d;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+.export-filter-head small {
+  font-size: calc(9px * var(--text-scale, 1));
+  color: #7c8875;
+  text-align: right;
+}
+.export-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+.export-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 12px;
+  border: 1px solid #e1ead6;
+  border-radius: 999px;
+  background: #fff;
+  color: #5c6e54;
+  font-size: calc(11px * var(--text-scale, 1));
+  cursor: pointer;
+  transition:
+    border-color 0.15s ease,
+    background 0.15s ease,
+    color 0.15s ease;
+}
+.export-chip > span {
+  padding: 0 5px;
+  border-radius: 999px;
+  background: #f1f6e9;
+  font-size: calc(9px * var(--text-scale, 1));
+  color: #6f8066;
+}
+.export-chip:hover:not(:disabled) {
+  border-color: #bdd4a4;
+}
+.export-chip.selected {
+  border-color: #9cbf76;
+  background: #f4fae9;
+  color: #3f5336;
+  box-shadow: 0 0 0 1px #d7e7c3;
+}
+.export-chip.selected > span {
+  background: #e4f0d2;
+  color: #47593c;
+}
+.export-chip:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+.export-date-range {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 11px;
+  padding: 12px;
+  border: 1px solid #e8efdf;
+  border-radius: 9px;
+  background: #fbfdf8;
+}
+.export-date-range .form-error {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+.export-divider {
+  height: 1px;
+  background: #edf1e6;
+  margin: 4px 0 16px;
+}
+
+/* --- Accessories input --------------------------------------------------- */
+.accessories-input {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+.accessory-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.accessory-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 6px 5px 10px;
+  border: 1px solid #cfe0b8;
+  border-radius: 999px;
+  background: #f5fae9;
+  color: #445639;
+  font-size: calc(11px * var(--text-scale, 1));
+}
+.accessory-chip > button {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border: 0;
+  border-radius: 50%;
+  background: #e7f0da;
+  color: #63785a;
+  cursor: pointer;
+}
+.accessory-chip > button:hover:not(:disabled) {
+  background: #d9e7c7;
+  color: #3f5336;
+}
+.accessory-add {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+}
+.accessory-add input {
+  flex: 1;
+  min-width: 0;
+}
+.accessory-add-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 13px;
+  height: 38px;
+  border: 1px solid #dbe7cd;
+  border-radius: 8px;
+  background: #f7fbf1;
+  color: #4a5e40;
+  font-size: calc(11px * var(--text-scale, 1));
+  cursor: pointer;
+  white-space: nowrap;
+}
+.accessory-add-button:hover:not(:disabled) {
+  border-color: #bdd4a4;
+  background: #f1f8e6;
+}
+.accessory-add-button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.accessory-suggestions {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.accessory-suggestions-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: calc(9px * var(--text-scale, 1));
+  color: #7b8973;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.accessory-suggestion-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.accessory-suggestion {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border: 1px dashed #d3e2c0;
+  border-radius: 999px;
+  background: #fff;
+  color: #5a6d50;
+  font-size: calc(10px * var(--text-scale, 1));
+  cursor: pointer;
+}
+.accessory-suggestion:hover:not(:disabled) {
+  border-style: solid;
+  border-color: #a9c78a;
+  background: #f6fbea;
+  color: #3f5336;
+}
+.accessory-suggestion:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.detail-accessories {
+  margin-top: 14px;
+}
+.detail-accessories h4 {
+  margin: 0 0 7px;
+  font-size: calc(10px * var(--text-scale, 1));
+  font-weight: 500;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: #7d8a74;
+}
+.detail-accessory-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.detail-accessory-chips li {
+  padding: 4px 10px;
+  border: 1px solid #e3ecd8;
+  border-radius: 999px;
+  background: #f8fbf3;
+  color: #55684c;
+  font-size: calc(10px * var(--text-scale, 1));
+}
+
+/* --- Local autocomplete note -------------------------------------------- */
+.autocomplete-local {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 8px 10px;
+  border-top: 1px solid #edf1e5;
+  color: #8a957f;
+  font-size: calc(9px * var(--text-scale, 1));
+  background: #fbfdf8;
+}
+
+/* --- Refresh button ------------------------------------------------------ */
+.refresh-button {
+  white-space: nowrap;
+}
+.refresh-button svg {
+  flex-shrink: 0;
+}
+
+@media (max-width: 720px) {
+  .export-date-range {
+    grid-template-columns: 1fr;
+  }
+  .refresh-label {
+    display: none;
+  }
+  .refresh-button {
+    padding: 0 11px;
+  }
+}
+@media (max-width: 620px) {
+  /* The heading actions become full-width and flex:1 on phones; the refresh
+     control stays a compact icon so the primary actions keep their space. */
+  .page-actions .refresh-button {
+    flex: 0 0 40px;
+    width: 40px;
+    padding: 0;
+  }
+}
