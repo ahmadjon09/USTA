@@ -28,29 +28,28 @@ Production credentials, real resource IDs, domain setup, and printer hardware ar
 > **1.7 changes to the reference below.** Source is authoritative; these files
 > changed in 1.7:
 >
-> - `db/d1/migrations/0009_catalog.sql` (new): `catalog_items` (workspace-scoped
->   `device`/`part` entries, alphabet-insensitive unique key, usage counter) and
->   `equipment.device_type` (default `''`). Run `npm run d1:migrate`.
-> - `lib/catalog.ts` (new): name normalization, batch de-duplication,
->   `mergeCatalog`, built-in kind labels and per-kind ordering shared by the
->   Worker and the browser.
-> - `lib/types.ts`: `CatalogKind`, `CatalogItem`, `Equipment.deviceType`,
->   `EquipmentInput.deviceType`, `Bootstrap.catalog`.
-> - `lib/server/d1-repository.ts`: catalog list/upsert/delete, `device_type`
->   read/write and search-haystack inclusion; `lib/server/demo-repository.ts`
->   mirrors it (an older `.data/demo.json` simply starts with an empty catalog).
-> - `lib/server/bootstrap.ts`: the catalog is fetched in the same `Promise.all`
+> - `db/d1/migrations/0009_spare_parts.sql` (new): `spare_parts` (workspace-scoped
+>   names, alphabet-insensitive unique key, usage counter). Run `npm run d1:migrate`.
+> - `lib/spare-parts.ts` (new): name normalization, batch de-duplication against
+>   the cache, `mergeSpareParts` and ordering shared by the Worker and the
+>   browser. It only stores the extra names; the built-in suggestions stay in
+>   `lib/accessories.ts`.
+> - `lib/types.ts`: `SparePart`, `Bootstrap.spareParts`.
+> - `lib/server/d1-repository.ts`: list/upsert/delete for `spare_parts`;
+>   `lib/server/demo-repository.ts` mirrors it (an older `.data/demo.json`
+>   simply starts with an empty list).
+> - `lib/server/bootstrap.ts`: the parts are fetched in the same `Promise.all`
 >   as organizations/equipment/workers - one bootstrap request on first load.
-> - `lib/server/router.ts` + `lib/validation.ts`: `GET/POST /api/catalog`
->   (batched, max 20, any worker) and `DELETE /api/catalog/:id` (administrator).
-> - `components/providers.tsx`: `CatalogContext` cache with optimistic
+> - `lib/server/router.ts` + `lib/validation.ts`: `GET/POST /api/spare-parts`
+>   (batched, max 20, any worker) and `DELETE /api/spare-parts/:id`
+>   (administrator).
+> - `components/providers.tsx`: `SparePartsContext` cache with optimistic
 >   `remember()` (deduped against the cache, merged with the server reply),
-  one-time `ensureLoaded()` and rollback-aware `forget()`.
-> - `components/forms/device-type-input.tsx` (new),
->   `components/forms/accessories-input.tsx` (catalog parts),
->   `components/forms/equipment-form.tsx`, `components/settings-catalog.tsx`
->   (new), `components/settings-view.tsx`, `components/equipment-details.tsx`
->   (device type row).
+>   one-time `ensureLoaded()` and rollback-aware `forget()`.
+> - `components/forms/accessories-input.tsx` (saved parts join the built-in
+>   suggestions), `components/forms/equipment-form.tsx` (batched remember after
+>   a save), `components/settings-spare-parts.tsx` (new) and
+>   `components/settings-view.tsx`.
 > - Mobile/PWA: `components/mobile-tabbar.tsx` (new), `lib/client/perf.ts`
 >   (new), `lib/display-preferences.ts` (`motion`), `app/layout.tsx`
 >   (`viewport-fit`, format detection), `public/manifest.json` and

@@ -5,7 +5,7 @@ import { Providers } from '@/components/providers';
 import { AccessoriesInput } from '@/components/forms/accessories-input';
 import { ExportForm } from '@/components/forms/export-form';
 import { EquipmentForm } from '@/components/forms/equipment-form';
-import { DeviceTypeInput } from '@/components/forms/device-type-input';
+import { SettingsSpareParts } from '@/components/settings-spare-parts';
 import { MobileTabBar } from '@/components/mobile-tabbar';
 
 /** Render a client component through the real providers (locale, toasts, SWR). */
@@ -105,49 +105,27 @@ describe('export dialog filters', () => {
 });
 
 describe('new device form', () => {
-  it('includes the accessories field with the default suggestion', () => {
+  it('shows the suggested accessories and keeps the rest of the form', () => {
     const html = render(createElement(EquipmentForm, { onSaved: () => {}, onCancel: () => {} }));
     expect(html).toContain('Aksessuarlar');
+    expect(html).toContain('Tavsiya etilganlar');
     expect(html).toContain('220V kabel');
     expect(html).toContain('Aksessuar nomi');
-    // The rest of the intake form is untouched.
     expect(html).toContain('Qurilma nomi');
-    // Built-in and manually added device types share one field.
-    expect(html).toContain('Qurilma turi');
-    expect(html).toContain('Yangi tur');
-    expect(html).toContain('Noutbuk');
     expect(html).toContain('Tashkilotni qidiring yoki yangi nom kiriting');
+    // Device types are not part of intake: the form stays as simple as before.
+    expect(html).not.toContain('Qurilma turi');
+    expect(html).not.toContain('Yangi tur');
   });
 });
 
-describe('device type picker', () => {
-  it('offers the built-in families plus a manual entry', () => {
-    const html = render(
-      createElement(DeviceTypeInput, {
-        value: { kind: 'phone', deviceType: '' },
-        onChange: () => {},
-      }),
-    );
-    // Six built-in families are real radio buttons; the current one is checked.
-    expect(html.match(/role="radio"/g)).toHaveLength(6);
-    expect(html).toContain('aria-checked="true"');
-    expect(html).toContain('Telefon');
-    expect(html).toContain('Noutbuk');
-    // Manual entry lives in the same control, not behind settings.
-    expect(html).toContain('Yangi tur');
-    expect(html).toContain('role="radiogroup"');
-  });
-
-  it('translates the built-in labels', () => {
-    const html = render(
-      createElement(DeviceTypeInput, {
-        value: { kind: 'phone', deviceType: '' },
-        onChange: () => {},
-      }),
-      'cyrl',
-    );
-    expect(html).toContain('Телефон');
-    expect(html).toContain('Янги тур');
+describe('spare parts settings', () => {
+  it('lets the workshop add its own parts and explains where they appear', () => {
+    const html = render(createElement(SettingsSpareParts, { canDelete: true }));
+    expect(html).toContain('Ehtiyot qismlar');
+    expect(html).toContain('Tavsiya etilganlar');
+    expect(html).toContain('Ehtiyot qism qo‘shish');
+    expect(html).toContain('Hali ehtiyot qism yo‘q');
   });
 });
 

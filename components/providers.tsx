@@ -11,9 +11,9 @@ import {
 } from 'react';
 import { CheckCircle2, AlertCircle, X } from 'lucide-react';
 import { SWRConfig, useSWRConfig } from 'swr';
-import type { CatalogItem, Locale, Organization } from '@/lib/types';
+import type { Locale, Organization, SparePart } from '@/lib/types';
 import { api, fetcher } from '@/lib/client/api';
-import { catalogKey, mergeCatalog, newCatalogEntries, type CatalogEntryInput } from '@/lib/catalog';
+import { mergeSpareParts, newSpareParts, sparePartKey } from '@/lib/spare-parts';
 import { normalizeSearch } from '@/lib/search-normalize';
 import { translate } from '@/lib/i18n';
 import { formatDate, formatTime, weekDay } from '@/lib/utils';
@@ -95,32 +95,33 @@ const OrganizationsContext = createContext<OrganizationsContextValue>({
 export const useOrganizations = () => useContext(OrganizationsContext);
 
 /**
- * In-memory workspace catalog (custom device types + spare parts).
+ * In-memory spare parts typed by the workshop.
  *
  * Delivered with the bootstrap payload exactly like organizations, so the
- * intake form never asks the Worker while the technician types. Adding an
- * entry updates the cache immediately and is persisted with one batched POST;
- * `ensureLoaded()` is the one-time fallback for screens without bootstrap data.
+ * accessory suggestions never ask the Worker while the technician types. A part
+ * typed during intake is cached immediately and persisted with one batched
+ * POST; `ensureLoaded()` is the one-time fallback for screens without
+ * bootstrap data.
  */
-interface CatalogContextValue {
-  catalog: CatalogItem[];
+interface SparePartsContextValue {
+  parts: SparePart[];
   loaded: boolean;
-  hydrate: (items: CatalogItem[]) => void;
+  hydrate: (parts: SparePart[]) => void;
   ensureLoaded: () => Promise<void>;
-  /** Persist manually typed device types / parts, optimistically cached. */
-  remember: (entries: CatalogEntryInput[]) => Promise<void>;
-  /** Remove an entry (administrator-only on the server). */
+  /** Persist typed part names, optimistically cached. */
+  remember: (names: string[]) => Promise<void>;
+  /** Remove a part (administrator-only on the server). */
   forget: (id: string) => Promise<void>;
 }
-const CatalogContext = createContext<CatalogContextValue>({
-  catalog: [],
+const SparePartsContext = createContext<SparePartsContextValue>({
+  parts: [],
   loaded: false,
   hydrate: () => {},
   ensureLoaded: async () => {},
   remember: async () => {},
   forget: async () => {},
 });
-export const useCatalog = () => useContext(CatalogContext);
+export const useSpareParts = () => useContext(SparePartsContext);
 
 /**
  * Manual + background data refresh.
@@ -290,85 +291,77 @@ export function Providers({
     }),
     [organizations, hydrateOrganizations, ensureOrganizations, rememberOrganization],
   );
-  const [catalog, setCatalog] = useState<CatalogItem[]>([]);
-  const catalogRef = useRef<CatalogItem[]>([]);
-  const catalogLoaded = useRef(false);
-  const catalogRequest = useRef<Promise<void> | null>(null);
+  const [parts, setParts] = useState<SparePart[]>([]);
+  const partsRef = useRef<SparePart[]>([]);
+  const partsLoaded = useRef(false);
+  const partsRequest = useRef<Promise<void> | null>(null);
   useEffect(() => {
-    catalogRef.current = catalog;
-  }, [catalog]);
-  const hydrateCatalog = useCallback((items: CatalogItem[]) => {
-    setCatalog(items);
-    catalogLoaded.current = true;
+    partsRef.current = parts;
+  }, [parts]);
+  const hydrateSpareParts = useCallback((items: SparePart[]) => {
+    setParts(items);
+    partsLoaded.current = true;
   }, []);
-  const ensureCatalog = useCallback(async () => {
-    if (catalogLoaded.current) return;
-    if (!catalogRequest.current)
-      catalogRequest.current = api<CatalogItem[]>('/api/catalog')
+  const ensureSpareParts = useCallback(async () => {
+    if (partsLoaded.current) return;
+    if (!partsRequest.current)
+      partsRequest.current = api<SparePart[]>('/api/spare-parts')
         .then((items) => {
-          setCatalog(items);
-          catalogLoaded.current = true;
+          setParts(items);
+          partsLoaded.current = true;
         })
         .catch(() => {
-          /* Manual entry still works; the next bootstrap re-syncs the list. */
+          /* Built-in suggestions still work; the next bootstrap re-syncs. */
         })
         .finally(() => {
-          catalogRequest.current = null;
+          partsRequest.current = null;
         });
-    await catalogRequest.current;
+    await partsRequest.current;
   }, []);
-  const rememberCatalog = useCallback(async (entries: CatalogEntryInput[]) => {
+  const rememberParts = useCallback(async (names: string[]) => {
     // Skip names the workspace already knows: a normal save then sends no
-    // request at all, and only genuinely new chips reach the Worker.
-    const fresh = newCatalogEntries(entries, catalogRef.current);
+    // request at all, and only genuinely new parts reach the Worker.
+    const fresh = newSpareParts(names, partsRef.current);
     if (!fresh.length) return;
-    // Show the new chips at once - a workshop phone may answer slowly.
-    setCatalog((current) => {
-      const next = [...current];
-      for (const entry of fresh) {
-        next.push({
-          id: 'local:' + catalogKey(entry.kind, entry.name),
-          kind: entry.kind,
-          name: entry.name,
-          usageCount: 1,
-        });
-      }
-      return next;
-    });
+    // Show the new suggestions at once - a workshop phone may answer slowly.
+    setParts((current) => [
+      ...current,
+      ...fresh.map((name) => ({ id: 'local:' + sparePartKey(name), name, usageCount: 1 })),
+    ]);
     try {
-      const saved = await api<CatalogItem[]>('/api/catalog', {
+      const saved = await api<SparePart[]>('/api/spare-parts', {
         method: 'POST',
-        body: JSON.stringify({ items: fresh }),
+        body: JSON.stringify({ names: fresh }),
       });
-      // Merge instead of replace: another chip may have been typed while the
+      // Merge instead of replace: another part may have been typed while the
       // request was in flight, and it must not disappear.
-      setCatalog((current) => mergeCatalog(current, saved));
-      catalogLoaded.current = true;
+      setParts((current) => mergeSpareParts(current, saved));
+      partsLoaded.current = true;
     } catch {
-      /* The local cache keeps the typed value for this session; the server
-         copy is refreshed by the next bootstrap / data refresh. */
+      /* The cache keeps the typed values for this session; the server copy is
+         refreshed by the next bootstrap / data refresh. */
     }
   }, []);
-  const forgetCatalog = useCallback(async (id: string) => {
-    const previous = catalogRef.current;
-    setCatalog(previous.filter((item) => item.id !== id));
+  const forgetSparePart = useCallback(async (id: string) => {
+    const previous = partsRef.current;
+    setParts(previous.filter((part) => part.id !== id));
     try {
-      await api('/api/catalog/' + encodeURIComponent(id), { method: 'DELETE' });
+      await api('/api/spare-parts/' + encodeURIComponent(id), { method: 'DELETE' });
     } catch (error) {
-      setCatalog(previous);
+      setParts(previous);
       throw error;
     }
   }, []);
-  const catalogValue = useMemo<CatalogContextValue>(
+  const sparePartsValue = useMemo<SparePartsContextValue>(
     () => ({
-      catalog,
-      loaded: catalogLoaded.current,
-      hydrate: hydrateCatalog,
-      ensureLoaded: ensureCatalog,
-      remember: rememberCatalog,
-      forget: forgetCatalog,
+      parts,
+      loaded: partsLoaded.current,
+      hydrate: hydrateSpareParts,
+      ensureLoaded: ensureSpareParts,
+      remember: rememberParts,
+      forget: forgetSparePart,
     }),
-    [catalog, hydrateCatalog, ensureCatalog, rememberCatalog, forgetCatalog],
+    [parts, hydrateSpareParts, ensureSpareParts, rememberParts, forgetSparePart],
   );
   const viewImage = useCallback((url: string, alt = '') => setViewing({ url, alt }), []);
   useEffect(() => {
@@ -497,7 +490,7 @@ export function Providers({
       <PreferencesContext.Provider value={preferencesValue}>
         <RefreshProvider>
           <OrganizationsContext.Provider value={organizationsValue}>
-            <CatalogContext.Provider value={catalogValue}>
+            <SparePartsContext.Provider value={sparePartsValue}>
               <LocaleContext.Provider value={localeValue}>
                 <ToastContext.Provider value={toast}>
                   <ImageViewerContext.Provider value={viewImage}>
@@ -547,7 +540,7 @@ export function Providers({
                   </div>
                 </ToastContext.Provider>
               </LocaleContext.Provider>
-            </CatalogContext.Provider>
+            </SparePartsContext.Provider>
           </OrganizationsContext.Provider>
         </RefreshProvider>
       </PreferencesContext.Provider>

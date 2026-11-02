@@ -38,7 +38,7 @@ import type { Bootstrap } from '@/lib/types';
 import { ACTIVITY_WINDOW_MS } from '@/lib/date-range';
 import { api, errorMessage } from '@/lib/client/api';
 import { formatPhone } from '@/lib/utils';
-import { useCatalog, useI18n, useOrganizations, useRefresh, useToast } from './providers';
+import { useI18n, useOrganizations, useRefresh, useSpareParts, useToast } from './providers';
 import { Avatar, Brand, Button, SectionHeading, EmptyState, ArrowLink } from './ui/primitives';
 import { useModalRouter } from './url-modal';
 import { StatCards, ReceiptChart, StatusChart, ActivityList } from './dashboard-charts';
@@ -64,7 +64,7 @@ export default function ServiceApp({ initialData }: { initialData: Bootstrap }) 
     modalRouter = useModalRouter(),
     { register: registerRefresh } = useRefresh(),
     { hydrate: hydrateOrganizations } = useOrganizations(),
-    { hydrate: hydrateCatalog } = useCatalog();
+    { hydrate: hydrateSpareParts } = useSpareParts();
   const [data, setData] = useState(initialData),
     [refreshKey, setRefreshKey] = useState(0),
     [online, setOnline] = useState(true);
@@ -132,11 +132,11 @@ export default function ServiceApp({ initialData }: { initialData: Bootstrap }) 
   useEffect(() => {
     hydrateOrganizations(data.organizations);
   }, [data.organizations, hydrateOrganizations]);
-  // Device types and spare parts travel with the same payload: hydrate the
-  // catalog cache here so every intake form filters it without a request.
+  // Spare parts travel with the same payload: hydrate the cache here so the
+  // intake suggestions filter them without a request.
   useEffect(() => {
-    hydrateCatalog(data.catalog ?? []);
-  }, [data.catalog, hydrateCatalog]);
+    hydrateSpareParts(data.spareParts ?? []);
+  }, [data.spareParts, hydrateSpareParts]);
   const navigate = (next: string, values: Record<string, string> = {}) => {
     const url = new URL(window.location.href);
     url.search = '';

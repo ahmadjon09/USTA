@@ -612,52 +612,48 @@ describe('D1 repository (real SQLite via the node:sqlite D1 shim)', () => {
     await expect(repo.deleteWorker(adminA, ADMIN_A)).rejects.toMatchObject({ status: 400 });
   });
 
-  it('stores manually entered device types and spare parts in the catalog', async () => {
-    const initial = await repo.catalog(WORKSPACE_A);
-    expect(initial).toEqual([]);
-    const list = await repo.rememberCatalogItems(WORKSPACE_A, [
-      { kind: 'device', name: 'Rentgen apparati' },
-      { kind: 'part', name: 'EKG kabeli' },
+  it('stores the spare parts typed by the workshop', async () => {
+    expect(await repo.spareParts(WORKSPACE_A)).toEqual([]);
+    const list = await repo.rememberSpareParts(WORKSPACE_A, [
+      'EKG kabeli',
       // Same part in Cyrillic: one row, not two.
-      { kind: 'part', name: 'ЭКГ кабели' },
+      'ЭКГ кабели',
+      '220V kabel',
     ]);
-    const device = list.find((item) => item.kind === 'device');
-    expect(device?.name).toBe('Rentgen apparati');
-    // The whole catalog travels with the first bootstrap payload, exactly like
+    expect(list.map((part) => part.name).sort()).toEqual(['220V kabel', 'EKG kabeli']);
+    // The two spellings are one batch entry, so this first insert counts once.
+    expect(list.find((part) => part.name === 'EKG kabeli')?.usageCount).toBe(1);
+
+    // The list travels with the first bootstrap payload, exactly like
     // organizations, so the intake never asks for it per keystroke.
     const payload = await bootstrap(repo, adminA);
-    expect(payload.catalog.map((entry) => entry.name)).toEqual(
-      expect.arrayContaining(['Rentgen apparati', 'EKG kabeli']),
+    expect(payload.spareParts.map((part) => part.name)).toEqual(
+      expect.arrayContaining(['220V kabel', 'EKG kabeli']),
     );
-    expect(list.filter((item) => item.kind === 'part')).toHaveLength(1);
-    // The two spellings are one batch entry, so this first insert counts once.
-    expect(list.filter((item) => item.kind === 'part')[0].usageCount).toBe(1);
 
-    // The catalog is workspace-scoped.
-    expect(await repo.catalog(WORKSPACE_B)).toEqual([]);
+    // A part used again is only touched, never duplicated, and a Cyrillic
+    // retype keeps the spelling that was stored first.
+    await repo.rememberSpareParts(WORKSPACE_A, ['ЭКГ кабели']);
+    const again = await repo.spareParts(WORKSPACE_A);
+    expect(again.filter((part) => part.name === 'EKG kabeli')).toHaveLength(1);
+    expect(again.find((part) => part.name === 'EKG kabeli')?.usageCount).toBe(2);
 
+    // The list is workspace-scoped.
+    expect(await repo.spareParts(WORKSPACE_B)).toEqual([]);
+
+    // Deleting a suggestion never touches a saved order: the device keeps its
+    // own copy of the accessory names.
     const created = await repo.createEquipment(adminA, {
-      ...intake('Rentgen apparati 500'),
-      deviceType: 'Rentgen apparati',
+      ...intake('EKG apparati 500'),
+      accessories: ['EKG kabeli'],
     });
-    expect(created.deviceType).toBe('Rentgen apparati');
-    expect((await repo.listEquipment(WORKSPACE_A, { search: 'rentgen' })).items).toContainEqual(
-      expect.objectContaining({ id: created.id, deviceType: 'Rentgen apparati' }),
-    );
-    const updated = await repo.updateEquipment(adminA, created.id, {
-      version: created.version,
-      deviceType: 'USI apparati',
-    });
-    expect(updated.deviceType).toBe('USI apparati');
-    expect(updated.logs?.[0]?.changes).toMatchObject({
-      after: { deviceType: 'USI apparati' },
-    });
+    expect(created.accessories).toEqual(['EKG kabeli']);
 
-    await repo.deleteCatalogItem(WORKSPACE_A, device!.id);
-    expect((await repo.catalog(WORKSPACE_A)).some((item) => item.id === device!.id)).toBe(false);
-    await expect(repo.deleteCatalogItem(WORKSPACE_A, device!.id)).rejects.toMatchObject({
-      status: 404,
-    });
+    const part = (await repo.spareParts(WORKSPACE_A)).find((item) => item.name === '220V kabel')!;
+    await repo.deleteSparePart(WORKSPACE_A, part.id);
+    expect((await repo.spareParts(WORKSPACE_A)).some((item) => item.id === part.id)).toBe(false);
+    await expect(repo.deleteSparePart(WORKSPACE_A, part.id)).rejects.toMatchObject({ status: 404 });
+    expect((await repo.getEquipment(WORKSPACE_A, created.id))?.accessories).toEqual(['EKG kabeli']);
   });
 
   it('stores and clears the service center logo on the workspace', async () => {

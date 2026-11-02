@@ -18,7 +18,7 @@ import {
   workerSchema,
   settingsSchema,
   organizationSchema,
-  catalogSchema,
+  sparePartsSchema,
 } from '@/lib/validation';
 import type { EquipmentStatus, ExportFilter, Upload, User } from '@/lib/types';
 import { exportDateRange, isIsoDate } from '@/lib/date-range';
@@ -184,20 +184,19 @@ async function dispatch(request: Request, repo: Repository): Promise<Response> {
     await repo.renameOrganization(wid, uuid.parse(org[1]), name);
     return NextResponse.json({ ok: true });
   }
-  if (path === '/api/catalog' && method === 'GET')
-    return NextResponse.json(await repo.catalog(wid));
-  // Device types and spare parts are entered by whoever receives the device,
-  // so any authenticated worker may extend the catalog. Removal is curated by
-  // an administrator.
-  if (path === '/api/catalog' && method === 'POST')
+  if (path === '/api/spare-parts' && method === 'GET')
+    return NextResponse.json(await repo.spareParts(wid));
+  // Parts are typed by whoever receives the device, so any authenticated
+  // worker may extend the list. Removing one is curated by an administrator.
+  if (path === '/api/spare-parts' && method === 'POST')
     return NextResponse.json(
-      await repo.rememberCatalogItems(wid, catalogSchema.parse(await readJson(request)).items),
+      await repo.rememberSpareParts(wid, sparePartsSchema.parse(await readJson(request)).names),
       { status: 201 },
     );
-  const catalogItem = path.match(/^\/api\/catalog\/([^/]+)$/);
-  if (catalogItem && method === 'DELETE') {
+  const sparePart = path.match(/^\/api\/spare-parts\/([^/]+)$/);
+  if (sparePart && method === 'DELETE') {
     admin(user);
-    await repo.deleteCatalogItem(wid, uuid.parse(catalogItem[1]));
+    await repo.deleteSparePart(wid, uuid.parse(sparePart[1]));
     return NextResponse.json({ ok: true });
   }
   if (path === '/api/suggestions/phones' && method === 'GET')
