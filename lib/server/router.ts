@@ -80,7 +80,15 @@ async function dispatch(request: Request, repo: Repository): Promise<Response> {
     const item = await repo.publicEquipment(token);
     assert(item, 404, 'Qurilma topilmadi');
     const { id: _id, workspaceId: _wid, ...safe } = item;
-    return NextResponse.json(safe);
+    return NextResponse.json(safe, {
+      headers: {
+        // Public token identifies exactly one public status view. A short
+        // edge cache reduces repeat scans while keeping status freshness bounded.
+        'Cache-Control': 'public, max-age=0, s-maxage=15, stale-while-revalidate=30',
+        'CDN-Cache-Control': 'public, max-age=15, stale-while-revalidate=30',
+        'X-Content-Type-Options': 'nosniff',
+      },
+    });
   }
   // API authentication never uses the demo page auto-login fallback.
   const user = await authenticatedUser(request, repo, true);
@@ -122,7 +130,7 @@ async function dispatch(request: Request, repo: Repository): Promise<Response> {
         .number()
         .int()
         .min(1)
-        .max(100)
+        .max(32)
         .parse(url.searchParams.get('limit') ?? 8);
     const search = z
       .string()

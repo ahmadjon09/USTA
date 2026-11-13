@@ -374,6 +374,20 @@ export function SettingsView({
                     <option value="medium">{t('mediumWeight')}</option>
                   </select>
                 </Field>
+                <Field label="Sahifadagi qurilmalar soni">
+                  <select
+                    value={preferences.pageSize}
+                    onChange={(event) =>
+                      updatePreferences({ pageSize: Number(event.target.value) as 8 | 16 | 32 })
+                    }
+                  >
+                    {[8, 16, 32].map((count) => (
+                      <option key={count} value={count}>
+                        {count} ta
+                      </option>
+                    ))}
+                  </select>
+                </Field>
                 <Field label={t('density')}>
                   <select
                     value={preferences.density}
@@ -446,7 +460,7 @@ export function SettingsView({
                   <span className="preview-device-icon">
                     <Smartphone size={21} strokeWidth={1.5} />
                   </span>
-                  <span className="preview-equipment-name">iPhone 13 Pro</span>
+                  <span className="preview-equipment-name">Mindray DP-10 ultratovush apparati</span>
                 </div>
                 <dl>
                   <div>

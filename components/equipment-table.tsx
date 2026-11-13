@@ -19,7 +19,7 @@ import {
 import type { Equipment, EquipmentPage, Summary, Workspace } from '@/lib/types';
 import { errorMessage } from '@/lib/client/api';
 import { printBrowserLabelSheet } from '@/lib/client/print';
-import { useI18n, useImageViewer, useToast } from './providers';
+import { useI18n, useImageViewer, useToast, usePreferences } from './providers';
 import { Button, DeviceArtwork, EmptyState, StatusBadge } from './ui/primitives';
 import { formatPhone } from '@/lib/utils';
 const setQuery = updateQuery;
@@ -44,6 +44,7 @@ export function EquipmentTable({
 }) {
   const { t, date, time } = useI18n();
   const toast = useToast();
+  const { preferences } = usePreferences();
   const viewImage = useImageViewer();
   const params = useLocationParams();
   const q = params.get('q') ?? '',
@@ -63,7 +64,11 @@ export function EquipmentTable({
     const timeout = setTimeout(() => setQuery({ q: search || null, page: null }), 280);
     return () => clearTimeout(timeout);
   }, [search, q]);
-  const query = new URLSearchParams({ page: String(page), limit: '8', sort });
+  const query = new URLSearchParams({
+    page: String(page),
+    limit: String(preferences.pageSize),
+    sort,
+  });
   if (q) query.set('search', q);
   if (status) query.set('status', status);
   if (created) query.set('created', created);

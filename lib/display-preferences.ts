@@ -20,6 +20,8 @@ export interface DisplayPreferences {
   relativeTime: boolean;
   /** 'auto' follows the device; 'reduced' disables cosmetic motion. */
   motion: 'auto' | 'reduced';
+  /** Locally persisted list pagination; bounded again by the API. */
+  pageSize: 8 | 16 | 32;
 }
 export const DEFAULT_PREFERENCES: DisplayPreferences = {
   locale: 'latn',
@@ -32,6 +34,7 @@ export const DEFAULT_PREFERENCES: DisplayPreferences = {
   density: 'comfortable',
   relativeTime: true,
   motion: 'auto',
+  pageSize: 8,
 };
 export const PREFERENCES_KEY = 'xolt.preferences.v1';
 
@@ -62,6 +65,9 @@ export function normalizePreferences(
     relativeTime:
       typeof input.relativeTime === 'boolean' ? input.relativeTime : fallback.relativeTime,
     motion: pick('motion', ['auto', 'reduced'], fallback.motion),
+    pageSize: ([8, 16, 32] as unknown[]).includes(input.pageSize)
+      ? (input.pageSize as 8 | 16 | 32)
+      : fallback.pageSize,
   };
 }
 

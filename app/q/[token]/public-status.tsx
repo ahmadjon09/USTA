@@ -41,7 +41,7 @@ export default function PublicStatus({
         api<PublicEquipment>('/api/public/' + token, { signal: controller.signal })
           .then(setEquipment)
           .catch(() => {});
-    }, 30000);
+    }, 60000);
     return () => {
       clearInterval(timer);
       controller.abort();
