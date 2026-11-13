@@ -88,6 +88,15 @@ export const settingsSchema = z
     city: text(80).min(2),
     requireHandoverPhoto: z.boolean(),
     logoId: z.string().uuid().nullable().optional(),
+    qrSettings: z
+      .object({
+        showPhoto: z.boolean(),
+        showTimeline: z.boolean(),
+        showAcceptedBy: z.boolean(),
+        theme: z.enum(['clinical', 'minimal']),
+      })
+      .strict()
+      .optional(),
   })
   .strict();
 export const organizationSchema = z.object({ name: text(160).min(2) }).strict();

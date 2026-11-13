@@ -41,7 +41,7 @@ export default function PublicStatus({
         api<PublicEquipment>('/api/public/' + token, { signal: controller.signal })
           .then(setEquipment)
           .catch(() => {});
-    }, 30000);
+    }, 60000);
     return () => {
       clearInterval(timer);
       controller.abort();
@@ -64,7 +64,7 @@ export default function PublicStatus({
     },
   ];
   return (
-    <div className="public-layout">
+    <div className={`public-layout theme-${equipment.qrSettings.theme}`}>
       <header className="public-top">
         <a href="/" aria-label="Ustaxona">
           <Brand />
@@ -85,7 +85,7 @@ export default function PublicStatus({
           <p>{t('publicSubtitle')}</p>
         </div>
         <div className="public-device">
-          {equipment.photoUrl && !photoBroken ? (
+          {equipment.qrSettings.showPhoto && equipment.photoUrl && !photoBroken ? (
             // The device photo is served through the token, never the upload id,
             // so a customer link can only ever show its own device. Tapping it
             // opens the same full-size viewer the staff app uses.
@@ -130,18 +130,20 @@ export default function PublicStatus({
             )}
           </p>
         </section>
-        <ol className="public-timeline">
-          {steps.map(({ key, date, done, Icon }) => (
-            <li key={key} className={done ? 'completed' : ''}>
-              <span className="timeline-check">
-                {done ? <Icon size={11} /> : <Clock3 size={10} />}
-              </span>
-              <strong>{t(key)}</strong>
-              <small>{date ? displayDate(date, true) : t('pending')}</small>
-            </li>
-          ))}
-        </ol>
-        {equipment.acceptedBy && (
+        {equipment.qrSettings.showTimeline && (
+          <ol className="public-timeline">
+            {steps.map(({ key, date, done, Icon }) => (
+              <li key={key} className={done ? 'completed' : ''}>
+                <span className="timeline-check">
+                  {done ? <Icon size={11} /> : <Clock3 size={10} />}
+                </span>
+                <strong>{t(key)}</strong>
+                <small>{date ? displayDate(date, true) : t('pending')}</small>
+              </li>
+            ))}
+          </ol>
+        )}
+        {equipment.qrSettings.showAcceptedBy && equipment.acceptedBy && (
           <section className="public-accepted">
             <span className="public-accepted-label">
               <UserRoundCheck size={12} />

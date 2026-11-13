@@ -102,18 +102,18 @@ async function seed(): Promise<DemoData> {
     'AKFA Group',
   ].map((name) => ({ id: crypto.randomUUID(), name, equipmentCount: 0 }));
   const devices = [
-    'iPhone 13 Pro',
-    'HP LaserJet Pro M404',
-    'MacBook Air M1',
-    'Samsung Galaxy A54',
-    'Epson EcoTank L3150',
-    'Lenovo IdeaPad 3',
-    'Artel 32AH90G',
-    'Xiaomi Redmi Note 12',
-    'Canon imageRUNNER 2206',
-    'Asus VivoBook 15',
-    'Bosch Serie 4',
-    'Dell UltraSharp 24',
+    'Mindray DP-10 ultratovush apparati',
+    'Siemens Multix rentgen apparati',
+    'Cardioline ECG200S EKG apparati',
+    'Mindray BC-30S gematologik analizator',
+    'Roche cobas c 111 biokimyo analizatori',
+    'Philips IntelliVue bemor monitori',
+    'Dräger Savina 300 sun’iy nafas oldirish apparati',
+    'Fresenius 4008S gemodializ apparati',
+    'Sysmex XN-330 laboratoriya analizatori',
+    'GE MAC 2000 EKG apparati',
+    'Canon RadPRO rentgen tizimi',
+    'Mindray BeneHeart defibrillyator',
   ];
   const owners = [
     'Akmal Karimov',
@@ -256,6 +256,7 @@ async function seed(): Promise<DemoData> {
       requireHandoverPhoto: false,
       logoId: null,
       logoUrl: null,
+      qrSettings: { showPhoto: true, showTimeline: true, showAcceptedBy: true, theme: 'clinical' },
       dataVersion: 1,
     },
     users,
@@ -347,11 +348,18 @@ class DemoRepository implements Repository {
   }
   async updateWorkspace(
     id: string,
-    input: { name: string; city: string; requireHandoverPhoto: boolean; logoId?: string | null },
+    input: {
+      name: string;
+      city: string;
+      requireHandoverPhoto: boolean;
+      logoId?: string | null;
+      qrSettings?: import('@/lib/types').QrPageSettings;
+    },
   ) {
     this.inWorkspace(id);
-    const { logoId, ...fields } = input;
+    const { logoId, qrSettings, ...fields } = input;
     Object.assign(this.data.workspace, fields);
+    if (qrSettings) this.data.workspace.qrSettings = qrSettings;
     if (logoId !== undefined) {
       const image = this.upload(logoId, id, 'avatar');
       this.data.workspace.logoId = logoId ?? null;
@@ -464,6 +472,12 @@ class DemoRepository implements Repository {
     const safe = publicRecord(e, this.data.workspace.name);
     return {
       ...safe,
+      qrSettings: this.data.workspace.qrSettings ?? {
+        showPhoto: true,
+        showTimeline: true,
+        showAcceptedBy: true,
+        theme: 'clinical',
+      },
       photoUrl: e.photoId ? `/api/public/${token}/photo` : null,
       acceptedBy: safe.acceptedBy
         ? {

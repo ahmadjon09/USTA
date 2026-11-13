@@ -3309,6 +3309,18 @@ textarea::placeholder {
   line-height: 1.8;
   margin-top: 13px;
 }
+.public-layout.theme-minimal {
+  --public-accent: #2563eb;
+}
+.public-layout.theme-clinical {
+  --public-accent: #16846b;
+}
+.public-layout.theme-minimal .public-card {
+  border-radius: 10px;
+}
+.public-layout.theme-minimal .public-top .brand-mark {
+  background: #2563eb;
+}
 .public-layout {
   min-height: 100dvh;
   background: #f7f9f2;

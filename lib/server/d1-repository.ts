@@ -19,6 +19,7 @@ import type {
   UserCredential,
   Workspace,
 } from '@/lib/types';
+import { DEFAULT_QR_PAGE_SETTINGS } from '@/lib/types';
 import { assert } from './errors';
 import { fallbackOwnerName, fallbackSerialNumber, inferKind } from '@/lib/utils';
 import { randomId, shortId } from './ids';
@@ -131,6 +132,14 @@ function workspace(row: Row): Workspace {
     requireHandoverPhoto: !!row.requireHandoverPhoto,
     logoId: (row.logoId as string | null) ?? null,
     logoUrl: (row.logoUrl as string | null) ?? null,
+    qrSettings: (() => {
+      try {
+        const parsed = JSON.parse(String(row.qrSettings ?? '{}'));
+        return { ...DEFAULT_QR_PAGE_SETTINGS, ...parsed };
+      } catch {
+        return { ...DEFAULT_QR_PAGE_SETTINGS };
+      }
+    })(),
     dataVersion: Number(row.dataVersion),
   };
 }
@@ -174,7 +183,7 @@ export class D1Repository implements Repository {
   async getWorkspace(id: string) {
     const row = await this.db
       .prepare(
-        `SELECT w.id,w.name,w.city,w.require_handover_photo AS "requireHandoverPhoto",w.logo_id AS "logoId",coalesce(l.path,l.url) AS "logoUrl",w.data_version AS "dataVersion"
+        `SELECT w.id,w.name,w.city,w.require_handover_photo AS "requireHandoverPhoto",w.logo_id AS "logoId",coalesce(l.path,l.url) AS "logoUrl",w.qr_settings AS "qrSettings",w.data_version AS "dataVersion"
          FROM workspaces w LEFT JOIN uploads l ON l.id=w.logo_id AND l.workspace_id=w.id
          WHERE w.id=?`,
       )
@@ -186,22 +195,41 @@ export class D1Repository implements Repository {
 
   async updateWorkspace(
     id: string,
-    input: { name: string; city: string; requireHandoverPhoto: boolean; logoId?: string | null },
+    input: {
+      name: string;
+      city: string;
+      requireHandoverPhoto: boolean;
+      logoId?: string | null;
+      qrSettings?: import('@/lib/types').QrPageSettings;
+    },
   ) {
     await this.validUpload(id, input.logoId, 'avatar');
     if (input.logoId === undefined)
       await this.db
         .prepare(
-          'UPDATE workspaces SET name=?,city=?,require_handover_photo=?,data_version=data_version+1 WHERE id=?',
+          'UPDATE workspaces SET name=?,city=?,require_handover_photo=?,qr_settings=coalesce(?,qr_settings),data_version=data_version+1 WHERE id=?',
         )
-        .bind(input.name, input.city, input.requireHandoverPhoto ? 1 : 0, id)
+        .bind(
+          input.name,
+          input.city,
+          input.requireHandoverPhoto ? 1 : 0,
+          input.qrSettings ? JSON.stringify(input.qrSettings) : null,
+          id,
+        )
         .run();
     else
       await this.db
         .prepare(
-          'UPDATE workspaces SET name=?,city=?,require_handover_photo=?,logo_id=?,data_version=data_version+1 WHERE id=?',
+          'UPDATE workspaces SET name=?,city=?,require_handover_photo=?,logo_id=?,qr_settings=coalesce(?,qr_settings),data_version=data_version+1 WHERE id=?',
         )
-        .bind(input.name, input.city, input.requireHandoverPhoto ? 1 : 0, input.logoId, id)
+        .bind(
+          input.name,
+          input.city,
+          input.requireHandoverPhoto ? 1 : 0,
+          input.logoId,
+          input.qrSettings ? JSON.stringify(input.qrSettings) : null,
+          id,
+        )
         .run();
     return this.getWorkspace(id);
   }
@@ -391,7 +419,7 @@ export class D1Repository implements Repository {
   async publicEquipment(token: string) {
     const row = await this.db
       .prepare(
-        `SELECT e.id,e.workspace_id AS "workspaceId",e.short_id AS "shortId",${orderSql} AS "orderNumber",e.name,e.status,e.breakdown_at AS "breakdownAt",e.created_at AS "createdAt",e.repaired_at AS "repairedAt",e.returned_at AS "returnedAt",w.name AS "workspaceName",e.photo_id AS "photoId",
+        `SELECT e.id,e.workspace_id AS "workspaceId",e.short_id AS "shortId",${orderSql} AS "orderNumber",e.name,e.status,e.breakdown_at AS "breakdownAt",e.created_at AS "createdAt",e.repaired_at AS "repairedAt",e.returned_at AS "returnedAt",w.name AS "workspaceName",w.qr_settings AS "qrSettings",e.photo_id AS "photoId",
          e.created_by_name AS "acceptedByName",u.full_name AS "acceptedByUserName",
          CASE WHEN e.created_by_name IS NULL OR e.created_by_name=u.full_name THEN u.phone ELSE '' END AS "acceptedByPhone",
          CASE WHEN e.created_by_name IS NULL OR e.created_by_name=u.full_name THEN a.id END AS "acceptedByAvatarId"
@@ -415,6 +443,13 @@ export class D1Repository implements Repository {
     return {
       ...(rest as unknown as PublicEquipment & { id: string; workspaceId: string }),
       photoUrl: photoId ? `/api/public/${token}/photo` : null,
+      qrSettings: (() => {
+        try {
+          return { ...DEFAULT_QR_PAGE_SETTINGS, ...JSON.parse(String(row.qrSettings ?? '{}')) };
+        } catch {
+          return { ...DEFAULT_QR_PAGE_SETTINGS };
+        }
+      })(),
       acceptedBy: acceptedName
         ? {
             fullName: acceptedName,

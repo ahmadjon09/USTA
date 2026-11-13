@@ -1,4 +1,4 @@
-import type { DeviceKind, Locale } from './types';
+import { DEFAULT_QR_PAGE_SETTINGS, type DeviceKind, type Locale } from './types';
 import { DEFAULT_PREFERENCES, type DisplayPreferences } from './display-preferences';
 import { translate } from './i18n';
 import { normalizeSearch } from './search-normalize';
@@ -119,6 +119,7 @@ export function publicRecord(
   workspaceName: string,
 ): import('./types').PublicEquipment {
   return {
+    qrSettings: { ...DEFAULT_QR_PAGE_SETTINGS },
     shortId: e.shortId,
     orderNumber: e.orderNumber,
     name: e.name,
