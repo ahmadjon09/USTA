@@ -39,6 +39,18 @@ export interface User {
 export interface UserCredential extends User {
   passwordHash: string;
 }
+export interface QrPageSettings {
+  showPhoto: boolean;
+  showTimeline: boolean;
+  showAcceptedBy: boolean;
+  theme: 'clinical' | 'minimal';
+}
+export const DEFAULT_QR_PAGE_SETTINGS: QrPageSettings = {
+  showPhoto: true,
+  showTimeline: true,
+  showAcceptedBy: true,
+  theme: 'clinical',
+};
 export interface Workspace {
   id: string;
   name: string;
@@ -46,6 +58,7 @@ export interface Workspace {
   requireHandoverPhoto: boolean;
   logoId?: string | null;
   logoUrl?: string | null;
+  qrSettings?: QrPageSettings;
   dataVersion: number;
 }
 export interface Organization {
@@ -109,6 +122,7 @@ export interface Equipment {
   logs?: RepairLog[];
 }
 export interface PublicEquipment {
+  qrSettings: QrPageSettings;
   shortId: string;
   orderNumber: string;
   name: string;

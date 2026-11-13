@@ -25,7 +25,7 @@ import {
   Printer,
   Trash2,
 } from 'lucide-react';
-import type { Bootstrap } from '@/lib/types';
+import type { Bootstrap, QrPageSettings } from '@/lib/types';
 import { api, errorMessage } from '@/lib/client/api';
 import { uploadImage } from '@/lib/client/images';
 import { DATE_FORMATS, PREFERENCES_KEY, type DisplayPreferences } from '@/lib/display-preferences';
@@ -123,6 +123,14 @@ export function SettingsView({
     [requirePhoto, setRequirePhoto] = useState(data.workspace.requireHandoverPhoto),
     [logoId, setLogoId] = useState<string | null>(data.workspace.logoId ?? null),
     [logoUrl, setLogoUrl] = useState<string | null>(data.workspace.logoUrl ?? null),
+    [qrSettings, setQrSettings] = useState<QrPageSettings>(
+      data.workspace.qrSettings ?? {
+        showPhoto: true,
+        showTimeline: true,
+        showAcceptedBy: true,
+        theme: 'clinical',
+      },
+    ),
     [logoUploading, setLogoUploading] = useState(false),
     [busy, setBusy] = useState(false),
     [error, setError] = useState('');
@@ -133,12 +141,21 @@ export function SettingsView({
     setRequirePhoto(data.workspace.requireHandoverPhoto);
     setLogoId(data.workspace.logoId ?? null);
     setLogoUrl(data.workspace.logoUrl ?? null);
+    setQrSettings(
+      data.workspace.qrSettings ?? {
+        showPhoto: true,
+        showTimeline: true,
+        showAcceptedBy: true,
+        theme: 'clinical',
+      },
+    );
   }, [
     data.workspace.name,
     data.workspace.city,
     data.workspace.requireHandoverPhoto,
     data.workspace.logoId,
     data.workspace.logoUrl,
+    data.workspace.qrSettings,
   ]);
   const [orientation, setOrientation] = useState<LabelOrientation>('horizontal'),
     [calibrating, setCalibrating] = useState(false);
@@ -150,7 +167,13 @@ export function SettingsView({
     try {
       await api('/api/settings', {
         method: 'PATCH',
-        body: JSON.stringify({ name, city, requireHandoverPhoto: requirePhoto, logoId }),
+        body: JSON.stringify({
+          name,
+          city,
+          requireHandoverPhoto: requirePhoto,
+          logoId,
+          qrSettings,
+        }),
       });
       toast(t('updated'));
       onSaved();
@@ -594,6 +617,58 @@ export function SettingsView({
                       }
                     }}
                   />
+                </div>
+                <div className="preferences-section qr-admin-settings">
+                  <h3>QR holat sahifasi</h3>
+                  <p className="settings-panel-description">
+                    Mijoz QR kodni skanerlaganda ko‘radigan ma’lumotlarni tanlang.
+                  </p>
+                  <Toggle
+                    checked={qrSettings.showPhoto}
+                    onChange={() =>
+                      setQrSettings({ ...qrSettings, showPhoto: !qrSettings.showPhoto })
+                    }
+                    title="Qurilma rasmini ko‘rsatish"
+                  />
+                  <Toggle
+                    checked={qrSettings.showTimeline}
+                    onChange={() =>
+                      setQrSettings({ ...qrSettings, showTimeline: !qrSettings.showTimeline })
+                    }
+                    title="Ta’mirlash bosqichlarini ko‘rsatish"
+                  />
+                  <Toggle
+                    checked={qrSettings.showAcceptedBy}
+                    onChange={() =>
+                      setQrSettings({ ...qrSettings, showAcceptedBy: !qrSettings.showAcceptedBy })
+                    }
+                    title="Qabul qilgan xodimni ko‘rsatish"
+                  />
+                  <Field label="Sahifa dizayni">
+                    <select
+                      value={qrSettings.theme}
+                      onChange={(event) =>
+                        setQrSettings({
+                          ...qrSettings,
+                          theme: event.target.value as QrPageSettings['theme'],
+                        })
+                      }
+                    >
+                      <option value="clinical">Klinik yashil</option>
+                      <option value="minimal">Minimal ko‘k</option>
+                    </select>
+                  </Field>
+                  <div
+                    className={`public-card qr-settings-preview theme-${qrSettings.theme}`}
+                    aria-live="polite"
+                  >
+                    <strong>{name || data.workspace.name}</strong>
+                    <h4>Mindray DP-10 ultratovush apparati</h4>
+                    <span>Ta’mirlanmoqda</span>
+                    {qrSettings.showPhoto && <p>Qurilma rasmi namunasi</p>}
+                    {qrSettings.showTimeline && <p>Qabul qilindi → Ta’mirlanmoqda → Tayyor</p>}
+                    {qrSettings.showAcceptedBy && <small>Qabul qilgan: Mutaxassis</small>}
+                  </div>
                 </div>
                 <Toggle
                   checked={requirePhoto}

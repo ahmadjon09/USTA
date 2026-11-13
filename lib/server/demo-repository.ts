@@ -256,6 +256,7 @@ async function seed(): Promise<DemoData> {
       requireHandoverPhoto: false,
       logoId: null,
       logoUrl: null,
+      qrSettings: { showPhoto: true, showTimeline: true, showAcceptedBy: true, theme: 'clinical' },
       dataVersion: 1,
     },
     users,
@@ -347,11 +348,18 @@ class DemoRepository implements Repository {
   }
   async updateWorkspace(
     id: string,
-    input: { name: string; city: string; requireHandoverPhoto: boolean; logoId?: string | null },
+    input: {
+      name: string;
+      city: string;
+      requireHandoverPhoto: boolean;
+      logoId?: string | null;
+      qrSettings?: import('@/lib/types').QrPageSettings;
+    },
   ) {
     this.inWorkspace(id);
-    const { logoId, ...fields } = input;
+    const { logoId, qrSettings, ...fields } = input;
     Object.assign(this.data.workspace, fields);
+    if (qrSettings) this.data.workspace.qrSettings = qrSettings;
     if (logoId !== undefined) {
       const image = this.upload(logoId, id, 'avatar');
       this.data.workspace.logoId = logoId ?? null;
@@ -464,6 +472,12 @@ class DemoRepository implements Repository {
     const safe = publicRecord(e, this.data.workspace.name);
     return {
       ...safe,
+      qrSettings: this.data.workspace.qrSettings ?? {
+        showPhoto: true,
+        showTimeline: true,
+        showAcceptedBy: true,
+        theme: 'clinical',
+      },
       photoUrl: e.photoId ? `/api/public/${token}/photo` : null,
       acceptedBy: safe.acceptedBy
         ? {

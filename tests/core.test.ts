@@ -160,6 +160,7 @@ describe('public QR privacy', () => {
         // The customer page addresses its photo through the public token; the
         // property is null when the device has no picture.
         'photoUrl',
+        'qrSettings',
         // The customer sees who accepted the device (name, avatar, phone).
         'acceptedBy',
       ].sort(),

@@ -22,7 +22,13 @@ export interface Repository {
   getWorkspace(id: string): Promise<Workspace>;
   updateWorkspace(
     id: string,
-    input: { name: string; city: string; requireHandoverPhoto: boolean; logoId?: string | null },
+    input: {
+      name: string;
+      city: string;
+      requireHandoverPhoto: boolean;
+      logoId?: string | null;
+      qrSettings?: import('@/lib/types').QrPageSettings;
+    },
   ): Promise<Workspace>;
   userByPhone(phone: string): Promise<UserCredential | null>;
   getUser(id: string): Promise<User | null>;
