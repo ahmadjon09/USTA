@@ -21,7 +21,7 @@ import type {
 } from '@/lib/types';
 import { DEFAULT_QR_PAGE_SETTINGS } from '@/lib/types';
 import { assert } from './errors';
-import { fallbackOwnerName, fallbackSerialNumber, inferKind } from '@/lib/utils';
+import { fallbackOwnerName, fallbackSerialNumber, inferKind, repairStageDates } from '@/lib/utils';
 import { randomId, shortId } from './ids';
 import { ACTIVITY_WINDOW_MS, creationDateRange } from '@/lib/date-range';
 import { normalizeAccessoryList } from '@/lib/accessories';
@@ -50,7 +50,7 @@ const orderSql = `CASE WHEN e.order_no < ${ORDER_LENGTH} THEN printf('%06d', e.o
 const equipmentSelect = `SELECT e.id,e.short_id AS "shortId",e.public_token AS "publicToken",${orderSql} AS "orderNumber",
  e.name,e.serial_number AS "serialNumber",e.owner_name AS "ownerName",e.phone,e.organization_id AS "organizationId",coalesce(o.name,'') AS "organizationName",
  e.issue,e.status,e.kind,e.photo_id AS "photoId",coalesce(p.path,p.url) AS "photoUrl",e.receipt_id AS "receiptId",coalesce(r.path,r.url) AS "receiptUrl",
- e.breakdown_at AS "breakdownAt",e.created_at AS "createdAt",e.updated_at AS "updatedAt",e.repaired_at AS "repairedAt",e.returned_at AS "returnedAt",e.version,
+ e.breakdown_at AS "breakdownAt",e.created_at AS "createdAt",e.updated_at AS "updatedAt",e.repaired_at AS "repairedAt",e.unrepaired_at AS "unrepairedAt",e.returned_at AS "returnedAt",e.version,
  coalesce(e.repair_note,'') AS "repairNote",coalesce(e.accessories,'[]') AS accessories,e.created_by AS "createdById",coalesce(e.created_by_name,u.full_name) AS "createdByName",
  CASE WHEN e.created_by_name IS NULL OR e.created_by_name=u.full_name THEN u.phone ELSE '' END AS "createdByPhone",
  CASE WHEN e.created_by_name IS NULL OR e.created_by_name=u.full_name THEN coalesce(a.path,a.url) END AS "createdByAvatarUrl"
@@ -419,7 +419,7 @@ export class D1Repository implements Repository {
   async publicEquipment(token: string) {
     const row = await this.db
       .prepare(
-        `SELECT e.id,e.workspace_id AS "workspaceId",e.short_id AS "shortId",${orderSql} AS "orderNumber",e.name,e.status,e.breakdown_at AS "breakdownAt",e.created_at AS "createdAt",e.repaired_at AS "repairedAt",e.returned_at AS "returnedAt",w.name AS "workspaceName",w.qr_settings AS "qrSettings",e.photo_id AS "photoId",
+        `SELECT e.id,e.workspace_id AS "workspaceId",e.short_id AS "shortId",${orderSql} AS "orderNumber",e.name,e.status,e.breakdown_at AS "breakdownAt",e.created_at AS "createdAt",e.repaired_at AS "repairedAt",e.unrepaired_at AS "unrepairedAt",e.returned_at AS "returnedAt",w.name AS "workspaceName",w.qr_settings AS "qrSettings",e.photo_id AS "photoId",
          e.created_by_name AS "acceptedByName",u.full_name AS "acceptedByUserName",
          CASE WHEN e.created_by_name IS NULL OR e.created_by_name=u.full_name THEN u.phone ELSE '' END AS "acceptedByPhone",
          CASE WHEN e.created_by_name IS NULL OR e.created_by_name=u.full_name THEN a.id END AS "acceptedByAvatarId"
@@ -647,8 +647,10 @@ export class D1Repository implements Repository {
       'Topshirish rasmi majburiy',
     );
     const now = iso();
-    const repairedAt = status === 'repairing' ? null : (current.repairedAt ?? now),
-      returnedAt = status === 'returned' ? (current.returnedAt ?? now) : null;
+    // repaired_at / unrepaired_at / returned_at follow the status; the shared
+    // helper keeps this identical to the demo repository and to the CHECK
+    // constraint the database enforces.
+    const { repairedAt, unrepairedAt, returnedAt } = repairStageDates(status, current, now);
     const name = input.name ?? current.name,
       serialNumber = fallbackSerialNumber(input.serialNumber ?? current.serialNumber),
       ownerName = fallbackOwnerName(input.ownerName ?? current.ownerName),
@@ -697,7 +699,7 @@ export class D1Repository implements Repository {
     const changes = JSON.stringify({ before, after });
 
     const update = this.db.prepare(
-      `UPDATE equipment SET name=?,serial_number=?,owner_name=?,phone=?,organization_id=?,issue=?,photo_id=?,receipt_id=?,status=?,breakdown_at=?,repaired_at=?,returned_at=?,kind=?,repair_note=?,search_text=?,accessories=?,version=version+1,updated_at=?
+      `UPDATE equipment SET name=?,serial_number=?,owner_name=?,phone=?,organization_id=?,issue=?,photo_id=?,receipt_id=?,status=?,breakdown_at=?,repaired_at=?,unrepaired_at=?,returned_at=?,kind=?,repair_note=?,search_text=?,accessories=?,version=version+1,updated_at=?
        WHERE workspace_id=? AND id=? AND version=? AND deleted_at IS NULL RETURNING id`,
     );
     // The audit row is only written when the guarded UPDATE actually applied,
@@ -720,6 +722,7 @@ export class D1Repository implements Repository {
         status,
         breakdownAt,
         repairedAt,
+        unrepairedAt,
         returnedAt,
         kind,
         repairNote,
@@ -946,6 +949,7 @@ export class D1Repository implements Repository {
         `SELECT COUNT(*) AS total,
           SUM(CASE WHEN status='repairing' THEN 1 ELSE 0 END) AS repairing,
           SUM(CASE WHEN status='ready' THEN 1 ELSE 0 END) AS ready,
+          SUM(CASE WHEN status='unrepaired' THEN 1 ELSE 0 END) AS unrepaired,
           SUM(CASE WHEN status='returned' THEN 1 ELSE 0 END) AS returned,
           SUM(CASE WHEN created_at>=? THEN 1 ELSE 0 END) AS "thisMonth"
          FROM equipment WHERE workspace_id=? AND deleted_at IS NULL`,
@@ -979,6 +983,7 @@ export class D1Repository implements Repository {
       total: Number(totals?.total ?? 0),
       repairing: Number(totals?.repairing ?? 0),
       ready: Number(totals?.ready ?? 0),
+      unrepaired: Number(totals?.unrepaired ?? 0),
       returned: Number(totals?.returned ?? 0),
       thisMonth: Number(totals?.thisMonth ?? 0),
       daily,

@@ -20,6 +20,7 @@ import {
   organizationSchema,
   sparePartsSchema,
 } from '@/lib/validation';
+import { EQUIPMENT_STATUSES } from '@/lib/types';
 import type { EquipmentStatus, ExportFilter, Upload, User } from '@/lib/types';
 import { exportDateRange, isIsoDate } from '@/lib/date-range';
 import { isPublicApi, normalizePath } from '@/lib/security-policy';
@@ -137,7 +138,7 @@ async function dispatch(request: Request, repo: Repository): Promise<Response> {
       .max(160)
       .parse(url.searchParams.get('search') ?? '');
     const status = url.searchParams.get('status');
-    if (status) z.enum(['repairing', 'ready', 'returned']).parse(status);
+    if (status) z.enum(EQUIPMENT_STATUSES).parse(status);
     const sort = z.enum(['newest', 'oldest']).parse(url.searchParams.get('sort') ?? 'newest');
     const created = z
       .enum(['today', 'yesterday', 'thisMonth'])
@@ -268,7 +269,7 @@ async function dispatch(request: Request, repo: Repository): Promise<Response> {
     // Excel filters: status plus an intake-date window. `range=all` keeps the
     // previous "everything up to this snapshot" behaviour for old clients.
     const status = z
-      .enum(['all', 'repairing', 'ready', 'returned'])
+      .enum(['all', ...EQUIPMENT_STATUSES])
       .parse(url.searchParams.get('status') ?? 'all');
     const range = z
       .enum(['all', 'month', 'year', 'custom'])

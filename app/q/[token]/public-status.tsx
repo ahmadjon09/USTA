@@ -10,6 +10,7 @@ import {
   Wrench,
   Clock3,
   CheckCircle2,
+  Ban,
   PackageCheck,
   CalendarDays,
   Maximize2,
@@ -47,20 +48,25 @@ export default function PublicStatus({
       controller.abort();
     };
   }, [token]);
+  // A device the workshop could not repair still finishes this step: the customer
+  // sees "Tuzatilmadi" with the date of that decision instead of a false "fixed".
+  const unfixable = !!equipment.unrepairedAt || equipment.status === 'unrepaired';
   const steps = [
-    { key: 'breakdownDate', date: equipment.breakdownAt, done: true, Icon: Wrench },
-    { key: 'received', date: equipment.createdAt, done: true, Icon: Check },
+    { key: 'breakdownDate', date: equipment.breakdownAt, done: true, Icon: Wrench, tone: '' },
+    { key: 'received', date: equipment.createdAt, done: true, Icon: Check, tone: '' },
     {
-      key: 'repairedCheck',
-      date: equipment.repairedAt,
+      key: unfixable ? 'unrepairedCheck' : 'repairedCheck',
+      date: equipment.repairedAt ?? equipment.unrepairedAt,
       done: equipment.status !== 'repairing',
-      Icon: Check,
+      Icon: unfixable ? Ban : Check,
+      tone: unfixable ? 'is-unrepaired' : '',
     },
     {
       key: 'returnedCheck',
       date: equipment.returnedAt,
       done: equipment.status === 'returned',
       Icon: Check,
+      tone: '',
     },
   ];
   return (
@@ -126,14 +132,16 @@ export default function PublicStatus({
                 ? 'publicRepairing'
                 : equipment.status === 'ready'
                   ? 'publicReady'
-                  : 'publicReturned',
+                  : equipment.status === 'unrepaired'
+                    ? 'publicUnrepaired'
+                    : 'publicReturned',
             )}
           </p>
         </section>
         {equipment.qrSettings.showTimeline && (
           <ol className="public-timeline">
-            {steps.map(({ key, date, done, Icon }) => (
-              <li key={key} className={done ? 'completed' : ''}>
+            {steps.map(({ key, date, done, Icon, tone }) => (
+              <li key={key} className={`${done ? 'completed' : ''} ${tone}`.trim()}>
                 <span className="timeline-check">
                   {done ? <Icon size={11} /> : <Clock3 size={10} />}
                 </span>

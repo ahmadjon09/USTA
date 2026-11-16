@@ -34,6 +34,7 @@ export function ExportForm({ onCancel, onDone }: { onCancel: () => void; onDone:
     { key: 'all', label: 'all' },
     { key: 'repairing', label: 'repairing' },
     { key: 'ready', label: 'ready' },
+    { key: 'unrepaired', label: 'unrepaired' },
     { key: 'returned', label: 'returned' },
   ];
   const periodOptions: { key: ExportPeriod; label: string }[] = [

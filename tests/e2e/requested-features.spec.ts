@@ -296,3 +296,80 @@ test('old printer settings links no longer show Bluetooth while other settings r
   await page.getByRole('tab', { name: 'Xavfsizlik', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Parolni o‘zgartirish' })).toBeVisible();
 });
+
+test('closes a device as "Tuzatilmadi", filters it, shows it to the customer and hands it over', async ({
+  page,
+  request,
+}) => {
+  const created = await request.post('/api/equipment', {
+    headers: origin,
+    data: {
+      name: 'QA unrepaired',
+      serialNumber: 'QA-UNREPAIRED-1',
+      ownerName: 'QA Unrepaired Owner',
+      phone: '+998901110066',
+      organizationName: '',
+      issue: 'Plata kuygan',
+      photoId: null,
+    },
+  });
+  expect(created.status()).toBe(201);
+  const { id } = await created.json();
+
+  // The update drawer offers the second outcome of the repair stage next to
+  // "Tuzatildi", with a reason field instead of the repair note.
+  await page.goto(`/?modal=equipment&id=${id}`);
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('checkbox', { name: /Tuzatilmadi/ }).check();
+  await dialog
+    .getByPlaceholder('Masalan: plata kuygan, ehtiyot qism topilmadi…')
+    .fill('Ehtiyot qism topilmadi');
+  await dialog.getByRole('button', { name: 'Holatni saqlash' }).click();
+  await expect(dialog.locator('.status-badge').first()).toHaveText('Tuzatilmadi');
+  await expect(dialog.getByRole('checkbox', { name: /Tuzatildi/ })).not.toBeChecked();
+
+  let device = await (await request.get('/api/equipment/' + id)).json();
+  expect(device.status).toBe('unrepaired');
+  expect(device.unrepairedAt).toBeTruthy();
+  // Never a repaired date: the device was not fixed.
+  expect(device.repairedAt).toBeNull();
+  expect(device.repairNote).toBe('Ehtiyot qism topilmadi');
+
+  // The customer page shows the same outcome through the public projection.
+  const pub = await (await request.get('/api/public/' + device.publicToken)).json();
+  expect(pub.status).toBe('unrepaired');
+  expect(pub.unrepairedAt).toBe(device.unrepairedAt);
+  expect(pub.repairedAt).toBeNull();
+
+  // It has its own filter tab and its own count in the summary.
+  await page.goto('/?view=equipment');
+  const summary = await (await request.get('/api/bootstrap')).json();
+  expect(summary.summary.unrepaired).toBeGreaterThan(0);
+  await page
+    .locator('.status-tabs')
+    .getByRole('button', { name: /Tuzatilmadi/ })
+    .click();
+  await expect(page.getByText('QA unrepaired').first()).toBeVisible();
+  await expect(page.getByText('QA date filter')).toHaveCount(0);
+
+  // Handing the device over closes the order but keeps the negative outcome.
+  await page.goto(`/?modal=equipment&id=${id}`);
+  await dialog.getByRole('checkbox', { name: /Egasiga topshirildi/ }).check();
+  await expect(dialog.getByRole('checkbox', { name: /Tuzatilmadi/ })).toBeChecked();
+  await dialog.getByRole('button', { name: 'Holatni saqlash' }).click();
+  await expect(dialog.locator('.status-badge').first()).toHaveText('Topshirilgan');
+  device = await (await request.get('/api/equipment/' + id)).json();
+  expect(device.status).toBe('returned');
+  expect(device.unrepairedAt).toBeTruthy();
+  expect(device.repairedAt).toBeNull();
+  expect(device.returnedAt).toBeTruthy();
+
+  // The history tab keeps the milestone after the audit log window has passed.
+  await dialog.getByRole('button', { name: /Ta’mirlash tarixi/ }).click();
+  await expect(dialog.locator('[data-testid="equipment-history"]')).toContainText(
+    'Ta’mirlash yakunlandi: tuzatilmadi',
+  );
+  await expect(dialog.locator('.history-callout.is-unrepaired')).toContainText(
+    'Ehtiyot qism topilmadi',
+  );
+});

@@ -15,3 +15,18 @@ export const readSchema = () =>
     .sort()
     .map((file) => readFileSync(path.join(migrationsDir, file), 'utf8'))
     .join('\n');
+
+/** One migration file by name, for a test that applies exactly that step. */
+export const readMigration = (file: string) => readFileSync(path.join(migrationsDir, file), 'utf8');
+
+/**
+ * Every migration strictly before `limit`, in filename order. Lets a test build
+ * a database in the shape an existing deployment has - rows, history and
+ * galleries included - and then apply the new migration on top of real data.
+ */
+export const readSchemaUpTo = (limit: string) =>
+  readdirSync(migrationsDir)
+    .filter((file) => file.endsWith('.sql') && file < limit)
+    .sort()
+    .map((file) => readFileSync(path.join(migrationsDir, file), 'utf8'))
+    .join('\n');

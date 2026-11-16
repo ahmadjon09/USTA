@@ -44,6 +44,7 @@ function makeEquipment(overrides: Partial<Equipment> = {}): Equipment {
     createdAt: '2026-10-21T08:00:00.000Z',
     updatedAt: '2026-10-21T08:00:00.000Z',
     repairedAt: null,
+    unrepairedAt: null,
     returnedAt: null,
     version: 1,
     createdById: '11111111-1111-4111-8111-111111111111',
@@ -201,6 +202,84 @@ describe('equipment history timeline and duration formatting', () => {
     expect(html).toContain('Plata tozalandi.');
   });
 
+  it('shows the "Tuzatilmadi" outcome with its reason, date and waiting handover', () => {
+    const unrepairedRecord = makeEquipment({
+      status: 'unrepaired',
+      unrepairedAt: '2026-10-21T12:30:00.000Z',
+      updatedAt: '2026-10-21T12:30:00.000Z',
+      repairNote: 'Plata kuygan, ehtiyot qism topilmadi.',
+      logs: [
+        {
+          id: 'log-unrepaired',
+          equipmentId: 'eeeeeeee-1111-4111-8111-eeeeeeeeeeee',
+          equipmentName: 'Samsung Galaxy A54',
+          orderNumber: '000033',
+          actorName: 'Javohir Rasulov',
+          actorAvatarUrl: null,
+          action: 'status_changed',
+          fromStatus: 'repairing',
+          toStatus: 'unrepaired',
+          createdAt: '2026-10-21T12:30:00.000Z',
+          changes: { after: { status: 'unrepaired' } },
+        },
+      ],
+    });
+
+    const html = renderDetails(unrepairedRecord, 'history');
+    expect(html).toContain('history-summary-card is-unrepaired');
+    expect(html).toContain('Qurilma ta’mirlanmadi');
+    expect(html).toContain('3/4 bosqich');
+    expect(html).toContain('Ta’mirlash yakunlandi: tuzatilmadi');
+    expect(html).toContain('Javohir Rasulov');
+    expect(html).toContain('Tuzatilmadi deb belgilagan xodim');
+    // The reason is written in the same note field, labelled as a reason.
+    expect(html).toContain('Tuzatilmadi sababi:');
+    expect(html).toContain('Plata kuygan, ehtiyot qism topilmadi.');
+    // Diagnosis time, not repair time, and no false "fixed" milestone.
+    expect(html).toContain('Tekshiruv muddati');
+    expect(html).toContain('4 soat 30 daq.');
+    expect(html).not.toContain('Tuzatilgan sana');
+    expect(html).toContain('Ta’mirlanmagan qurilma egasini kutmoqda');
+
+    const infoHtml = renderDetails(unrepairedRecord, 'information');
+    expect(infoHtml).toContain('Tuzatilmadi sanasi');
+    expect(infoHtml).toContain('21.10.2026, 17:30');
+    expect(infoHtml).toContain('status-unrepaired');
+    // The editor offers the third option with the reason field, and it is the
+    // one that is checked for this record.
+    expect(infoHtml).toContain('Tuzatilmadi');
+    expect(infoHtml).toContain('check-option is-unrepaired checked');
+    expect(infoHtml).toContain('Tuzatilmadi sababi');
+    expect(infoHtml).not.toContain('check-option checked');
+  });
+
+  it('keeps the unrepaired outcome visible after the device is handed back', () => {
+    const handedBack = makeEquipment({
+      status: 'returned',
+      unrepairedAt: '2026-10-21T12:00:00.000Z',
+      returnedAt: '2026-10-22T10:00:00.000Z',
+      repairNote: 'Ta’mirlab bo‘lmadi, egasiga qaytarildi.',
+      logs: [],
+    });
+
+    const html = renderDetails(handedBack, 'history');
+    expect(html).toContain('history-summary-card is-returned');
+    expect(html).toContain('4/4 bosqich');
+    expect(html).toContain('Qurilma ta’mirlanmadi va egasiga qaytarildi.');
+    expect(html).not.toContain('muvaffaqiyatli qaytarildi');
+    // The stage-three milestone keeps the negative outcome and its own date.
+    expect(html).toContain('history-stage is-unrepaired');
+    expect(html).toContain('Ta’mirlash yakunlandi: tuzatilmadi');
+    expect(html).toContain('Tekshiruv muddati');
+    expect(html).not.toContain('Tuzatildi');
+
+    const infoHtml = renderDetails(handedBack, 'information');
+    // Still no repaired date anywhere: the device was never fixed.
+    expect(infoHtml).not.toContain('Tuzatilgan sana');
+    expect(infoHtml).toContain('Tuzatilmadi sanasi');
+    expect(infoHtml).toContain('21.10.2026, 17:00');
+  });
+
   it('renders Cyrillic history labels and shows repaired/returned dates on the information tab', () => {
     const returnedRecord = makeEquipment({
       status: 'returned',
@@ -214,6 +293,18 @@ describe('equipment history timeline and duration formatting', () => {
     expect(cyrlHistory).toContain('Қурилма эгасига топширилди');
     expect(cyrlHistory).toContain('Жараён босқичлари');
     expect(cyrlHistory).toContain('Тузатиш изоҳи');
+
+    const cyrlUnrepaired = renderDetails(
+      makeEquipment({
+        status: 'unrepaired',
+        unrepairedAt: '2026-10-21T12:00:00.000Z',
+        updatedAt: '2026-10-21T12:00:00.000Z',
+      }),
+      'history',
+      'cyrl',
+    );
+    expect(cyrlUnrepaired).toContain('Қурилма таъмирланмади');
+    expect(cyrlUnrepaired).toContain('Тузатилмади');
 
     const infoHtml = renderDetails(returnedRecord, 'information', 'latn');
     expect(infoHtml).toContain('Tuzatilgan sana');

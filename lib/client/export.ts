@@ -66,6 +66,7 @@ export async function exportEquipment(
     ['devicePhoto', 38],
     ['handoverPhoto', 38],
     ['repairedDate', 24],
+    ['unrepairedDate', 24],
     ['returnedDate', 24],
     ['acceptedBy', 27],
     ['publicPage', 50],
@@ -92,7 +93,8 @@ export async function exportEquipment(
     cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
     cell.border = cellBorder;
   });
-  sheet.autoFilter = { from: 'A1', to: 'R1' };
+  // The filter spans every column, so it grows with the column list above.
+  sheet.autoFilter = { from: 'A1', to: `${String.fromCharCode(64 + columns.length)}1` };
   let cursor: string | null = null,
     snapshot: string | undefined,
     count = 0,
@@ -131,6 +133,10 @@ export async function exportEquipment(
         '',
         '',
         e.repairedAt ? new Date(new Date(e.repairedAt).getTime() + 5 * 3600000) : '',
+        // Only one of the two outcome columns carries a date per device: the
+        // other stays empty, so a report never claims a device was both fixed
+        // and unfixable.
+        e.unrepairedAt ? new Date(new Date(e.unrepairedAt).getTime() + 5 * 3600000) : '',
         e.returnedAt ? new Date(new Date(e.returnedAt).getTime() + 5 * 3600000) : '',
         e.createdByName,
         window.location.origin + '/q/' + e.publicToken,
@@ -148,6 +154,7 @@ export async function exportEquipment(
       row.getCell(6).numFmt = '@';
       row.getCell(14).numFmt = excelDateFormat(preferences, true);
       row.getCell(15).numFmt = excelDateFormat(preferences, true);
+      row.getCell(16).numFmt = excelDateFormat(preferences, true);
       row.eachCell({ includeEmpty: true }, (cell) => {
         cell.border = cellBorder;
         if (count % 2 === 0)

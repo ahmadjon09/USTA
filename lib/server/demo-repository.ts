@@ -18,7 +18,13 @@ import type {
   UserCredential,
   Workspace,
 } from '@/lib/types';
-import { fallbackOwnerName, fallbackSerialNumber, inferKind, publicRecord } from '@/lib/utils';
+import {
+  fallbackOwnerName,
+  fallbackSerialNumber,
+  inferKind,
+  publicRecord,
+  repairStageDates,
+} from '@/lib/utils';
 import { hashPassword } from './password';
 import { assert } from './errors';
 import { randomId, shortId } from './ids';
@@ -139,12 +145,12 @@ async function seed(): Promise<DemoData> {
     'repairing',
     'returned',
     'ready',
-    'returned',
+    'unrepaired',
     'returned',
     'repairing',
     'returned',
     'ready',
-    'returned',
+    'unrepaired',
     'returned',
   ];
   const equipment: Equipment[] = Array.from({ length: 36 }, (_, i) => {
@@ -193,7 +199,14 @@ async function seed(): Promise<DemoData> {
       breakdownAt: new Date(d.getTime() - 86400000).toISOString(),
       createdAt,
       updatedAt: changed,
-      repairedAt: status !== 'repairing' ? changed : null,
+      // A returned device keeps the outcome that closed its repair stage: most
+      // were fixed, every third one is a "tuzatilmadi" the owner collected.
+      ...(i % 3 === 1 && status === 'returned'
+        ? { repairedAt: null, unrepairedAt: changed }
+        : {
+            repairedAt: status === 'repairing' || status === 'unrepaired' ? null : changed,
+            unrepairedAt: status === 'unrepaired' ? changed : null,
+          }),
       returnedAt: status === 'returned' ? changed : null,
       version: 1,
       createdById: users[i % 4].id,
@@ -203,9 +216,11 @@ async function seed(): Promise<DemoData> {
       repairNote:
         status === 'repairing'
           ? ''
-          : i % 2 === 0
-            ? 'Ekran moduli almashtirildi, korpus tozalandi.'
-            : 'Batareya yangilandi va quvvat porti tozalandi.',
+          : status === 'unrepaired' || (i % 3 === 1 && status === 'returned')
+            ? 'Plata kuygan, ehtiyot qism topilmadi. Ta’mirlab bo‘lmadi.'
+            : i % 2 === 0
+              ? 'Ekran moduli almashtirildi, korpus tozalandi.'
+              : 'Batareya yangilandi va quvvat porti tozalandi.',
       // Demo devices carry the suggested accessories so the field, the
       // details drawer and the Excel column are visible out of the box.
       accessories: accessorySuggestions(name).slice(0, i % 3 === 0 ? 1 : 2),
@@ -534,6 +549,7 @@ class DemoRepository implements Repository {
       createdAt: now,
       updatedAt: now,
       repairedAt: null,
+      unrepairedAt: null,
       returnedAt: null,
       version: 1,
       createdById: user.id,
@@ -623,13 +639,7 @@ class DemoRepository implements Repository {
     e.receipts = receipts;
     e.updatedAt = now;
     e.version++;
-    if (status === 'repairing') {
-      e.repairedAt = null;
-      e.returnedAt = null;
-    } else {
-      e.repairedAt = e.repairedAt ?? now;
-      e.returnedAt = status === 'returned' ? (e.returnedAt ?? now) : null;
-    }
+    Object.assign(e, repairStageDates(status, e, now));
     const diffEntries = Object.entries(e).filter(
       ([k, v]) =>
         !['version', 'updatedAt', 'logs'].includes(k) &&
@@ -777,6 +787,7 @@ class DemoRepository implements Repository {
       total: items.length,
       repairing: items.filter((e) => e.status === 'repairing').length,
       ready: items.filter((e) => e.status === 'ready').length,
+      unrepaired: items.filter((e) => e.status === 'unrepaired').length,
       returned: items.filter((e) => e.status === 'returned').length,
       thisMonth: items.filter(
         (e) => day(e.createdAt).slice(0, 7) === day(now.toISOString()).slice(0, 7),

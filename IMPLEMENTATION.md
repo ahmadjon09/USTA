@@ -1782,7 +1782,7 @@ async function dispatch(request: Request, repo: Repository): Promise<Response> {
       .max(160)
       .parse(url.searchParams.get('search') ?? '');
     const status = url.searchParams.get('status');
-    if (status) z.enum(['repairing', 'ready', 'returned']).parse(status);
+    if (status) z.enum(EQUIPMENT_STATUSES).parse(status);
     const sort = z.enum(['newest', 'oldest']).parse(url.searchParams.get('sort') ?? 'newest');
     return NextResponse.json(
       await repo.listEquipment(wid, {

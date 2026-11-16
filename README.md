@@ -8,6 +8,57 @@ A working Next.js 16 / React / TypeScript application with an Uzbek Latin/Cyrill
 
 The application, public pages, exports, labels and installable app use the **Ustaxona** name and logo. User-owned service center names and logos remain unchanged. Existing `xolt.uz` production origins, Cloudflare resource names, authentication cookies, local preference keys and demo credentials are retained for compatibility; changing the brand does not rename a domain or cloud resource. PWA core assets are versioned so existing installations pick up the new identity.
 
+## 1.8 update - "Tuzatilmadi": a device the workshop cannot repair
+
+**The repair stage now has two exits.** The update drawer (**Holatni
+yangilash**) offers **"Tuzatilmadi"** next to "Tuzatildi" and "Egasiga
+topshirildi". The technician marks a device as unfixable and writes the reason
+in the same note field, relabelled **"Tuzatilmadi sababi"** ("Plata kuygan,
+ehtiyot qism topilmadi"). The two outcomes are mutually exclusive, and the
+handover checkbox sits on top of either one - a device that could not be
+repaired is still collected by its owner, so the flow is
+`repairing -> unrepaired -> returned`. Unchecking both outcomes reopens the
+device (`repairing`) and clears its stage dates.
+
+**Visible everywhere the status is.** Status badge, the table's filter tab and
+count, the dashboard donut (its own segment, legend row and aria-label),
+notifications ("3 ta qurilma ta'mirlanmadi"), the Excel export (a new
+**Tuzatilmadi sanasi** column plus the status filter), the customer QR page
+("Afsuski, qurilmangizni ta'mirlab bo'lmadi...") and the device history: stage
+three reads **"Ta'mirlash yakunlandi: tuzatilmadi"** with the date, the reason
+and the staff member who decided it. Both scripts are covered, Latin and
+Cyrillic.
+
+**One date column per outcome.** `repaired_at` for a fixed device, the new
+`unrepaired_at` for an unfixable one, `returned_at` for the handover; the
+database enforces that combination with a CHECK constraint, so a report can
+never claim a device was both fixed and unfixable. The date survives the
+24-hour audit purge, and "Tuzatilgan sana" is never shown for a device that was
+not repaired. Both repositories derive the dates from one shared helper
+(`repairStageDates` in `lib/utils.ts`).
+
+**Migration.** SQLite cannot edit a CHECK constraint in place, so
+`db/d1/migrations/0011_unrepaired_status.sql` rebuilds `equipment` and
+`repair_logs` (rename -> create the new shape -> copy every row -> drop the old
+copy -> recreate indexes and triggers); `equipment_images` is rebuilt for the
+same reason, because `ALTER TABLE ... RENAME` moves the child foreign keys to
+the temporary name. Rowids, history payloads, indexes, triggers and foreign
+keys all survive. D1 runs a migration inside one transaction and ignores
+`PRAGMA foreign_keys=OFF`, so the order keeps every foreign key satisfiable at
+every step, with `PRAGMA defer_foreign_keys` as a safety net.
+
+Apply `db/d1/migrations/0011_unrepaired_status.sql` before deploying:
+`npm run d1:migrate`.
+
+Verified in this change: `npm test` (**188 unit/integration tests**, including
+the migration applied to a populated pre-0011 database, the shared stage-date
+rules, the full `unrepaired -> returned -> repairing -> ready` flow against real
+SQLite and the rendered drawer/history in both scripts), `npx tsc --noEmit` and
+`next build` all pass. The Playwright specs were not re-run in this sandbox
+because the browser download is blocked; the new option is covered by
+server-render tests (`tests/equipment-history.test.ts`) and the spec in
+`tests/e2e/requested-features.spec.ts` is ready for a machine with browsers.
+
 ## 1.7 update - own spare parts in the suggestions, mobile-first speed and a native PWA shell
 
 **"Tavsiya etilganlar" now remembers your own parts.** The intake form keeps its

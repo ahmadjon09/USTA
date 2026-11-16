@@ -12,6 +12,7 @@ import {
   ClipboardList,
   LoaderCircle,
   CheckCircle2,
+  Ban,
   Trash2,
   Wrench,
   PackagePlus,
@@ -45,6 +46,17 @@ function repairNoteFromLog(log: RepairLog) {
   }
   return '';
 }
+/**
+ * Which outcome of the repair stage a record carries.
+ *
+ * A handed-over device keeps the outcome it was closed with, so the checkboxes
+ * re-open exactly as the technician left them: fixed devices show "Tuzatildi",
+ * devices that could not be repaired show "Tuzatilmadi".
+ */
+const isFixed = (e: Equipment) =>
+  e.status === 'ready' || (e.status === 'returned' && !e.unrepairedAt);
+const isUnfixable = (e: Equipment) => e.status === 'unrepaired' || !!e.unrepairedAt;
+
 function extractReceipts(e?: Equipment | null): EquipmentImage[] {
   if (!e) return [];
   if (e.receipts?.length) return e.receipts;
@@ -75,7 +87,8 @@ export function EquipmentDetails({
     [tab, setTab] = useState<'information' | 'history'>(initialTab),
     [busy, setBusy] = useState(false),
     [uploading, setUploading] = useState(false),
-    [repaired, setRepaired] = useState(() => (fetched ? fetched.status !== 'repairing' : false)),
+    [repaired, setRepaired] = useState(() => (fetched ? isFixed(fetched) : false)),
+    [unrepaired, setUnrepaired] = useState(() => (fetched ? isUnfixable(fetched) : false)),
     [returned, setReturned] = useState(() => (fetched ? fetched.status === 'returned' : false)),
     [repairNote, setRepairNote] = useState(() => fetched?.repairNote ?? ''),
     [receipts, setReceipts] = useState<EquipmentImage[]>(() => extractReceipts(fetched)),
@@ -87,7 +100,8 @@ export function EquipmentDetails({
   );
   const hydrate = (e: Equipment) => {
     setRecord(e);
-    setRepaired(e.status !== 'repairing');
+    setRepaired(isFixed(e));
+    setUnrepaired(isUnfixable(e));
     setReturned(e.status === 'returned');
     setRepairNote(e.repairNote ?? '');
     setReceipts(extractReceipts(e));
@@ -102,7 +116,15 @@ export function EquipmentDetails({
     hydratedFor.current = stamp;
     hydrate(fetched);
   }, [fetched]);
-  const nextStatus = returned ? 'returned' : repaired ? 'ready' : 'repairing';
+  // "Tuzatildi" and "Tuzatilmadi" are the two exits of the repair stage; the
+  // handover checkbox closes the order on top of either of them.
+  const nextStatus = returned
+    ? 'returned'
+    : unrepaired
+      ? 'unrepaired'
+      : repaired
+        ? 'ready'
+        : 'repairing';
   const receiptIds = receipts.map((receipt) => receipt.id),
     currentReceiptIds = (record?.receipts ?? []).map((receipt) => receipt.id);
   const dirty =
@@ -180,19 +202,23 @@ export function EquipmentDetails({
     : record.receiptId && record.receiptUrl
       ? [{ id: record.receiptId, url: record.receiptUrl }]
       : [];
-  const isRepaired = record.status !== 'repairing';
+  const stageClosed = record.status !== 'repairing';
+  const isUnrepaired = isUnfixable(record);
+  const isRepaired = stageClosed && !isUnrepaired;
   const isReturned = record.status === 'returned';
-  const completedCount = isReturned ? 4 : isRepaired ? 3 : 2;
-  const repairDurationText = isRepaired
-    ? formatDuration(record.createdAt, record.repairedAt, t)
-    : null;
+  const completedCount = isReturned ? 4 : stageClosed ? 3 : 2;
+  /** When the repair stage ended, whichever way it ended. */
+  const closedAt = record.repairedAt ?? record.unrepairedAt;
+  const repairDurationText = stageClosed ? formatDuration(record.createdAt, closedAt, t) : null;
   const totalDurationText = isReturned
     ? formatDuration(record.createdAt, record.returnedAt, t)
     : null;
   const repairedLog = record.logs?.find(
     (log) =>
       log.action === 'status_changed' &&
-      (log.toStatus === 'ready' || (log.toStatus === 'returned' && log.fromStatus === 'repairing')),
+      (log.toStatus === 'ready' ||
+        log.toStatus === 'unrepaired' ||
+        (log.toStatus === 'returned' && log.fromStatus === 'repairing')),
   );
   const returnedLog = record.logs?.find(
     (log) => log.action === 'status_changed' && log.toStatus === 'returned',
@@ -387,6 +413,15 @@ export function EquipmentDetails({
                 <dd>{date(record.repairedAt, true)}</dd>
               </div>
             )}
+            {record.unrepairedAt && (
+              <div>
+                <dt>
+                  <Ban size={12} />
+                  {t('unrepairedDate')}
+                </dt>
+                <dd>{date(record.unrepairedAt, true)}</dd>
+              </div>
+            )}
             {record.returnedAt && (
               <div>
                 <dt>
@@ -412,8 +447,10 @@ export function EquipmentDetails({
             </div>
           )}
           {record.repairNote && (
-            <div className="detail-issue detail-repair-note">
-              <h4>{t('repairNote')}</h4>
+            <div
+              className={`detail-issue detail-repair-note ${isUnrepaired ? 'is-unrepaired' : ''}`}
+            >
+              <h4>{t(isUnrepaired ? 'unrepairedReason' : 'repairNote')}</h4>
               <p>{record.repairNote}</p>
             </div>
           )}
@@ -425,7 +462,10 @@ export function EquipmentDetails({
                 checked={repaired}
                 onChange={(e) => {
                   setRepaired(e.target.checked);
-                  if (!e.target.checked) setReturned(false);
+                  // The two outcomes are exclusive, and a handover needs one of
+                  // them: unchecking the last outcome reopens the repair stage.
+                  if (e.target.checked) setUnrepaired(false);
+                  else if (!unrepaired) setReturned(false);
                 }}
               />
               <span>
@@ -433,17 +473,34 @@ export function EquipmentDetails({
                 <small>{t('repairedHint')}</small>
               </span>
             </label>
-            {repaired && (
+            <label className={`check-option is-unrepaired ${unrepaired ? 'checked' : ''}`}>
+              <input
+                type="checkbox"
+                checked={unrepaired}
+                onChange={(e) => {
+                  setUnrepaired(e.target.checked);
+                  if (e.target.checked) setRepaired(false);
+                  else if (!repaired) setReturned(false);
+                }}
+              />
+              <span>
+                <strong>{t('unrepairedCheck')}</strong>
+                <small>{t('unrepairedHint')}</small>
+              </span>
+            </label>
+            {(repaired || unrepaired) && (
               <Field
-                label={t('repairNote')}
+                label={unrepaired ? t('unrepairedReason') : t('repairNote')}
                 optional={t('optional')}
-                hint={t('repairNoteHint')}
-                className="repair-note-field"
+                hint={unrepaired ? t('unrepairedReasonHint') : t('repairNoteHint')}
+                className={`repair-note-field ${unrepaired ? 'is-unrepaired' : ''}`}
               >
                 <textarea
                   rows={3}
                   maxLength={2000}
-                  placeholder={t('repairNotePlaceholder')}
+                  placeholder={
+                    unrepaired ? t('unrepairedReasonPlaceholder') : t('repairNotePlaceholder')
+                  }
                   value={repairNote}
                   onChange={(e) => setRepairNote(e.target.value)}
                 />
@@ -455,7 +512,9 @@ export function EquipmentDetails({
                 checked={returned}
                 onChange={(e) => {
                   setReturned(e.target.checked);
-                  if (e.target.checked) setRepaired(true);
+                  // Handing the device over without closing the repair stage is
+                  // not a real case: assume the device was fixed, as before.
+                  if (e.target.checked && !unrepaired) setRepaired(true);
                 }}
               />
               <span>
@@ -510,6 +569,8 @@ export function EquipmentDetails({
               <span className="history-summary-icon" aria-hidden="true">
                 {isReturned ? (
                   <PackageCheck size={18} strokeWidth={1.7} />
+                ) : isUnrepaired ? (
+                  <Ban size={18} strokeWidth={1.7} />
                 ) : isRepaired ? (
                   <CheckCircle2 size={18} strokeWidth={1.7} />
                 ) : (
@@ -521,18 +582,24 @@ export function EquipmentDetails({
                   {t(
                     isReturned
                       ? 'historyReturnedTitle'
-                      : isRepaired
-                        ? 'historyReadyTitle'
-                        : 'historyRepairingTitle',
+                      : isUnrepaired
+                        ? 'historyUnrepairedTitle'
+                        : isRepaired
+                          ? 'historyReadyTitle'
+                          : 'historyRepairingTitle',
                   )}
                 </h4>
                 <p>
                   {t(
                     isReturned
-                      ? 'historyReturnedDesc'
-                      : isRepaired
-                        ? 'historyReadyDesc'
-                        : 'historyRepairingDesc',
+                      ? isUnrepaired
+                        ? 'historyReturnedUnrepairedDesc'
+                        : 'historyReturnedDesc'
+                      : isUnrepaired
+                        ? 'historyUnrepairedDesc'
+                        : isRepaired
+                          ? 'historyReadyDesc'
+                          : 'historyRepairingDesc',
                   )}
                 </p>
               </div>
@@ -543,16 +610,16 @@ export function EquipmentDetails({
             <div className="history-progress" aria-hidden="true">
               <span className="is-done" />
               <span className="is-done" />
-              <span className={isRepaired ? 'is-done' : 'is-current'} />
-              <span className={isReturned ? 'is-done' : isRepaired ? 'is-current' : ''} />
+              <span className={stageClosed ? 'is-done' : 'is-current'} />
+              <span className={isReturned ? 'is-done' : stageClosed ? 'is-current' : ''} />
             </div>
-            {(repairDurationText || totalDurationText || record.repairedAt) && (
+            {(repairDurationText || totalDurationText || closedAt) && (
               <div className="history-metrics">
                 {repairDurationText && (
                   <div className="history-metric">
                     <span>
                       <Clock3 size={11} />
-                      {t('repairDuration')}
+                      {t(isUnrepaired ? 'unrepairedDuration' : 'repairDuration')}
                     </span>
                     <strong>{repairDurationText}</strong>
                   </div>
@@ -566,13 +633,13 @@ export function EquipmentDetails({
                     <strong>{totalDurationText}</strong>
                   </div>
                 ) : (
-                  record.repairedAt && (
+                  closedAt && (
                     <div className="history-metric">
                       <span>
-                        <CalendarDays size={11} />
-                        {t('repairedDate')}
+                        {isUnrepaired ? <Ban size={11} /> : <CalendarDays size={11} />}
+                        {t(isUnrepaired ? 'unrepairedDate' : 'repairedDate')}
                       </span>
-                      <strong>{date(record.repairedAt)}</strong>
+                      <strong>{date(closedAt)}</strong>
                     </div>
                   )
                 )}
@@ -649,22 +716,42 @@ export function EquipmentDetails({
               )}
             </li>
 
-            <li className={`history-item history-stage ${isRepaired ? 'is-done' : 'is-current'}`}>
+            <li
+              className={`history-item history-stage ${
+                stageClosed ? (isUnrepaired ? 'is-unrepaired' : 'is-done') : 'is-current'
+              }`}
+            >
               <span
-                className={`history-marker ${isRepaired ? 'is-done' : 'is-current'}`}
+                className={`history-marker ${
+                  stageClosed ? (isUnrepaired ? 'is-unrepaired' : 'is-done') : 'is-current'
+                }`}
                 aria-hidden="true"
               >
-                {isRepaired ? <CheckCircle2 size={11} /> : <Wrench size={11} />}
+                {isUnrepaired ? (
+                  <Ban size={11} />
+                ) : stageClosed ? (
+                  <CheckCircle2 size={11} />
+                ) : (
+                  <Wrench size={11} />
+                )}
               </span>
               <div className="history-stage-head">
-                <h4>{t(isRepaired ? 'repairedStageTitle' : 'repairing')}</h4>
-                {isRepaired && record.repairedAt ? (
-                  <time dateTime={record.repairedAt}>{date(record.repairedAt, true)}</time>
+                <h4>
+                  {t(
+                    isUnrepaired
+                      ? 'unrepairedStageTitle'
+                      : stageClosed
+                        ? 'repairedStageTitle'
+                        : 'repairing',
+                  )}
+                </h4>
+                {stageClosed && closedAt ? (
+                  <time dateTime={closedAt}>{date(closedAt, true)}</time>
                 ) : (
                   <span className="history-stage-tag is-amber">{t('inProgress')}</span>
                 )}
               </div>
-              {isRepaired ? (
+              {stageClosed ? (
                 <>
                   {repairedLog ? (
                     <div className="history-meta-row">
@@ -675,17 +762,22 @@ export function EquipmentDetails({
                           size="sm"
                         />
                         <span>
-                          <small>{t('repairedByStaff')}</small>
+                          <small>{t(isUnrepaired ? 'unrepairedByStaff' : 'repairedByStaff')}</small>
                           <strong>{repairedLog.actorName}</strong>
                         </span>
                       </div>
                     </div>
                   ) : (
-                    <p className="history-stage-desc">{t('repairedStageDoneDesc')}</p>
+                    <p className="history-stage-desc">
+                      {t(isUnrepaired ? 'unrepairedStageDesc' : 'repairedStageDoneDesc')}
+                    </p>
                   )}
                   {record.repairNote && (
-                    <div className="history-callout is-repair">
-                      <strong>{t('repairNote')}:</strong> {record.repairNote}
+                    <div
+                      className={`history-callout ${isUnrepaired ? 'is-unrepaired' : 'is-repair'}`}
+                    >
+                      <strong>{t(isUnrepaired ? 'unrepairedReason' : 'repairNote')}:</strong>{' '}
+                      {record.repairNote}
                     </div>
                   )}
                 </>
@@ -696,31 +788,25 @@ export function EquipmentDetails({
 
             <li
               className={`history-item history-stage ${
-                isReturned ? 'is-done' : isRepaired ? 'is-current' : 'is-pending'
+                isReturned ? 'is-done' : stageClosed ? 'is-current' : 'is-pending'
               }`}
             >
               <span
                 className={`history-marker ${
-                  isReturned ? 'is-done' : isRepaired ? 'is-ready-wait' : 'is-pending'
+                  isReturned ? 'is-done' : stageClosed ? 'is-ready-wait' : 'is-pending'
                 }`}
                 aria-hidden="true"
               >
                 {isReturned ? <PackageCheck size={11} /> : <Clock3 size={11} />}
               </span>
               <div className="history-stage-head">
-                <h4>
-                  {t(
-                    isReturned
-                      ? 'returnedCheck'
-                      : isRepaired
-                        ? 'awaitingHandover'
-                        : 'returnedCheck',
-                  )}
-                </h4>
+                <h4>{t(isReturned || !stageClosed ? 'returnedCheck' : 'awaitingHandover')}</h4>
                 {isReturned && record.returnedAt ? (
                   <time dateTime={record.returnedAt}>{date(record.returnedAt, true)}</time>
-                ) : isRepaired ? (
-                  <span className="history-stage-tag is-lime">{t('readyForPickup')}</span>
+                ) : stageClosed ? (
+                  <span className={`history-stage-tag ${isUnrepaired ? 'is-rose' : 'is-lime'}`}>
+                    {t(isUnrepaired ? 'awaitingHandoverUnrepaired' : 'readyForPickup')}
+                  </span>
                 ) : (
                   <span className="history-stage-tag is-muted">{t('pending')}</span>
                 )}
@@ -782,8 +868,10 @@ export function EquipmentDetails({
                     </div>
                   )}
                 </>
-              ) : isRepaired ? (
-                <p className="history-stage-desc">{t('readyForPickup')}</p>
+              ) : stageClosed ? (
+                <p className="history-stage-desc">
+                  {t(isUnrepaired ? 'awaitingHandoverUnrepaired' : 'readyForPickup')}
+                </p>
               ) : (
                 <p className="history-stage-desc">{t('pendingRepairFirst')}</p>
               )}

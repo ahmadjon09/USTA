@@ -1,6 +1,17 @@
 export type Locale = 'latn' | 'cyrl';
 export type Role = 'admin' | 'worker';
-export type EquipmentStatus = 'repairing' | 'ready' | 'returned';
+/**
+ * Lifecycle of one device.
+ *
+ * `repairing`  accepted, work in progress
+ * `ready`      fixed, waiting for the owner
+ * `unrepaired` the workshop concluded it cannot be fixed, also waiting for the
+ *              owner ("Tuzatilmadi")
+ * `returned`   handed back, the order is closed
+ */
+export type EquipmentStatus = 'repairing' | 'ready' | 'unrepaired' | 'returned';
+/** Every status the API accepts; the single source of truth for the enums. */
+export const EQUIPMENT_STATUSES = ['repairing', 'ready', 'unrepaired', 'returned'] as const;
 export type DeviceKind = 'phone' | 'laptop' | 'printer' | 'monitor' | 'appliance' | 'other';
 /** A spare part typed by staff; offered as a suggestion on the next intake. */
 export interface SparePart {
@@ -106,6 +117,12 @@ export interface Equipment {
   createdAt: string;
   updatedAt: string;
   repairedAt: string | null;
+  /**
+   * When the technician marked the device "Tuzatilmadi". Mutually exclusive with
+   * `repairedAt`: exactly one of the two closes the repair stage, and the value
+   * survives the 24-hour audit purge so the date stays printable.
+   */
+  unrepairedAt: string | null;
   returnedAt: string | null;
   version: number;
   /** Staff member who accepted (saved) the device; set from the session user. */
@@ -130,6 +147,8 @@ export interface PublicEquipment {
   breakdownAt: string;
   createdAt: string;
   repairedAt: string | null;
+  /** Shown on the customer page when the device could not be repaired. */
+  unrepairedAt: string | null;
   returnedAt: string | null;
   workspaceName: string;
   /**
@@ -171,7 +190,7 @@ export interface EquipmentUpdate extends Partial<EquipmentInput> {
   status?: EquipmentStatus;
   receiptId?: string | null;
   receiptIds?: string[];
-  /** Free-form repair summary; only meaningful once the device is repaired. */
+  /** What was fixed, or why the device could not be repaired. */
   repairNote?: string;
 }
 export interface ListQuery {
@@ -197,6 +216,8 @@ export interface Summary {
   total: number;
   repairing: number;
   ready: number;
+  /** Devices the workshop could not repair, still waiting for their owner. */
+  unrepaired: number;
   returned: number;
   thisMonth: number;
   weekReceived: number;
