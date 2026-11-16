@@ -139,6 +139,7 @@ describe('public QR privacy', () => {
       breakdownAt: '2026-10-22',
       createdAt: '2026-10-22',
       repairedAt: null,
+      unrepairedAt: null,
       returnedAt: null,
       phone: '+998901234567',
       ownerName: 'Private',
@@ -155,6 +156,9 @@ describe('public QR privacy', () => {
         'breakdownAt',
         'createdAt',
         'repairedAt',
+        // The customer page shows why the stage closed: the fixed date or the
+        // "tuzatilmadi" date, never both.
+        'unrepairedAt',
         'returnedAt',
         'workspaceName',
         // The customer page addresses its photo through the public token; the

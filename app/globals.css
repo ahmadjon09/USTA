@@ -763,6 +763,9 @@ textarea::placeholder {
 .dot-gray {
   background: #e4e8de;
 }
+.dot-rose {
+  background: #d9a79c;
+}
 .bar-chart {
   height: 135px;
   margin: 3px 22px 17px 19px;
@@ -1358,6 +1361,13 @@ textarea::placeholder {
   color: #6b7864;
   background: #f4f7f0;
   border-color: #e9eee2;
+}
+/* The workshop could not fix the device: a muted clay tone, never a loud red,
+   so a shelf full of such orders does not look like an error screen. */
+.status-unrepaired {
+  color: #8a5a4e;
+  background: #fbf3f0;
+  border-color: #f0ddd6;
 }
 .date-value {
   font-size: calc(9px * var(--text-scale, 1));
@@ -2459,6 +2469,13 @@ textarea::placeholder {
   background: #f4f9ec;
   border-color: #dfeccd;
 }
+.detail-repair-note.is-unrepaired {
+  background: #fbf4f1;
+  border-color: #eedbd4;
+}
+.detail-repair-note.is-unrepaired h4 {
+  color: #8a5a4e;
+}
 .detail-accepted dd {
   display: flex;
   align-items: center;
@@ -2497,6 +2514,9 @@ textarea::placeholder {
 .repair-note-field {
   margin: 4px 0 14px;
 }
+.repair-note-field.is-unrepaired textarea:focus {
+  border-color: #ddb9ad;
+}
 .status-editor {
   border-top: 1px solid var(--border);
   padding-top: 20px;
@@ -2521,6 +2541,16 @@ textarea::placeholder {
 .check-option.checked {
   background: #f8fcf1;
   border-color: #d9e8c6;
+}
+.check-option.is-unrepaired.checked {
+  background: #fdf7f4;
+  border-color: #ecd6cd;
+}
+.check-option.is-unrepaired input {
+  accent-color: #b0776a;
+}
+.check-option.is-unrepaired.checked strong {
+  color: #8a5a4e;
 }
 .check-option input {
   accent-color: #8eb563;
@@ -3025,6 +3055,9 @@ textarea::placeholder {
 .notification-summary strong {
   color: #657a5c;
   font-size: calc(12px * var(--text-scale, 1));
+}
+.notification-summary strong.notification-unrepaired {
+  color: #8a5a4e;
 }
 .notification-summary p {
   font-size: calc(10px * var(--text-scale, 1));
@@ -3534,6 +3567,14 @@ textarea::placeholder {
   background: #eaf4dc;
   color: #637a58;
   border-color: #dfedce;
+}
+.public-timeline .completed.is-unrepaired .timeline-check {
+  background: #f8ece7;
+  color: #8a5a4e;
+  border-color: #edd8d0;
+}
+.public-timeline .completed.is-unrepaired strong {
+  color: #8a5a4e;
 }
 .public-timeline strong {
   font-size: calc(11px * var(--text-scale, 1));
@@ -5661,6 +5702,10 @@ html {
   border-color: #dce9d2;
   background: linear-gradient(180deg, #f8fcf5 0%, #eff6eb 100%);
 }
+.history-summary-card.is-unrepaired {
+  border-color: #eed8d0;
+  background: linear-gradient(180deg, #fffaf8 0%, #fbf1ed 100%);
+}
 .history-summary-top {
   display: flex;
   align-items: flex-start;
@@ -5687,6 +5732,11 @@ html {
   border-color: #d3e5cb;
   color: #4f6c47;
 }
+.history-summary-card.is-unrepaired .history-summary-icon {
+  background: #f8ece7;
+  border-color: #ecd6cd;
+  color: #8a5a4e;
+}
 .history-summary-copy {
   flex: 1;
   min-width: 0;
@@ -5700,6 +5750,9 @@ html {
 }
 .history-summary-card.is-repairing .history-summary-copy h4 {
   color: #77663c;
+}
+.history-summary-card.is-unrepaired .history-summary-copy h4 {
+  color: #8a5a4e;
 }
 .history-summary-copy p {
   margin: 4px 0 0;
@@ -5722,6 +5775,10 @@ html {
   border-color: #efe1c0;
   color: #7e6c40;
 }
+.history-summary-card.is-unrepaired .history-step-pill {
+  border-color: #eed8d0;
+  color: #8a5a4e;
+}
 .history-progress {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
@@ -5741,6 +5798,12 @@ html {
 }
 .history-summary-card.is-ready .history-progress span.is-current {
   background: #bcd896;
+}
+.history-summary-card.is-unrepaired .history-progress span.is-done {
+  background: #c99a8d;
+}
+.history-summary-card.is-unrepaired .history-progress span.is-current {
+  background: #ddb9ad;
 }
 .history-metrics {
   display: grid;
@@ -5831,6 +5894,11 @@ html {
   border-color: #e6ebe0;
   color: #8c9687;
 }
+.history-marker.is-unrepaired {
+  background: #f8ece7;
+  border-color: #e8cfc5;
+  color: #8a5a4e;
+}
 .history-stage-head {
   display: flex;
   align-items: center;
@@ -5848,6 +5916,9 @@ html {
 .history-stage.is-pending .history-stage-head h4 {
   color: #7c8777;
   font-weight: 500;
+}
+.history-stage.is-unrepaired .history-stage-head h4 {
+  color: #8a5a4e;
 }
 .history-stage-head time {
   margin: 0;
@@ -5875,6 +5946,11 @@ html {
 .history-stage-tag.is-muted {
   color: #8b9586;
   padding: 0;
+}
+.history-stage-tag.is-rose {
+  background: #fbf1ed;
+  border-color: #eed8d0;
+  color: #8a5a4e;
 }
 .history-stage-desc {
   margin: 6px 0 0 !important;
@@ -5949,6 +6025,14 @@ html {
   background: #f3f9eb;
   border-color: #dceaca;
   color: #556c49;
+}
+.history-callout.is-unrepaired {
+  background: #fbf4f1;
+  border-color: #eedbd4;
+  color: #7d5449;
+}
+.history-callout.is-unrepaired strong {
+  color: #8a5a4e;
 }
 .history-thumbs {
   margin-top: 10px;

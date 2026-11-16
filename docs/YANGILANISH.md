@@ -1,3 +1,50 @@
+# Ustaxona · 1.8 - «Tuzatilmadi» holati
+
+2026-11-16.
+
+**Ta’mirlash bosqichining ikkinchi yakuni.** Qurilmani yangilash oynasida
+(«Holatni yangilash») «Tuzatildi» va «Egasiga topshirildi» yonida
+**«Tuzatilmadi»** maydoni paydo bo‘ldi. Usta qurilmani ta’mirlab bo‘lmasligini
+belgilaydi va sababini yozadi: «Plata kuygan, ehtiyot qism topilmadi». Ikkala
+yakun bir-birini istisno qiladi; «Egasiga topshirildi» tanlangan yakun ustiga
+qo‘yiladi, chunki ta’mirlanmagan qurilma ham mijozga qaytariladi. Tanlov
+qaytarilsa (ikkala belgi olib tashlansa) qurilma yana «Ta’mirlanmoqda»ga o‘tadi
+va sanalar tozalanadi.
+
+**Qayerda ko‘rinadi.** Holat belgisi, qurilmalar jadvalidagi filtr tabi va
+hisoblagichi, dashboard halqasi (alohida bo‘lak va izoh), bildirishnomalar
+(«3 ta qurilma ta’mirlanmadi»), Excel eksporti (yangi «Tuzatilmadi sanasi»
+ustuni va holat filtri), mijoz QR sahifasi («Afsuski, qurilmangizni
+ta’mirlab bo‘lmadi…») va qurilma tarixi: 3-bosqich «Ta’mirlash yakunlandi:
+tuzatilmadi» deb, sabab, sana va uni belgilagan xodim bilan ko‘rsatiladi.
+
+**Sanalar va ma’lumot.** Har bir yakun o‘z ustunida: tuzatilgan qurilmada
+`repaired_at`, tuzatilmaganda yangi `unrepaired_at`, topshirilganda
+`returned_at`. Ta’mirlanmagan qurilmada «Tuzatilgan sana» hech qachon
+ko‘rsatilmaydi va hisobotga tushmaydi; tarix yozuvlari 24 soatdan keyin
+tozalansa ham sana va sabab joyida qoladi. Sabab avvalgi «Tuzatish izohi»
+maydonida saqlanadi, faqat yorlig‘i «Tuzatilmadi sababi» bo‘ladi.
+
+**Migratsiya.** SQLite CHECK cheklovini joyida o‘zgartira olmaydi, shuning uchun
+`0011_unrepaired_status.sql` `equipment` va `repair_logs` jadvallarini qayta
+quradi: nomini o‘zgartirish → yangi shakl → qatorlarni nusxalash → eski nusxani
+o‘chirish → indeks va triggerlarni tiklash. `equipment_images` ham shu sababli
+qayta quriladi (ota jadvalga havolasi yangi nomga o‘tib qolmasligi uchun).
+Barcha qatorlar, `repair_logs` ning `rowid` tartibi, indekslar, triggerlar va
+tashqi kalitlar saqlanadi. D1 har bir migratsiyani bitta transaksiyada bajaradi
+va `PRAGMA foreign_keys=OFF` ni qabul qilmaydi, shuning uchun ketma-ketlik har
+bir qadamda tashqi kalitlarni buzmaydigan qilib tanlandi; `PRAGMA
+defer_foreign_keys` zaxira sifatida qoldirildi.
+
+Sinovlar: `tests/unrepaired-status.test.ts` sana qoidalarini va migratsiyani
+to‘ldirilgan bazaga qo‘llab, ma’lumotlar butunligini (`PRAGMA
+foreign_key_check`, `integrity_check`) tekshiradi; `tests/d1.test.ts` butun
+oqimni (tuzatilmadi → topshirildi → qayta ochildi → tuzatildi) haqiqiy SQLite
+ustida bajaradi; `tests/equipment-history.test.ts` yangi holatning lotin va
+kirill ko‘rinishini tekshiradi.
+
+Migratsiyani qo‘llash: `npm run d1:migrate` (`0011_unrepaired_status.sql`).
+
 # Ustaxona · 1.6 - filtrlangan Excel, keshlangan tashkilotlar, aksessuarlar va fon yangilanishi
 
 2026-11-02.

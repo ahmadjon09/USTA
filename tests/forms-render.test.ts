@@ -80,6 +80,7 @@ describe('export dialog filters', () => {
       'Barchasi',
       'Ta’mirlanmoqda',
       'Tayyor',
+      'Tuzatilmadi',
       'Topshirilgan',
       'Shu oy',
       'Shu yil',
@@ -87,8 +88,8 @@ describe('export dialog filters', () => {
       'Barcha vaqt',
     ])
       expect(html).toContain(label);
-    // 4 status + 4 period options are radio buttons.
-    expect(html.match(/role="radio"/g)).toHaveLength(8);
+    // 5 status + 4 period options are radio buttons.
+    expect(html.match(/role="radio"/g)).toHaveLength(9);
     // Custom dates are only shown once that period is chosen (default: month).
     expect(html).not.toContain('Boshlanish sanasi');
     expect(html).toContain('Excel faylni yuklash');

@@ -430,6 +430,11 @@ export default function AppModals({
               <strong>
                 {data.summary.ready} {t('readyHint')}
               </strong>
+              {(data.summary.unrepaired ?? 0) > 0 && (
+                <strong className="notification-unrepaired">
+                  {data.summary.unrepaired} {t('unrepairedCountHint')}
+                </strong>
+              )}
               <p>{t('notificationHint')}</p>
             </div>
           </div>

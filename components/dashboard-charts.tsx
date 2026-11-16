@@ -181,8 +181,14 @@ export function ReceiptChart({ summary }: { summary: Summary }) {
 }
 export function StatusChart({ summary, onReady }: { summary: Summary; onReady: () => void }) {
   const { t } = useI18n();
+  const unrepaired = summary.unrepaired ?? 0;
   const a = summary.total ? (summary.repairing / summary.total) * 100 : 0,
-    b = summary.total ? ((summary.repairing + summary.ready) / summary.total) * 100 : 0;
+    b = summary.total ? ((summary.repairing + summary.ready) / summary.total) * 100 : 0,
+    // Devices that could not be repaired get their own ring segment: they are
+    // waiting for the owner just like the fixed ones, with the opposite outcome.
+    c = summary.total
+      ? ((summary.repairing + summary.ready + unrepaired) / summary.total) * 100
+      : 0;
   return (
     <section className="panel status-panel">
       <div className="panel-header">
@@ -193,10 +199,10 @@ export function StatusChart({ summary, onReady }: { summary: Summary; onReady: (
         <div
           className="donut"
           style={{
-            background: `conic-gradient(#2d4635 0% ${a}%, #b8da86 ${a}% ${b}%, #e9ece6 ${b}% 100%)`,
+            background: `conic-gradient(#2d4635 0% ${a}%, #b8da86 ${a}% ${b}%, #d9a79c ${b}% ${c}%, #e9ece6 ${c}% 100%)`,
           }}
           role="img"
-          aria-label={`${summary.repairing} ${t('repairing')}, ${summary.ready} ${t('ready')}, ${summary.returned} ${t('returned')}`}
+          aria-label={`${summary.repairing} ${t('repairing')}, ${summary.ready} ${t('ready')}, ${unrepaired} ${t('unrepaired')}, ${summary.returned} ${t('returned')}`}
         >
           <div className="donut-hole">
             <strong>{summary.total}</strong>
@@ -207,6 +213,7 @@ export function StatusChart({ summary, onReady }: { summary: Summary; onReady: (
           {[
             ['repairing', summary.repairing, 'dark'],
             ['ready', summary.ready, 'lime'],
+            ['unrepaired', unrepaired, 'rose'],
             ['returned', summary.returned, 'gray'],
           ].map(([key, count, color]) => (
             <div key={key}>
@@ -281,7 +288,9 @@ export function ActivityList({
                         ? 'returnedAction'
                         : log.toStatus === 'ready'
                           ? 'repairedAction'
-                          : 'reopenedAction',
+                          : log.toStatus === 'unrepaired'
+                            ? 'unrepairedAction'
+                            : 'reopenedAction',
                 )}
               </span>
               <small>

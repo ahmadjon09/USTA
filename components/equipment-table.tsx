@@ -144,6 +144,7 @@ export function EquipmentTable({
     { key: '', label: 'all', count: summary.total },
     { key: 'repairing', label: 'inRepair', count: summary.repairing },
     { key: 'ready', label: 'ready', count: summary.ready },
+    { key: 'unrepaired', label: 'unrepaired', count: summary.unrepaired },
     { key: 'returned', label: 'returned', count: summary.returned },
   ];
   const dateFilters = [

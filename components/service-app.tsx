@@ -304,7 +304,9 @@ export default function ServiceApp({ initialData }: { initialData: Bootstrap }) 
               onClick={() => modalRouter.open('notifications')}
             >
               <Bell size={17} />
-              {data.summary.ready > 0 && <span className="notification-dot" />}
+              {(data.summary.ready > 0 || (data.summary.unrepaired ?? 0) > 0) && (
+                <span className="notification-dot" />
+              )}
             </button>
             <button
               className="topbar-avatar"

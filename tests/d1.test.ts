@@ -160,6 +160,72 @@ describe('D1 repository (real SQLite via the node:sqlite D1 shim)', () => {
     expect(latest.changes).toMatchObject({ after: { status: 'returned' } });
   });
 
+  it('closes the repair stage as "Tuzatilmadi", hands the device over and can reopen it', async () => {
+    const created = await repo.createEquipment(adminA, intake('Artel AH-12'));
+
+    const unrepaired = await repo.updateEquipment(workerA, created.id, {
+      version: created.version,
+      status: 'unrepaired',
+      repairNote: '  Plata kuygan, ehtiyot qism topilmadi.  ',
+    });
+    expect(unrepaired.status).toBe('unrepaired');
+    expect(unrepaired.unrepairedAt).toBeTruthy();
+    // Never a repaired date: the device was not fixed, so the printed report and
+    // the customer page cannot claim otherwise.
+    expect(unrepaired.repairedAt).toBeNull();
+    expect(unrepaired.returnedAt).toBeNull();
+    expect(unrepaired.repairNote).toBe('Plata kuygan, ehtiyot qism topilmadi.');
+    expect(unrepaired.logs![0]).toMatchObject({
+      action: 'status_changed',
+      fromStatus: 'repairing',
+      toStatus: 'unrepaired',
+    });
+    expect(unrepaired.logs![0].changes).toMatchObject({ after: { status: 'unrepaired' } });
+
+    // The customer page shows the same outcome, through the public projection.
+    const publicView = await repo.publicEquipment(created.publicToken);
+    expect(publicView).toMatchObject({ status: 'unrepaired' });
+    expect(publicView!.unrepairedAt).toBe(unrepaired.unrepairedAt);
+    expect(publicView!.repairedAt).toBeNull();
+
+    // It is a status of its own in the table filter, the export and the summary.
+    const filtered = await repo.listEquipment(WORKSPACE_A, { status: 'unrepaired' });
+    expect(filtered.items.map((item) => item.id)).toContain(created.id);
+    const readyOnly = await repo.listEquipment(WORKSPACE_A, { status: 'ready' });
+    expect(readyOnly.items.map((item) => item.id)).not.toContain(created.id);
+    const summary = await repo.summary(WORKSPACE_A);
+    expect(summary.unrepaired).toBe(filtered.total);
+    const exported = await repo.exportPage(WORKSPACE_A, null, new Date().toISOString(), {
+      status: 'unrepaired',
+    });
+    expect(exported.items.map((item) => item.id)).toContain(created.id);
+    expect(exported.items.every((item) => item.status === 'unrepaired')).toBe(true);
+
+    // Handing the device over keeps the negative outcome and its date.
+    const returned = await repo.updateEquipment(workerA, created.id, {
+      version: unrepaired.version,
+      status: 'returned',
+    });
+    expect(returned.status).toBe('returned');
+    expect(returned.unrepairedAt).toBe(unrepaired.unrepairedAt);
+    expect(returned.repairedAt).toBeNull();
+    expect(returned.returnedAt).toBeTruthy();
+
+    // Reopening clears both stage dates, and fixing it later stamps only one.
+    const reopened = await repo.updateEquipment(adminA, created.id, {
+      version: returned.version,
+      status: 'repairing',
+    });
+    expect(reopened).toMatchObject({ repairedAt: null, unrepairedAt: null, returnedAt: null });
+    const fixed = await repo.updateEquipment(adminA, created.id, {
+      version: reopened.version,
+      status: 'ready',
+    });
+    expect(fixed.status).toBe('ready');
+    expect(fixed.repairedAt).toBeTruthy();
+    expect(fixed.unrepairedAt).toBeNull();
+  });
+
   it('enforces the handover photo rule in the database for workspace B', async () => {
     await db
       .prepare('UPDATE workspaces SET require_handover_photo=1 WHERE id=?')

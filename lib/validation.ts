@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { EQUIPMENT_STATUSES } from './types';
 import { normalizePhone } from './utils';
 import { MAX_ACCESSORIES, MAX_ACCESSORY_LENGTH } from './accessories';
 import { MAX_SPARE_PART_BATCH, MAX_SPARE_PART_NAME } from './spare-parts';
@@ -51,7 +52,7 @@ export const equipmentUpdateSchema = equipmentBase
   .partial()
   .extend({
     version: z.number().int().min(1),
-    status: z.enum(['repairing', 'ready', 'returned']).optional(),
+    status: z.enum(EQUIPMENT_STATUSES).optional(),
     receiptId: z.string().uuid().nullable().optional(),
     receiptIds: imageIds.optional(),
     repairNote: text(2000).optional(),

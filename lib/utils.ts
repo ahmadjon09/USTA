@@ -114,6 +114,39 @@ export function fallbackSerialNumber(value: string | null | undefined) {
 export function fallbackOwnerName(value: string | null | undefined) {
   return value?.trim() || FALLBACK_OWNER_NAME;
 }
+/**
+ * The three stage dates that follow from a status change.
+ *
+ * The database keeps one date column per outcome of the repair stage and
+ * enforces it with a CHECK constraint (see migration 0011): `ready` stamps
+ * `repairedAt`, `unrepaired` stamps `unrepairedAt`, reopening the device clears
+ * both, and handing it over keeps whichever outcome was recorded. A direct
+ * repairing -> returned jump still closes the stage as fixed, so the constraint
+ * can never be violated by an old client.
+ *
+ * Both repositories share this function: the demo store and D1 must answer with
+ * the same dates for the same transition.
+ */
+export function repairStageDates(
+  status: import('./types').EquipmentStatus,
+  current: { repairedAt: string | null; unrepairedAt: string | null; returnedAt: string | null },
+  now: string,
+) {
+  const repairedAt =
+      status === 'ready'
+        ? (current.repairedAt ?? now)
+        : status === 'returned'
+          ? (current.repairedAt ?? (current.unrepairedAt ? null : now))
+          : null,
+    unrepairedAt =
+      status === 'unrepaired'
+        ? (current.unrepairedAt ?? now)
+        : status === 'returned'
+          ? current.unrepairedAt
+          : null,
+    returnedAt = status === 'returned' ? (current.returnedAt ?? now) : null;
+  return { repairedAt, unrepairedAt, returnedAt };
+}
 export function publicRecord(
   e: import('./types').Equipment,
   workspaceName: string,
@@ -127,6 +160,7 @@ export function publicRecord(
     breakdownAt: e.breakdownAt,
     createdAt: e.createdAt,
     repairedAt: e.repairedAt,
+    unrepairedAt: e.unrepairedAt,
     returnedAt: e.returnedAt,
     workspaceName,
     photoUrl: null,
