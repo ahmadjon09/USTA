@@ -58,8 +58,9 @@ test('export dialog filters the workbook by status and period', async ({
   const workbook = new ExcelJS.Workbook();
   await workbook.xlsx.readFile(output);
   const sheet = workbook.worksheets[0];
-  // Accessories have their own column (18th) so nothing is lost.
-  expect(sheet.getRow(1).getCell(18).value).toBe('Aksessuarlar');
+  // Both columns are exported; the contact link and accessory names are distinct.
+  expect(sheet.getRow(1).getCell(18).value).toBe('Mijoz sahifasi');
+  expect(sheet.getRow(1).values).toContain('Aksessuarlar');
   const names: string[] = [];
   for (let row = 2; row <= sheet.rowCount; row++) {
     // Status column always reads "Tayyor": no other status slipped through.
@@ -90,7 +91,7 @@ test('new device form suggests accessories per device name and stores custom one
   await page.goto('/?modal=add');
   const dialog = page.getByRole('dialog');
   // A Cyrillic device name still resolves to the Latin accessory catalogue.
-  await dialog.getByPlaceholder('Masalan, Samsung Galaxy A54').fill('ЭКГ аппарати');
+  await dialog.getByPlaceholder('Masalan, Mindray DP-10 UTT apparati').fill('ЭКГ аппарати');
   const suggestions = dialog.locator('.accessory-suggestions');
   await expect(suggestions).toContainText('220V kabel');
   await expect(suggestions).toContainText('EKG kabeli');
@@ -101,7 +102,9 @@ test('new device form suggests accessories per device name and stores custom one
   const custom = dialog.getByPlaceholder('Aksessuar nomi (masalan, 220V kabel)');
   await custom.fill('Qo‘shimcha adapter');
   await custom.press('Enter');
-  await expect(dialog.locator('.accessory-chip')).toContainText('Qo‘shimcha adapter');
+  await expect(
+    dialog.locator('.accessory-chip').filter({ hasText: 'Qo‘shimcha adapter' }),
+  ).toHaveCount(1);
 
   await dialog.getByPlaceholder('Qurilmaning seriya raqami').fill('QA-EKG-1');
   await dialog.getByPlaceholder('Ism va familiya').fill('QA Accessory Owner');
@@ -127,8 +130,8 @@ test('organization autocomplete filters the in-memory cache without new requests
   await dialog.getByRole('combobox', { name: 'Tuman yoki shahar' }).selectOption('_other');
   await input.click();
   // Cyrillic input finds a Latin organization name.
-  await input.pressSequentially('техно', { delay: 40 });
-  await expect(dialog.getByRole('option', { name: /Texnomart/ })).toBeVisible();
+  await input.pressSequentially('диагностика', { delay: 40 });
+  await expect(dialog.getByRole('option', { name: /Viloyat diagnostika markazi/ })).toBeVisible();
   await expect(dialog.locator('.autocomplete-local')).toContainText('qidiruv lokal');
   // Typing never reached the server: the list was cached on first load.
   expect(organizationRequests).toBe(0);

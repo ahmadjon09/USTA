@@ -8,5 +8,5 @@ export default {
   ...cloudflareConfig,
   // `npm run build` runs the full OpenNext build below, so the nested Next.js
   // build must not call `npm run build` again (that would recurse forever).
-  buildCommand: 'next build',
+  buildCommand: 'npm run build:next',
 };

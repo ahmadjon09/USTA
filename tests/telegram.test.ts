@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { notifyTelegramOfIntake, telegramConfigured } from '@/lib/server/telegram';
+import { notifyTelegramOfIntake, notifyTelegramOfTopicAction } from '@/lib/server/telegram';
 
 const cloudflare = vi.hoisted(() => ({ getCloudflareContext: vi.fn() }));
 vi.mock('@opennextjs/cloudflare', () => cloudflare);
@@ -52,8 +52,6 @@ afterEach(() => {
 
 describe('Telegram intake delivery', () => {
   it('posts a single native rich notice and keeps device text literal and private fields out', async () => {
-    expect(telegramConfigured(configuredWorkspace)).toBe(true);
-    expect(fetchMock).not.toHaveBeenCalled(); // health does not send any probe
     const result = notifyTelegramOfIntake(configuredWorkspace, intake);
     expect(result).toBeUndefined();
     expect(waitUntil).toHaveBeenCalledTimes(1);
@@ -132,11 +130,9 @@ describe('Telegram intake delivery', () => {
   });
 
   it('skips demo and other workspaces even when the same deployment has a bot', () => {
-    expect(telegramConfigured('workspace-b')).toBe(false);
     notifyTelegramOfIntake('workspace-b', intake);
     vi.stubEnv('NODE_ENV', 'test');
     vi.stubEnv('DEMO_MODE', 'true');
-    expect(telegramConfigured(configuredWorkspace)).toBe(false);
     notifyTelegramOfIntake(configuredWorkspace, intake);
     expect(waitUntil).not.toHaveBeenCalled();
     expect(fetchMock).not.toHaveBeenCalled();
@@ -149,7 +145,6 @@ describe('Telegram intake delivery', () => {
     { TELEGRAM_BOT_TOKEN: 'wrong/token' },
   ])('does not post when a binding is missing or malformed: %j', (override) => {
     worker({ ...settings, ...override });
-    expect(telegramConfigured(configuredWorkspace)).toBe(false);
     notifyTelegramOfIntake(configuredWorkspace, intake);
     expect(waitUntil).not.toHaveBeenCalled();
     expect(fetchMock).not.toHaveBeenCalled();
@@ -205,5 +200,70 @@ describe('Telegram intake delivery', () => {
     expect(warn).toHaveBeenCalledExactlyOnceWith(
       '[Telegram] Intake notification could not be scheduled',
     );
+  });
+});
+
+describe('Telegram staff feed audit', () => {
+  const user = {
+    id: 'abcdef12-test-staff',
+    workspaceId: configuredWorkspace,
+    fullName: 'Test\nXodim',
+    phone: '+998901100555',
+    role: 'worker' as const,
+    avatarUrl: null,
+    active: true,
+    createdAt: '',
+  };
+  const auditChat = '-1001234567891';
+  it('uses a separate private group/forum topic with minimal verified event metadata', async () => {
+    worker({ ...settings, TELEGRAM_AUDIT_CHAT_ID: auditChat, TELEGRAM_AUDIT_THREAD_ID: '14' });
+    notifyTelegramOfTopicAction(user, { action: 'viewed', orderNumber: '000042' });
+    await waitUntil.mock.calls[0][0];
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe(`https://api.telegram.org/bot${token}/sendMessage`);
+    const body = JSON.parse(String(init?.body));
+    expect(body).toMatchObject({
+      chat_id: auditChat,
+      message_thread_id: 14,
+      link_preview_options: { is_disabled: true },
+    });
+    expect(body.text).toContain(
+      'Qurilma ko‘rildi\nBuyurtma: #000042\nXodim: Test Xodim · abcdef12',
+    );
+    expect(body.text).not.toContain(user.phone);
+    expect(body).not.toHaveProperty('parse_mode');
+    expect(init?.redirect).toBe('manual');
+  });
+  it('logs repair and status changes after save without copying the private note', async () => {
+    worker({ ...settings, TELEGRAM_AUDIT_CHAT_ID: auditChat });
+    notifyTelegramOfTopicAction(user, {
+      action: 'updated',
+      orderNumber: '000043',
+      status: 'ready',
+      hasRepairNote: true,
+      hasReceipt: false,
+    });
+    await waitUntil.mock.calls[0][0];
+    const body = JSON.parse(String(fetchMock.mock.calls[0][1]?.body));
+    expect(body.text).toContain('Holat: Tayyor\nTa’mir izohi yangilandi');
+    expect(body).not.toHaveProperty('message_thread_id');
+  });
+  it('never falls back to the intake channel or to an unrelated workspace', () => {
+    const event = { action: 'viewed', orderNumber: '000001' } as const;
+    notifyTelegramOfTopicAction(user, event);
+    for (const wrong of [
+      settings.TELEGRAM_CHAT_ID,
+      '@PublicChannel',
+      '12345678',
+      'https://t.me/example',
+    ]) {
+      worker({ ...settings, TELEGRAM_AUDIT_CHAT_ID: wrong });
+      notifyTelegramOfTopicAction(user, event);
+    }
+    worker({ ...settings, TELEGRAM_AUDIT_CHAT_ID: auditChat });
+    notifyTelegramOfTopicAction({ ...user, workspaceId: 'other' }, event);
+    vi.stubEnv('DEMO_MODE', 'true');
+    notifyTelegramOfTopicAction(user, event);
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });

@@ -1,18 +1,10 @@
 'use client';
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { useSearchParams } from 'next/navigation';
-import {
-  Eye,
-  EyeOff,
-  Globe2,
-  ChevronDown,
-  ArrowRight,
-  ShieldCheck,
-  Package,
-  Check,
-  Copy,
-} from 'lucide-react';
+import { Eye, EyeOff, Globe2, ChevronDown, ArrowRight, ShieldCheck, Check } from 'lucide-react';
 import { api, errorMessage } from '@/lib/client/api';
+import { announceSessionChange } from '@/lib/client/session-sync';
+import { safeLoginDestination } from '@/lib/return-to';
 import { useI18n } from '@/components/providers';
 import { Brand, Button, Field, DeviceArtwork, StatusBadge } from '@/components/ui/primitives';
 import { PhoneField } from '@/components/forms/phone-field';
@@ -24,16 +16,19 @@ export default function LoginForm({ demo }: { demo: boolean }) {
     [visible, setVisible] = useState(false),
     [busy, setBusy] = useState(false),
     [error, setError] = useState('');
+  const [interactive, setInteractive] = useState(false);
+  // SSR renders the form before the handlers are attached. Do not lose a
+  // fast click on the demo shortcut or a submit while the page hydrates.
+  useEffect(() => setInteractive(true), []);
   const submit = async (e: FormEvent) => {
     e.preventDefault();
+    if (!interactive || busy) return;
     setBusy(true);
     setError('');
     try {
       await api('/api/auth/login', { method: 'POST', body: JSON.stringify({ phone, password }) });
-      const next = params.get('next') ?? '/';
-      window.location.assign(
-        next.startsWith('/') && !next.startsWith('//') && !next.includes('\\') ? next : '/',
-      );
+      announceSessionChange();
+      window.location.replace(safeLoginDestination(params.get('next')));
     } catch (e) {
       setError(errorMessage(e));
       setBusy(false);
@@ -48,9 +43,9 @@ export default function LoginForm({ demo }: { demo: boolean }) {
           <p>{t('loginDescription')}</p>
           <div className="login-illustration">
             <div className="login-illustration-top">
-              <DeviceArtwork kind="phone" />
+              <DeviceArtwork kind="monitor" />
               <span>
-                <strong>iPhone 13 Pro</strong>
+                <strong>Mindray DP-10 UTT apparati</strong>
                 <small>#000036 · UXA341</small>
               </span>
               <span style={{ marginLeft: 'auto' }}>
@@ -115,7 +110,7 @@ export default function LoginForm({ demo }: { demo: boolean }) {
               <ShieldCheck size={13} />
               {t('remember')}
             </p>
-            <Button type="submit" loading={busy}>
+            <Button type="submit" disabled={!interactive} loading={busy}>
               {t('login')}
               <ArrowRight size={16} />
             </Button>
@@ -130,6 +125,8 @@ export default function LoginForm({ demo }: { demo: boolean }) {
               <div className="demo-credentials">
                 <strong>{t('demoCredentials')}</strong>
                 <button
+                  type="button"
+                  disabled={!interactive}
                   onClick={() => {
                     setPhone('+998901234567');
                     setPassword('XoltDemo2026!');

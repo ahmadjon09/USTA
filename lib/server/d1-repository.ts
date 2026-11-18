@@ -39,10 +39,20 @@ import {
   STATISTICS_NAME_PAGE_SIZE,
   type EquipmentStatistics,
   type EquipmentStatisticsGroup,
-  type ImageInventoryGroup,
   type StatisticsFilter,
-  type WorkspaceInventory,
 } from '@/lib/admin-metrics';
+import {
+  TOPIC_GROUP_PAGE_SIZE,
+  TOPICS_NO_ORGANIZATION_NAME,
+  TOPICS_PREVIEW_TEXT_LIMIT,
+  TOPICS_UNASSIGNED_NAME,
+  type TopicDistrict,
+  type TopicMessagePage,
+  type TopicMessageQuery,
+  type TopicOrganization,
+  type TopicOrganizationPage,
+  type TopicMessage,
+} from '@/lib/topics';
 
 // Cloudflare D1 (SQLite) implementation.
 //
@@ -76,6 +86,9 @@ const equipmentSelect = (
  LEFT JOIN uploads p ON p.id=e.photo_id AND p.workspace_id=e.workspace_id LEFT JOIN uploads r ON r.id=e.receipt_id AND r.workspace_id=e.workspace_id
  JOIN users u ON u.id=e.created_by AND u.workspace_id=e.workspace_id
  LEFT JOIN uploads a ON a.id=u.avatar_id AND a.workspace_id=u.workspace_id`;
+
+const topicFrom = `FROM equipment e LEFT JOIN organizations o ON o.id=e.organization_id AND o.workspace_id=e.workspace_id
+ LEFT JOIN topic_reads r ON r.workspace_id=e.workspace_id AND r.equipment_id=e.id AND r.user_id=?`;
 
 const userSelect = `SELECT u.id,u.workspace_id AS "workspaceId",u.full_name AS "fullName",u.phone,u.role,u.is_active AS active,u.created_at AS "createdAt",coalesce(a.path,a.url) AS "avatarUrl" FROM users u LEFT JOIN uploads a ON a.id=u.avatar_id AND a.workspace_id=u.workspace_id`;
 
@@ -1172,43 +1185,121 @@ export class D1Repository implements Repository {
     });
   }
 
-  async workspaceInventory(workspaceId: string): Promise<WorkspaceInventory> {
-    const now = new Date();
-    const [counts, images] = await Promise.all([
+  async topicDistricts(user: User): Promise<TopicDistrict[]> {
+    const [districts, counts] = await Promise.all([
+      this.db
+        .prepare('SELECT id,name FROM service_districts ORDER BY name,id')
+        .all<ServiceDistrict>(),
       this.db
         .prepare(
-          `SELECT
-          (SELECT COUNT(*) FROM equipment e WHERE e.workspace_id=w.id AND e.deleted_at IS NULL) AS equipment,
-          (SELECT COUNT(*) FROM organizations o WHERE o.workspace_id=w.id) AS organizations,
-          (SELECT COUNT(*) FROM users u WHERE u.workspace_id=w.id AND u.deleted_at IS NULL) AS staff,
-          (SELECT COUNT(*) FROM users u WHERE u.workspace_id=w.id AND u.deleted_at IS NULL AND u.is_active=1) AS "activeStaff",
-          (SELECT COUNT(*) FROM sessions s JOIN users u ON u.id=s.user_id WHERE u.workspace_id=w.id AND u.deleted_at IS NULL AND u.is_active=1 AND s.expires_at>?) AS sessions,
-          (SELECT COUNT(*) FROM spare_parts p WHERE p.workspace_id=w.id) AS "spareParts",
-          (SELECT COUNT(*) FROM repair_logs l WHERE l.workspace_id=w.id AND l.created_at>=?) AS "eventsLast24h"
-          FROM workspaces w WHERE w.id=?`,
+          `SELECT o.district_id AS id,COUNT(*) AS equipmentCount,
+         COUNT(DISTINCT e.organization_id)+MAX(e.organization_id IS NULL) AS organizationCount,
+         SUM(e.status='repairing') AS activeCount,
+         SUM(coalesce(r.version,0)<e.version) AS unreadCount
+         ${topicFrom} WHERE e.workspace_id=? AND e.deleted_at IS NULL GROUP BY o.district_id`,
         )
-        .bind(
-          now.toISOString(),
-          new Date(now.getTime() - ACTIVITY_WINDOW_MS).toISOString(),
-          workspaceId,
-        )
-        .first<Omit<WorkspaceInventory, 'images'>>(),
-      this.db
-        .prepare(
-          `SELECT CASE
-          WHEN storage IN ('r2','d1','imgbb') THEN storage
-          WHEN data IS NOT NULL AND data <> '' THEN 'd1'
-          WHEN path IS NOT NULL AND path <> '' THEN 'r2'
-          WHEN url NOT LIKE 'https://i.ibb.co/local/%' AND url NOT LIKE 'https://i.ibb.co/r2/%' THEN 'imgbb'
-          ELSE 'unknown' END AS location,
-          kind AS purpose,COUNT(*) AS count,SUM(size_bytes) AS bytes
-          FROM uploads WHERE workspace_id=? GROUP BY location,purpose`,
-        )
-        .bind(workspaceId)
-        .all<ImageInventoryGroup>(),
+        .bind(user.id, user.workspaceId)
+        .all<Omit<TopicDistrict, 'name'>>(),
     ]);
-    assert(counts, 404, 'Ish maydoni topilmadi');
-    return { ...counts, images: images.results };
+    const byId = new Map(counts.results.map(({ id, ...rest }) => [id, rest]));
+    return [...districts.results, { id: null, name: TOPICS_UNASSIGNED_NAME }].map((area) => ({
+      ...area,
+      organizationCount: 0,
+      equipmentCount: 0,
+      activeCount: 0,
+      unreadCount: 0,
+      ...byId.get(area.id),
+    }));
+  }
+
+  async topicOrganizations(
+    user: User,
+    districtId: string | null,
+    page: number,
+    query: string,
+  ): Promise<TopicOrganizationPage> {
+    const word = normalizeOrganizationName(query);
+    const search = word
+      ? ` AND (coalesce(${organizationSearchName},?) LIKE ? ESCAPE '\\' OR lower(o.name) LIKE ? ESCAPE '\\')`
+      : '';
+    const rows = await this.db
+      .prepare(
+        `SELECT e.organization_id AS id,coalesce(o.name,?) AS name,COUNT(*) AS equipmentCount,
+       SUM(coalesce(r.version,0)<e.version) AS unreadCount,MAX(e.updated_at) AS latestAt
+       ${topicFrom} WHERE e.workspace_id=? AND e.deleted_at IS NULL AND o.district_id IS ?${search}
+       GROUP BY e.organization_id,o.name ORDER BY latestAt DESC,id ASC LIMIT ? OFFSET ?`,
+      )
+      .bind(
+        TOPICS_NO_ORGANIZATION_NAME,
+        user.id,
+        user.workspaceId,
+        districtId,
+        ...(word
+          ? [
+              normalizeOrganizationName(TOPICS_NO_ORGANIZATION_NAME),
+              like(word),
+              like(query.toLowerCase()),
+            ]
+          : []),
+        TOPIC_GROUP_PAGE_SIZE + 1,
+        (page - 1) * TOPIC_GROUP_PAGE_SIZE,
+      )
+      .all<TopicOrganization>();
+    return {
+      items: rows.results.slice(0, TOPIC_GROUP_PAGE_SIZE),
+      nextPage: rows.results.length > TOPIC_GROUP_PAGE_SIZE ? page + 1 : null,
+    };
+  }
+
+  async topicMessages(
+    user: User,
+    { scope, before, search, limit }: TopicMessageQuery,
+  ): Promise<TopicMessagePage> {
+    const args: unknown[] = [user.id, user.workspaceId];
+    let filter = '';
+    if (scope) {
+      filter += ' AND e.organization_id IS ? AND o.district_id IS ?';
+      args.push(scope.organizationId, scope.districtId);
+    }
+    if (before) {
+      filter += ' AND e.order_no < CAST(? AS INTEGER)';
+      args.push(before);
+    }
+    const word = normalizeSearch(search);
+    if (word) {
+      filter += ` AND (e.search_text LIKE ? ESCAPE '\\' OR ${orderSql} LIKE ? ESCAPE '\\')`;
+      args.push(like(word), like(word));
+    }
+    const rows = await this.db
+      .prepare(
+        `SELECT e.id,e.name,e.serial_number AS serialNumber,e.version,${orderSql} AS orderNumber,e.status,substr(e.issue,1,${TOPICS_PREVIEW_TEXT_LIMIT}) AS issue,
+       substr(e.repair_note,1,${TOPICS_PREVIEW_TEXT_LIMIT}) AS repairNote, e.created_at AS createdAt,e.updated_at AS updatedAt,
+       e.organization_id AS organizationId,o.district_id AS districtId,coalesce(o.name,'') AS organizationName,
+       coalesce(p.path,p.url) AS photoUrl,coalesce(r.version,0)<e.version AS unread
+       ${topicFrom} LEFT JOIN uploads p ON p.id=e.photo_id AND p.workspace_id=e.workspace_id
+       WHERE e.workspace_id=? AND e.deleted_at IS NULL${filter} ORDER BY e.order_no DESC LIMIT ?`,
+      )
+      .bind(...args, limit + 1)
+      .all<Omit<TopicMessage, 'unread'> & { unread: number }>();
+    const items = rows.results
+      .slice(0, limit)
+      .map(({ unread, ...message }) => ({ ...message, unread: !!unread }));
+    return {
+      items,
+      before: rows.results.length > limit ? (items.at(-1)?.orderNumber ?? null) : null,
+    };
+  }
+
+  async markTopicRead(user: User, equipmentId: string, version: number) {
+    await this.db
+      .prepare(
+        `INSERT INTO topic_reads(workspace_id,user_id,equipment_id,version)
+       SELECT workspace_id,?,id,min(?,version) FROM equipment WHERE workspace_id=? AND id=? AND deleted_at IS NULL
+       ON CONFLICT(workspace_id,user_id,equipment_id) DO UPDATE SET version=excluded.version
+       WHERE excluded.version>topic_reads.version`,
+      )
+      .bind(user.id, version, user.workspaceId, equipmentId)
+      .run();
   }
 
   async summary(workspaceId: string) {

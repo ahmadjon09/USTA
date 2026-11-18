@@ -3,9 +3,9 @@
   "version": "1.6.0",
   "private": true,
   "scripts": {
-    "dev": "next dev --hostname 0.0.0.0",
+    "dev": "npm run topics:build && next dev --hostname 0.0.0.0",
     "build": "node scripts/cf.mjs build",
-    "build:next": "next build",
+    "build:next": "npm run topics:build && next build",
     "start": "next start --hostname 0.0.0.0",
     "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
@@ -15,7 +15,7 @@
     "cf:deploy": "node scripts/cf.mjs build && node scripts/cf.mjs deploy",
     "cf:typegen": "node scripts/wr.mjs types --env-interface CloudflareEnv cloudflare-env.d.ts",
     "pages:prepare": "node scripts/prepare-pages.mjs",
-    "demo": "node scripts/demo.mjs",
+    "demo": "npm run topics:build && node scripts/demo.mjs",
     "d1:setup": "node scripts/d1-setup.mjs",
     "d1:migrate": "node scripts/wr.mjs d1 migrations apply xolt-db --remote",
     "d1:migrate:local": "node scripts/wr.mjs d1 migrations apply xolt-db --local",
@@ -23,7 +23,8 @@
     "r2:setup": "node scripts/r2-setup.mjs",
     "r2:check": "node scripts/r2-setup.mjs --check",
     "wr": "node scripts/wr.mjs",
-    "d1:check": "node scripts/d1-setup.mjs --check"
+    "d1:check": "node scripts/d1-setup.mjs --check",
+    "topics:build": "vite build --config topics/vite.config.mts"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.2.8",
@@ -57,10 +58,11 @@
     "tailwindcss": "^4.1.0",
     "tsx": "^4.20.0",
     "typescript": "^5.9.0",
+    "vite": "7.3.7",
     "vitest": "^3.2.0",
     "wrangler": "^4.50.0"
   },
   "engines": {
-    "node": ">=22.0.0"
+    "node": ">=22.12.0"
   }
 }

@@ -42,10 +42,19 @@ import {
   STATISTICS_NAME_PAGE_SIZE,
   type EquipmentStatistics,
   type EquipmentStatisticsGroup,
-  type ImageInventoryGroup,
   type StatisticsFilter,
-  type WorkspaceInventory,
 } from '@/lib/admin-metrics';
+import {
+  TOPIC_GROUP_PAGE_SIZE,
+  TOPICS_NO_ORGANIZATION_NAME,
+  TOPICS_PREVIEW_TEXT_LIMIT,
+  TOPICS_UNASSIGNED_NAME,
+  type TopicDistrict,
+  type TopicMessagePage,
+  type TopicMessageQuery,
+  type TopicOrganization,
+  type TopicOrganizationPage,
+} from '@/lib/topics';
 const knownDistricts = new Set(institutionSeed.districts.map((district) => district.id));
 interface DemoData {
   workspace: Workspace;
@@ -57,6 +66,7 @@ interface DemoData {
   uploads: Upload[];
   sessions: { id: string; userId: string; expiresAt: string }[];
   lastOrder: number;
+  topicReads?: Record<string, Record<string, number>>;
 }
 export const DEMO_ADMIN_ID = '11111111-1111-4111-8111-111111111111';
 export const DEMO_WORKSPACE_ID = '22222222-2222-4222-8222-222222222222';
@@ -115,23 +125,39 @@ async function seed(): Promise<DemoData> {
     })),
   ];
   const organizations: Organization[] = [
-    'Texnomart',
-    'Artel Electronics',
-    'IT Park',
-    'Najot Ta’lim',
-    'Mediapark',
-    'AKFA Group',
+    'Viloyat diagnostika markazi',
+    'Sihat klinikasi',
+    'Shoshilinch tibbiy yordam markazi',
+    'Markaziy klinik laboratoriya',
+    'Nur diagnostika klinikasi',
+    'Tibbiy reabilitatsiya markazi',
   ].map((name) => ({ id: crypto.randomUUID(), name, equipmentCount: 0 }));
   // Real directory labels with fictional equipment assignments, for previewing
   // the district charts. Existing demo files and legacy organizations stay intact.
-  const regionalOrganizations = ['chortoq-tumani', 'chust-tumani', 'namangan-shahri'].flatMap(
-    (districtId) => {
-      const reference = institutionSeed.institutions.find((item) => item.districtId === districtId);
-      return reference
-        ? [{ id: crypto.randomUUID(), districtId, name: reference.name, equipmentCount: 0 }]
-        : [];
-    },
+  const regionalOrganizations = [
+    'chortoq-tumani',
+    'chust-tumani',
+    'namangan-shahri',
+    'davlatobod-tumani',
+    'uychi-tumani',
+    'kosonsoy-tumani',
+  ].flatMap((districtId) => {
+    const reference = institutionSeed.institutions.find((item) => item.districtId === districtId);
+    return reference
+      ? [{ id: crypto.randomUUID(), districtId, name: reference.name, equipmentCount: 0 }]
+      : [];
+  });
+  const cityClinic = regionalOrganizations.find(
+    (organization) => organization.districtId === 'namangan-shahri',
   );
+  const cityHospital = institutionSeed.institutions.find((item) => item.id === 'NAM-095');
+  if (cityHospital)
+    regionalOrganizations.push({
+      id: crypto.randomUUID(),
+      name: cityHospital.name,
+      districtId: cityHospital.districtId,
+      equipmentCount: 0,
+    });
   const devices = [
     'Mindray DP-10 ultratovush apparati',
     'Siemens Multix rentgen apparati',
@@ -157,12 +183,32 @@ async function seed(): Promise<DemoData> {
     'Malika Tursunova',
   ];
   const issues = [
-    'Ekran yonmayapti, quvvat olganda ham tasvir yo‘q.',
-    'Chop etishda qog‘oz tiqilib qoladi.',
-    'Qizib ketmoqda, batareya tez tugaydi.',
-    'Quvvatlash porti ishlamayapti.',
-    'Rangli chop etishda chiziqlar paydo bo‘ladi.',
-    'Klaviaturaning ayrim tugmalari ishlamayapti.',
+    'Konveks datchik ulanganda tasvirda uzilishlar paydo bo‘ladi.',
+    'Ekspozitsiya boshlanmayapti, generator xato kodini ko‘rsatmoqda.',
+    'II va III kanallarda signal shovqinli. Elektrod ulanishini tekshirish kerak.',
+    'Namuna olishda aspiratsiya xatosi qayd etilmoqda.',
+    'Fotometr kalibrlash sinovidan o‘tmadi.',
+    'SpO₂ datchigi ulanadi, ammo monitor ko‘rsatkichni o‘qimayapti.',
+    'Nafas konturidagi bosim datchigi noto‘g‘ri qiymat ko‘rsatmoqda.',
+    'Suv bosimi me’yorda bo‘lsa ham qurilma ogohlantirish bermoqda.',
+    'Reaktiv uzatish paytida oqim notekis.',
+    'EKG tasmasida takrorlanuvchi chiziqlar paydo bo‘lmoqda.',
+    'Raqamli detektor orqali tasvir uzatilmayapti.',
+    'Quvvat moduli o‘z-o‘zini tekshirishdan o‘tmayapti.',
+  ];
+  const repairs = [
+    'Datchik ulagichi tekshirildi, tasvir sifati sinovdan o‘tkazildi.',
+    'Generator ulanishlari tiklandi. Ekspozitsiya sinovi muvaffaqiyatli o‘tdi.',
+    'EKG kabeli almashtirildi va barcha kanallar tekshirildi.',
+    'Aspiratsiya yo‘li tozalandi, nazorat namunasi o‘lchandi.',
+    'Fotometr qayta kalibrlandi va nazorat o‘lchovi bajarildi.',
+    'SpO₂ modulida nosozlik aniqlandi. Mos ehtiyot qism topilmadi.',
+    'Bosim datchigi almashtirildi va tizim sinovdan o‘tkazildi.',
+    'Bosim sensori tekshirildi, filtr almashtirildi.',
+    'Reaktiv uzatish yo‘li tozalandi, oqim sinovi bajarildi.',
+    'EKG signali tekshirildi va kanallar qayta sozlandi.',
+    'Detektor boshqaruv moduli nosoz. Ehtiyot qism topilmadi.',
+    'Quvvat moduli almashtirildi, o‘z-o‘zini tekshirish muvaffaqiyatli o‘tdi.',
   ];
   const statuses: EquipmentStatus[] = [
     'repairing',
@@ -179,10 +225,8 @@ async function seed(): Promise<DemoData> {
     'returned',
   ];
   const equipment: Equipment[] = Array.from({ length: 36 }, (_, i) => {
-    const d = new Date(now);
-    d.setDate(d.getDate() - Math.floor(i * 0.54));
-    d.setHours(9 + (i % 7), 15 + (i % 40), 0, 0);
-    if (d > now) d.setTime(now.getTime() - (i + 1) * 60000);
+    const hoursAgo = i < 4 ? i * 2 : 6 + (i - 3) * 13;
+    const d = new Date(now.getTime() - hoursAgo * 3_600_000 - 5 * 60_000);
     const createdAt = d.toISOString();
     const status = statuses[i % statuses.length];
     const changed = new Date(
@@ -192,7 +236,14 @@ async function seed(): Promise<DemoData> {
       i >= 12 && i % 4 !== 0 && regionalOrganizations.length
         ? regionalOrganizations
         : organizations;
-    const organization = i % 7 === 6 ? null : source[i % source.length];
+    const organization =
+      i < 3
+        ? cityClinic
+        : i === 5
+          ? regionalOrganizations.at(-1)
+          : i % 7 === 6
+            ? null
+            : source[i % source.length];
     const name = devices[i % devices.length];
     return {
       id: crypto.randomUUID(),
@@ -247,10 +298,8 @@ async function seed(): Promise<DemoData> {
         status === 'repairing'
           ? ''
           : status === 'unrepaired' || (i % 3 === 1 && status === 'returned')
-            ? 'Plata kuygan, ehtiyot qism topilmadi. Ta’mirlab bo‘lmadi.'
-            : i % 2 === 0
-              ? 'Ekran moduli almashtirildi, korpus tozalandi.'
-              : 'Batareya yangilandi va quvvat porti tozalandi.',
+            ? 'Nosoz modul aniqlandi. Mos ehtiyot qism topilmagani uchun ta’mirlab bo‘lmadi.'
+            : repairs[i % repairs.length],
       // Demo devices carry the suggested accessories so the field, the
       // details drawer and the Excel column are visible out of the box.
       accessories: accessorySuggestions(name).slice(0, i % 3 === 0 ? 1 : 2),
@@ -297,7 +346,7 @@ async function seed(): Promise<DemoData> {
     workspace: {
       id: DEMO_WORKSPACE_ID,
       name: 'Ustaxona servis markazi',
-      city: 'Toshkent',
+      city: 'Namangan',
       requireHandoverPhoto: false,
       logoId: null,
       logoUrl: null,
@@ -722,6 +771,7 @@ class DemoRepository implements Repository {
     const index = this.data.equipment.findIndex((e) => e.id === id && !e.deletedAt);
     assert(index !== -1, 404, 'Qurilma topilmadi');
     const [removed] = this.data.equipment.splice(index, 1);
+    for (const reads of Object.values(this.data.topicReads ?? {})) delete reads[id];
     this.data.logs = this.data.logs.filter((l) => l.equipmentId !== id);
     const candidateUploadIds = new Set(
       [
@@ -891,40 +941,131 @@ class DemoRepository implements Repository {
     };
   }
 
-  async workspaceInventory(workspaceId: string): Promise<WorkspaceInventory> {
-    this.inWorkspace(workspaceId);
-    const now = Date.now();
-    const users = this.data.users.filter(
-      (user) => user.workspaceId === workspaceId && !user.deletedAt,
+  private topicRecords(user: User) {
+    this.inWorkspace(user.workspaceId);
+    const reads = this.data.topicReads?.[user.id] ?? {};
+    const organizations = new Map(
+      this.data.organizations.map((organization) => [organization.id, organization]),
     );
-    const active = new Set(users.filter((user) => user.active).map((user) => user.id));
-    const images = new Map<string, ImageInventoryGroup>();
-    for (const upload of this.data.uploads) {
-      if (upload.workspaceId !== workspaceId) continue;
-      const location =
-        upload.data || upload.demoData || upload.storage === 'd1'
-          ? 'demo'
-          : (upload.storage ?? 'unknown');
-      const key = `${location}:${upload.kind}`;
-      const group = images.get(key) ?? { location, purpose: upload.kind, count: 0, bytes: 0 };
-      group.count++;
-      group.bytes += upload.size;
-      images.set(key, group);
+    return this.data.equipment
+      .filter((item) => !item.deletedAt)
+      .map((item) => {
+        const organization = item.organizationId
+          ? organizations.get(item.organizationId)
+          : undefined;
+        return {
+          item,
+          districtId: organization?.districtId ?? null,
+          organizationName: organization?.name ?? '',
+          unread: (reads[item.id] ?? 0) < item.version,
+        };
+      });
+  }
+
+  async topicDistricts(user: User): Promise<TopicDistrict[]> {
+    const records = this.topicRecords(user);
+    return [...institutionSeed.districts, { id: null, name: TOPICS_UNASSIGNED_NAME }].map(
+      (area) => {
+        const items = records.filter((record) => record.districtId === area.id);
+        return {
+          ...area,
+          equipmentCount: items.length,
+          organizationCount: new Set(items.map(({ item }) => item.organizationId)).size,
+          activeCount: items.filter(({ item }) => item.status === 'repairing').length,
+          unreadCount: items.filter(({ unread }) => unread).length,
+        };
+      },
+    );
+  }
+
+  async topicOrganizations(
+    user: User,
+    districtId: string | null,
+    page: number,
+    query: string,
+  ): Promise<TopicOrganizationPage> {
+    const byId = new Map<string | null, TopicOrganization>();
+    for (const { item, districtId: area, organizationName, unread } of this.topicRecords(user)) {
+      if (area !== districtId) continue;
+      const name = organizationName || TOPICS_NO_ORGANIZATION_NAME;
+      if (!normalizeOrganizationName(name).includes(normalizeOrganizationName(query))) continue;
+      const org = byId.get(item.organizationId) ?? {
+        id: item.organizationId,
+        name,
+        equipmentCount: 0,
+        unreadCount: 0,
+        latestAt: '',
+      };
+      org.equipmentCount++;
+      if (unread) org.unreadCount++;
+      if (item.updatedAt > org.latestAt) org.latestAt = item.updatedAt;
+      byId.set(org.id, org);
     }
+    const sorted = [...byId.values()].sort(
+      (a, b) => b.latestAt.localeCompare(a.latestAt) || (a.id ?? '').localeCompare(b.id ?? ''),
+    );
     return {
-      equipment: this.data.equipment.filter((device) => !device.deletedAt).length,
-      organizations: this.data.organizations.length,
-      staff: users.length,
-      activeStaff: active.size,
-      sessions: this.data.sessions.filter(
-        (session) => active.has(session.userId) && Date.parse(session.expiresAt) > now,
-      ).length,
-      spareParts: this.data.spareParts.length,
-      eventsLast24h: this.data.logs.filter(
-        (log) => Date.parse(log.createdAt) >= now - ACTIVITY_WINDOW_MS,
-      ).length,
-      images: [...images.values()],
+      items: sorted.slice((page - 1) * TOPIC_GROUP_PAGE_SIZE, page * TOPIC_GROUP_PAGE_SIZE),
+      nextPage: sorted.length > page * TOPIC_GROUP_PAGE_SIZE ? page + 1 : null,
     };
+  }
+
+  async topicMessages(
+    user: User,
+    { scope, before, search, limit }: TopicMessageQuery,
+  ): Promise<TopicMessagePage> {
+    const query = normalizeSearch(search);
+    const rows = this.topicRecords(user)
+      .filter(
+        ({ item, districtId }) =>
+          (!scope ||
+            (districtId === scope.districtId && item.organizationId === scope.organizationId)) &&
+          (!before || Number(item.orderNumber) < Number(before)) &&
+          (!query ||
+            normalizeSearch(
+              [
+                item.name,
+                item.serialNumber,
+                item.ownerName,
+                item.phone,
+                item.shortId,
+                ...item.accessories,
+                item.orderNumber,
+              ].join(' '),
+            ).includes(query)),
+      )
+      .sort((a, b) => Number(b.item.orderNumber) - Number(a.item.orderNumber));
+    const items = rows.slice(0, limit).map(({ item, districtId, organizationName, unread }) => ({
+      id: item.id,
+      name: item.name,
+      serialNumber: item.serialNumber,
+      version: item.version,
+      orderNumber: item.orderNumber,
+      organizationId: item.organizationId,
+      districtId,
+      organizationName,
+      status: item.status,
+      issue: item.issue.slice(0, TOPICS_PREVIEW_TEXT_LIMIT),
+      repairNote: (item.repairNote ?? '').slice(0, TOPICS_PREVIEW_TEXT_LIMIT),
+      photoUrl: item.photoUrl,
+      createdAt: item.createdAt,
+      updatedAt: item.updatedAt,
+      unread,
+    }));
+    return { items, before: rows.length > limit ? (items.at(-1)?.orderNumber ?? null) : null };
+  }
+
+  async markTopicRead(user: User, equipmentId: string, version: number) {
+    this.inWorkspace(user.workspaceId);
+    const record = this.data.equipment.find((item) => item.id === equipmentId && !item.deletedAt);
+    if (!record) return;
+    this.data.topicReads ??= {};
+    const reads = (this.data.topicReads[user.id] ??= {});
+    const seen = Math.min(version, record.version);
+    if ((reads[equipmentId] ?? 0) < seen) {
+      reads[equipmentId] = seen;
+      this.dirty = true;
+    }
   }
 
   async summary(workspaceId: string) {

@@ -37,7 +37,7 @@ test('uploads multiple intake and handover photos, views them without a file cho
   await page.locator('.image-viewer-close').click();
   page.off('filechooser', onFileChooser);
 
-  await dialog.getByPlaceholder('Masalan, Samsung Galaxy A54').fill('QA multi photo');
+  await dialog.getByPlaceholder('Masalan, Mindray DP-10 UTT apparati').fill('QA multi photo');
   await dialog.getByPlaceholder('Qurilmaning seriya raqami').fill('QA-MULTI-1');
   await dialog.getByPlaceholder('Ism va familiya').fill('QA Multi Owner');
   await dialog.getByPlaceholder('+998 90 123 45 67').fill('+998901110044');

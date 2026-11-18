@@ -231,9 +231,9 @@ describe('equipment history timeline and duration formatting', () => {
     expect(html).toContain('3/4 bosqich');
     expect(html).toContain('Ta’mirlash yakunlandi: tuzatilmadi');
     expect(html).toContain('Javohir Rasulov');
-    expect(html).toContain('Tuzatilmadi deb belgilagan xodim');
+    expect(html).toContain('Ta’mir imkonsizligini qayd etgan xodim');
     // The reason is written in the same note field, labelled as a reason.
-    expect(html).toContain('Tuzatilmadi sababi:');
+    expect(html).toContain('Ta’mirlanmaganining sababi:');
     expect(html).toContain('Plata kuygan, ehtiyot qism topilmadi.');
     // Diagnosis time, not repair time, and no false "fixed" milestone.
     expect(html).toContain('Tekshiruv muddati');
@@ -242,14 +242,14 @@ describe('equipment history timeline and duration formatting', () => {
     expect(html).toContain('Ta’mirlanmagan qurilma egasini kutmoqda');
 
     const infoHtml = renderDetails(unrepairedRecord, 'information');
-    expect(infoHtml).toContain('Tuzatilmadi sanasi');
+    expect(infoHtml).toContain('Ta’mir imkonsiz deb topilgan sana');
     expect(infoHtml).toContain('21.10.2026, 17:30');
     expect(infoHtml).toContain('status-unrepaired');
     // The editor offers the third option with the reason field, and it is the
     // one that is checked for this record.
     expect(infoHtml).toContain('Tuzatilmadi');
     expect(infoHtml).toContain('check-option is-unrepaired checked');
-    expect(infoHtml).toContain('Tuzatilmadi sababi');
+    expect(infoHtml).toContain('Ta’mirlanmaganining sababi');
     expect(infoHtml).not.toContain('check-option checked');
   });
 
@@ -276,7 +276,7 @@ describe('equipment history timeline and duration formatting', () => {
     const infoHtml = renderDetails(handedBack, 'information');
     // Still no repaired date anywhere: the device was never fixed.
     expect(infoHtml).not.toContain('Tuzatilgan sana');
-    expect(infoHtml).toContain('Tuzatilmadi sanasi');
+    expect(infoHtml).toContain('Ta’mir imkonsiz deb topilgan sana');
     expect(infoHtml).toContain('21.10.2026, 17:00');
   });
 
@@ -292,7 +292,7 @@ describe('equipment history timeline and duration formatting', () => {
     const cyrlHistory = renderDetails(returnedRecord, 'history', 'cyrl');
     expect(cyrlHistory).toContain('Қурилма эгасига топширилди');
     expect(cyrlHistory).toContain('Жараён босқичлари');
-    expect(cyrlHistory).toContain('Тузатиш изоҳи');
+    expect(cyrlHistory).toContain('Таъмир изоҳи');
 
     const cyrlUnrepaired = renderDetails(
       makeEquipment({

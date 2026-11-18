@@ -127,14 +127,14 @@ test('versioned PWA assets replace the old cache and work offline', async ({ pag
   const cached = await page.evaluate(async () => {
     await fetch('/api/bootstrap');
     const cacheNames = await caches.keys();
-    const core = await caches.open('ustaxona-static-v3');
+    const core = await caches.open('ustaxona-static-v5');
     const paths = (await core.keys()).map((request) => {
       const url = new URL(request.url);
       return url.pathname + url.search;
     });
     return { cacheNames, paths };
   });
-  expect(cached.cacheNames).toContain('ustaxona-static-v3');
+  expect(cached.cacheNames).toContain('ustaxona-static-v5');
   expect(cached.cacheNames).not.toContain('xolt-static-v2');
   expect(cached.paths).toContain('/offline.html?v=ustaxona');
   expect(cached.paths).toContain('/icons/icon.svg?v=ustaxona');

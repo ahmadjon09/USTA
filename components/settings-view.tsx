@@ -721,7 +721,7 @@ export function SettingsView({
               </div>
               <div className="workspace-label-preview-body">
                 <div className="workspace-label-preview-info">
-                  <b>iPhone 13 Pro</b>
+                  <b>Mindray DP-10 UTT apparati</b>
                   <span>Akmal Karimov</span>
                   <small>+998 90 123 45 67</small>
                 </div>

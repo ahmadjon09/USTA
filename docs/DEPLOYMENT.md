@@ -2,7 +2,7 @@
 
 ## 0. Before deploying
 
-- Use Node 22 (`nvm use`) and the committed lockfile (`npm ci`).
+- Use Node 22.12 or newer (`nvm use`) and the committed lockfile (`npm ci`).
 - Everything below fits the **Workers Free** plan: D1 (SQLite), a KV namespace, Workers rate-limit bindings, static assets. No PostgreSQL, no Hyperdrive, no Redis/Upstash, no paid add-ons.
 - Production API access is hardcoded to **`https://xolt.uz` and `https://www.xolt.uz`**. `APP_ORIGIN` cannot add `workers.dev` or any other host. `workers_dev` is `false`. Unauthenticated calls to every API except the customer page (`/api/public/<token>`), login and logout return **403**. Do not use a wildcard CORS policy.
 - Generate a fresh secret: `openssl rand -base64 48`.
@@ -174,19 +174,19 @@ key is deterministic - `uploads/<workspace_id>/<upload_id>` - and bytes are
 served through the same authenticated `/api/images/<id>` proxy, so no bucket
 CORS or public bucket access is needed.
 
-### Admin health and statistics
+### Staff feed and administrator statistics
 
-The dashboard reads only the signed-in administrator's workspace. R2 health
-uses the existing `UPLOADS` binding to list metadata under that workspace's
-`uploads/<workspace_id>/` prefix. A scan makes at most ten list calls (1,000
-objects per page); a capped scan is labeled partial. Totals can be cached per
-Worker isolate for up to 60 seconds. Bucket-wide or account-wide consumption
-and remaining free-tier storage are not measured. The upload registry reports
-original uploaded bytes, not D1 disk use or third-party storage billing.
+`npm run build` calls `npm run build:next`, which builds the Vite shell into
+`public/topics/` before Next/OpenNext packages it as static assets. Both
+frontends share the origin, cookies and existing API. Do not deploy the Vite
+shell on a separate domain or put a CORS/auth proxy in front of it. The
+`/topics/` manifest and service worker are scoped to the feed; only allowlisted
+static assets are cached. Check `/topics/` and `/topics/manifest.webmanifest`
+after deployment. Apply `0015_topic_reads.sql` first. The read receipts use a
+workspace/user/device key and cascade away with deleted devices.
 
-No new binding or schema change is required for these views. `0013` enables
-district attribution where an organization has a district assigned; earlier
-and districtless records still appear in statistics as unassigned.
+Administrator statistics retains its existing workspace scope. `0013` enables
+district attribution; legacy unassigned records remain visible.
 
 ### Telegram channel for new devices
 
@@ -215,10 +215,8 @@ public bot route, new Cloudflare resource, or D1 migration.
    Keep automatic tracing disabled as in `wrangler.toml`: the Bot API needs
    the token in the request URL. Sampled Worker logs remain enabled. The
    Telegram sender logs generic failures and HTTP status, not the URL or body.
-5. As an admin, open **Boshqaruv → Tizim holati**. Telegram **Sozlangan** means
-   the workspace, token and destination settings are present and well-formed,
-   not that channel access was verified. Register a test device in the intended
-   workspace and check the channel for the order number and device name.
+5. Register a test device in the intended workspace and check the channel for
+   the order number and device name. No live message is sent by demo mode.
 
 The Worker posts with Telegram's [`sendRichMessage`](https://core.telegram.org/bots/api#sendrichmessage)
 using native blocks (Bot API 10.2+): a heading, monospace order number, divider,
@@ -233,6 +231,34 @@ device intake fail. A definitive `404` “method not found” response to
 five-second deadline. Timeouts, permission errors and uncertain failures are not
 retried, to avoid duplicate posts. There is no historical replay. Demo mode,
 missing configuration and any other workspace do not send messages.
+
+### Telegram staff feed audit
+
+1. Add the same bot to a **private audit group** and give it permission to send
+   messages. The group must be different from the intake channel. Keep access
+   to the group limited to staff authorized to see the audit trail.
+2. Set `TELEGRAM_WORKSPACE_ID` and `TELEGRAM_BOT_TOKEN` if not already set.
+   Store the numeric (negative) group ID in `TELEGRAM_AUDIT_CHAT_ID`. If the
+   group is a forum, optionally set `TELEGRAM_AUDIT_THREAD_ID` to the positive
+   topic ID. No bot token, group ID, or username is taken from client input.
+
+   ```bash
+   npm run wr -- secret put TELEGRAM_AUDIT_CHAT_ID
+   # Optional, for a supergroup's forum topic:
+   npm run wr -- secret put TELEGRAM_AUDIT_THREAD_ID
+   ```
+
+3. On the deployed staff feed, open a known order, then save a test status or
+   repair-note change. The group should receive two events identifying the
+   staff member, internal order number, action and UTC time. Customer names,
+   phone numbers, device specs, note contents, photos and public QR credentials
+   are not copied to Telegram. Background refreshes don't generate view events.
+
+Delivery is best effort with a five-second deadline and no automatic retries.
+The app writes the change before scheduling its audit post; Telegram downtime
+never rolls back a repair. Sampled Worker logs contain generic delivery errors
+only. Intake channel messages are independent. Unconfigured installations,
+other workspaces and demo mode do not send audit posts.
 
 ### Updating production (every release)
 

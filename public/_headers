@@ -12,3 +12,18 @@
   Service-Worker-Allowed: /
 /offline.html
   Cache-Control: public, max-age=3600
+/topics/*
+  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob: https://i.ibb.co; font-src 'self'; connect-src 'self'; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: no-referrer
+/topics/
+  Cache-Control: no-cache
+/topics/index.html
+  Cache-Control: no-cache
+/topics/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+/topics/manifest.webmanifest
+  Content-Type: application/manifest+json
+  Cache-Control: no-cache
+/topics/sw.js
+  Cache-Control: no-cache, no-store, must-revalidate

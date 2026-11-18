@@ -1,6 +1,6 @@
 # Ustaxona: service center & equipment tracking
 
-A working Next.js 16 / React / TypeScript application with an Uzbek Latin/Cyrillic interface. Built for a small, fast initial mobile experience, with heavier tools loaded on demand.
+A Next.js 16 / React / TypeScript service application with an Uzbek Latin/Cyrillic interface and a dedicated React/Vite staff feed. Built for a small, fast initial mobile experience, with heavier tools loaded on demand.
 
 **This is tested application source, not a deployed production account.** The live workspace preview uses an explicitly labeled local demo. Production requires a Cloudflare **D1** database, a **KV** namespace, an HTTPS origin and an `AUTH_SECRET`. Since 1.5 photos go to a Cloudflare **R2** bucket (`npm run r2:setup`); if R2 is not configured, imgbb is used when `IMGBB_API_KEY` is set, and the D1 row is the last resort - an upload only fails when all three refuse. No PostgreSQL, no Hyperdrive, no Redis/Upstash, and nothing that needs a paid Workers plan. No Cloudflare resources or external image-storage account have been created on your behalf.
 
@@ -72,19 +72,39 @@ An optional Telegram bot posts successfully registered devices as native Rich
 Messages to one channel for an explicitly configured workspace. The post has a
 heading, monospace order number, and a separate device block. It does not contain
 customer contact details, serials, photos, repair notes, or QR tokens. Editing
-an existing device does not post another message.
+an existing device does not post to the intake channel.
 See [setup in Cloudflare](docs/DEPLOYMENT.md#telegram-channel-for-new-devices).
-**Tizim holati** indicates whether settings are present for the signed-in
-workspace; it does not test delivery. Demo mode never posts to Telegram.
+Register a test order in the configured workspace to verify delivery. Demo mode never posts to Telegram.
 
-## Administrator dashboards
+## Tumanlar lentasi — the staff feed
 
-**Boshqaruv → Tizim holati** shows the workspace's R2 object count and size
-alongside the separate upload registry (R2, D1, imgbb, or local demo). It also
-shows D1 and KV read checks, whether imgbb and Telegram are configured, and workspace counts
-for devices, organizations, staff, sessions, spare parts, and recent activity.
-The 10 GB-month R2 Standard free tier is an account-wide reference, not the
-bucket's capacity or verified storage remaining. Demo mode uses local storage.
+Open **Vositalar → Tumanlar lentasi** in the main app, or visit **`/topics/`**
+on the same origin. The dedicated React/Vite interface uses the same staff
+session: districts → organizations → device updates. Cards show real uploaded
+photos (when available), faults, status and repair notes. Opening a device
+shows its client and technical fields, lifecycle dates and the existing
+24-hour detailed history. Staff can update status/repair notes and attach
+handover proof without leaving the feed. Browser Back closes the drawer, then
+returns through the organization and district. Direct links keep their target
+through the existing login. Unread means that the staff member hasn't opened
+the current version of the device; counts are private to that member and sync
+across devices. Unassigned orders have an explicit topic.
+
+The browser uses same-origin REST directly with the existing Secure/HttpOnly
+cookie in production. The feed does not copy that token into browser-readable
+storage or persist private feed responses. Already loaded pages use a bounded
+in-memory cache with background refresh.
+The installable PWA caches only its **public** static shell, never APIs or
+private photos. A fresh offline launch shows a connection prompt. Use the
+install button or your browser's **Add to Home Screen** menu.
+
+`npm run demo` and `npm run build` build the Vite shell automatically. In the
+local demo, the equipment sample photos are illustrations, not actual service
+records. For production apply `0015_topic_reads.sql` (and earlier migrations)
+before deploying. Configure a separate private Telegram audit group to receive
+successful opens and saves: [setup](docs/DEPLOYMENT.md#telegram-staff-feed-audit).
+
+## Administrator statistics
 
 **Boshqaruv → Statistika** groups non-deleted devices by their linked
 organization's district or city, with an explicit **Tuman ko‘rsatilmagan** group.
@@ -94,15 +114,14 @@ and names. Different spellings count separately. The app's general categories
 are not a medical equipment taxonomy. Before migration `0013`, devices still
 count but appear under **Tuman ko‘rsatilmagan**.
 
-Both views are admin-only and refresh in place. On a phone, open the menu at the
-top left. These dashboards require no new migration or credentials.
+Statistics is admin-only and refreshes in place. On a phone, open the menu at the top left.
 
 ## 1.8 update - "Tuzatilmadi": a device the workshop cannot repair
 
 **The repair stage now has two exits.** The update drawer (**Holatni
 yangilash**) offers **"Tuzatilmadi"** next to "Tuzatildi" and "Egasiga
 topshirildi". The technician marks a device as unfixable and writes the reason
-in the same note field, relabelled **"Tuzatilmadi sababi"** ("Plata kuygan,
+in the same note field, relabelled **"Ta’mirlanmaganining sababi"** ("Plata kuygan,
 ehtiyot qism topilmadi"). The two outcomes are mutually exclusive, and the
 handover checkbox sits on top of either one - a device that could not be
 repaired is still collected by its owner, so the flow is
@@ -349,7 +368,7 @@ The application header now uses `position: sticky; top: 0` with an opaque backgr
 ## Run the demo
 
 ```bash
-nvm use                    # Node 22; current Wrangler requires it
+nvm use                    # Node 22.12 or newer
 npm ci
 npm run demo               # http://localhost:3000, bound to 0.0.0.0
 ```

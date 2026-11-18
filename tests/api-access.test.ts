@@ -16,7 +16,13 @@ const mocks = vi.hoisted(() => ({
   updateOrganization: vi.fn(),
   notifyTelegramOfIntake: vi.fn(),
   equipmentStatistics: vi.fn(),
-  workspaceInventory: vi.fn(),
+  getEquipment: vi.fn(),
+  getWorkspace: vi.fn(),
+  topicDistricts: vi.fn(),
+  topicOrganizations: vi.fn(),
+  topicMessages: vi.fn(),
+  markTopicRead: vi.fn(),
+  notifyTelegramOfTopicAction: vi.fn(),
   exportPage: vi.fn(),
   publicEquipment: vi.fn(),
   withRepository: vi.fn(),
@@ -27,7 +33,7 @@ vi.mock('@/lib/server/repository', () => ({
 
 vi.mock('@/lib/server/telegram', () => ({
   notifyTelegramOfIntake: mocks.notifyTelegramOfIntake,
-  telegramConfigured: () => false,
+  notifyTelegramOfTopicAction: mocks.notifyTelegramOfTopicAction,
 }));
 
 const secret = 'test-only-secret-at-least-thirty-two-characters';
@@ -79,7 +85,10 @@ describe('API authentication independent of middleware', () => {
     '/api/equipment',
     '/api/equipment/',
     '/api/bootstrap',
-    '/api/admin/health',
+    '/api/topics',
+    '/api/topics/messages?district=chust-tumani&organization=_no_org',
+    '/api/topics/organizations?district=_unassigned',
+    '/api/topics/devices/57bd0e6a-5543-4f28-a89d-20833d50401d',
     '/api/admin/statistics',
     '/api/me',
     '/api/workers',
@@ -220,31 +229,19 @@ describe('API authentication independent of middleware', () => {
     ).toBe(400);
     expect(mocks.notifyTelegramOfIntake).toHaveBeenCalledTimes(1);
   });
-  it.each(['/api/admin/health', '/api/admin/statistics'])(
-    'denies authenticated workers before gathering metrics at %s',
-    async (path) => {
-      mocks.session.mockResolvedValue({
-        user: { id: 'staff', workspaceId: 'workspace', role: 'worker' },
-      });
-      const response = await handleRequest(request(path, await token()));
-      expect(response.status).toBe(403);
-      expect((await response.json()).code).toBe('FORBIDDEN');
-      expect(mocks.workspaceInventory).not.toHaveBeenCalled();
-      expect(mocks.equipmentStatistics).not.toHaveBeenCalled();
-    },
-  );
-  it('lets admins read health metrics scoped only to their session workspace, never cached publicly', async () => {
+  it('denies workers access to administrator statistics and retires the old metrics route', async () => {
+    const cookie = await token();
     mocks.session.mockResolvedValue({
-      user: { id: 'staff', workspaceId: 'current', role: 'admin' },
+      user: { id: 'staff', workspaceId: 'workspace', role: 'worker' },
     });
-    mocks.workspaceInventory.mockResolvedValue({ equipment: 18, images: [] });
-    const response = await handleRequest(
-      request('/api/admin/health?workspaceId=unrelated', await token()),
-    );
-    expect(response.status).toBe(200);
-    expect(mocks.workspaceInventory).toHaveBeenCalledExactlyOnceWith('current');
-    expect(await response.json()).toMatchObject({ inventory: { equipment: 18 } });
-    expect(response.headers.get('Cache-Control')).toContain('no-store');
+    const response = await handleRequest(request('/api/admin/statistics', cookie));
+    expect(response.status).toBe(403);
+    expect((await response.json()).code).toBe('FORBIDDEN');
+    expect(mocks.equipmentStatistics).not.toHaveBeenCalled();
+    mocks.session.mockResolvedValue({
+      user: { id: 'staff', workspaceId: 'workspace', role: 'admin' },
+    });
+    expect((await handleRequest(request('/api/admin/health', cookie))).status).toBe(404);
   });
   it('validates the statistics filter and passes session scope, not a caller-selected workspace', async () => {
     mocks.session.mockResolvedValue({
@@ -377,5 +374,105 @@ describe('API authentication independent of middleware', () => {
     expect(response.headers.get('Access-Control-Allow-Origin')).toBe('https://xolt.uz');
     expect(response.headers.get('Access-Control-Allow-Credentials')).toBe('true');
     expect(mocks.withRepository).not.toHaveBeenCalled();
+  });
+});
+
+describe('staff topics REST API', () => {
+  const id = '57bd0e6a-5543-4f28-a89d-20833d50401d';
+  const path = '/api/topics/devices/' + id;
+  const origin = 'https://xolt.uz';
+  const user = { id: 'staff', workspaceId: 'current', role: 'worker', fullName: 'Technician' };
+  const record = {
+    id,
+    version: 4,
+    status: 'ready',
+    orderNumber: '000018',
+    name: 'UTT',
+    publicToken: 'secret',
+    phone: '+998901234567',
+    logs: [],
+  };
+  beforeEach(() => {
+    mocks.session.mockResolvedValue({ user });
+    mocks.getEquipment.mockResolvedValue(record);
+    mocks.updateEquipment.mockResolvedValue({ ...record, version: 5 });
+    mocks.markTopicRead.mockResolvedValue(undefined);
+  });
+  it('treats the viewer header as an anti-stale guard, not a credential', async () => {
+    const authenticated = request('/api/topics/organizations?district=chust-tumani', await token());
+    authenticated.headers.set('x-topics-viewer', 'old:viewer');
+    const response = await handleRequest(authenticated);
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({ code: 'SESSION_CHANGED' });
+    expect(mocks.topicOrganizations).not.toHaveBeenCalled();
+  });
+  it('scopes pages to the session and never logs a background list read', async () => {
+    mocks.topicMessages.mockResolvedValue({ items: [], before: null });
+    const response = await handleRequest(
+      request(
+        '/api/topics/messages?district=_unassigned&organization=_no_org&before=000005&workspaceId=other',
+        await token(),
+      ),
+    );
+    expect(response.status).toBe(200);
+    expect(response.headers.get('Cache-Control')).toContain('no-store');
+    expect(mocks.topicMessages).toHaveBeenCalledExactlyOnceWith(user, {
+      scope: { districtId: null, organizationId: null },
+      before: '000005',
+      search: '',
+      limit: 16,
+    });
+    expect(mocks.notifyTelegramOfTopicAction).not.toHaveBeenCalled();
+    expect(mocks.markTopicRead).not.toHaveBeenCalled();
+    expect(
+      (
+        await handleRequest(
+          request(
+            '/api/topics/messages?district=invalid%20slug&organization=_no_org',
+            await token(),
+          ),
+        )
+      ).status,
+    ).toBe(400);
+  });
+  it('audits and marks a real device open, omitting the public QR credential', async () => {
+    vi.stubEnv('NODE_ENV', 'test'); // Use the local rate limit in the absence of a Worker binding.
+    const cookie = await token();
+    expect((await handleRequest(request(path, cookie))).status).toBe(404);
+    expect(mocks.getEquipment).not.toHaveBeenCalled();
+    const read = await handleRequest(request(path + '?workspaceId=other', cookie, origin, 'POST'));
+    expect(read.status).toBe(200);
+    expect(await read.json()).not.toHaveProperty('publicToken');
+    expect(mocks.getEquipment).toHaveBeenCalledExactlyOnceWith('current', id);
+    expect(mocks.markTopicRead).toHaveBeenCalledExactlyOnceWith(user, id, 4);
+    expect(mocks.notifyTelegramOfTopicAction).toHaveBeenCalledExactlyOnceWith(user, {
+      action: 'viewed',
+      orderNumber: '000018',
+    });
+    mocks.getEquipment.mockResolvedValueOnce(null);
+    expect((await handleRequest(request(path, cookie, origin, 'POST'))).status).toBe(404);
+    expect(mocks.notifyTelegramOfTopicAction).toHaveBeenCalledTimes(1);
+  });
+  it('audits committed repairs only, without note text or spoofable author data', async () => {
+    const cookie = await token();
+    const update = { version: 4, status: 'ready', repairNote: 'Private repair text' };
+    expect(
+      (await handleRequest(request(path, cookie, origin, 'PATCH', { ...update, userId: 'bad' })))
+        .status,
+    ).toBe(400);
+    expect(mocks.updateEquipment).not.toHaveBeenCalled();
+    mocks.updateEquipment.mockRejectedValueOnce(new AppError(409, 'Conflict', 'VERSION_CONFLICT'));
+    expect((await handleRequest(request(path, cookie, origin, 'PATCH', update))).status).toBe(409);
+    expect(mocks.notifyTelegramOfTopicAction).not.toHaveBeenCalled();
+    expect((await handleRequest(request(path, cookie, origin, 'PATCH', update))).status).toBe(200);
+    expect(mocks.updateEquipment).toHaveBeenLastCalledWith(user, id, update);
+    expect(mocks.markTopicRead).toHaveBeenCalledExactlyOnceWith(user, id, 5);
+    expect(mocks.notifyTelegramOfTopicAction).toHaveBeenCalledExactlyOnceWith(user, {
+      action: 'updated',
+      orderNumber: '000018',
+      status: 'ready',
+      hasRepairNote: true,
+      hasReceipt: false,
+    });
   });
 });

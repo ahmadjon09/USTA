@@ -287,7 +287,7 @@ export function StatisticsView() {
             )}
           </section>
           <p className={styles.sampled}>
-            <BarChart3 size={14} aria-hidden="true" /> {t('healthCheckedAt')}:{' '}
+            <BarChart3 size={14} aria-hidden="true" /> {t('statisticsCheckedAt')}:{' '}
             <time dateTime={data.checkedAt}>{date(data.checkedAt, true)}</time>
           </p>
         </>
