@@ -12,6 +12,14 @@ export type Role = 'admin' | 'worker';
 export type EquipmentStatus = 'repairing' | 'ready' | 'unrepaired' | 'returned';
 /** Every status the API accepts; the single source of truth for the enums. */
 export const EQUIPMENT_STATUSES = ['repairing', 'ready', 'unrepaired', 'returned'] as const;
+/** Shared reference data, not an inventory of individual workshop devices. */
+export interface EquipmentReference {
+  id: string;
+  nameUz: string;
+  nameRu: string;
+  nameEn: string;
+  aliases: string[];
+}
 export type DeviceKind = 'phone' | 'laptop' | 'printer' | 'monitor' | 'appliance' | 'other';
 /** A spare part typed by staff; offered as a suggestion on the next intake. */
 export interface SparePart {

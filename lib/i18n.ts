@@ -74,6 +74,50 @@ export const words: Record<string, string> = {
   organizationSubtitle: 'Hamkorlaringiz va ularga tegishli qurilmalar.',
   teamSubtitle: 'Yaxshi ishlar yaxshi jamoa bilan boshlanadi.',
   reportSubtitle: 'Servis markazingiz faoliyatini raqamlar orqali kuzating.',
+  equipmentCatalog: 'Qurilmalar katalogi',
+  csvAnalysis: 'CSV tahlili',
+  csvSubtitle:
+    'Ustunlar, qurilma nomlari va ta’mir holati avtomatik aniqlanadi. Fayl serverga yuborilmaydi va buyurtmalar o‘zgarmaydi.',
+  csvFile: 'CSV fayl',
+  csvChoose: 'CSV faylni tanlash',
+  csvFileHint: 'Sarlavhali jadval · 2 MB va 5 000 qatorgacha',
+  csvCatalogEmpty: 'Qurilmalar katalogi bo‘sh. Natijalardagi nomlarni tekshiring.',
+  csvCatalogOnly:
+    'Jadvalda faqat qurilma nomlari bor. Ta’mir natijasini tasdiqlovchi ma’lumot yo‘q.',
+  csvConditionHint:
+    'Dalil yetishmasa, tuzalmadi vaqtincha qo‘llanadi va qator tekshirish uchun belgilanadi.',
+  csvRows: 'Jami qatorlar',
+  csvMatched: 'Mos nomlar',
+  csvNameReview: 'Nom tekshiruvi',
+  csvConditionReview: 'Holat tekshiruvi',
+  csvColumns: 'Aniqlangan ustunlar',
+  csvReviewOnly: 'Faqat tekshiriladigan qatorlar',
+  csvResults: 'CSV natijalari',
+  csvSourceName: 'Fayldagi nom',
+  csvCatalogName: 'Katalogdagi nom',
+  csvCondition: 'Qo‘shimcha holat',
+  csvRowShape: 'Ustunlar soni mos emas',
+  csvNoReview: 'Tekshiriladigan qatorlar yo‘q.',
+  csvDownload: 'JSON yuklab olish',
+  'csv-role-name': 'Qurilma nomi',
+  'csv-role-id': 'Identifikator',
+  'csv-role-date': 'Sana',
+  'csv-role-department': 'Bo‘lim',
+  'csv-role-condition': 'Qo‘shimcha holat',
+  'csv-role-status': 'Holat',
+  'csv-role-notes': 'Izoh yoki jurnal',
+  'csv-role-other': 'Boshqa',
+  'csv-match-ambiguous': 'Bir nechta mos nom bor',
+  'csv-match-unmatched': 'Moslik tasdiqlanmadi',
+  'csv-match-missing-name': 'Nom aniqlanmadi',
+  'csv-review-missing-evidence': 'Dalil yetarli emas',
+  'csv-review-unknown-status': 'Holat tanilmadi',
+  'csv-review-conflicting-evidence': 'Ma’lumotlar zid',
+  'csv-error-empty': 'Faylda sarlavha va kamida bitta ma’lumot qatori bo‘lishi kerak.',
+  'csv-error-invalid': 'CSV faylni o‘qib bo‘lmadi. Formatni va qo‘shtirnoqlarni tekshiring.',
+  'csv-error-too-large': 'CSV fayl 2 MB dan oshmasin.',
+  'csv-error-too-many-rows': 'CSV faylda eng ko‘pi bilan 5 000 qator bo‘lishi mumkin.',
+  'csv-error-too-many-columns': 'CSV faylda eng ko‘pi bilan 64 ustun bo‘lishi mumkin.',
   settingsSubtitle: 'Ilova ko‘rinishi va servis markazingizni o‘zingizga moslang.',
   today: 'Bugun',
   systemOnline: 'Tizim ishlamoqda',
@@ -523,7 +567,7 @@ const overrides: Record<string, string> = {
 // Product names, file formats, model numbers and keyboard shortcuts must stay
 // legible in both scripts rather than being transliterated letter by letter.
 const LATIN_TERMS =
-  /(docs\/XPRINTER-365B-SOZLASH\.md|XP-365B|UXA\d+|A\d+|(?:Ustaxona|USTAXONA|Samsung|Galaxy|Excel|Chrome|Edge|Adobe|Acrobat|Reader|Seagull)(?:[‘’'](?=[a-z]))?|\b(?:UTC|QR|ID|JPEG|PNG|WebP|HEIC|MB|mm|AM|PM|Ctrl|Shift|P|HttpOnly|cookie)\b)/g;
+  /(docs\/XPRINTER-365B-SOZLASH\.md|XP-365B|UXA\d+|A\d+|(?:Ustaxona|USTAXONA|Samsung|Galaxy|Excel|Chrome|Edge|Adobe|Acrobat|Reader|Seagull)(?:[‘’'](?=[a-z]))?|\b(?:UTC|QR|ID|JPEG|PNG|WebP|HEIC|CSV|TSV|JSON|MB|mm|AM|PM|Ctrl|Shift|P|HttpOnly|cookie)\b)/g;
 
 export function toCyrillic(text: string) {
   const patterns: [RegExp, string][] = [

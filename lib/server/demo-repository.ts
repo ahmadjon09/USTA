@@ -32,6 +32,7 @@ import { ACTIVITY_WINDOW_MS, creationDateRange } from '@/lib/date-range';
 import { accessorySuggestions, normalizeAccessoryList } from '@/lib/accessories';
 import { MAX_SPARE_PARTS, newSpareParts } from '@/lib/spare-parts';
 import { normalizeSearch } from '@/lib/search-normalize';
+import equipmentCatalogSeed from '@/db/d1/seeds/equipment-catalog.json';
 interface DemoData {
   workspace: Workspace;
   users: UserCredential[];
@@ -719,6 +720,10 @@ class DemoRepository implements Repository {
     org.name = name;
     this.changed();
   }
+  async equipmentCatalog() {
+    return equipmentCatalogSeed;
+  }
+
   async spareParts(workspaceId: string) {
     this.inWorkspace(workspaceId);
     return [...(this.data.spareParts ?? [])]

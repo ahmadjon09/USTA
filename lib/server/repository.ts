@@ -1,6 +1,7 @@
 import 'server-only';
 import type {
   Equipment,
+  EquipmentReference,
   EquipmentInput,
   EquipmentUpdate,
   EquipmentPage,
@@ -52,6 +53,8 @@ export interface Repository {
   deleteEquipment(user: User, id: string): Promise<void>;
   organizations(workspaceId: string, query?: string): Promise<Organization[]>;
   renameOrganization(workspaceId: string, id: string, name: string): Promise<void>;
+  /** Shared device-type dictionary, read once on app startup. */
+  equipmentCatalog(): Promise<EquipmentReference[]>;
   /**
    * Spare parts typed by the workshop. Returned with the bootstrap payload and
    * cached in the browser, so the intake suggestions need no request.

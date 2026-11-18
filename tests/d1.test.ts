@@ -1,8 +1,11 @@
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { readSchema } from './d1-harness';
+import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
+import { readSchema, readSchemaUpTo } from './d1-harness';
 import { createD1Shim } from './d1-shim';
 import { createD1Repository } from '@/lib/server/d1-repository';
-import { bootstrap } from '@/lib/server/bootstrap';
+import { bootstrap, initializeApp } from '@/lib/server/bootstrap';
+import catalogSeed from '@/db/d1/seeds/equipment-catalog.json';
+import { equipmentCatalogIndex } from '@/lib/equipment-catalog';
+import { analyzeEquipmentCsv } from '@/lib/equipment-csv';
 import type { D1Database } from '@/lib/server/env';
 import type { Equipment, User } from '@/lib/types';
 import { ACTIVITY_WINDOW_MS, creationDateRange } from '@/lib/date-range';
@@ -78,6 +81,42 @@ describe('D1 repository (real SQLite via the node:sqlite D1 shim)', () => {
 
   afterAll(async () => {
     shim.dispose();
+  });
+
+  it('keeps the signed-in app usable if migration 0012 has not run yet', async () => {
+    const prior = createD1Shim();
+    try {
+      prior.apply(readSchemaUpTo('0012_equipment_catalog.sql'));
+      prior.raw
+        .prepare('INSERT INTO workspaces(id,name,city,created_at) VALUES(?,?,?,?)')
+        .run(WORKSPACE_A, 'Alpha servis', 'Toshkent', new Date().toISOString());
+      const initial = await initializeApp(createD1Repository(prior.database), workerA);
+      expect(initial.data.workspace.id).toBe(WORKSPACE_A);
+      expect(initial.catalog).toEqual([]);
+    } finally {
+      prior.dispose();
+    }
+  });
+
+  it('loads the seeded catalog once on startup; refreshes and lookups stay off that table', async () => {
+    const prepare = vi.spyOn(db, 'prepare');
+    try {
+      const initial = await initializeApp(repo, workerA);
+      expect(initial.catalog).toEqual(catalogSeed);
+      expect(initial.catalog).toHaveLength(180);
+      expect(initial.data).not.toHaveProperty('catalog');
+      const catalog = equipmentCatalogIndex(initial.catalog);
+      expect(catalog.resolve(['рентген']).kind).toBe('matched');
+      expect(analyzeEquipmentCsv('Name,Status\nUSI,ready', catalog).summary.matched).toBe(1);
+      expect(analyzeEquipmentCsv('Name\nX-Ray machine', catalog).summary.matched).toBe(1);
+      const refreshed = await bootstrap(repo, workerA);
+      expect(refreshed).not.toHaveProperty('catalog');
+      expect(
+        prepare.mock.calls.filter(([sql]) => sql.includes('FROM equipment_catalog')),
+      ).toHaveLength(1);
+    } finally {
+      prepare.mockRestore();
+    }
   });
 
   it('allocates sequential order numbers and writes the first audit entry', async () => {

@@ -1,5 +1,6 @@
 'use client';
 import { useState, type FormEvent } from 'react';
+import dynamic from 'next/dynamic';
 import useSWR from 'swr';
 import {
   LoaderCircle,
@@ -11,7 +12,8 @@ import {
   ArrowRight,
   Trash2,
 } from 'lucide-react';
-import type { Bootstrap, Equipment, User } from '@/lib/types';
+import type { Bootstrap, Equipment, EquipmentReference, User } from '@/lib/types';
+import { equipmentCatalogIndex, type EquipmentCatalog } from '@/lib/equipment-catalog';
 import { api, errorMessage } from '@/lib/client/api';
 import { useI18n, useToast } from './providers';
 import { URLDrivenModal, useModalRouter } from './url-modal';
@@ -24,12 +26,18 @@ import { ExportForm } from './forms/export-form';
 import { QRScanner } from './forms/qr-scanner';
 import { EquipmentDetails } from './equipment-details';
 import { ActivityList } from './dashboard-charts';
+
+const EquipmentCsvForm = dynamic(() =>
+  import('./forms/equipment-csv-form').then((mod) => mod.EquipmentCsvForm),
+);
 function EditEquipment({
   id,
+  catalog,
   onSaved,
   onCancel,
 }: {
   id: string;
+  catalog: EquipmentCatalog;
   onSaved: (r: Equipment) => void;
   onCancel: () => void;
 }) {
@@ -38,7 +46,7 @@ function EditEquipment({
   // details drawer renders from cache with no extra request.
   const { data: record, error } = useSWR<Equipment>('/api/equipment/' + id);
   return record ? (
-    <EquipmentForm record={record} onSaved={onSaved} onCancel={onCancel} />
+    <EquipmentForm record={record} catalog={catalog} onSaved={onSaved} onCancel={onCancel} />
   ) : (
     <div className="loading-panel">
       {error ? (
@@ -286,9 +294,11 @@ function WorkerStatus({
 }
 export default function AppModals({
   data,
+  equipmentCatalog,
   refresh,
 }: {
   data: Bootstrap;
+  equipmentCatalog: EquipmentReference[];
   refresh: () => Promise<void>;
 }) {
   const { t } = useI18n(),
@@ -303,10 +313,20 @@ export default function AppModals({
     refresh();
     replace('equipment', r.id);
   };
+  if (modal === 'csv-analysis')
+    return (
+      <URLDrivenModal title={t('csvAnalysis')} subtitle={t('csvSubtitle')} onClose={close} wide>
+        <EquipmentCsvForm catalog={equipmentCatalogIndex(equipmentCatalog)} onClose={close} />
+      </URLDrivenModal>
+    );
   if (modal === 'add')
     return (
       <URLDrivenModal title={t('addTitle')} subtitle={t('addSubtitle')} onClose={close} drawer wide>
-        <EquipmentForm onSaved={savedRecord} onCancel={close} />
+        <EquipmentForm
+          catalog={equipmentCatalogIndex(equipmentCatalog)}
+          onSaved={savedRecord}
+          onCancel={close}
+        />
       </URLDrivenModal>
     );
   if (modal === 'equipment' && id)
@@ -330,7 +350,12 @@ export default function AppModals({
   if (modal === 'edit' && id)
     return (
       <URLDrivenModal title={t('edit')} subtitle={t('addSubtitle')} onClose={close} drawer>
-        <EditEquipment id={id} onSaved={savedRecord} onCancel={() => replace('equipment', id)} />
+        <EditEquipment
+          id={id}
+          catalog={equipmentCatalogIndex(equipmentCatalog)}
+          onSaved={savedRecord}
+          onCancel={() => replace('equipment', id)}
+        />
       </URLDrivenModal>
     );
   if (modal === 'profile')

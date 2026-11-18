@@ -27,6 +27,7 @@ import {
   ShieldCheck,
   Download,
   FileSpreadsheet,
+  FileUp,
   Phone,
   Pencil,
   WifiOff,
@@ -34,7 +35,7 @@ import {
   Trash2,
   LoaderCircle,
 } from 'lucide-react';
-import type { Bootstrap } from '@/lib/types';
+import type { Bootstrap, EquipmentReference } from '@/lib/types';
 import { ACTIVITY_WINDOW_MS } from '@/lib/date-range';
 import { api, errorMessage } from '@/lib/client/api';
 import { formatPhone } from '@/lib/utils';
@@ -57,7 +58,13 @@ const SettingsView = dynamic(() => import('./settings-view').then((mod) => mod.S
   ),
 });
 const AppModals = dynamic(() => import('./app-modals'), { ssr: false });
-export default function ServiceApp({ initialData }: { initialData: Bootstrap }) {
+export default function ServiceApp({
+  initialData,
+  equipmentCatalog,
+}: {
+  initialData: Bootstrap;
+  equipmentCatalog: EquipmentReference[];
+}) {
   const { t, locale, toggleLocale, date } = useI18n(),
     toast = useToast(),
     params = useLocationParams(),
@@ -332,6 +339,12 @@ export default function ServiceApp({ initialData }: { initialData: Bootstrap }) 
               <>
                 {/* Every main page offers an in-place refresh (no page reload). */}
                 <RefreshButton />
+                {view === 'equipment' && (
+                  <Button variant="secondary" onClick={() => modalRouter.open('csv-analysis')}>
+                    <FileUp size={16} />
+                    {t('csvAnalysis')}
+                  </Button>
+                )}
                 {view !== 'settings' &&
                   (view === 'team' ? (
                     data.user.role === 'admin' ? (
@@ -584,7 +597,7 @@ export default function ServiceApp({ initialData }: { initialData: Bootstrap }) 
         />
       )}
       {modalRouter.modal && modalRouter.modal !== 'menu' && (
-        <AppModals data={data} refresh={refresh} />
+        <AppModals data={data} equipmentCatalog={equipmentCatalog} refresh={refresh} />
       )}
     </div>
   );
