@@ -56,11 +56,15 @@ existing name-only organizations. The seed adds no service orders or workspace
 organizations by itself.
 
 On **Tashkilotlar**, use the pencil button on a card to update its name or
-choose its district/city. Linked devices keep the same organization ID and
+choose its district/city. Open **Tashkilot nomi** to browse the selected area's
+suggestions, or type to search the same local directory as in device intake.
+Typing an unlisted name is allowed. Switching districts keeps the current
+name until you change it. Linked devices keep the same organization ID and
 move to the selected area in statistics. Choose **Boshqa hudud / tumansiz** to
-clear the district. The app rejects a conflicting name in the destination
-area instead of merging organizations. Migration `0014_organization_district_revision.sql`
-keeps the workspace data revision current on district-only edits.
+clear the district. Names already used by a different organization in the area
+aren't offered for rename; the server also rejects duplicates instead of merging
+organizations. Migration `0014_organization_district_revision.sql` keeps the
+workspace data revision current on district-only edits.
 
 ## Telegram intake notifications
 

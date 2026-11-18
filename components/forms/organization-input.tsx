@@ -16,6 +16,7 @@ export function OrganizationInput({
   disabled = false,
   institution = false,
   required = false,
+  mode = 'intake',
   error,
 }: {
   value: string;
@@ -24,6 +25,7 @@ export function OrganizationInput({
   disabled?: boolean;
   institution?: boolean;
   required?: boolean;
+  mode?: 'intake' | 'edit-organization';
   error?: string;
 }) {
   const { t } = useI18n();
@@ -32,17 +34,29 @@ export function OrganizationInput({
   const list = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
-  const items = useMemo(() => searchOrganizations(choices, value), [choices, value]);
+  const [filtering, setFiltering] = useState(false);
+  const editingOrganization = mode === 'edit-organization';
+  // An organization edit opens with a prefilled name. Browse the whole area
+  // until the user types, without clearing the name they are editing.
+  const query = editingOrganization && !filtering ? '' : value;
+  const items = useMemo(() => searchOrganizations(choices, query), [choices, query]);
   const key = institution ? normalizeOrganizationName(value) : value.trim().toLowerCase();
   const isNew =
+    !editingOrganization &&
     !!key &&
     !choices.some(
       (item) => (institution ? item.searchName : item.name.trim().toLowerCase()) === key,
     );
+  const hint = isNew
+    ? t('newOrganization')
+    : editingOrganization && choices.length
+      ? t('editOrganizationNameHint')
+      : undefined;
   const visible = !disabled && open && items.length > 0;
   const close = () => {
     setOpen(false);
     setActive(-1);
+    setFiltering(false);
   };
   const select = (name: string) => {
     onChange(name);
@@ -56,7 +70,7 @@ export function OrganizationInput({
   return (
     <div className="field span-2">
       <label className="field-label" htmlFor={id}>
-        {t(institution ? 'institution' : 'organization')}
+        {t(editingOrganization ? 'companyName' : institution ? 'institution' : 'organization')}
         {required ? (
           <span className="required" aria-hidden="true">
             {' '}
@@ -92,9 +106,10 @@ export function OrganizationInput({
             aria-autocomplete="list"
             aria-activedescendant={visible && items[active] ? `${listId}-${active}` : undefined}
             aria-invalid={error ? true : undefined}
-            aria-describedby={error ? `${id}-error` : isNew ? `${id}-new` : undefined}
+            aria-describedby={error ? `${id}-error` : hint ? `${id}-hint` : undefined}
             onChange={(event) => {
               onChange(event.target.value);
+              if (editingOrganization) setFiltering(true);
               setOpen(true);
               setActive(-1);
             }}
@@ -125,7 +140,7 @@ export function OrganizationInput({
         </div>
         {visible && (
           <div
-            className="autocomplete-menu"
+            className={`autocomplete-menu${editingOrganization ? ' autocomplete-menu-inline' : ''}`}
             ref={list}
             role="listbox"
             id={listId}
@@ -166,9 +181,10 @@ export function OrganizationInput({
           {error}
         </span>
       ) : (
-        isNew && (
-          <span className="field-hint institution-save-hint" id={`${id}-new`}>
-            <Plus size={13} aria-hidden="true" /> {t('newOrganization')}
+        hint && (
+          <span className="field-hint institution-save-hint" id={`${id}-hint`}>
+            {!editingOrganization && <Plus size={13} aria-hidden="true" />}
+            {hint}
           </span>
         )
       )}

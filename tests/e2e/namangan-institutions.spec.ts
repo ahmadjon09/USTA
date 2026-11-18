@@ -163,7 +163,7 @@ test('moves a whole organization to a new district from its card without changin
   await edit.click();
   const dialog = page.getByRole('dialog', { name: 'Tashkilotni tahrirlash' });
   const district = dialog.getByRole('combobox', { name: districtLabel });
-  await expect(dialog.getByRole('textbox', { name: 'Tashkilot nomi' })).toHaveValue(name);
+  await expect(dialog.getByRole('combobox', { name: 'Tashkilot nomi' })).toHaveValue(name);
   await expect(district).toHaveValue('norin-tumani');
   await expect(district.locator('option')).toHaveCount(15); // 14 areas plus unassigned
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
@@ -225,6 +225,101 @@ test('moves a whole organization to a new district from its card without changin
   }
 });
 
+test('browses and searches the district directory in the organization edit, then saves a selection', async ({
+  page,
+  context,
+  request,
+}) => {
+  const original = 'QA uskunalar bo‘limi';
+  const available = 'Chust tumani 44 - oilaviy poliklinikasi';
+  const occupied = 'Chust tumani 43 - oilaviy poliklinikasi';
+  const origin = { Origin: 'http://localhost:3000' };
+  const device = { name: 'QA portativ UTT', phone: '+998901110023' };
+  // This saved organization takes precedence over its matching directory entry.
+  const existing = await request.post('/api/equipment', {
+    headers: origin,
+    data: { ...device, organizationName: occupied, organizationDistrictId: 'chust-tumani' },
+  });
+  expect(existing.status(), await existing.text()).toBe(201);
+  const intake = await request.post('/api/equipment', {
+    headers: origin,
+    data: { ...device, organizationName: original, organizationDistrictId: 'chortoq-tumani' },
+  });
+  expect(intake.status(), await intake.text()).toBe(201);
+  const record: Equipment = await intake.json();
+  expect(record.organizationId).toBeTruthy();
+
+  await page.setViewportSize({ width: 360, height: 640 });
+  await page.goto('/?view=organizations');
+  await page
+    .getByRole('button', { name: `Tashkilotni tahrirlash: ${original}`, exact: true })
+    .click();
+  const dialog = page.getByRole('dialog', { name: 'Tashkilotni tahrirlash' });
+  const name = dialog.getByRole('combobox', { name: 'Tashkilot nomi', exact: true });
+  const district = dialog.getByRole('combobox', { name: districtLabel });
+  const list = dialog.getByRole('listbox', { name: 'Muassasani tanlang' });
+  const options = list.getByRole('option');
+  await expect(name).toHaveValue(original);
+  await expect(district).toHaveValue('chortoq-tumani');
+
+  const lookups: string[] = [];
+  page.on('request', (req) => {
+    if (new URL(req.url()).pathname.startsWith('/api/')) lookups.push(req.url());
+  });
+  await context.setOffline(true);
+  try {
+    // The prefilled name must not filter out all the other choices on focus.
+    await name.click();
+    await expect(options.filter({ hasText: 'Chortoq tumani 51-sonli' })).toBeInViewport();
+    await expect(options.filter({ hasText: 'Chust tumani' })).toHaveCount(0);
+    await name.press('Escape');
+    await expect(list).toHaveCount(0);
+    await expect(dialog).toBeVisible();
+
+    await district.selectOption('chust-tumani');
+    await expect(name).toHaveValue(original);
+    await name.click();
+    await expect(options.filter({ hasText: available })).toBeInViewport();
+    await expect(options.filter({ hasText: 'Chortoq tumani' })).toHaveCount(0);
+    await expect(options.filter({ hasText: occupied })).toHaveCount(0);
+    await name.fill('ОП №44');
+    await expect(options).toHaveCount(1);
+    await expect(options.first()).toContainText(available);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+      true,
+    );
+    await name.press('ArrowDown');
+    await expect(options.first()).toHaveAttribute('aria-selected', 'true');
+    await options.first().click();
+    await expect(name).toHaveValue(available);
+    await expect(list).toHaveCount(0);
+    expect(lookups).toEqual([]);
+  } finally {
+    await context.setOffline(false);
+  }
+
+  const saved = page.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname === '/api/organizations/' + record.organizationId &&
+      response.request().method() === 'PATCH',
+  );
+  await dialog.getByRole('button', { name: 'Saqlash', exact: true }).click();
+  const response = await saved;
+  expect(response.ok()).toBe(true);
+  expect(await response.json()).toEqual({
+    ok: true,
+    organization: { id: record.organizationId, name: available, districtId: 'chust-tumani' },
+  });
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: available, exact: true })).toBeVisible();
+  const linked = await request.get('/api/equipment/' + record.id);
+  expect(await linked.json()).toMatchObject({
+    organizationId: record.organizationId,
+    organizationName: available,
+    organizationDistrictId: 'chust-tumani',
+  });
+});
+
 test('keeps the edit open if a destination district already has the organization name', async ({
   page,
   request,
@@ -256,6 +351,14 @@ test('keeps the edit open if a destination district already has the organization
     'Bu nomdagi tashkilot tanlangan hududda mavjud.',
   );
   await expect(district).toHaveValue('norin-tumani');
-  await dialog.getByRole('button', { name: 'Bekor qilish' }).click();
   await expect(card).toContainText('Chust tumani');
+
+  const customName = 'QA mustaqil texnika markazi';
+  await dialog.getByRole('combobox', { name: 'Tashkilot nomi', exact: true }).fill(customName);
+  await expect(dialog.getByRole('alert')).toHaveCount(0);
+  await expect(dialog.getByRole('listbox')).toHaveCount(0);
+  await dialog.getByRole('button', { name: 'Saqlash' }).click();
+  await expect(dialog).toHaveCount(0);
+  const renamed = page.locator('.org-card').filter({ hasText: customName });
+  await expect(renamed).toContainText('Norin tumani · 1 qurilma');
 });

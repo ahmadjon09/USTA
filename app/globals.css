@@ -2226,6 +2226,15 @@ textarea::placeholder {
   overflow: auto;
   padding: 5px;
 }
+/* The short organization dialog has a scrolling body, so its list must
+   take up space instead of being clipped below the last field. */
+.autocomplete-menu-inline {
+  position: static;
+  margin-top: 5px;
+  max-height: min(240px, 38dvh);
+  overscroll-behavior: contain;
+  box-shadow: none;
+}
 .autocomplete-menu > button {
   width: 100%;
   text-align: left;

@@ -1,5 +1,5 @@
 'use client';
-import { useState, type FormEvent } from 'react';
+import { useMemo, useState, type FormEvent } from 'react';
 import dynamic from 'next/dynamic';
 import useSWR, { useSWRConfig } from 'swr';
 import {
@@ -27,6 +27,7 @@ import { useOrganizationDirectory } from './organization-directory-provider';
 import { URLDrivenModal, useModalRouter } from './url-modal';
 import { Avatar, Button, Field } from './ui/primitives';
 import { EquipmentForm } from './forms/equipment-form';
+import { OrganizationInput } from './forms/organization-input';
 import { isValidPhoneNumber, PhoneField } from './forms/phone-field';
 import { ProfileForm } from './forms/profile-form';
 import { PasswordForm } from './forms/password-form';
@@ -162,15 +163,29 @@ function EditOrganization({
   onCancel: () => void;
 }) {
   const { t, locale } = useI18n();
-  const { districts, remember } = useOrganizationDirectory();
+  const { districts, groups, remember } = useOrganizationDirectory();
   const originalDistrict = organization.districtId ?? '';
   const [name, setName] = useState(organization.name),
     [district, setDistrict] = useState(originalDistrict),
     [busy, setBusy] = useState(false),
     [error, setError] = useState('');
+  // Renaming updates this organization in place, unlike intake which can
+  // link to a different saved organization. Don't offer conflicting names.
+  const choices = useMemo(
+    () =>
+      (groups.get(district || null) ?? []).filter(
+        (item) => item.source === 'directory' || item.id === organization.id,
+      ),
+    [groups, district, organization.id],
+  );
   const save = async (e: FormEvent) => {
     e.preventDefault();
     if (busy) return;
+    const trimmedName = name.trim();
+    if (!trimmedName) {
+      setError(t('organizationNameRequired'));
+      return;
+    }
     setBusy(true);
     setError('');
     try {
@@ -179,7 +194,7 @@ function EditOrganization({
         {
           method: 'PATCH',
           body: JSON.stringify({
-            name,
+            name: trimmedName,
             ...(districts.length && district !== originalDistrict
               ? { districtId: district || null }
               : {}),
@@ -205,21 +220,15 @@ function EditOrganization({
     <form onSubmit={save} className="modal-form">
       <div className="modal-body">
         <div className="profile-fields">
-          <Field label={t('companyName')} required>
-            <input
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              required
-              maxLength={160}
-              disabled={busy}
-            />
-          </Field>
           {districts.length > 0 ? (
             <Field label={t('district')} hint={t('organizationDistrictHint')}>
               <select
                 aria-label={t('district')}
                 value={district}
-                onChange={(e) => setDistrict(e.target.value)}
+                onChange={(e) => {
+                  setDistrict(e.target.value);
+                  setError('');
+                }}
                 disabled={busy}
               >
                 <option value="">{t('otherDistrict')}</option>
@@ -233,6 +242,19 @@ function EditOrganization({
           ) : (
             <p className="field-hint">{t('organizationDistrictUnavailable')}</p>
           )}
+          <OrganizationInput
+            key={district}
+            mode="edit-organization"
+            value={name}
+            onChange={(value) => {
+              setName(value);
+              setError('');
+            }}
+            choices={choices}
+            institution={!!district}
+            required
+            disabled={busy}
+          />
         </div>
         {error && (
           <p className="form-error" role="alert">
