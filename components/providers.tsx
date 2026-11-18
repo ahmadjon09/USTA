@@ -11,10 +11,9 @@ import {
 } from 'react';
 import { CheckCircle2, AlertCircle, X } from 'lucide-react';
 import { SWRConfig, useSWRConfig } from 'swr';
-import type { Locale, Organization, SparePart } from '@/lib/types';
+import type { Locale, SparePart } from '@/lib/types';
 import { api, fetcher } from '@/lib/client/api';
 import { mergeSpareParts, newSpareParts, sparePartKey } from '@/lib/spare-parts';
-import { normalizeSearch } from '@/lib/search-normalize';
 import { translate } from '@/lib/i18n';
 import { formatDate, formatTime, weekDay } from '@/lib/utils';
 import {
@@ -67,32 +66,6 @@ export const useToast = () => useContext(ToastContext);
 const ImageViewerContext = createContext<(url: string, alt?: string) => void>(() => {});
 /** Open any photo (device, handover receipt, table thumbnail) full-size. */
 export const useImageViewer = () => useContext(ImageViewerContext);
-
-/**
- * In-memory organization cache.
- *
- * The bootstrap payload already carries the workspace's organizations, so the
- * list is hydrated once on first load and every autocomplete filters it
- * locally. No keystroke ever reaches the Worker. `ensureLoaded()` is a
- * one-time fallback for screens that mount without bootstrap data; concurrent
- * callers share the same in-flight promise.
- */
-interface OrganizationsContextValue {
-  organizations: Organization[];
-  loaded: boolean;
-  hydrate: (list: Organization[]) => void;
-  ensureLoaded: () => Promise<void>;
-  /** Remember a freshly typed organization for the rest of the session. */
-  remember: (name: string) => void;
-}
-const OrganizationsContext = createContext<OrganizationsContextValue>({
-  organizations: [],
-  loaded: false,
-  hydrate: () => {},
-  ensureLoaded: async () => {},
-  remember: () => {},
-});
-export const useOrganizations = () => useContext(OrganizationsContext);
 
 /**
  * In-memory spare parts typed by the workshop.
@@ -246,51 +219,6 @@ export function Providers({
   const [storageAvailable, setStorageAvailable] = useState(true);
   const [toasts, setToasts] = useState<{ id: number; message: string; error: boolean }[]>([]);
   const [viewing, setViewing] = useState<{ url: string; alt: string } | null>(null);
-  const [organizations, setOrganizations] = useState<Organization[]>([]);
-  const organizationsLoaded = useRef(false);
-  const organizationsRequest = useRef<Promise<void> | null>(null);
-  const hydrateOrganizations = useCallback((list: Organization[]) => {
-    setOrganizations(list);
-    organizationsLoaded.current = true;
-  }, []);
-  const ensureOrganizations = useCallback(async () => {
-    if (organizationsLoaded.current) return;
-    if (!organizationsRequest.current)
-      organizationsRequest.current = api<Organization[]>('/api/organizations')
-        .then((list) => {
-          setOrganizations(list);
-          organizationsLoaded.current = true;
-        })
-        .catch(() => {
-          /* The form still accepts a free-form organization name. */
-        })
-        .finally(() => {
-          organizationsRequest.current = null;
-        });
-    await organizationsRequest.current;
-  }, []);
-  const rememberOrganization = useCallback((name: string) => {
-    const trimmed = name.trim();
-    if (trimmed.length < 2) return;
-    setOrganizations((current) => {
-      const key = normalizeSearch(trimmed);
-      if (current.some((org) => normalizeSearch(org.name) === key)) return current;
-      return [
-        ...current,
-        { id: 'local-' + key.replace(/\s+/g, '-'), name: trimmed, equipmentCount: 0 },
-      ];
-    });
-  }, []);
-  const organizationsValue = useMemo<OrganizationsContextValue>(
-    () => ({
-      organizations,
-      loaded: organizationsLoaded.current,
-      hydrate: hydrateOrganizations,
-      ensureLoaded: ensureOrganizations,
-      remember: rememberOrganization,
-    }),
-    [organizations, hydrateOrganizations, ensureOrganizations, rememberOrganization],
-  );
   const [parts, setParts] = useState<SparePart[]>([]);
   const partsRef = useRef<SparePart[]>([]);
   const partsLoaded = useRef(false);
@@ -489,59 +417,57 @@ export function Providers({
     >
       <PreferencesContext.Provider value={preferencesValue}>
         <RefreshProvider>
-          <OrganizationsContext.Provider value={organizationsValue}>
-            <SparePartsContext.Provider value={sparePartsValue}>
-              <LocaleContext.Provider value={localeValue}>
-                <ToastContext.Provider value={toast}>
-                  <ImageViewerContext.Provider value={viewImage}>
-                    {children}
-                  </ImageViewerContext.Provider>
-                  {viewing && (
-                    <div
-                      className="image-viewer-overlay"
-                      role="dialog"
-                      aria-modal="true"
-                      aria-label={viewing.alt || translate(preferences.locale, 'viewPhoto')}
+          <SparePartsContext.Provider value={sparePartsValue}>
+            <LocaleContext.Provider value={localeValue}>
+              <ToastContext.Provider value={toast}>
+                <ImageViewerContext.Provider value={viewImage}>
+                  {children}
+                </ImageViewerContext.Provider>
+                {viewing && (
+                  <div
+                    className="image-viewer-overlay"
+                    role="dialog"
+                    aria-modal="true"
+                    aria-label={viewing.alt || translate(preferences.locale, 'viewPhoto')}
+                    onClick={() => setViewing(null)}
+                  >
+                    <button
+                      type="button"
+                      className="icon-button image-viewer-close"
+                      aria-label={translate(preferences.locale, 'close')}
                       onClick={() => setViewing(null)}
                     >
+                      <X size={20} />
+                    </button>
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={viewing.url}
+                      alt={viewing.alt}
+                      decoding="async"
+                      onClick={(e) => e.stopPropagation()}
+                    />
+                    {viewing.alt && <p className="image-viewer-caption">{viewing.alt}</p>}
+                  </div>
+                )}
+                <div className="toast-stack" aria-live="polite">
+                  {toasts.map((item) => (
+                    <div key={item.id} className={`toast ${item.error ? 'toast-error' : ''}`}>
+                      {item.error ? <AlertCircle size={19} /> : <CheckCircle2 size={19} />}
+                      <span>{item.message}</span>
                       <button
                         type="button"
-                        className="icon-button image-viewer-close"
+                        className="icon-button"
+                        onClick={() => setToasts((old) => old.filter((t) => t.id !== item.id))}
                         aria-label={translate(preferences.locale, 'close')}
-                        onClick={() => setViewing(null)}
                       >
-                        <X size={20} />
+                        <X size={15} />
                       </button>
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        src={viewing.url}
-                        alt={viewing.alt}
-                        decoding="async"
-                        onClick={(e) => e.stopPropagation()}
-                      />
-                      {viewing.alt && <p className="image-viewer-caption">{viewing.alt}</p>}
                     </div>
-                  )}
-                  <div className="toast-stack" aria-live="polite">
-                    {toasts.map((item) => (
-                      <div key={item.id} className={`toast ${item.error ? 'toast-error' : ''}`}>
-                        {item.error ? <AlertCircle size={19} /> : <CheckCircle2 size={19} />}
-                        <span>{item.message}</span>
-                        <button
-                          type="button"
-                          className="icon-button"
-                          onClick={() => setToasts((old) => old.filter((t) => t.id !== item.id))}
-                          aria-label={translate(preferences.locale, 'close')}
-                        >
-                          <X size={15} />
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                </ToastContext.Provider>
-              </LocaleContext.Provider>
-            </SparePartsContext.Provider>
-          </OrganizationsContext.Provider>
+                  ))}
+                </div>
+              </ToastContext.Provider>
+            </LocaleContext.Provider>
+          </SparePartsContext.Provider>
         </RefreshProvider>
       </PreferencesContext.Provider>
     </SWRConfig>

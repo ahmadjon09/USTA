@@ -58,11 +58,11 @@ aylantiradi va har bir sahifaga bir xil qo‘llaydi. Mos qurilma topilmasa, bo�
 fayl yuklanmaydi — oyna ochiq qoladi. Jadvalga **Aksessuarlar** ustuni (18-ustun)
 qo‘shildi; rasm ustunlari o‘z o‘rnida qoldi.
 
-**Tashkilotlar xotirada keshlanadi.** Ro‘yxat birinchi yuklanishda (bootstrap
-javobi bilan) bir marta olinadi va `useOrganizations()` keshida saqlanadi.
-Qidiruv har bir harf uchun serverga so‘rov yubormasdan, lokal filtrlanadi;
-kirill va lotin yozuvlari bir xil natija beradi. `/api/organizations` faqat
-bootstrap ma’lumoti bo‘lmagan ekranlar uchun bir martalik zaxira so‘rov.
+**Tashkilotlar xotirada keshlanadi.** Ilova ochilganda Namangan tumanlari va
+muassasalari ro‘yxati bir marta olinadi. Qabul formasida avval tuman tanlanadi;
+keyin faqat shu tumandagi muassasalar ko‘rinadi. Yangi nom kiritilsa, qurilma
+saqlanganda u shu tumandagi tashkilot sifatida qo‘shiladi. Qidiruv lotin va
+kirill yozuvida ishlaydi va serverga qayta so‘rov yubormaydi.
 
 **Yangi apparatga aksessuarlar.** Aparat nomiga qarab tez-tez ishlatiladigan
 aksessuarlar taklif qilinadi (masalan, *EKG* uchun `EKG kabeli`, `EKG qog‘ozi`),

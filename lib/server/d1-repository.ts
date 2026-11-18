@@ -10,8 +10,12 @@ import type {
   EquipmentStatus,
   ExportFilter,
   ListQuery,
+  InstitutionReference,
   Organization,
+  OrganizationChoice,
+  OrganizationDirectory,
   PublicEquipment,
+  ServiceDistrict,
   RepairLog,
   SparePart,
   Summary,
@@ -21,13 +25,15 @@ import type {
   Workspace,
 } from '@/lib/types';
 import { DEFAULT_QR_PAGE_SETTINGS } from '@/lib/types';
-import { assert } from './errors';
+import { AppError, assert } from './errors';
 import { fallbackOwnerName, fallbackSerialNumber, inferKind, repairStageDates } from '@/lib/utils';
 import { randomId, shortId } from './ids';
 import { ACTIVITY_WINDOW_MS, creationDateRange } from '@/lib/date-range';
 import { normalizeAccessoryList } from '@/lib/accessories';
 import { MAX_SPARE_PARTS, newSpareParts } from '@/lib/spare-parts';
 import { normalizeSearch } from '@/lib/search-normalize';
+import { normalizeOrganizationName, organizationLookupKey } from '@/lib/organization-directory';
+import { assertOrganizationName, updatedOrganization } from './equipment-organization';
 
 // Cloudflare D1 (SQLite) implementation.
 //
@@ -48,8 +54,10 @@ const logCutoff = () => new Date(Date.now() - ACTIVITY_WINDOW_MS).toISOString();
 const ORDER_LENGTH = 1_000_000;
 const orderSql = `CASE WHEN e.order_no < ${ORDER_LENGTH} THEN printf('%06d', e.order_no) ELSE CAST(e.order_no AS TEXT) END`;
 
-const equipmentSelect = `SELECT e.id,e.short_id AS "shortId",e.public_token AS "publicToken",${orderSql} AS "orderNumber",
- e.name,e.serial_number AS "serialNumber",e.owner_name AS "ownerName",e.phone,e.organization_id AS "organizationId",coalesce(o.name,'') AS "organizationName",
+const equipmentSelect = (
+  district: string,
+) => `SELECT e.id,e.short_id AS "shortId",e.public_token AS "publicToken",${orderSql} AS "orderNumber",
+ e.name,e.serial_number AS "serialNumber",e.owner_name AS "ownerName",e.phone,e.organization_id AS "organizationId",coalesce(o.name,'') AS "organizationName",${district} AS "organizationDistrictId",
  e.issue,e.status,e.kind,e.photo_id AS "photoId",coalesce(p.path,p.url) AS "photoUrl",e.receipt_id AS "receiptId",coalesce(r.path,r.url) AS "receiptUrl",
  e.breakdown_at AS "breakdownAt",e.created_at AS "createdAt",e.updated_at AS "updatedAt",e.repaired_at AS "repairedAt",e.unrepaired_at AS "unrepairedAt",e.returned_at AS "returnedAt",e.version,
  coalesce(e.repair_note,'') AS "repairNote",coalesce(e.accessories,'[]') AS accessories,e.created_by AS "createdById",coalesce(e.created_by_name,u.full_name) AS "createdByName",
@@ -104,7 +112,22 @@ function parseAccessories(value: unknown): string[] {
   }
 }
 
-const normalize = (name: string) => name.trim().toLowerCase();
+// Search only the name portion of the unique key, not the district namespace.
+const organizationSearchName = 'substr(o.normalized_name,instr(o.normalized_name,char(31))+1)';
+const missingDistrictColumn = (error: unknown) =>
+  error instanceof Error &&
+  /(?:no such column:\s*(?:o\.)?|has no column named\s+)district_id\b/i.test(error.message);
+
+/** Old deployments may not have applied 0013 yet. There is no schema probe on
+ * the normal path, and unrelated SQL failures are never swallowed. */
+async function withOrganizationDistrict<T>(query: (district: string) => Promise<T>) {
+  try {
+    return await query('o.district_id');
+  } catch (error) {
+    if (!missingDistrictColumn(error)) throw error;
+    return query('NULL');
+  }
+}
 
 /** New array fields win; the old single-id fields remain a supported fallback. */
 function resolveImageIds(
@@ -346,10 +369,19 @@ export class D1Repository implements Repository {
       where += ' AND e.created_at>=? AND e.created_at<?';
       params.push(createdRange.from, createdRange.to);
     }
+    if (query.organizationId) {
+      where += ' AND e.organization_id=?';
+      params.push(query.organizationId);
+    }
     if (query.search) {
       const pattern = like(normalizeSearch(query.search));
-      where += ` AND (e.search_text LIKE ? ESCAPE '\\' OR o.normalized_name LIKE ? ESCAPE '\\' OR printf('%06d', e.order_no) LIKE ? ESCAPE '\\')`;
-      params.push(pattern, pattern, pattern);
+      where += ` AND (e.search_text LIKE ? ESCAPE '\\' OR ${organizationSearchName} LIKE ? ESCAPE '\\' OR ${organizationSearchName} LIKE ? ESCAPE '\\' OR printf('%06d', e.order_no) LIKE ? ESCAPE '\\')`;
+      params.push(
+        pattern,
+        like(normalizeOrganizationName(query.search)),
+        like(query.search.trim().toLowerCase()),
+        pattern,
+      );
     }
     const countRow = await this.db
       .prepare(
@@ -360,14 +392,16 @@ export class D1Repository implements Repository {
       .first<{ total: number }>();
     const page = query.page ?? 1;
     const pageSize = query.limit ?? 8;
-    const rows = await this.db
-      .prepare(
-        equipmentSelect +
-          where +
-          ` ORDER BY e.order_no ${query.sort === 'oldest' ? 'ASC' : 'DESC'} LIMIT ? OFFSET ?`,
-      )
-      .bind(...params, pageSize, (page - 1) * pageSize)
-      .all<Row>();
+    const rows = await withOrganizationDistrict((district) =>
+      this.db
+        .prepare(
+          equipmentSelect(district) +
+            where +
+            ` ORDER BY e.order_no ${query.sort === 'oldest' ? 'ASC' : 'DESC'} LIMIT ? OFFSET ?`,
+        )
+        .bind(...params, pageSize, (page - 1) * pageSize)
+        .all<Row>(),
+    );
     const items = await this.attachImages(
       workspaceId,
       rows.results.map((r) => r as unknown as Equipment),
@@ -388,10 +422,14 @@ export class D1Repository implements Repository {
 
   async getEquipment(workspaceId: string, id: string) {
     await this.purgeExpiredLogsStatement(workspaceId).run();
-    const row = await this.db
-      .prepare(equipmentSelect + ' WHERE e.workspace_id=? AND e.id=? AND e.deleted_at IS NULL')
-      .bind(workspaceId, id)
-      .first<Row>();
+    const row = await withOrganizationDistrict((district) =>
+      this.db
+        .prepare(
+          equipmentSelect(district) + ' WHERE e.workspace_id=? AND e.id=? AND e.deleted_at IS NULL',
+        )
+        .bind(workspaceId, id)
+        .first<Row>(),
+    );
     if (!row) return null;
     const logs = await this.db
       .prepare(
@@ -497,26 +535,37 @@ export class D1Repository implements Repository {
     return row ? { ...row, size: Number(row.size) } : null;
   }
 
-  /**
-   * Insert-or-reuse an organization by its normalized name.
-   * `DO NOTHING` keeps the original casing, and skips the revision trigger when
-   * the organization already exists (the common path).
-   */
-  private async organization(workspaceId: string, name: string) {
+  /** Insert/reuse by workspace, district and normalized name. A foreign key
+   * validates the district during the write; there is no reference lookup. */
+  private async organization(workspaceId: string, name: string, districtId?: string | null) {
     const trimmed = name.trim();
+    assertOrganizationName(trimmed, districtId);
     if (!trimmed) return null;
     const now = iso();
-    const inserted = await this.db
-      .prepare(
-        `INSERT INTO organizations(id,workspace_id,name,normalized_name,created_at,updated_at)
-         VALUES(?,?,?,?,?,?) ON CONFLICT(workspace_id,normalized_name) DO NOTHING RETURNING id`,
-      )
-      .bind(crypto.randomUUID(), workspaceId, trimmed, normalize(trimmed), now, now)
-      .first<{ id: string }>();
-    if (inserted) return inserted.id;
+    const key = organizationLookupKey(trimmed, districtId);
+    const values = [crypto.randomUUID(), workspaceId, trimmed, key, now, now];
+    if (districtId) values.push(districtId);
+    try {
+      const inserted = await this.db
+        .prepare(
+          `INSERT INTO organizations(id,workspace_id,name,normalized_name,created_at,updated_at${districtId ? ',district_id' : ''})
+           VALUES(?,?,?,?,?,?${districtId ? ',?' : ''}) ON CONFLICT(workspace_id,normalized_name) DO NOTHING RETURNING id`,
+        )
+        .bind(...values)
+        .first<{ id: string }>();
+      if (inserted) return inserted.id;
+    } catch (error) {
+      if (districtId && error instanceof Error) {
+        if (/FOREIGN KEY constraint failed|SQLITE_CONSTRAINT_FOREIGNKEY/i.test(error.message))
+          throw new AppError(400, 'Tanlangan tuman topilmadi', 'INVALID_DISTRICT');
+        if (missingDistrictColumn(error))
+          throw new AppError(503, 'Tumanlar ro‘yxati hali yuklanmagan', 'DIRECTORY_NOT_AVAILABLE');
+      }
+      throw error;
+    }
     const existing = await this.db
       .prepare('SELECT id FROM organizations WHERE workspace_id=? AND normalized_name=?')
-      .bind(workspaceId, normalize(trimmed))
+      .bind(workspaceId, key)
       .first<{ id: string }>();
     return existing?.id ?? null;
   }
@@ -544,7 +593,11 @@ export class D1Repository implements Repository {
   async createEquipment(user: User, input: EquipmentInput) {
     const photoIds = resolveImageIds(input.photoIds, input.photoId);
     await this.validUploads(user.workspaceId, photoIds, 'equipment');
-    const orgId = await this.organization(user.workspaceId, input.organizationName);
+    const orgId = await this.organization(
+      user.workspaceId,
+      input.organizationName,
+      input.organizationDistrictId,
+    );
     // Single atomic statement: two concurrent intakes can never share an order.
     const counter = await this.db
       .prepare(
@@ -630,10 +683,6 @@ export class D1Repository implements Repository {
       'Ma’lumot boshqa xodim tomonidan yangilandi. Qayta oching.',
       'VERSION_CONFLICT',
     );
-    const orgId =
-      input.organizationName === undefined
-        ? current.organizationId
-        : await this.organization(user.workspaceId, input.organizationName);
     const photoIds = resolveImageIds(input.photoIds, input.photoId, current.photos),
       receiptIds = resolveImageIds(input.receiptIds, input.receiptId, current.receipts),
       photoId = photoIds[0] ?? null,
@@ -647,6 +696,10 @@ export class D1Repository implements Repository {
       400,
       'Topshirish rasmi majburiy',
     );
+    const organization = updatedOrganization(current, input);
+    const orgId = organization
+      ? await this.organization(user.workspaceId, organization.name, organization.districtId)
+      : current.organizationId;
     const now = iso();
     // repaired_at / unrepaired_at / returned_at follow the status; the shared
     // helper keeps this identical to the demo repository and to the CHECK
@@ -875,24 +928,89 @@ export class D1Repository implements Repository {
   }
 
   async organizations(workspaceId: string, query = '') {
-    const rows = await this.db
-      .prepare(
-        `SELECT o.id,o.name,COUNT(e.id) AS "equipmentCount" FROM organizations o JOIN equipment e ON e.organization_id=o.id AND e.workspace_id=o.workspace_id AND e.deleted_at IS NULL
-         WHERE o.workspace_id=? AND o.normalized_name LIKE ? ESCAPE '\\' GROUP BY o.id,o.name ORDER BY COUNT(e.id) DESC,o.name LIMIT 100`,
-      )
-      .bind(workspaceId, like(query.toLowerCase()))
-      .all<Organization>();
+    const rows = await withOrganizationDistrict((district) =>
+      this.db
+        .prepare(
+          `SELECT o.id,o.name,${district} AS "districtId",COUNT(e.id) AS "equipmentCount"
+           FROM organizations o JOIN equipment e ON e.organization_id=o.id AND e.workspace_id=o.workspace_id AND e.deleted_at IS NULL
+           WHERE o.workspace_id=? AND (${organizationSearchName} LIKE ? ESCAPE '\\' OR ${organizationSearchName} LIKE ? ESCAPE '\\')
+           GROUP BY o.id,o.name ORDER BY COUNT(e.id) DESC,o.name LIMIT 100`,
+        )
+        .bind(workspaceId, like(query.trim().toLowerCase()), like(normalizeOrganizationName(query)))
+        .all<Organization>(),
+    );
     return rows.results.map((r) => ({ ...r, equipmentCount: Number(r.equipmentCount) }));
   }
 
   async renameOrganization(workspaceId: string, id: string, name: string) {
-    const result = await this.db
-      .prepare(
-        'UPDATE organizations SET name=?,normalized_name=?,updated_at=? WHERE workspace_id=? AND id=? RETURNING id',
-      )
-      .bind(name.trim(), normalize(name), iso(), workspaceId, id)
-      .first<{ id: string }>();
+    const result = await withOrganizationDistrict((district) =>
+      this.db
+        .prepare(
+          `UPDATE organizations AS o SET name=?,normalized_name=CASE WHEN ${district} IS NULL THEN ? ELSE ${district} || char(31) || ? END,updated_at=?
+           WHERE workspace_id=? AND id=? RETURNING id`,
+        )
+        .bind(
+          name.trim(),
+          organizationLookupKey(name),
+          normalizeOrganizationName(name),
+          iso(),
+          workspaceId,
+          id,
+        )
+        .first<{ id: string }>(),
+    );
     assert(result, 404, 'Tashkilot topilmadi');
+  }
+
+  async organizationDirectory(workspaceId: string): Promise<OrganizationDirectory> {
+    const [reference, saved] = await Promise.all([
+      this.db
+        .prepare(
+          `SELECT d.id AS "districtId",d.name AS "districtName",i.id AS "institutionId",i.name AS "institutionName"
+           FROM service_districts d LEFT JOIN service_institutions i ON i.district_id=d.id
+           ORDER BY d.position,i.position`,
+        )
+        .all<{
+          districtId: string;
+          districtName: string;
+          institutionId: string | null;
+          institutionName: string | null;
+        }>()
+        .then(({ results }) => results)
+        .catch((error: unknown) => {
+          if (
+            error instanceof Error &&
+            /\bno such table:\s*(?:main\.)?service_(?:districts|institutions)\b/i.test(
+              error.message,
+            )
+          )
+            return [];
+          throw error;
+        }),
+      // Unlike the management cards, the picker must include names with no
+      // active equipment and cannot drop names beyond the first 100 rows.
+      withOrganizationDistrict((district) =>
+        this.db
+          .prepare(
+            `SELECT o.id,o.name,${district} AS "districtId" FROM organizations o WHERE o.workspace_id=? ORDER BY o.name COLLATE NOCASE,o.id`,
+          )
+          .bind(workspaceId)
+          .all<OrganizationChoice>(),
+      ),
+    ]);
+    const districts = new Map<string, ServiceDistrict>();
+    const institutions: InstitutionReference[] = [];
+    for (const row of reference) {
+      if (!districts.has(row.districtId))
+        districts.set(row.districtId, { id: row.districtId, name: row.districtName });
+      if (row.institutionId && row.institutionName)
+        institutions.push({
+          id: row.institutionId,
+          districtId: row.districtId,
+          name: row.institutionName,
+        });
+    }
+    return { districts: [...districts.values()], institutions, saved: saved.results };
   }
 
   async equipmentCatalog(): Promise<EquipmentReference[]> {
@@ -1220,10 +1338,12 @@ export class D1Repository implements Repository {
     }
     where += ' AND (? IS NULL OR e.order_no<?)';
     params.push(before, before);
-    const rows = await this.db
-      .prepare(equipmentSelect + where + ' ORDER BY e.order_no DESC LIMIT 251')
-      .bind(...params)
-      .all<Row>();
+    const rows = await withOrganizationDistrict((district) =>
+      this.db
+        .prepare(equipmentSelect(district) + where + ' ORDER BY e.order_no DESC LIMIT 251')
+        .bind(...params)
+        .all<Row>(),
+    );
     const pageRows = rows.results.slice(0, 250);
     const items = await this.attachImages(
       workspaceId,

@@ -29,6 +29,7 @@ test('registers a device, remembers a new organization, updates status, protects
   await dialog.getByPlaceholder('Qurilmaning seriya raqami').fill('QA-2026-001');
   await dialog.getByPlaceholder('Ism va familiya').fill('QA Customer');
   await dialog.getByPlaceholder('+998 90 123 45 67').fill('+998901110022');
+  await dialog.getByRole('combobox', { name: 'Tuman yoki shahar' }).selectOption('_other');
   await dialog
     .getByPlaceholder('Tashkilotni qidiring yoki yangi nom kiriting')
     .fill('QA Organization');

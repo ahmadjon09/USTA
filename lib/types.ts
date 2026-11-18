@@ -80,11 +80,28 @@ export interface Workspace {
   qrSettings?: QrPageSettings;
   dataVersion: number;
 }
-export interface Organization {
+export interface OrganizationChoice {
   id: string;
   name: string;
+  /** Null/missing for older organizations and those outside the directory. */
+  districtId?: string | null;
+}
+export interface Organization extends OrganizationChoice {
   equipmentCount: number;
   phone?: string;
+}
+export interface ServiceDistrict {
+  id: string;
+  name: string;
+}
+export interface InstitutionReference extends OrganizationChoice {
+  districtId: string;
+}
+/** The reference directory and this workspace’s saved names, loaded on startup. */
+export interface OrganizationDirectory {
+  districts: ServiceDistrict[];
+  institutions: InstitutionReference[];
+  saved: OrganizationChoice[];
 }
 export interface RepairLog {
   id: string;
@@ -110,6 +127,7 @@ export interface Equipment {
   phone: string;
   organizationId: string | null;
   organizationName: string;
+  organizationDistrictId?: string | null;
   issue: string;
   status: EquipmentStatus;
   kind: DeviceKind;
@@ -184,6 +202,8 @@ export interface EquipmentInput {
   ownerName?: string;
   phone: string;
   organizationName: string;
+  /** Omit for legacy clients, or pass null to choose an unscoped organization. */
+  organizationDistrictId?: string | null;
   issue: string;
   photoId: string | null;
   /** Optional for legacy clients; when present it is the complete photo order. */
@@ -203,6 +223,7 @@ export interface EquipmentUpdate extends Partial<EquipmentInput> {
 }
 export interface ListQuery {
   search?: string;
+  organizationId?: string;
   status?: EquipmentStatus;
   page?: number;
   limit?: number;

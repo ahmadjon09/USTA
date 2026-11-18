@@ -23,6 +23,7 @@ import type { Equipment, EquipmentImage, RepairLog, Workspace } from '@/lib/type
 import { api, errorMessage } from '@/lib/client/api';
 import { formatDuration, formatPhone, initials } from '@/lib/utils';
 import { useI18n, useImageViewer, useToast } from './providers';
+import { useDistrictName } from './organization-directory-provider';
 import { Avatar, Button, DeviceArtwork, Field, StatusBadge } from './ui/primitives';
 import { UploadField } from './forms/upload-field';
 import { QRLabel } from './qr-label';
@@ -95,6 +96,7 @@ export function EquipmentDetails({
     [confirmDelete, setConfirmDelete] = useState(false),
     [deleteBusy, setDeleteBusy] = useState(false),
     [deleteError, setDeleteError] = useState('');
+  const districtName = useDistrictName(record?.organizationDistrictId);
   const hydratedFor = useRef(
     fetched ? `${fetched.id}:${fetched.version}:${fetched.updatedAt}` : '',
   );
@@ -350,7 +352,10 @@ export function EquipmentDetails({
                 <Building2 size={12} />
                 {t('organization')}
               </dt>
-              <dd>{record.organizationName || t('privateClient')}</dd>
+              <dd>
+                {record.organizationName || t('privateClient')}
+                {districtName && ` · ${districtName}`}
+              </dd>
             </div>
             <div className="detail-accepted">
               <dt>

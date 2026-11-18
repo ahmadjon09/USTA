@@ -7,7 +7,10 @@ import { fallbackOwnerName, fallbackSerialNumber } from '@/lib/utils';
 import { normalizeAccessoryList } from '@/lib/accessories';
 import { newSpareParts } from '@/lib/spare-parts';
 import { api, ApiError, errorMessage } from '@/lib/client/api';
-import { useI18n, useOrganizations, useSpareParts, useToast } from '../providers';
+import { useI18n, useSpareParts, useToast } from '../providers';
+import { useOrganizationDirectory } from '../organization-directory-provider';
+import { normalizeOrganizationName, OTHER_DISTRICT } from '@/lib/organization-directory';
+import { toCyrillic } from '@/lib/i18n';
 import { Button, Field } from '../ui/primitives';
 import { AccessoriesInput } from './accessories-input';
 import { EquipmentNameInput } from './equipment-name-input';
@@ -25,9 +28,15 @@ export function EquipmentForm({
   onSaved: (record: Equipment) => void;
   onCancel: () => void;
 }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const toast = useToast();
-  const { remember: rememberOrganization } = useOrganizations();
+  const { districts, groups, remember: rememberOrganization } = useOrganizationDirectory();
+  const [district, setDistrict] = useState(
+    record?.organizationDistrictId ?? (record?.organizationName ? OTHER_DISTRICT : ''),
+  );
+  const districtId = district && district !== OTHER_DISTRICT ? district : null;
+  const chooseDistrictFirst = districts.length > 0 && !district;
+  const organizationChoices = groups.get(districtId) ?? [];
   const { parts, remember: rememberParts } = useSpareParts();
   const [busy, setBusy] = useState(false),
     [uploading, setUploading] = useState(false),
@@ -82,13 +91,24 @@ export function EquipmentForm({
       setFields({ phone: t('invalidPhone') });
       return;
     }
+    const typedOrganization = values.organizationName.trim();
+    if (districtId && !typedOrganization) {
+      setFields({ organizationName: t('institutionNameRequired') });
+      return;
+    }
     setBusy(true);
     setError('');
     setFields({});
     try {
       const normalizedAccessories = normalizeAccessoryList(accessories);
+      const searchName = normalizeOrganizationName(typedOrganization);
+      const canonical =
+        districtId && organizationChoices.find((item) => item.searchName === searchName);
+      const organizationName = canonical ? canonical.name : typedOrganization;
       const body = {
         ...values,
+        organizationName,
+        organizationDistrictId: districtId,
         // Serial and owner name are optional: store the printable fallbacks.
         serialNumber: fallbackSerialNumber(values.serialNumber),
         ownerName: fallbackOwnerName(values.ownerName),
@@ -101,7 +121,12 @@ export function EquipmentForm({
         record ? '/api/equipment/' + record.id : '/api/equipment',
         { method: record ? 'PATCH' : 'POST', body: JSON.stringify(body) },
       );
-      rememberOrganization(values.organizationName);
+      if (saved.organizationId)
+        rememberOrganization({
+          id: saved.organizationId,
+          name: saved.organizationName,
+          districtId: saved.organizationDistrictId ?? null,
+        });
       // Parts typed for this device join the workspace suggestions with one
       // batched request. Known names are skipped, so a normal save sends
       // nothing extra.
@@ -168,12 +193,46 @@ export function EquipmentForm({
               suggestions={phones}
             />
           </Field>
-          <Field label={t('organization')} optional={t('optional')} className="span-2">
-            <OrganizationInput
-              value={values.organizationName}
-              onChange={(v) => set('organizationName', v)}
-            />
-          </Field>
+          {districts.length > 0 && (
+            <Field
+              label={t('district')}
+              optional={t('optional')}
+              error={fields.organizationDistrictId}
+              className="span-2"
+            >
+              <select
+                aria-label={t('district')}
+                aria-invalid={fields.organizationDistrictId ? true : undefined}
+                value={district}
+                onChange={(event) => {
+                  setDistrict(event.target.value);
+                  set('organizationName', '');
+                  setFields(
+                    ({ organizationName: _name, organizationDistrictId: _district, ...rest }) =>
+                      rest,
+                  );
+                }}
+              >
+                <option value="">{t('selectDistrict')}</option>
+                {districts.map(({ id, name }) => (
+                  <option key={id} value={id}>
+                    {locale === 'cyrl' ? toCyrillic(name) : name}
+                  </option>
+                ))}
+                <option value={OTHER_DISTRICT}>{t('otherDistrict')}</option>
+              </select>
+            </Field>
+          )}
+          <OrganizationInput
+            key={district}
+            value={values.organizationName}
+            onChange={(name) => set('organizationName', name)}
+            choices={organizationChoices}
+            institution={district !== OTHER_DISTRICT && districts.length > 0}
+            required={!!districtId}
+            disabled={chooseDistrictFirst}
+            error={fields.organizationName}
+          />
         </div>
         <div className="form-divider" />
         <div className="form-section-label">
