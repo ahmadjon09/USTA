@@ -500,6 +500,8 @@ export const words: Record<string, string> = {
   joined: 'Qo‘shilgan',
   editOrganization: 'Tashkilotni tahrirlash',
   editOrganizationHint: 'Nom yoki hudud o‘zgarsa, bog‘langan qurilmalarda ham yangilanadi.',
+  editOrganizationNameHint: 'Ro‘yxatdan tanlang yoki tashkilot nomini qo‘lda kiriting.',
+  organizationNameRequired: 'Tashkilot nomini kiriting',
   organizationDistrictHint: 'Hududni olib tashlash uchun «Boshqa hudud / tumansiz»ni tanlang.',
   organizationDistrictUnavailable:
     'Tumanlar ro‘yxati hali yuklanmagan. Hozircha faqat nomni o‘zgartirish mumkin.',
