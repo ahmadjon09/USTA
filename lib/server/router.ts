@@ -29,7 +29,7 @@ import {
   STATISTICS_MAX_NAME_PAGE,
   type StatisticsResponse,
 } from '@/lib/admin-metrics';
-import { TOPICS_CONTEXT_HEADER, topicViewerKey } from '@/lib/topics';
+import { TOPICS_CONTEXT_HEADER, TOPICS_ORIGIN, topicViewerKey } from '@/lib/topics';
 import { handleTopicsRequest } from './topics';
 import { notifyTelegramOfIntake } from './telegram';
 import { isPublicApi, normalizePath } from '@/lib/security-policy';
@@ -60,6 +60,16 @@ async function dispatch(request: Request, repo: Repository): Promise<Response> {
   }
   if (path === '/api/auth/logout' && method === 'POST') {
     const sid = await verifiedSessionId(request);
+    const expected = request.headers.get(TOPICS_CONTEXT_HEADER);
+    if (expected && sid) {
+      const live = await authenticatedUser(request, repo, true);
+      assert(
+        !live || expected === topicViewerKey(live),
+        409,
+        'Seans o‘zgardi. Ilovani qayta oching.',
+        'SESSION_CHANGED',
+      );
+    }
     if (sid) await repo.deleteSession(sid);
     return signedOutResponse();
   }
@@ -350,6 +360,12 @@ async function dispatch(request: Request, repo: Repository): Promise<Response> {
     assert(file instanceof File, 400, 'Rasm tanlanmagan');
     assert(file.size > 0 && file.size <= 5 * 1024 * 1024, 413, 'Rasm 5 MB dan oshmasin');
     const kind = z.enum(['equipment', 'receipt', 'avatar']).parse(form.get('kind'));
+    assert(
+      request.headers.get('origin') !== TOPICS_ORIGIN || kind === 'receipt',
+      403,
+      'Bu amal lentada ruxsat etilmagan',
+      'FORBIDDEN',
+    );
     const image = new Uint8Array(await file.arrayBuffer());
     const mime = sniffImage(image);
     assert(mime, 415, 'Faqat JPEG, PNG yoki WebP rasm tanlang');
@@ -463,7 +479,7 @@ export async function handleRequest(request: Request): Promise<Response> {
   response.headers.set('Cache-Control', 'private, no-store, max-age=0');
   response.headers.set('CDN-Cache-Control', 'no-store');
   response.headers.set('Cloudflare-CDN-Cache-Control', 'no-store');
-  response.headers.set('Vary', 'Cookie');
+  response.headers.set('Vary', 'Cookie, Origin');
   response.headers.set('X-Request-ID', requestId);
   response.headers.set('X-Content-Type-Options', 'nosniff');
   response.headers.set('X-Frame-Options', 'DENY');

@@ -1,0 +1,16 @@
+/*
+  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' https://xolt.uz https://i.ibb.co data: blob:; font-src 'self'; connect-src 'self' https://xolt.uz; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Referrer-Policy: no-referrer
+  Strict-Transport-Security: max-age=31536000
+  X-Robots-Tag: noindex, nofollow
+/topics/
+  Cache-Control: no-cache
+/topics/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+/topics/manifest.webmanifest
+  Content-Type: application/manifest+json
+  Cache-Control: no-cache
+/topics/sw.js
+  Cache-Control: no-cache, no-store, must-revalidate

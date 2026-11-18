@@ -1,4 +1,5 @@
 import 'server-only';
+import { TOPICS_CONTEXT_HEADER, TOPICS_ORIGIN } from '@/lib/topics';
 import { assert, AppError } from './errors';
 import { runtimeEnv } from './env';
 import { allowedCorsOrigin, gateApiRequest, parseConfiguredOrigins } from '@/lib/security-policy';
@@ -18,13 +19,31 @@ export function checkOrigin(request: Request) {
 
 /** Reflect only an allowlisted origin. Never `*`, never a caller-supplied host. */
 export function applyCors(request: Request, response: Response) {
-  const origin = allowedCorsOrigin(request.headers.get('origin'), devOrigins());
+  const origin = allowedCorsOrigin(request, devOrigins());
   if (!origin) return;
   response.headers.set('Access-Control-Allow-Origin', origin);
   response.headers.set('Access-Control-Allow-Credentials', 'true');
-  response.headers.set('Access-Control-Allow-Methods', 'GET, HEAD, POST, PATCH, DELETE, OPTIONS');
-  response.headers.set('Access-Control-Allow-Headers', 'Content-Type, Cache-Control');
-  response.headers.set('Access-Control-Max-Age', '600');
+  if (request.method === 'OPTIONS') {
+    response.headers.set(
+      'Access-Control-Allow-Methods',
+      origin === TOPICS_ORIGIN
+        ? request.headers.get('access-control-request-method')!
+        : 'GET, HEAD, POST, PATCH, DELETE, OPTIONS',
+    );
+    response.headers.set(
+      'Access-Control-Allow-Headers',
+      origin === TOPICS_ORIGIN
+        ? `Content-Type, ${TOPICS_CONTEXT_HEADER}`
+        : 'Content-Type, Cache-Control',
+    );
+    response.headers.set('Access-Control-Max-Age', '600');
+  }
+  if (request.method === 'OPTIONS' && origin === TOPICS_ORIGIN) {
+    response.headers.append(
+      'Vary',
+      'Access-Control-Request-Method, Access-Control-Request-Headers',
+    );
+  }
   const vary = response.headers.get('Vary');
   if (!vary) response.headers.set('Vary', 'Origin');
   else if (

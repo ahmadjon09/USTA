@@ -1,6 +1,6 @@
 'use client';
-import { useMemo, useState, type FormEvent } from 'react';
-import dynamic from 'next/dynamic';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { updateQuery } from '@/lib/client/navigation';
 import useSWR, { useSWRConfig } from 'swr';
 import {
   LoaderCircle,
@@ -36,9 +36,6 @@ import { QRScanner } from './forms/qr-scanner';
 import { EquipmentDetails } from './equipment-details';
 import { ActivityList } from './dashboard-charts';
 
-const EquipmentCsvForm = dynamic(() =>
-  import('./forms/equipment-csv-form').then((mod) => mod.EquipmentCsvForm),
-);
 function EditEquipment({
   id,
   catalog,
@@ -379,7 +376,12 @@ export default function AppModals({
     toast = useToast();
   const { mutate } = useSWRConfig();
   const { modal, id, close, replace } = useModalRouter();
-  if (!modal || modal === 'menu') return null;
+  // Ignore old analyzer bookmarks without opening the generic not-found dialog.
+  const retired = modal === 'csv-analysis';
+  useEffect(() => {
+    if (retired) updateQuery({ modal: null, id: null });
+  }, [retired]);
+  if (!modal || modal === 'menu' || retired) return null;
   const afterSave = () => {
     refresh();
     close();
@@ -389,12 +391,6 @@ export default function AppModals({
     refresh();
     replace('equipment', r.id);
   };
-  if (modal === 'csv-analysis')
-    return (
-      <URLDrivenModal title={t('csvAnalysis')} subtitle={t('csvSubtitle')} onClose={close} wide>
-        <EquipmentCsvForm catalog={equipmentCatalogIndex(equipmentCatalog)} onClose={close} />
-      </URLDrivenModal>
-    );
   if (modal === 'add')
     return (
       <URLDrivenModal title={t('addTitle')} subtitle={t('addSubtitle')} onClose={close} drawer wide>

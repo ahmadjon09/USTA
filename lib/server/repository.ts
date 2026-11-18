@@ -27,6 +27,7 @@ import type {
   TopicMessagePage,
   TopicMessageQuery,
   TopicOrganizationPage,
+  TopicScope,
 } from '@/lib/topics';
 import { assert } from './errors';
 export interface Repository {
@@ -91,6 +92,7 @@ export interface Repository {
   ): Promise<TopicOrganizationPage>;
   topicMessages(user: User, query: TopicMessageQuery): Promise<TopicMessagePage>;
   markTopicRead(user: User, equipmentId: string, version: number): Promise<void>;
+  markTopicScopeRead(user: User, scope: TopicScope, through: string): Promise<number>;
   activity(workspaceId: string): Promise<RepairLog[]>;
   workers(workspaceId: string): Promise<User[]>;
   createWorker(

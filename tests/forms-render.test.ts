@@ -93,6 +93,8 @@ describe('export dialog filters', () => {
     // Custom dates are only shown once that period is chosen (default: month).
     expect(html).not.toContain('Boshlanish sanasi');
     expect(html).toContain('Excel faylni yuklash');
+    expect(html).toContain('aria-label="QR kodlarni qo‘shish"');
+    expect(html).toContain('type="checkbox"');
   });
 
   it('localizes the filter labels', () => {

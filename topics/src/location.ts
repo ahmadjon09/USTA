@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react';
+import { useMemo, useSyncExternalStore } from 'react';
 import {
   TOPICS_DISTRICT,
   TOPICS_NO_ORGANIZATION,
@@ -62,7 +62,10 @@ const listen = (listener: () => void) => {
   };
 };
 const currentSearch = () => location.search;
-export const useRoute = () => readRoute(useSyncExternalStore(listen, currentSearch));
+export function useRoute() {
+  const search = useSyncExternalStore(listen, currentSearch);
+  return useMemo(() => readRoute(search), [search]);
+}
 const currentUrl = () => location.pathname + location.search;
 
 /** Deep links get real ancestor entries once. Reload and Forward preserve the
@@ -70,7 +73,12 @@ const currentUrl = () => location.pathname + location.search;
 export function initializeHistory() {
   const route = readRoute(location.search);
   try {
-    if (history.state?.topics === true) return;
+    if (history.state?.topics === true) {
+      // Photo history entries refer to tab-memory galleries. After a full
+      // reload (or account switch), go back to the same URL without that entry.
+      if (history.state.topicsPhoto) history.back();
+      return;
+    }
     history.replaceState({ topics: true }, '', TOPICS_PATH);
     if (route.district) write({ district: route.district });
     if (route.organization) write({ district: route.district, organization: route.organization });

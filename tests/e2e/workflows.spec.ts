@@ -167,6 +167,7 @@ test('uploads a validated image and exports a real XLSX with embedded images', a
   // The whole history, with images.
   await dialog.getByRole('radio', { name: 'Barcha vaqt', exact: true }).click();
   await dialog.getByRole('radio', { name: /Rasmlar bilan/ }).check();
+  await dialog.getByRole('checkbox', { name: 'QR kodlarni qo‘shish' }).uncheck();
   const downloadPromise = page.waitForEvent('download', { timeout: 90000 });
   await dialog.getByRole('button', { name: 'Excel faylni yuklash' }).click();
   const download = await downloadPromise;
@@ -178,6 +179,8 @@ test('uploads a validated image and exports a real XLSX with embedded images', a
   expect(sheet.rowCount).toBeGreaterThan(36);
   expect(sheet.getImages().length).toBeGreaterThanOrEqual(1);
   expect(sheet.getRow(1).getCell(1).value).toBe('Buyurtma');
+  expect(sheet.columnCount).toBe(20);
+  expect(sheet.getRow(1).getCell(20).value).toBe('Tuman yoki shahar');
   // Pictures sit in the two photo columns (zero-based 11/12) and the cells hold
   // no upload id or proxy URL - only the centered image.
   for (const image of sheet.getImages()) {

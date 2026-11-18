@@ -1,23 +1,13 @@
 import { Component, useState, type ReactNode } from 'react';
-import {
-  Activity,
-  Check,
-  CircleAlert,
-  Clock3,
-  Hospital,
-  MapPin,
-  Search,
-  Stethoscope,
-  X,
-} from 'lucide-react';
+import { Activity, Check, CircleAlert, Clock3, Hospital, MapPin, Search, X } from 'lucide-react';
 import type { EquipmentStatus } from '@/lib/types';
 import type { Copy } from './copy';
 import { goParent } from './location';
 
-export function BrandMark({ small = false }: { small?: boolean }) {
+export function BrandMark() {
   return (
-    <span className={`brand-mark${small ? ' compact' : ''}`} aria-hidden="true">
-      <Activity size={small ? 20 : 25} strokeWidth={2.4} />
+    <span className="brand-mark" aria-hidden="true">
+      <Activity size={25} strokeWidth={2.4} />
     </span>
   );
 }
@@ -111,58 +101,6 @@ export function StatusPill({ status, t }: { status: EquipmentStatus; t: Copy }) 
     <span className={`status-pill status-${status}`}>
       <Icon size={13} aria-hidden="true" />
       {t(status)}
-    </span>
-  );
-}
-
-function demoPhoto(name: string) {
-  if (/^Mindray DP-10/i.test(name)) return 'ultrasound';
-  if (/^(?:Cardioline ECG|GE MAC)/i.test(name)) return 'ecg';
-  if (/^Philips IntelliVue/i.test(name)) return 'monitor';
-  if (/^(?:Siemens Multix|Canon RadPRO)/i.test(name)) return 'xray';
-  return null;
-}
-
-export function DevicePhoto({
-  url,
-  name,
-  demo,
-  t,
-  eager = false,
-}: {
-  url: string | null;
-  name: string;
-  demo: boolean;
-  t: Copy;
-  eager?: boolean;
-}) {
-  const sample = demo && !url ? demoPhoto(name) : null;
-  const image = url || (sample ? `/topics/demo/${sample}.webp` : null);
-  const [failed, setFailed] = useState<string | null>(null);
-  return (
-    <span className="device-photo">
-      {image && image !== failed ? (
-        <>
-          <img
-            src={image}
-            alt={sample ? `${t('referencePhoto')}: ${name}` : name}
-            loading={eager ? 'eager' : 'lazy'}
-            decoding="async"
-            referrerPolicy="no-referrer"
-            onError={() => setFailed(image)}
-          />
-          {sample && (
-            <span className="sample-photo" aria-hidden="true">
-              {t('referencePhoto')}
-            </span>
-          )}
-        </>
-      ) : (
-        <span className="photo-fallback" title={t('noPhoto')}>
-          <Stethoscope size={29} strokeWidth={1.5} aria-hidden="true" />
-          <span className="sr-only">{t('noPhoto')}</span>
-        </span>
-      )}
     </span>
   );
 }

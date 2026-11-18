@@ -22,6 +22,7 @@ const mocks = vi.hoisted(() => ({
   topicOrganizations: vi.fn(),
   topicMessages: vi.fn(),
   markTopicRead: vi.fn(),
+  markTopicScopeRead: vi.fn(),
   notifyTelegramOfTopicAction: vi.fn(),
   exportPage: vi.fn(),
   publicEquipment: vi.fn(),
@@ -377,6 +378,90 @@ describe('API authentication independent of middleware', () => {
   });
 });
 
+describe('dedicated staff feed CORS', () => {
+  const origin = 'https://tel.xolt.uz';
+  const device = '/api/topics/devices/57bd0e6a-5543-4f28-a89d-20833d50401d';
+  const image = '/api/images/57bd0e6a-5543-4f28-a89d-20833d50401d';
+  const preflight = (path: string, method: string) =>
+    new Request('https://xolt.uz' + path, {
+      method: 'OPTIONS',
+      headers: {
+        Origin: origin,
+        'Sec-Fetch-Site': 'same-site',
+        'Access-Control-Request-Method': method,
+        'Access-Control-Request-Headers': 'content-type, x-topics-viewer',
+      },
+    });
+  it.each([
+    ['/api/topics', 'GET'],
+    ['/api/topics/organizations', 'GET'],
+    ['/api/topics/messages', 'GET'],
+    ['/api/topics/read', 'POST'],
+    [device, 'PATCH'],
+    [device, 'POST'],
+    ['/api/uploads', 'POST'],
+    ['/api/auth/logout', 'POST'],
+    [image, 'GET'],
+  ])('permits credentialed preflight for %s %s only', async (path, method) => {
+    const response = await handleRequest(preflight(path, method));
+    expect(response.status).toBe(204);
+    expect(response.headers.get('Access-Control-Allow-Origin')).toBe(origin);
+    expect(response.headers.get('Access-Control-Allow-Credentials')).toBe('true');
+    expect(response.headers.get('Access-Control-Allow-Headers')).toContain('x-topics-viewer');
+    expect(response.headers.get('Access-Control-Allow-Methods')).toBe(method);
+    expect(mocks.withRepository).not.toHaveBeenCalled();
+  });
+  it.each([
+    ['/api/auth/login', 'POST'],
+    ['/api/equipment', 'GET'],
+    ['/api/settings', 'PATCH'],
+    ['/api/topics', 'POST'],
+    ['/api/topics/read', 'GET'],
+    [device, 'GET'],
+    [device, 'DELETE'],
+    ['/api/topics/not-a-route', 'GET'],
+  ])('does not allow %s %s from the feed', async (path, method) => {
+    const response = await handleRequest(preflight(path, method));
+    expect(response.status).toBe(403);
+    expect(response.headers.has('Access-Control-Allow-Origin')).toBe(false);
+    expect(mocks.withRepository).not.toHaveBeenCalled();
+  });
+  it('does not treat the frontend as an API host, allow its lookalikes or bypass fetch-site checks', async () => {
+    for (const req of [
+      new Request(origin + '/api/topics', { headers: { Origin: origin } }),
+      new Request('https://www.xolt.uz/api/topics', { headers: { Origin: origin } }),
+      new Request('https://xolt.uz/api/topics', { headers: { Origin: 'http://tel.xolt.uz' } }),
+      new Request('https://xolt.uz/api/topics', { headers: { Origin: origin + '.evil.example' } }),
+      new Request('https://xolt.uz/api/topics', {
+        headers: { Origin: origin, 'Sec-Fetch-Site': 'cross-site' },
+      }),
+      new Request('https://xolt.uz/api/topics', { headers: { 'Sec-Fetch-Site': 'same-site' } }),
+    ]) {
+      const response = await handleRequest(req);
+      expect(response.status).toBe(403);
+      expect(response.headers.has('Access-Control-Allow-Origin')).toBe(false);
+    }
+    const req = preflight('/api/topics/read', 'POST');
+    req.headers.set('Access-Control-Request-Headers', 'authorization');
+    expect((await handleRequest(req)).status).toBe(403);
+  });
+  it('sends a readable unauthenticated response but never gives out feed data', async () => {
+    for (const [path, method] of [
+      ['/api/topics', 'GET'],
+      [image, 'GET'],
+      ['/api/topics/read', 'POST'],
+    ]) {
+      const response = await handleRequest(request(path, undefined, origin, method));
+      expect(response.status).toBe(403);
+      expect((await response.json()).code).toBe('UNAUTHENTICATED');
+      expect(response.headers.get('Access-Control-Allow-Origin')).toBe(origin);
+      expect(response.headers.get('Cache-Control')).toContain('no-store');
+      expect(response.headers.get('Cross-Origin-Resource-Policy')).toBe('same-origin');
+    }
+    expect(mocks.withRepository).not.toHaveBeenCalled();
+  });
+});
+
 describe('staff topics REST API', () => {
   const id = '57bd0e6a-5543-4f28-a89d-20833d50401d';
   const path = '/api/topics/devices/' + id;
@@ -434,6 +519,35 @@ describe('staff topics REST API', () => {
         )
       ).status,
     ).toBe(400);
+  });
+  it('marks all current versions only for the authenticated scope and sends no view audit', async () => {
+    vi.stubEnv('NODE_ENV', 'test');
+    mocks.markTopicScopeRead.mockResolvedValue(37);
+    const cookie = await token();
+    const path = '/api/topics/read';
+    const body = { district: '_unassigned', organization: '_no_org' };
+    const response = await handleRequest(
+      request(path, cookie, 'https://tel.xolt.uz', 'POST', body),
+    );
+    expect(response.status).toBe(200);
+    const result = await response.json();
+    expect(result.marked).toBe(37);
+    expect(result.through).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+    expect(mocks.markTopicScopeRead).toHaveBeenCalledExactlyOnceWith(
+      user,
+      {
+        districtId: null,
+        organizationId: null,
+      },
+      result.through,
+    );
+    expect(mocks.markTopicRead).not.toHaveBeenCalled();
+    expect(mocks.notifyTelegramOfTopicAction).not.toHaveBeenCalled();
+    const spoofed = await handleRequest(
+      request(path, cookie, origin, 'POST', { ...body, workspaceId: id }),
+    );
+    expect(spoofed.status).toBe(400);
+    expect(mocks.markTopicScopeRead).toHaveBeenCalledTimes(1);
   });
   it('audits and marks a real device open, omitting the public QR credential', async () => {
     vi.stubEnv('NODE_ENV', 'test'); // Use the local rate limit in the absence of a Worker binding.

@@ -6,6 +6,7 @@ import {
   LEGACY_SESSION_COOKIES,
   PRODUCTION_SESSION_COOKIE,
 } from '@/lib/security-policy';
+import { TOPICS_ORIGIN } from '@/lib/topics';
 
 function apiDenied(request: NextRequest, message: string, code: string) {
   const response = NextResponse.json(
@@ -21,7 +22,7 @@ function apiDenied(request: NextRequest, message: string, code: string) {
       },
     },
   );
-  const origin = allowedCorsOrigin(request.headers.get('origin'));
+  const origin = allowedCorsOrigin(request);
   if (origin) {
     response.headers.set('Access-Control-Allow-Origin', origin);
     response.headers.set('Access-Control-Allow-Credentials', 'true');
@@ -35,7 +36,7 @@ export function middleware(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
   // Production API is closed except the customer page and login/logout.
   // workers.dev and every other host get 403 before the route runs. The
-  // image cache headers below are unchanged.
+  // feed origin is allowed only on the routes enumerated in the gate.
   if (!dev && pathname.startsWith('/api/')) {
     const gate = gateApiRequest(request);
     if (!gate.ok) return apiDenied(request, gate.message, gate.code);
@@ -82,9 +83,10 @@ export function middleware(request: NextRequest) {
     });
   }
   // Images are immutable once uploaded (a replacement gets a new id), so they
-  // can be cached per browser. Everything else - JSON, HTML - stays no-store.
+  // can be cached per browser on the main app. Keep credentialed feed image
+  // requests out of the cross-origin HTTP cache as well as the shell cache.
   const cacheableImage =
-    /^\/api\/images\/[^/]+$/.test(pathname) ||
+    (/^\/api\/images\/[^/]+$/.test(pathname) && request.headers.get('origin') !== TOPICS_ORIGIN) ||
     /^\/api\/public\/[a-zA-Z0-9_-]{32}\/photo$/.test(pathname);
   if (cacheableImage) {
     response.headers.set('Cache-Control', 'private, max-age=300');

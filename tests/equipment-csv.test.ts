@@ -3,7 +3,6 @@ import seed from '@/db/d1/seeds/equipment-catalog.json';
 import { createEquipmentCatalog, equipmentCatalogIndex } from '@/lib/equipment-catalog';
 import { classifyEquipmentCondition, EQUIPMENT_CONDITIONS } from '@/lib/equipment-condition';
 import { analyzeEquipmentCsv, decodeEquipmentCsv, MAX_CSV_BYTES } from '@/lib/equipment-csv';
-import { translate } from '@/lib/i18n';
 
 const catalog = equipmentCatalogIndex(seed);
 const analyze = (csv: string) => analyzeEquipmentCsv(csv, catalog);
@@ -237,11 +236,5 @@ describe('automatic CSV analysis', () => {
     expect(() => analyze('Name\n' + '\nUSI\n'.repeat(5001))).toThrow('too-many-rows');
     expect(() => analyze('Name,'.repeat(65) + '\nUSI,')).toThrow('too-many-columns');
     expect(() => decodeEquipmentCsv(new ArrayBuffer(MAX_CSV_BYTES + 1))).toThrow('too-large');
-  });
-
-  it('keeps file format names legible in Latin and Cyrillic UI', () => {
-    expect(translate('latn', 'csvCondition')).toBe('Qo‘shimcha holat');
-    expect(translate('cyrl', 'csvCondition')).toBe('Қўшимча ҳолат');
-    expect(translate('cyrl', 'csvDownload')).toContain('JSON');
   });
 });

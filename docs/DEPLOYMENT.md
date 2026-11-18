@@ -4,7 +4,7 @@
 
 - Use Node 22.12 or newer (`nvm use`) and the committed lockfile (`npm ci`).
 - Everything below fits the **Workers Free** plan: D1 (SQLite), a KV namespace, Workers rate-limit bindings, static assets. No PostgreSQL, no Hyperdrive, no Redis/Upstash, no paid add-ons.
-- Production API access is hardcoded to **`https://xolt.uz` and `https://www.xolt.uz`**. `APP_ORIGIN` cannot add `workers.dev` or any other host. `workers_dev` is `false`. Unauthenticated calls to every API except the customer page (`/api/public/<token>`), login and logout return **403**. Do not use a wildcard CORS policy.
+- Production API hosts are hardcoded to **`xolt.uz` and `www.xolt.uz`**. The exact `https://tel.xolt.uz` browser origin may call only the [staff feed endpoints](#dedicated-staff-feed-at-telxoltuz) on `https://xolt.uz`. `APP_ORIGIN` cannot add `workers.dev` or any other host. `workers_dev` is `false`. Unauthenticated calls to every API except the customer page (`/api/public/<token>`), login and logout return **403**. Do not use a wildcard CORS policy.
 - Generate a fresh secret: `openssl rand -base64 48`.
 - Since 1.5 image uploads try three stores in order and only fail when all three refuse: **R2** (binding `UPLOADS`, enabled with `npm run r2:setup`), then **imgbb** (when `IMGBB_API_KEY` is set), then the **D1 row** itself (`/api/images/<id>` proxy, up to 1.4 MB of binary data). A missing imgbb key or an imgbb outage therefore no longer blocks uploads. imgbb images are public-by-URL, so prefer R2. The local demo is unaffected and never calls R2 or imgbb.
 - Photos are compressed in the browser (max 1600 px, 512 px for avatars) and iteratively re-encoded until they fit ~850 KB. Locally stored images are capped at 1.4 MB of binary data because base64 plus D1's 2 MB row limit leave no more room. Adjust the budget in `lib/client/images.ts` and the `1_400_000` guard in `lib/server/router.ts` together if you change it.
@@ -101,7 +101,7 @@ The primary deployment is Next.js + OpenNext on Workers with Static Assets. The 
 
 In `wrangler.toml`:
 
-1. Leave `APP_ORIGIN` as `https://xolt.uz,https://www.xolt.uz`. The live allowlist is hardcoded to those two origins; adding another value does not open the API.
+1. Leave `APP_ORIGIN` as `https://xolt.uz,https://www.xolt.uz`. Allowed origins are enforced in code; adding another value does not open the API.
 2. Keep `DEMO_MODE = "false"`.
 3. Leave `PASSWORD_ITERATIONS` at `100000`, or lower it deliberately (see below).
 4. Keep the self-service binding's service name equal to the Worker's name.
@@ -174,16 +174,49 @@ key is deterministic - `uploads/<workspace_id>/<upload_id>` - and bytes are
 served through the same authenticated `/api/images/<id>` proxy, so no bucket
 CORS or public bucket access is needed.
 
-### Staff feed and administrator statistics
+### Dedicated staff feed at tel.xolt.uz
 
-`npm run build` calls `npm run build:next`, which builds the Vite shell into
-`public/topics/` before Next/OpenNext packages it as static assets. Both
-frontends share the origin, cookies and existing API. Do not deploy the Vite
-shell on a separate domain or put a CORS/auth proxy in front of it. The
-`/topics/` manifest and service worker are scoped to the feed; only allowlisted
-static assets are cached. Check `/topics/` and `/topics/manifest.webmanifest`
-after deployment. Apply `0015_topic_reads.sql` first. The read receipts use a
-workspace/user/device key and cascade away with deleted devices.
+`/topics/` on the main app remains available as a same-origin fallback and in
+the demo. The identical React/Vite build can be served as static assets from
+**`https://tel.xolt.uz/`**, which redirects to `/topics/` and keeps deep links,
+the installable manifest and the service-worker scope. No API proxy, Next.js
+runtime, additional D1/R2/KV binding or shared-cookie domain is used there.
+
+1. Deploy the **main** `xolt` Worker with `npm run cf:deploy` so it includes the
+   feed API and origin policy. Ensure existing migrations through
+   `0015_topic_reads.sql` have been applied first. The bulk read action reuses
+   the existing workspace/user/device version key; it does not send Telegram
+   view events or require a new migration.
+2. From a Cloudflare account that manages the active `xolt.uz` zone, prepare
+   and deploy the frontend separately:
+
+   ```bash
+   npm run topics:prepare
+   npm run wr -- deploy --config wrangler.topics.toml --dry-run
+   npm run wr -- deploy --config wrangler.topics.toml
+   ```
+
+   `wrangler.topics.toml` attaches the `tel.xolt.uz` **Custom Domain** to the
+   static-only `xolt-topics` deployment. Cloudflare provisions DNS and TLS.
+   If `tel` already has a DNS record or another custom-domain assignment,
+   confirm it is safe to detach before resolving the conflict; do not change
+   the main `xolt.uz` route. Verify the custom domain and certificate are active
+   before sharing the URL. No `APP_ORIGIN` or cookie change is needed.
+3. Test in a browser: while signed in on `https://xolt.uz`, following a
+   `https://tel.xolt.uz/topics/` deep link opens the feed without a second login.
+   A signed-out visit uses the main login and returns to that exact feed link.
+   Check a protected image, a versioned update, the read-all action, and logout
+   from each origin. Separate origins revalidate on focus, visibility changes,
+   and the feed's background refresh, not via cross-origin BroadcastChannel.
+
+The browser calls `https://xolt.uz` directly with `credentials: 'include'`.
+Both origins are HTTPS and same-site. `__Host-xolt_session_v2` remains Secure,
+HttpOnly, host-only and is sent **to the API**, never to the static frontend.
+The feed origin is allowed only for topic reads/updates, authenticated image
+GETs, handover uploads and logout (including method-scoped preflights).
+The existing authentication, viewer and authorization checks still apply.
+Only public shell assets are stored in the PWA cache; private API and image
+responses are not cached there.
 
 Administrator statistics retains its existing workspace scope. `0013` enables
 district attribution; legacy unassigned records remain visible.
@@ -289,9 +322,10 @@ leaves production broken in between.
 > real release shows the Next.js/OpenNext build output and uploads new
 > hashed assets.
 
-The `xolt.uz` and `www.xolt.uz` custom domains are declared in `wrangler.toml`
+The `xolt.uz` API custom domain is declared in `wrangler.toml`
 (`[[routes]]`, with `workers_dev = false` so the workers.dev URL is not a
-second public API). If Wrangler
+second public API). The separate `tel.xolt.uz` static route is declared in
+`wrangler.topics.toml`. If Wrangler
 warns that the local configuration differs from the remote one set via the
 Cloudflare Dashboard, do not re-apply settings in the dashboard - reconcile
 them into `wrangler.toml` instead, so the next deploy stops overriding them.
@@ -397,10 +431,12 @@ Cloudflare rate limit bindings are location-scoped, best-effort protection, not 
 
 - ExcelJS is loaded only on demand in the browser, not in the edge Worker bundle.
 - The API exports 250-row keyset pages, fixing a creation watermark so new intakes do not move already-read rows.
+- The district/city caption comes from the already-loaded organization directory. Rows with no assigned district are marked as such.
+- Optional QR images are encoded as PNG in the browser from each customer URL. The export makes no QR service calls or extra API requests for them. The hyperlink remains even if local QR encoding fails or QR is toggled off.
 - With-image exports fetch images through a same-workspace authenticated proxy, resize them to thumbnails, and embed real binary image parts in `.xlsx`.
 - Failed image fetches preserve the image URL in the row and produce a warning; they do not silently delete equipment from the report.
 - A creation watermark is not a transactional snapshot of edits happening during a long export.
-- Very large, image-heavy reports require an asynchronous server job on the Node backend and short-lived private download storage. Recommend image-free exports on old low-memory devices.
+- Very large, image-heavy reports require an asynchronous server job on the Node backend and short-lived private download storage. Recommend turning off both photos and QR images on old low-memory devices.
 
 ## 8. Node/Docker container (no longer the supported target)
 

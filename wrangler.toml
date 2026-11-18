@@ -2,8 +2,8 @@ name = "xolt"
 main = ".open-next/worker.js"
 compatibility_date = "2026-10-01"
 compatibility_flags = ["nodejs_compat", "global_fetch_strictly_public"]
-# The public workers.dev URL is closed. Only the two custom domains below
-# may reach the Worker; the API also rejects every other Host.
+# The public workers.dev URL is closed. The API Worker uses the apex domain;
+# the dedicated static feed is configured in wrangler.topics.toml.
 workers_dev = false
 
 # Custom domains. Originally attached in the Cloudflare dashboard; declared

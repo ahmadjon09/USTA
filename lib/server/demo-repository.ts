@@ -54,6 +54,7 @@ import {
   type TopicMessageQuery,
   type TopicOrganization,
   type TopicOrganizationPage,
+  type TopicScope,
 } from '@/lib/topics';
 const knownDistricts = new Set(institutionSeed.districts.map((district) => district.id));
 interface DemoData {
@@ -1048,6 +1049,8 @@ class DemoRepository implements Repository {
       issue: item.issue.slice(0, TOPICS_PREVIEW_TEXT_LIMIT),
       repairNote: (item.repairNote ?? '').slice(0, TOPICS_PREVIEW_TEXT_LIMIT),
       photoUrl: item.photoUrl,
+      receiptUrl: item.receiptUrl,
+      returnedAt: item.returnedAt,
       createdAt: item.createdAt,
       updatedAt: item.updatedAt,
       unread,
@@ -1066,6 +1069,22 @@ class DemoRepository implements Repository {
       reads[equipmentId] = seen;
       this.dirty = true;
     }
+  }
+
+  async markTopicScopeRead(user: User, scope: TopicScope, through: string) {
+    const pending = this.topicRecords(user).filter(
+      ({ item, districtId, unread }) =>
+        unread &&
+        districtId === scope.districtId &&
+        item.organizationId === scope.organizationId &&
+        item.updatedAt <= through,
+    );
+    if (!pending.length) return 0;
+    this.data.topicReads ??= {};
+    const reads = (this.data.topicReads[user.id] ??= {});
+    for (const { item } of pending) reads[item.id] = item.version;
+    this.dirty = true;
+    return pending.length;
   }
 
   async summary(workspaceId: string) {

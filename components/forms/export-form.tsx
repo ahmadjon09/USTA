@@ -9,11 +9,13 @@ import {
   LoaderCircle,
   Filter,
   CalendarRange,
+  QrCode,
 } from 'lucide-react';
 import type { EquipmentStatus, ExportPeriod } from '@/lib/types';
 import { tashkentDay } from '@/lib/date-range';
 import { Button, Field } from '../ui/primitives';
 import { useI18n, useToast, usePreferences } from '../providers';
+import { useOrganizationDirectory } from '../organization-directory-provider';
 import { errorMessage } from '@/lib/client/api';
 
 type StatusSelection = EquipmentStatus | 'all';
@@ -22,8 +24,10 @@ export function ExportForm({ onCancel, onDone }: { onCancel: () => void; onDone:
   const { t, locale } = useI18n();
   const toast = useToast();
   const { preferences } = usePreferences();
+  const { districtNames } = useOrganizationDirectory();
   const today = tashkentDay();
   const [images, setImages] = useState(false),
+    [qrCodes, setQrCodes] = useState(true),
     [status, setStatus] = useState<StatusSelection>('all'),
     [period, setPeriod] = useState<ExportPeriod>('month'),
     [from, setFrom] = useState(today.slice(0, 8) + '01'),
@@ -53,6 +57,8 @@ export function ExportForm({ onCancel, onDone }: { onCancel: () => void; onDone:
       const result = await exportEquipment(
         {
           withImages: images,
+          withQrCodes: qrCodes,
+          districtNames,
           status,
           range: period,
           ...(period === 'custom' ? { from, to } : {}),
@@ -69,6 +75,7 @@ export function ExportForm({ onCancel, onDone }: { onCancel: () => void; onDone:
       }
       toast(t('exportReady'));
       if (result.imageFailures) toast(t('imageFailure'), true);
+      if (result.qrFailures) toast(t('exportQrFailure'), true);
       onDone();
     } catch (e) {
       toast(errorMessage(e), true);
@@ -186,6 +193,21 @@ export function ExportForm({ onCancel, onDone }: { onCancel: () => void; onDone:
             </label>
           ))}
         </div>
+        <label className={`export-option export-qr-option ${qrCodes ? 'selected' : ''}`}>
+          <input
+            type="checkbox"
+            checked={qrCodes}
+            onChange={(event) => setQrCodes(event.target.checked)}
+            disabled={busy}
+            aria-label={t('exportQrCodes')}
+            aria-describedby="export-qr-hint"
+          />
+          <QrCode size={23} strokeWidth={1.5} aria-hidden="true" />
+          <span>
+            <strong>{t('exportQrCodes')}</strong>
+            <small id="export-qr-hint">{t('exportQrHint')}</small>
+          </span>
+        </label>
         <div className="export-privacy">
           <ShieldCheck size={17} />
           <div>

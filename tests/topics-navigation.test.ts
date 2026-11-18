@@ -39,4 +39,21 @@ describe('topics deep links', () => {
     ])
       expect(safeLoginDestination(url)).toBe('/');
   });
+  it('allows only the dedicated feed page as an absolute login return', () => {
+    expect(safeLoginDestination('https://tel.xolt.uz' + deepLink)).toBe(
+      'https://tel.xolt.uz' + deepLink,
+    );
+    for (const url of [
+      'https://tel.xolt.uz/',
+      'https://tel.xolt.uz/login',
+      'https://tel.xolt.uz/topics/../elsewhere',
+      'https://tel.xolt.uz/topics/%2e%2e/elsewhere',
+      'https://tel.xolt.uz.evil.example/topics/',
+      'https://tel.xolt.uz@evil.example/topics/',
+      'https://tel.xolt.uz:444/topics/',
+      'http://tel.xolt.uz/topics/',
+      '//tel.xolt.uz/topics/',
+    ])
+      expect(safeLoginDestination(url)).toBe('/');
+  });
 });
