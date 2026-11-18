@@ -188,6 +188,52 @@ No new binding or schema change is required for these views. `0013` enables
 district attribution where an organization has a district assigned; earlier
 and districtless records still appear in statistics as unassigned.
 
+### Telegram channel for new devices
+
+This is an optional, outgoing-only integration. It does not need a webhook,
+public bot route, new Cloudflare resource, or D1 migration.
+
+1. Create a bot with Telegram's **BotFather**, then add it as a channel admin
+   with **Post Messages** permission. Prefer a private channel. Keep the token
+   in your secret manager, not in chat, source code, or terminal command arguments.
+2. Find the target workspace ID in the Cloudflare D1 console with
+   `SELECT id, name FROM workspaces ORDER BY name;`. Only this workspace sends
+   notifications. The destination is a public channel's `@username` or a
+   private channel's numeric `-100…` chat ID (the Bot API `channel_post.chat.id`),
+   not an invite link. Use a public channel only if order and device names may
+   be shared publicly.
+3. Enter the three values at Wrangler's secret prompts (or use the Cloudflare
+   dashboard's encrypted secrets for the `xolt` Worker):
+
+   ```bash
+   npm run wr -- secret put TELEGRAM_WORKSPACE_ID
+   npm run wr -- secret put TELEGRAM_CHAT_ID
+   npm run wr -- secret put TELEGRAM_BOT_TOKEN
+   ```
+
+4. If the updated code is not deployed, follow [Updating production](#updating-production-every-release).
+   Keep automatic tracing disabled as in `wrangler.toml`: the Bot API needs
+   the token in the request URL. Sampled Worker logs remain enabled. The
+   Telegram sender logs generic failures and HTTP status, not the URL or body.
+5. As an admin, open **Boshqaruv → Tizim holati**. Telegram **Sozlangan** means
+   the workspace, token and destination settings are present and well-formed,
+   not that channel access was verified. Register a test device in the intended
+   workspace and check the channel for the order number and device name.
+
+The Worker posts with Telegram's [`sendRichMessage`](https://core.telegram.org/bots/api#sendrichmessage)
+using native blocks (Bot API 10.2+): a heading, monospace order number, divider,
+device panel and Ustaxona footer. Device names are literal text, with automatic
+link and mention detection disabled in the rich post. No HTML widgets or paid
+broadcasting are required.
+
+Posts are best effort: the Worker submits them in the background after
+successful intake. An outage, invalid token or missing permission never makes
+device intake fail. A definitive `404` “method not found” response to
+`sendRichMessage` allows one fallback to formatted `sendMessage` within the same
+five-second deadline. Timeouts, permission errors and uncertain failures are not
+retried, to avoid duplicate posts. There is no historical replay. Demo mode,
+missing configuration and any other workspace do not send messages.
+
 ### Updating production (every release)
 
 `wrangler deploy` uploads code only - it **never** applies D1 migrations.

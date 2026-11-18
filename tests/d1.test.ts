@@ -158,7 +158,23 @@ describe('D1 repository (real SQLite via the node:sqlite D1 shim)', () => {
       await seed(prior.database);
       const before = createD1Repository(prior.database);
       const legacy = await before.createEquipment(workerA, intake('Legacy device'));
-      await before.renameOrganization(WORKSPACE_A, legacy.organizationId!, 'Legacy Clinic');
+      expect(
+        await before.updateOrganization(WORKSPACE_A, legacy.organizationId!, {
+          name: 'Legacy Clinic',
+        }),
+      ).toMatchObject({ name: 'Legacy Clinic', districtId: null });
+      await expect(
+        before.updateOrganization(WORKSPACE_A, legacy.organizationId!, {
+          name: 'Legacy Clinic',
+          districtId: null,
+        }),
+      ).resolves.toMatchObject({ districtId: null });
+      await expect(
+        before.updateOrganization(WORKSPACE_A, legacy.organizationId!, {
+          name: 'Legacy Clinic',
+          districtId: 'norin-tumani',
+        }),
+      ).rejects.toMatchObject({ status: 503, code: 'DIRECTORY_NOT_AVAILABLE' });
       const app = await initializeApp(before, workerA);
       expect(app.organizationDirectory.districts).toEqual([]);
       expect(app.organizationDirectory.saved).toEqual([
@@ -682,13 +698,15 @@ describe('D1 repository (real SQLite via the node:sqlite D1 shim)', () => {
         (await repo.listEquipment(WORKSPACE_B, { organizationId: first.organizationId! })).total,
       ).toBe(0);
 
-      await repo.renameOrganization(WORKSPACE_A, first.organizationId!, 'QA manual institution');
+      await repo.updateOrganization(WORKSPACE_A, first.organizationId!, {
+        name: 'QA manual institution',
+      });
       expect(await repo.getEquipment(WORKSPACE_A, duplicate.id)).toMatchObject({
         organizationName: 'QA manual institution',
         organizationDistrictId: districtId,
       });
       await expect(
-        repo.renameOrganization(WORKSPACE_B, first.organizationId!, 'Wrong tenant'),
+        repo.updateOrganization(WORKSPACE_B, first.organizationId!, { name: 'Wrong tenant' }),
       ).rejects.toMatchObject({ status: 404 });
       await expect(
         repo.createEquipment(workerA, { ...input, organizationDistrictId: 'unknown-tumani' }),
@@ -1158,5 +1176,110 @@ describe('D1 administrator metrics', () => {
         { location: 'unknown', purpose: 'avatar', count: 1, bytes: 50 },
       ]),
     );
+  });
+});
+
+describe('D1 organization district edits', () => {
+  it('moves existing equipment links and stats while keeping district-aware intake reuse', async () => {
+    const { repo, adminA, adminB } = await metricsFixture();
+    const name = 'Markaziy sinov klinikasi';
+    const input = { ...intake('UTT apparati'), organizationName: name };
+    const first = await repo.createEquipment(adminA, input);
+    const second = await repo.createEquipment(adminA, { ...input, name: 'EKG apparati' });
+    const foreign = await repo.createEquipment(adminB, {
+      ...input,
+      organizationDistrictId: 'norin-tumani',
+    });
+    const id = first.organizationId!;
+    expect(second.organizationId).toBe(id);
+    expect(foreign.organizationId).not.toBe(id);
+    await expect(
+      repo.updateOrganization(WORKSPACE_B, id, { name, districtId: 'norin-tumani' }),
+    ).rejects.toMatchObject({ status: 404 });
+
+    const beforeMove = await repo.getWorkspace(WORKSPACE_A);
+    const beforeForeign = await repo.getWorkspace(WORKSPACE_B);
+    expect(
+      await repo.updateOrganization(WORKSPACE_A, id, { name, districtId: 'norin-tumani' }),
+    ).toEqual({ id, name, districtId: 'norin-tumani' });
+    expect((await repo.getWorkspace(WORKSPACE_A)).dataVersion).toBe(beforeMove.dataVersion + 1);
+    expect((await repo.getWorkspace(WORKSPACE_B)).dataVersion).toBe(beforeForeign.dataVersion);
+    for (const key of [first.id, second.id])
+      expect(await repo.getEquipment(WORKSPACE_A, key)).toMatchObject({
+        organizationId: id,
+        organizationName: name,
+        organizationDistrictId: 'norin-tumani',
+      });
+    expect((await repo.organizationDirectory(WORKSPACE_A)).saved).toEqual([
+      { id, name, districtId: 'norin-tumani' },
+    ]);
+    expect(
+      (await repo.equipmentStatistics(WORKSPACE_A, { districtId: 'norin-tumani', page: 1 })).names
+        .total,
+    ).toBe(2);
+    expect(
+      (await repo.equipmentStatistics(WORKSPACE_A, { districtId: null, page: 1 })).names.total,
+    ).toBe(0);
+    const third = await repo.createEquipment(adminA, {
+      ...input,
+      organizationDistrictId: 'norin-tumani',
+    });
+    expect(third.organizationId).toBe(id);
+
+    expect(
+      await repo.updateOrganization(WORKSPACE_A, id, { name: '  Yangilangan klinika  ' }),
+    ).toEqual({ id, name: 'Yangilangan klinika', districtId: 'norin-tumani' });
+    expect(
+      await repo.updateOrganization(WORKSPACE_A, id, {
+        name: 'Yangilangan klinika',
+        districtId: null,
+      }),
+    ).toEqual({ id, name: 'Yangilangan klinika', districtId: null });
+    expect(
+      (await repo.equipmentStatistics(WORKSPACE_A, { districtId: null, page: 1 })).names.items,
+    ).toContainEqual({ name: 'UTT apparati', count: 2 });
+    expect(
+      (await repo.createEquipment(adminA, { ...input, organizationName: 'Yangilangan klinika' }))
+        .organizationId,
+    ).toBe(id);
+    expect(await repo.getEquipment(WORKSPACE_B, foreign.id)).toMatchObject({
+      organizationName: name,
+      organizationDistrictId: 'norin-tumani',
+    });
+  });
+
+  it('rejects a duplicate or unknown destination district without moving devices', async () => {
+    const { repo, adminA } = await metricsFixture();
+    const name = 'QA tuman klinikasi';
+    const first = await repo.createEquipment(adminA, {
+      ...intake(),
+      organizationName: name,
+      organizationDistrictId: 'chust-tumani',
+    });
+    const second = await repo.createEquipment(adminA, {
+      ...intake(),
+      organizationName: name,
+      organizationDistrictId: 'chortoq-tumani',
+    });
+    await expect(
+      repo.updateOrganization(WORKSPACE_A, first.organizationId!, {
+        name: 'QA Tuman klinikasi',
+        districtId: 'chortoq-tumani',
+      }),
+    ).rejects.toMatchObject({ status: 409, code: 'ORGANIZATION_EXISTS' });
+    await expect(
+      repo.updateOrganization(WORKSPACE_A, first.organizationId!, {
+        name: 'Changed name',
+        districtId: 'invalid-tumani',
+      }),
+    ).rejects.toMatchObject({ status: 400, code: 'INVALID_DISTRICT' });
+    expect(await repo.getEquipment(WORKSPACE_A, first.id)).toMatchObject({
+      organizationName: name,
+      organizationDistrictId: 'chust-tumani',
+    });
+    expect(await repo.getEquipment(WORKSPACE_A, second.id)).toMatchObject({
+      organizationName: name,
+      organizationDistrictId: 'chortoq-tumani',
+    });
   });
 });

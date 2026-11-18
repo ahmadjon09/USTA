@@ -14,6 +14,7 @@ import type {
   Organization,
   OrganizationChoice,
   OrganizationDirectory,
+  OrganizationUpdate,
   PublicEquipment,
   ServiceDistrict,
   RepairLog,
@@ -125,6 +126,17 @@ const organizationSearchName = 'substr(o.normalized_name,instr(o.normalized_name
 const missingDistrictColumn = (error: unknown) =>
   error instanceof Error &&
   /(?:no such column:\s*(?:o\.)?|has no column named\s+)district_id\b/i.test(error.message);
+
+const unavailableDistrictDirectory = () =>
+  new AppError(503, 'Tumanlar ro‘yxati hali yuklanmagan', 'DIRECTORY_NOT_AVAILABLE');
+
+function districtWriteError(error: unknown, districtId?: string | null) {
+  if (!districtId || !(error instanceof Error)) return error;
+  if (missingDistrictColumn(error)) return unavailableDistrictDirectory();
+  if (/FOREIGN KEY constraint failed|SQLITE_CONSTRAINT_FOREIGNKEY/i.test(error.message))
+    return new AppError(400, 'Tanlangan tuman topilmadi', 'INVALID_DISTRICT');
+  return error;
+}
 
 /** Old deployments may not have applied 0013 yet. There is no schema probe on
  * the normal path, and unrelated SQL failures are never swallowed. */
@@ -563,13 +575,7 @@ export class D1Repository implements Repository {
         .first<{ id: string }>();
       if (inserted) return inserted.id;
     } catch (error) {
-      if (districtId && error instanceof Error) {
-        if (/FOREIGN KEY constraint failed|SQLITE_CONSTRAINT_FOREIGNKEY/i.test(error.message))
-          throw new AppError(400, 'Tanlangan tuman topilmadi', 'INVALID_DISTRICT');
-        if (missingDistrictColumn(error))
-          throw new AppError(503, 'Tumanlar ro‘yxati hali yuklanmagan', 'DIRECTORY_NOT_AVAILABLE');
-      }
-      throw error;
+      throw districtWriteError(error, districtId);
     }
     const existing = await this.db
       .prepare('SELECT id FROM organizations WHERE workspace_id=? AND normalized_name=?')
@@ -950,24 +956,47 @@ export class D1Repository implements Repository {
     return rows.results.map((r) => ({ ...r, equipmentCount: Number(r.equipmentCount) }));
   }
 
-  async renameOrganization(workspaceId: string, id: string, name: string) {
-    const result = await withOrganizationDistrict((district) =>
-      this.db
+  async updateOrganization(workspaceId: string, id: string, input: OrganizationUpdate) {
+    const name = input.name.trim(),
+      districtId = input.districtId;
+    const key = organizationLookupKey(name, districtId);
+    const result = await withOrganizationDistrict((district) => {
+      // UPDATE RETURNING uses the unqualified column name (not the FROM alias).
+      const supported = district !== 'NULL';
+      if (!supported && districtId) throw unavailableDistrictDirectory();
+      const writeDistrict = supported && districtId !== undefined;
+      const keepDistrict = supported && districtId === undefined;
+      const lookupKey = keepDistrict
+        ? 'CASE WHEN district_id IS NULL THEN ? ELSE district_id || char(31) || ? END'
+        : '?';
+      // Set the district and its unique key atomically. The organization ID,
+      // and therefore all of its equipment links, stays the same.
+      return this.db
         .prepare(
-          `UPDATE organizations AS o SET name=?,normalized_name=CASE WHEN ${district} IS NULL THEN ? ELSE ${district} || char(31) || ? END,updated_at=?
-           WHERE workspace_id=? AND id=? RETURNING id`,
+          `UPDATE organizations SET name=?,normalized_name=${lookupKey},updated_at=?${writeDistrict ? ',district_id=?' : ''}
+           WHERE workspace_id=? AND id=? RETURNING id,name,${supported ? 'district_id' : 'NULL'} AS "districtId"`,
         )
         .bind(
-          name.trim(),
-          organizationLookupKey(name),
-          normalizeOrganizationName(name),
+          name,
+          key,
+          ...(keepDistrict ? [normalizeOrganizationName(name)] : []),
           iso(),
+          ...(writeDistrict ? [districtId] : []),
           workspaceId,
           id,
         )
-        .first<{ id: string }>(),
-    );
+        .first<OrganizationChoice>();
+    }).catch((error: unknown) => {
+      if (error instanceof Error && /UNIQUE constraint failed/i.test(error.message))
+        throw new AppError(
+          409,
+          'Bu nomdagi tashkilot tanlangan hududda mavjud',
+          'ORGANIZATION_EXISTS',
+        );
+      throw districtWriteError(error, districtId);
+    });
     assert(result, 404, 'Tashkilot topilmadi');
+    return result;
   }
 
   async organizationDirectory(workspaceId: string): Promise<OrganizationDirectory> {

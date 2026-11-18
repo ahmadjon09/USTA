@@ -8,6 +8,7 @@ import {
   Image,
   Layers3,
   Server,
+  Send,
   ShieldCheck,
 } from 'lucide-react';
 import {
@@ -187,6 +188,13 @@ export function SystemHealthView() {
       state: data.imgbbConfigured ? 'configured' : 'not-configured',
       elapsed: null,
       hint: t('healthImgbbProbe'),
+    },
+    {
+      name: 'Telegram',
+      icon: Send,
+      state: data.telegramConfigured ? 'configured' : 'not-configured',
+      elapsed: null,
+      hint: t('healthTelegramProbe'),
     },
   ] as const;
   return (

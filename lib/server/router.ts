@@ -30,6 +30,7 @@ import {
   type StatisticsResponse,
 } from '@/lib/admin-metrics';
 import { systemHealth } from './system-health';
+import { notifyTelegramOfIntake } from './telegram';
 import { isPublicApi, normalizePath } from '@/lib/security-policy';
 const uuid = z.string().uuid();
 function admin(user: User) {
@@ -191,11 +192,11 @@ async function dispatch(request: Request, repo: Repository): Promise<Response> {
       }),
     );
   }
-  if (path === '/api/equipment' && method === 'POST')
-    return NextResponse.json(
-      await repo.createEquipment(user, equipmentSchema.parse(await readJson(request))),
-      { status: 201 },
-    );
+  if (path === '/api/equipment' && method === 'POST') {
+    const item = await repo.createEquipment(user, equipmentSchema.parse(await readJson(request)));
+    notifyTelegramOfIntake(wid, { name: item.name, orderNumber: item.orderNumber });
+    return NextResponse.json(item, { status: 201 });
+  }
   const eq = path.match(/^\/api\/equipment\/([^/]+)$/);
   if (eq) {
     const id = uuid.parse(eq[1]);
@@ -225,9 +226,9 @@ async function dispatch(request: Request, repo: Repository): Promise<Response> {
     );
   const org = path.match(/^\/api\/organizations\/([^/]+)$/);
   if (org && method === 'PATCH') {
-    const { name } = organizationSchema.parse(await readJson(request));
-    await repo.renameOrganization(wid, uuid.parse(org[1]), name);
-    return NextResponse.json({ ok: true });
+    const input = organizationSchema.parse(await readJson(request));
+    const organization = await repo.updateOrganization(wid, uuid.parse(org[1]), input);
+    return NextResponse.json({ ok: true, organization });
   }
   if (path === '/api/spare-parts' && method === 'GET')
     return NextResponse.json(await repo.spareParts(wid));

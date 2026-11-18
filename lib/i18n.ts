@@ -121,6 +121,7 @@ export const words: Record<string, string> = {
   healthDatabaseProbe: 'Ish maydoni ko‘rsatkichlarini o‘qish',
   healthCacheProbe: 'Keshdan o‘qish tekshiruvi',
   healthImgbbProbe: 'Zaxira ombor sozlamasi; ulanish sinovdan o‘tkazilmaydi',
+  healthTelegramProbe: 'Yangi apparatlar uchun kanal sozlamasi; bu yerda xabar yuborilmaydi',
   healthReadOnly: 'Tekshiruv hech narsani o‘zgartirmaydi. Maxfiy kalitlar ko‘rsatilmaydi.',
   healthServer: 'Server',
   healthLocalStore: 'Lokal ombor',
@@ -497,8 +498,13 @@ export const words: Record<string, string> = {
   workerStatusHint: 'Nofaol xodim tizimga kira olmaydi. Uning barcha tarixi saqlanadi.',
   you: 'Siz',
   joined: 'Qo‘shilgan',
-  renameOrganization: 'Tashkilot nomini o‘zgartirish',
-  renameOrganizationHint: 'O‘zgarish barcha bog‘langan buyurtmalarda darhol aks etadi.',
+  editOrganization: 'Tashkilotni tahrirlash',
+  editOrganizationHint: 'Nom yoki hudud o‘zgarsa, bog‘langan qurilmalarda ham yangilanadi.',
+  organizationDistrictHint: 'Hududni olib tashlash uchun «Boshqa hudud / tumansiz»ni tanlang.',
+  organizationDistrictUnavailable:
+    'Tumanlar ro‘yxati hali yuklanmagan. Hozircha faqat nomni o‘zgartirish mumkin.',
+  organizationExists:
+    'Bu nomdagi tashkilot tanlangan hududda mavjud. Boshqa nom yoki hududni tanlang.',
   viewEquipment: 'Qurilmalarni ko‘rish',
   companyName: 'Tashkilot nomi',
   workspaceSettings: 'Servis markazi',

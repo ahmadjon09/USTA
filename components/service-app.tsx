@@ -481,7 +481,7 @@ export default function ServiceApp({
                         <button
                           className="icon-button"
                           onClick={() => modalRouter.open('organization', org.id)}
-                          aria-label={t('renameOrganization') + ': ' + org.name}
+                          aria-label={t('editOrganization') + ': ' + org.name}
                         >
                           <Pencil size={14} />
                         </button>

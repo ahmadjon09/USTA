@@ -90,6 +90,11 @@ export interface Organization extends OrganizationChoice {
   equipmentCount: number;
   phone?: string;
 }
+export interface OrganizationUpdate {
+  name: string;
+  /** Omit to keep the current district, or pass null to clear it. */
+  districtId?: string | null;
+}
 export interface ServiceDistrict {
   id: string;
   name: string;

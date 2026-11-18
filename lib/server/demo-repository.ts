@@ -12,6 +12,7 @@ import type {
   ListQuery,
   Organization,
   OrganizationDirectory,
+  OrganizationUpdate,
   RepairLog,
   SparePart,
   Upload,
@@ -765,20 +766,31 @@ class DemoRepository implements Repository {
       .sort((a, b) => b.equipmentCount - a.equipmentCount)
       .slice(0, 100);
   }
-  async renameOrganization(workspaceId: string, id: string, name: string) {
+  async updateOrganization(workspaceId: string, id: string, input: OrganizationUpdate) {
     this.inWorkspace(workspaceId);
     const org = this.data.organizations.find((o) => o.id === id);
     assert(org, 404, 'Tashkilot topilmadi');
-    const key = organizationLookupKey(name, org.districtId);
+    const name = input.name.trim();
+    const districtId = input.districtId === undefined ? (org.districtId ?? null) : input.districtId;
+    assert(
+      !districtId || knownDistricts.has(districtId),
+      400,
+      'Tanlangan tuman topilmadi',
+      'INVALID_DISTRICT',
+    );
+    const key = organizationLookupKey(name, districtId);
     assert(
       !this.data.organizations.some(
         (o) => o.id !== id && organizationLookupKey(o.name, o.districtId) === key,
       ),
       409,
-      'Bu tashkilot mavjud',
+      'Bu nomdagi tashkilot tanlangan hududda mavjud',
+      'ORGANIZATION_EXISTS',
     );
-    org.name = name.trim();
+    org.name = name;
+    org.districtId = districtId;
     this.changed();
+    return { id, name, districtId };
   }
   async organizationDirectory(workspaceId: string): Promise<OrganizationDirectory> {
     this.inWorkspace(workspaceId);

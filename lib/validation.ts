@@ -21,6 +21,12 @@ const imageIds = z
   .array(z.string().uuid())
   .max(10, 'Bir qurilmaga eng ko‘pi bilan 10 ta rasm yuklanadi')
   .refine((ids) => new Set(ids).size === ids.length, 'Bir rasmni takroran tanlamang');
+const districtIdSchema = z
+  .string()
+  .max(64)
+  .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, 'Tumanni tanlang')
+  .nullable()
+  .optional();
 const equipmentBase = z
   .object({
     name: text(160).min(2),
@@ -30,12 +36,7 @@ const equipmentBase = z
     ownerName: text(120).optional(),
     phone: phoneSchema,
     organizationName: text(160),
-    organizationDistrictId: z
-      .string()
-      .max(64)
-      .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, 'Tumanni tanlang')
-      .nullable()
-      .optional(),
+    organizationDistrictId: districtIdSchema,
     issue: text(2000),
     photoId: z.string().uuid().nullable(),
     photoIds: imageIds.optional(),
@@ -106,7 +107,9 @@ export const settingsSchema = z
       .optional(),
   })
   .strict();
-export const organizationSchema = z.object({ name: text(160).min(2) }).strict();
+export const organizationSchema = z
+  .object({ name: text(160).min(1), districtId: districtIdSchema })
+  .strict();
 // Spare parts typed by staff: one batched write, no per-keystroke request.
 export const sparePartsSchema = z
   .object({

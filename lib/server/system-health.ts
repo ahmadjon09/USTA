@@ -8,6 +8,7 @@ import {
 import { isCloudflareRuntime, isDemo, kvCache, r2Uploads, runtimeEnv, type R2Bucket } from './env';
 import { r2WorkspacePrefix } from './image-store';
 import type { Repository } from './repository';
+import { telegramConfigured } from './telegram';
 
 export const MAX_R2_LIST_PAGES = 10;
 const R2_PAGE_SIZE = 1000;
@@ -104,6 +105,7 @@ export async function systemHealth(repo: Repository, workspaceId: string): Promi
     cache: cache?.health ?? { state: 'not-configured', elapsedMs: null },
     r2,
     imgbbConfigured: !demo && !!runtimeEnv().IMGBB_API_KEY,
+    telegramConfigured: telegramConfigured(workspaceId),
     inventory: db.result,
   };
 }
