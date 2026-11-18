@@ -15,11 +15,13 @@ import {
   LoaderCircle,
   Printer,
   CalendarDays,
+  Building2,
 } from 'lucide-react';
 import type { Equipment, EquipmentPage, Summary, Workspace } from '@/lib/types';
 import { errorMessage } from '@/lib/client/api';
 import { printBrowserLabelSheet } from '@/lib/client/print';
 import { useI18n, useImageViewer, useToast, usePreferences } from './providers';
+import { useDistrictName, useOrganizationDirectory } from './organization-directory-provider';
 import { Button, DeviceArtwork, EmptyState, StatusBadge } from './ui/primitives';
 import { formatPhone } from '@/lib/utils';
 const setQuery = updateQuery;
@@ -51,7 +53,11 @@ export function EquipmentTable({
     status = params.get('status') ?? '',
     page = Number(params.get('page') ?? 1),
     sort = params.get('sort') ?? 'newest',
-    created = params.get('created') ?? '';
+    created = params.get('created') ?? '',
+    organizationId = params.get('organizationId') ?? '';
+  const { saved: organizations } = useOrganizationDirectory();
+  const organization = organizations.get(organizationId);
+  const districtName = useDistrictName(organization?.districtId);
   const [search, setSearch] = useState(q),
     [showSort, setShowSort] = useState(false),
     // Label-print selection. Records (not just ids) are kept so devices can
@@ -72,7 +78,10 @@ export function EquipmentTable({
   if (q) query.set('search', q);
   if (status) query.set('status', status);
   if (created) query.set('created', created);
-  const isDefaultPage = !q && !status && !created && page === 1 && sort === 'newest';
+  if (organizationId) query.set('organizationId', organizationId);
+  const isDefaultPage =
+    !q && !status && !created && !organizationId && page === 1 && sort === 'newest';
+  const filtered = !!(q || status || created || organizationId);
   const {
     data,
     error: fetchError,
@@ -84,10 +93,14 @@ export function EquipmentTable({
     // visits to an already-seen page/filter come from the SWR cache as-is;
     // refreshes happen through refreshKey after mutations, not on mount.
     fallbackData: isDefaultPage ? initialPage : undefined,
-    keepPreviousData: true,
+    keepPreviousData: !organizationId,
     revalidateIfStale: false,
   });
-  const result = data ?? initialPage,
+  const result =
+      data ??
+      (organizationId
+        ? { items: [], total: 0, page, pageSize: preferences.pageSize }
+        : initialPage),
     loading = isValidating,
     error = fetchError ? errorMessage(fetchError) : '';
   // Mutations elsewhere (add/edit/status) bump refreshKey via the parent's
@@ -182,6 +195,22 @@ export function EquipmentTable({
           </div>
         </div>
       )}
+      {organizationId && (
+        <div className="organization-filter">
+          <Button
+            variant="secondary"
+            aria-label={t('clearOrganizationFilter')}
+            onClick={() => setQuery({ organizationId: null, page: null })}
+          >
+            <Building2 size={14} />
+            <span>
+              {organization?.name ?? t('organization')}
+              {districtName && ` · ${districtName}`}
+            </span>
+            <X size={14} />
+          </Button>
+        </div>
+      )}
       <div className="table-toolbar">
         <div className="status-tabs" aria-label={t('status')}>
           {tabs.map((tab) => (
@@ -271,15 +300,27 @@ export function EquipmentTable({
             {t('retry')}
           </Button>
         </div>
+      ) : organizationId && loading && !data ? (
+        <div className="loading-panel" role="status">
+          <LoaderCircle size={16} className="spin" /> {t('loading')}
+        </div>
       ) : result.items.length === 0 ? (
         <EmptyState
-          title={t(q || status || created ? 'noResults' : 'noEquipment')}
-          description={t(q || status || created ? 'noResultsHint' : 'noEquipmentHint')}
+          title={t(filtered ? 'noResults' : 'noEquipment')}
+          description={t(filtered ? 'noResultsHint' : 'noEquipmentHint')}
           action={
-            q || status || created ? (
+            filtered ? (
               <Button
                 variant="secondary"
-                onClick={() => setQuery({ q: null, status: null, created: null, page: null })}
+                onClick={() =>
+                  setQuery({
+                    q: null,
+                    status: null,
+                    created: null,
+                    organizationId: null,
+                    page: null,
+                  })
+                }
               >
                 {t('clearFilters')}
               </Button>

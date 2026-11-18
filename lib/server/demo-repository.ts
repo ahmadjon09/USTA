@@ -11,6 +11,7 @@ import type {
   ExportFilter,
   ListQuery,
   Organization,
+  OrganizationDirectory,
   RepairLog,
   SparePart,
   Upload,
@@ -33,6 +34,10 @@ import { accessorySuggestions, normalizeAccessoryList } from '@/lib/accessories'
 import { MAX_SPARE_PARTS, newSpareParts } from '@/lib/spare-parts';
 import { normalizeSearch } from '@/lib/search-normalize';
 import equipmentCatalogSeed from '@/db/d1/seeds/equipment-catalog.json';
+import institutionSeed from '@/db/d1/seeds/namangan-institutions.json';
+import { normalizeOrganizationName, organizationLookupKey } from '@/lib/organization-directory';
+import { assertOrganizationName, updatedOrganization } from './equipment-organization';
+const knownDistricts = new Set(institutionSeed.districts.map((district) => district.id));
 interface DemoData {
   workspace: Workspace;
   users: UserCredential[];
@@ -300,9 +305,11 @@ class DemoRepository implements Repository {
     const primaryPhotos = e.photoId && e.photoUrl ? [{ id: e.photoId, url: e.photoUrl }] : [];
     const primaryReceipts =
       e.receiptId && e.receiptUrl ? [{ id: e.receiptId, url: e.receiptUrl }] : [];
+    const organization = this.data.organizations.find((o) => o.id === e.organizationId);
     return {
       ...record,
-      organizationName: this.data.organizations.find((o) => o.id === e.organizationId)?.name ?? '',
+      organizationName: organization?.name ?? '',
+      organizationDistrictId: organization?.districtId ?? null,
       accessories: normalizeAccessoryList(e.accessories),
       photos: e.photos?.length ? e.photos : primaryPhotos,
       receipts: e.receipts?.length ? e.receipts : primaryReceipts,
@@ -331,13 +338,27 @@ class DemoRepository implements Repository {
       return { id, url: image.path ?? image.url };
     });
   }
-  private organization(name: string) {
-    if (!name.trim()) return null;
+  private organization(name: string, districtId?: string | null) {
+    const trimmed = name.trim();
+    assertOrganizationName(trimmed, districtId);
+    if (!trimmed) return null;
+    assert(
+      !districtId || knownDistricts.has(districtId),
+      400,
+      'Tanlangan tuman topilmadi',
+      'INVALID_DISTRICT',
+    );
+    const key = organizationLookupKey(trimmed, districtId);
     let org = this.data.organizations.find(
-      (o) => o.name.toLocaleLowerCase() === name.trim().toLocaleLowerCase(),
+      (o) => organizationLookupKey(o.name, o.districtId) === key,
     );
     if (!org) {
-      org = { id: crypto.randomUUID(), name: name.trim(), equipmentCount: 0 };
+      org = {
+        id: crypto.randomUUID(),
+        name: trimmed,
+        districtId: districtId ?? null,
+        equipmentCount: 0,
+      };
       this.data.organizations.push(org);
     }
     return org;
@@ -416,7 +437,9 @@ class DemoRepository implements Repository {
     const q = normalizeSearch(query.search ?? '');
     const createdRange = creationDateRange(query.created);
     const items = this.data.equipment
-      .filter((e) => !e.deletedAt)
+      .filter(
+        (e) => !e.deletedAt && (!query.organizationId || e.organizationId === query.organizationId),
+      )
       .map((e) => this.enrich(e))
       .filter(
         (e) => !createdRange || (e.createdAt >= createdRange.from && e.createdAt < createdRange.to),
@@ -521,11 +544,11 @@ class DemoRepository implements Repository {
   }
   async createEquipment(user: User, input: EquipmentInput) {
     this.inWorkspace(user.workspaceId);
-    const org = this.organization(input.organizationName);
     const serialNumber = fallbackSerialNumber(input.serialNumber),
       ownerName = fallbackOwnerName(input.ownerName);
     const photoIds = resolveImageIds(input.photoIds, input.photoId);
     const photos = this.gallery(photoIds, user.workspaceId, 'equipment');
+    const org = this.organization(input.organizationName, input.organizationDistrictId);
     const now = new Date().toISOString();
     const { photoIds: _photoIds, ...fields } = input;
     const e: Equipment = {
@@ -538,6 +561,7 @@ class DemoRepository implements Repository {
       orderNumber: String(++this.data.lastOrder).padStart(6, '0'),
       organizationId: org?.id ?? null,
       organizationName: org?.name ?? '',
+      organizationDistrictId: org?.districtId ?? null,
       status: 'repairing',
       kind: input.kind ?? inferKind(input.name),
       photoId: photoIds[0] ?? null,
@@ -609,9 +633,14 @@ class DemoRepository implements Repository {
       400,
       'Topshirish rasmi majburiy',
     );
+    const organization = updatedOrganization(current, input);
+    const org = organization
+      ? this.organization(organization.name, organization.districtId)
+      : undefined;
     const {
       version: _version,
-      organizationName,
+      organizationName: _organizationName,
+      organizationDistrictId: _districtId,
       photoId: _photoId,
       photoIds: _photoIds,
       receiptId: _receiptId,
@@ -624,10 +653,10 @@ class DemoRepository implements Repository {
     e.ownerName = fallbackOwnerName(e.ownerName);
     if (input.repairNote !== undefined) e.repairNote = input.repairNote.trim();
     e.accessories = normalizeAccessoryList(e.accessories);
-    if (organizationName !== undefined) {
-      const org = this.organization(organizationName);
+    if (org !== undefined) {
       e.organizationId = org?.id ?? null;
       e.organizationName = org?.name ?? '';
+      e.organizationDistrictId = org?.districtId ?? null;
     }
     if (input.name) e.kind = input.kind ?? inferKind(input.name);
     const now = new Date().toISOString();
@@ -696,13 +725,20 @@ class DemoRepository implements Repository {
   }
   async organizations(workspaceId: string, query = '') {
     this.inWorkspace(workspaceId);
+    const raw = query.trim().toLowerCase(),
+      folded = normalizeOrganizationName(query);
     return this.data.organizations
       .map((o) => ({
         ...o,
         equipmentCount: this.data.equipment.filter((e) => !e.deletedAt && e.organizationId === o.id)
           .length,
       }))
-      .filter((o) => o.equipmentCount > 0 && o.name.toLowerCase().includes(query.toLowerCase()))
+      .filter(
+        (o) =>
+          o.equipmentCount > 0 &&
+          (o.name.toLowerCase().includes(raw) ||
+            (!!o.districtId && normalizeOrganizationName(o.name).includes(folded))),
+      )
       .sort((a, b) => b.equipmentCount - a.equipmentCount)
       .slice(0, 100);
   }
@@ -710,15 +746,25 @@ class DemoRepository implements Repository {
     this.inWorkspace(workspaceId);
     const org = this.data.organizations.find((o) => o.id === id);
     assert(org, 404, 'Tashkilot topilmadi');
+    const key = organizationLookupKey(name, org.districtId);
     assert(
       !this.data.organizations.some(
-        (o) => o.id !== id && o.name.toLowerCase() === name.toLowerCase(),
+        (o) => o.id !== id && organizationLookupKey(o.name, o.districtId) === key,
       ),
       409,
       'Bu tashkilot mavjud',
     );
-    org.name = name;
+    org.name = name.trim();
     this.changed();
+  }
+  async organizationDirectory(workspaceId: string): Promise<OrganizationDirectory> {
+    this.inWorkspace(workspaceId);
+    return {
+      ...institutionSeed,
+      saved: this.data.organizations
+        .map(({ id, name, districtId }) => ({ id, name, districtId: districtId ?? null }))
+        .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id)),
+    };
   }
   async equipmentCatalog() {
     return equipmentCatalogSeed;

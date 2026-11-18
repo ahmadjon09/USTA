@@ -1,7 +1,7 @@
 'use client';
 import { useState, type FormEvent } from 'react';
 import dynamic from 'next/dynamic';
-import useSWR from 'swr';
+import useSWR, { useSWRConfig } from 'swr';
 import {
   LoaderCircle,
   UserPlus,
@@ -12,10 +12,17 @@ import {
   ArrowRight,
   Trash2,
 } from 'lucide-react';
-import type { Bootstrap, Equipment, EquipmentReference, User } from '@/lib/types';
+import type {
+  Bootstrap,
+  Equipment,
+  EquipmentReference,
+  OrganizationChoice,
+  User,
+} from '@/lib/types';
 import { equipmentCatalogIndex, type EquipmentCatalog } from '@/lib/equipment-catalog';
 import { api, errorMessage } from '@/lib/client/api';
 import { useI18n, useToast } from './providers';
+import { useOrganizationDirectory } from './organization-directory-provider';
 import { URLDrivenModal, useModalRouter } from './url-modal';
 import { Avatar, Button, Field } from './ui/primitives';
 import { EquipmentForm } from './forms/equipment-form';
@@ -145,28 +152,28 @@ function WorkerForm({ onSaved, onCancel }: { onSaved: () => void; onCancel: () =
   );
 }
 function RenameOrganization({
-  id,
-  name,
+  organization,
   onSaved,
   onCancel,
 }: {
-  id: string;
-  name: string;
+  organization: OrganizationChoice;
   onSaved: () => void;
   onCancel: () => void;
 }) {
   const { t } = useI18n();
-  const [value, setValue] = useState(name),
+  const { remember } = useOrganizationDirectory();
+  const [value, setValue] = useState(organization.name),
     [busy, setBusy] = useState(false),
     [error, setError] = useState('');
   const save = async (e: FormEvent) => {
     e.preventDefault();
     setBusy(true);
     try {
-      await api('/api/organizations/' + id, {
+      await api('/api/organizations/' + organization.id, {
         method: 'PATCH',
         body: JSON.stringify({ name: value }),
       });
+      remember({ ...organization, name: value.trim() });
       onSaved();
     } catch (e) {
       setError(errorMessage(e));
@@ -303,6 +310,7 @@ export default function AppModals({
 }) {
   const { t } = useI18n(),
     toast = useToast();
+  const { mutate } = useSWRConfig();
   const { modal, id, close, replace } = useModalRouter();
   if (!modal || modal === 'menu') return null;
   const afterSave = () => {
@@ -310,6 +318,7 @@ export default function AppModals({
     close();
   };
   const savedRecord = (r: Equipment) => {
+    void mutate('/api/equipment/' + r.id, r, { revalidate: false });
     refresh();
     replace('equipment', r.id);
   };
@@ -434,8 +443,7 @@ export default function AppModals({
           onClose={close}
         >
           <RenameOrganization
-            id={id}
-            name={org.name}
+            organization={org}
             onSaved={() => {
               toast(t('updated'));
               afterSave();

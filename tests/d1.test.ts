@@ -1,9 +1,15 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
-import { readSchema, readSchemaUpTo } from './d1-harness';
+import { readMigration, readSchema, readSchemaUpTo } from './d1-harness';
 import { createD1Shim } from './d1-shim';
 import { createD1Repository } from '@/lib/server/d1-repository';
 import { bootstrap, initializeApp } from '@/lib/server/bootstrap';
 import catalogSeed from '@/db/d1/seeds/equipment-catalog.json';
+import institutionSeed from '@/db/d1/seeds/namangan-institutions.json';
+import {
+  indexOrganizationDirectory,
+  organizationLookupKey,
+  searchOrganizations,
+} from '@/lib/organization-directory';
 import { equipmentCatalogIndex } from '@/lib/equipment-catalog';
 import { analyzeEquipmentCsv } from '@/lib/equipment-csv';
 import type { D1Database } from '@/lib/server/env';
@@ -25,7 +31,7 @@ let db: D1Database;
 let repo: ReturnType<typeof createD1Repository>;
 let adminA: User, adminB: User, workerA: User;
 
-async function seed() {
+async function seed(database = db) {
   const now = new Date().toISOString();
   const statements = [
     `INSERT INTO workspaces(id,name,city,require_handover_photo,data_version,created_at) VALUES
@@ -38,7 +44,7 @@ async function seed() {
       ('${ADMIN_B}','${WORKSPACE_B}','Beta Admin','+998901110002','x','admin',1,'${now}','${now}'),
       ('${WORKER_A}','${WORKSPACE_A}','Alpha Worker','+998901110003','x','worker',1,'${now}','${now}')`,
   ];
-  for (const statement of statements) await db.prepare(statement).run();
+  for (const statement of statements) await database.prepare(statement).run();
 }
 
 const intake = (name = 'iPhone 13 Pro') => ({
@@ -93,6 +99,7 @@ describe('D1 repository (real SQLite via the node:sqlite D1 shim)', () => {
       const initial = await initializeApp(createD1Repository(prior.database), workerA);
       expect(initial.data.workspace.id).toBe(WORKSPACE_A);
       expect(initial.catalog).toEqual([]);
+      expect(initial.organizationDirectory).toEqual({ districts: [], institutions: [], saved: [] });
     } finally {
       prior.dispose();
     }
@@ -116,6 +123,71 @@ describe('D1 repository (real SQLite via the node:sqlite D1 shim)', () => {
       ).toHaveLength(1);
     } finally {
       prepare.mockRestore();
+    }
+  });
+
+  it('loads the Namangan directory once on signed-in startup, not during refresh or filtering', async () => {
+    const prepare = vi.spyOn(db, 'prepare');
+    try {
+      const initial = await initializeApp(repo, workerA);
+      expect(initial.organizationDirectory).toEqual({ ...institutionSeed, saved: [] });
+      expect(initial.organizationDirectory.districts).toHaveLength(14);
+      expect(initial.organizationDirectory.institutions).toHaveLength(260);
+      const { groups } = indexOrganizationDirectory(initial.organizationDirectory);
+      expect(searchOrganizations(groups.get('chortoq-tumani')!, '51 oп')[0]?.id).toBe('NAM-002');
+      expect(searchOrganizations(groups.get('chust-tumani')!, 'Chortoq')).toEqual([]);
+      const refreshed = await bootstrap(repo, workerA);
+      expect(refreshed).not.toHaveProperty('organizationDirectory');
+      expect(
+        prepare.mock.calls.filter(([sql]) => sql.includes('FROM service_districts')),
+      ).toHaveLength(1);
+      expect(
+        prepare.mock.calls.filter(([sql]) => sql.includes('ORDER BY o.name COLLATE NOCASE,o.id')),
+      ).toHaveLength(1);
+    } finally {
+      prepare.mockRestore();
+    }
+  });
+
+  it('adds district scoping to a populated database without breaking legacy links or pre-migration intake', async () => {
+    const prior = createD1Shim();
+    try {
+      const migration = '0013_namangan_institutions.sql';
+      prior.apply(readSchemaUpTo(migration));
+      await seed(prior.database);
+      const before = createD1Repository(prior.database);
+      const legacy = await before.createEquipment(workerA, intake('Legacy device'));
+      await before.renameOrganization(WORKSPACE_A, legacy.organizationId!, 'Legacy Clinic');
+      const app = await initializeApp(before, workerA);
+      expect(app.organizationDirectory.districts).toEqual([]);
+      expect(app.organizationDirectory.saved).toEqual([
+        { id: legacy.organizationId, name: 'Legacy Clinic', districtId: null },
+      ]);
+      expect(app.data.equipment.items[0]).toMatchObject({
+        organizationName: 'Legacy Clinic',
+        organizationDistrictId: null,
+      });
+
+      prior.apply(readMigration(migration));
+      const after = createD1Repository(prior.database);
+      expect(prior.raw.prepare('PRAGMA foreign_key_check').all()).toEqual([]);
+      expect(await after.getEquipment(WORKSPACE_A, legacy.id)).toMatchObject({
+        organizationName: 'Legacy Clinic',
+        organizationId: legacy.organizationId,
+        organizationDistrictId: null,
+        logs: [{ action: 'created' }],
+      });
+      const modern = await after.createEquipment(workerA, {
+        ...intake('Namangan device'),
+        organizationName: 'Legacy Clinic',
+        organizationDistrictId: 'norin-tumani',
+      });
+      expect(modern.organizationId).not.toBe(legacy.organizationId);
+      expect(await after.getEquipment(WORKSPACE_A, legacy.id)).toMatchObject({
+        organizationId: legacy.organizationId,
+      });
+    } finally {
+      prior.dispose();
     }
   });
 
@@ -546,6 +618,123 @@ describe('D1 repository (real SQLite via the node:sqlite D1 shim)', () => {
       .bind(WORKSPACE_A, 'texnomart')
       .first<{ c: number }>();
     expect(rows!.c).toBe(1);
+  });
+
+  it('saves and reuses manual organizations per workspace and district, even beyond the cards limit', async () => {
+    const organizationName = 'To‘raqo‘rg‘on sinov markazi';
+    const districtId = 'toraqorgon-tumani';
+    const otherDistrict = 'chortoq-tumani';
+    const input = {
+      ...intake('Scoped intake'),
+      organizationName,
+      organizationDistrictId: districtId,
+    };
+    const prepare = vi.spyOn(db, 'prepare');
+    try {
+      const first = await repo.createEquipment(workerA, input);
+      const duplicate = await repo.createEquipment(workerA, {
+        ...input,
+        organizationName: 'Тўрақўрғон синов маркази',
+      });
+      const other = await repo.createEquipment(workerA, {
+        ...input,
+        organizationDistrictId: otherDistrict,
+      });
+      const otherWorkspace = await repo.createEquipment(adminB, input);
+      expect(first).toMatchObject({ organizationName, organizationDistrictId: districtId });
+      expect(duplicate).toMatchObject({ organizationId: first.organizationId, organizationName });
+      expect(
+        new Set([first.organizationId, other.organizationId, otherWorkspace.organizationId]).size,
+      ).toBe(3);
+
+      const statusOnly = await repo.updateEquipment(workerA, first.id, {
+        version: first.version,
+        status: 'ready',
+      });
+      expect(statusOnly).toMatchObject({
+        organizationId: first.organizationId,
+        organizationDistrictId: districtId,
+      });
+      const nameOnly = await repo.updateEquipment(workerA, first.id, {
+        version: statusOnly.version,
+        organizationName: 'New center',
+      });
+      expect(nameOnly).toMatchObject({
+        organizationName: 'New center',
+        organizationDistrictId: districtId,
+      });
+      const moved = await repo.updateEquipment(workerA, first.id, {
+        version: nameOnly.version,
+        organizationName,
+        organizationDistrictId: otherDistrict,
+      });
+      expect(moved).toMatchObject({
+        organizationId: other.organizationId,
+        organizationDistrictId: otherDistrict,
+      });
+      expect(
+        (
+          await repo.listEquipment(WORKSPACE_A, { organizationId: first.organizationId! })
+        ).items.map(({ id }) => id),
+      ).toEqual([duplicate.id]);
+      expect(
+        (await repo.listEquipment(WORKSPACE_B, { organizationId: first.organizationId! })).total,
+      ).toBe(0);
+
+      await repo.renameOrganization(WORKSPACE_A, first.organizationId!, 'QA manual institution');
+      expect(await repo.getEquipment(WORKSPACE_A, duplicate.id)).toMatchObject({
+        organizationName: 'QA manual institution',
+        organizationDistrictId: districtId,
+      });
+      await expect(
+        repo.renameOrganization(WORKSPACE_B, first.organizationId!, 'Wrong tenant'),
+      ).rejects.toMatchObject({ status: 404 });
+      await expect(
+        repo.createEquipment(workerA, { ...input, organizationDistrictId: 'unknown-tumani' }),
+      ).rejects.toMatchObject({ status: 400, code: 'INVALID_DISTRICT' });
+      await expect(
+        repo.createEquipment(workerA, { ...input, organizationName: '  ' }),
+      ).rejects.toMatchObject({ status: 400, code: 'INSTITUTION_NAME_REQUIRED' });
+      expect(
+        prepare.mock.calls.some(([sql]) => /FROM service_(districts|institutions)/.test(sql)),
+      ).toBe(false);
+
+      await repo.deleteEquipment(workerA, duplicate.id);
+      expect(await repo.organizations(WORKSPACE_A, 'QA manual institution')).toEqual([]);
+      const insert = shim.raw.prepare(
+        'INSERT INTO organizations(id,workspace_id,name,normalized_name,created_at,updated_at,district_id) VALUES(?,?,?,?,?,?,?)',
+      );
+      const now = new Date().toISOString();
+      for (let i = 0; i <= 100; i++) {
+        const name = `Auxiliary institution ${i}`;
+        insert.run(
+          crypto.randomUUID(),
+          WORKSPACE_A,
+          name,
+          organizationLookupKey(name, districtId),
+          now,
+          now,
+          districtId,
+        );
+      }
+      const reload = await initializeApp(repo, workerA);
+      expect(reload.organizationDirectory.saved.length).toBeGreaterThan(100);
+      expect(reload.organizationDirectory.saved).toContainEqual({
+        id: first.organizationId,
+        name: 'QA manual institution',
+        districtId,
+      });
+      expect(
+        reload.organizationDirectory.saved.some(({ id }) => id === otherWorkspace.organizationId),
+      ).toBe(false);
+      const reused = await repo.createEquipment(workerA, {
+        ...input,
+        organizationName: 'QA Manual Institution',
+      });
+      expect(reused.organizationId).toBe(first.organizationId);
+    } finally {
+      prepare.mockRestore();
+    }
   });
 
   it('stores ordered intake and handover galleries while retaining primary-photo compatibility', async () => {

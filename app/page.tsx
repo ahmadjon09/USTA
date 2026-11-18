@@ -2,6 +2,7 @@ import { Suspense } from 'react';
 import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import ServiceApp from '@/components/service-app';
+import { OrganizationDirectoryProvider } from '@/components/organization-directory-provider';
 import { withRepository } from '@/lib/server/repository';
 import { authenticatedUser } from '@/lib/server/auth';
 import { initializeApp } from '@/lib/server/bootstrap';
@@ -16,7 +17,12 @@ export default async function HomePage() {
   if (!initial) redirect('/login');
   return (
     <Suspense fallback={<div className="skeleton-shell">Yuklanmoqda…</div>}>
-      <ServiceApp initialData={initial.data} equipmentCatalog={initial.catalog} />
+      <OrganizationDirectoryProvider
+        key={initial.data.workspace.id}
+        initial={initial.organizationDirectory}
+      >
+        <ServiceApp initialData={initial.data} equipmentCatalog={initial.catalog} />
+      </OrganizationDirectoryProvider>
     </Suspense>
   );
 }

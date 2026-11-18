@@ -39,7 +39,9 @@ import type { Bootstrap, EquipmentReference } from '@/lib/types';
 import { ACTIVITY_WINDOW_MS } from '@/lib/date-range';
 import { api, errorMessage } from '@/lib/client/api';
 import { formatPhone } from '@/lib/utils';
-import { useI18n, useOrganizations, useRefresh, useSpareParts, useToast } from './providers';
+import { useI18n, useRefresh, useSpareParts, useToast } from './providers';
+import { useOrganizationDirectory } from './organization-directory-provider';
+import { toCyrillic } from '@/lib/i18n';
 import { Avatar, Brand, Button, SectionHeading, EmptyState, ArrowLink } from './ui/primitives';
 import { useModalRouter } from './url-modal';
 import { StatCards, ReceiptChart, StatusChart, ActivityList } from './dashboard-charts';
@@ -70,7 +72,7 @@ export default function ServiceApp({
     params = useLocationParams(),
     modalRouter = useModalRouter(),
     { register: registerRefresh } = useRefresh(),
-    { hydrate: hydrateOrganizations } = useOrganizations(),
+    { districtNames } = useOrganizationDirectory(),
     { hydrate: hydrateSpareParts } = useSpareParts();
   const [data, setData] = useState(initialData),
     [refreshKey, setRefreshKey] = useState(0),
@@ -134,11 +136,6 @@ export default function ServiceApp({
     }
   }, [loadBootstrap, toast]);
   useEffect(() => registerRefresh(loadBootstrap), [registerRefresh, loadBootstrap]);
-  // Organizations are cached in memory for every autocomplete; the bootstrap
-  // list is the single source that keeps that cache fresh.
-  useEffect(() => {
-    hydrateOrganizations(data.organizations);
-  }, [data.organizations, hydrateOrganizations]);
   // Spare parts travel with the same payload: hydrate the cache here so the
   // intake suggestions filter them without a request.
   useEffect(() => {
@@ -431,33 +428,41 @@ export default function ServiceApp({
           {view === 'organizations' &&
             (data.organizations.length ? (
               <div className="card-grid">
-                {data.organizations.map((org, i) => (
-                  <article key={org.id} className="panel org-card">
-                    <div className="org-card-top">
-                      <span className={`company-icon company-color-${i % 4}`}>
-                        <Building2 size={23} strokeWidth={1.4} />
-                      </span>
-                      <button
-                        className="icon-button"
-                        onClick={() => modalRouter.open('organization', org.id)}
-                        aria-label={t('renameOrganization') + ': ' + org.name}
-                      >
-                        <Pencil size={14} />
-                      </button>
-                    </div>
-                    <h3>{org.name}</h3>
-                    <p>
-                      {org.equipmentCount} {t('devices')}
-                    </p>
-                    <div className="org-card-bottom">
-                      <button onClick={() => navigate('equipment', { q: org.name })}>
-                        {t('viewEquipment')}
-                        <ArrowUpRight size={14} />
-                      </button>
-                      <span className="org-number">{String(i + 1).padStart(2, '0')}</span>
-                    </div>
-                  </article>
-                ))}
+                {data.organizations.map((org, i) => {
+                  const districtName = org.districtId
+                    ? districtNames.get(org.districtId)
+                    : undefined;
+                  const districtLabel =
+                    districtName && locale === 'cyrl' ? toCyrillic(districtName) : districtName;
+                  return (
+                    <article key={org.id} className="panel org-card">
+                      <div className="org-card-top">
+                        <span className={`company-icon company-color-${i % 4}`}>
+                          <Building2 size={23} strokeWidth={1.4} />
+                        </span>
+                        <button
+                          className="icon-button"
+                          onClick={() => modalRouter.open('organization', org.id)}
+                          aria-label={t('renameOrganization') + ': ' + org.name}
+                        >
+                          <Pencil size={14} />
+                        </button>
+                      </div>
+                      <h3>{org.name}</h3>
+                      <p>
+                        {districtLabel && `${districtLabel} · `}
+                        {org.equipmentCount} {t('devices')}
+                      </p>
+                      <div className="org-card-bottom">
+                        <button onClick={() => navigate('equipment', { organizationId: org.id })}>
+                          {t('viewEquipment')}
+                          <ArrowUpRight size={14} />
+                        </button>
+                        <span className="org-number">{String(i + 1).padStart(2, '0')}</span>
+                      </div>
+                    </article>
+                  );
+                })}
               </div>
             ) : (
               <section className="panel">

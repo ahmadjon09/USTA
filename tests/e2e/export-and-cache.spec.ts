@@ -124,6 +124,7 @@ test('organization autocomplete filters the in-memory cache without new requests
   page.on('request', (request) => {
     if (request.url().includes('/api/organizations')) organizationRequests++;
   });
+  await dialog.getByRole('combobox', { name: 'Tuman yoki shahar' }).selectOption('_other');
   await input.click();
   // Cyrillic input finds a Latin organization name.
   await input.pressSequentially('техно', { delay: 40 });

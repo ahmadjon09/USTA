@@ -30,6 +30,12 @@ const equipmentBase = z
     ownerName: text(120).optional(),
     phone: phoneSchema,
     organizationName: text(160),
+    organizationDistrictId: z
+      .string()
+      .max(64)
+      .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, 'Tumanni tanlang')
+      .nullable()
+      .optional(),
     issue: text(2000),
     photoId: z.string().uuid().nullable(),
     photoIds: imageIds.optional(),

@@ -149,6 +149,7 @@ async function dispatch(request: Request, repo: Repository): Promise<Response> {
         page,
         limit,
         search,
+        organizationId: uuid.optional().parse(url.searchParams.get('organizationId') ?? undefined),
         status: (status || undefined) as EquipmentStatus | undefined,
         sort,
         created,

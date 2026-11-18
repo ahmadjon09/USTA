@@ -1000,6 +1000,20 @@ textarea::placeholder {
   gap: 16px;
   padding: 0 20px 17px;
 }
+.organization-filter {
+  margin: 0 20px 12px;
+}
+.organization-filter .button {
+  max-width: 100%;
+}
+.organization-filter svg {
+  flex-shrink: 0;
+}
+.organization-filter span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .status-tabs {
   display: flex;
   align-items: center;
@@ -2189,6 +2203,15 @@ textarea::placeholder {
 .autocomplete {
   position: relative;
 }
+.field input.organization-combobox:disabled {
+  background: #f5f7f1;
+  cursor: not-allowed;
+}
+.institution-save-hint {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
 .autocomplete-menu {
   position: absolute;
   top: calc(100% + 5px);
@@ -2220,6 +2243,7 @@ textarea::placeholder {
   background: #f1f7e8;
 }
 .autocomplete-icon {
+  flex-shrink: 0;
   width: 28px;
   height: 28px;
   border-radius: 6px;
@@ -2231,31 +2255,15 @@ textarea::placeholder {
 }
 .autocomplete-menu > button > span:nth-child(2) {
   flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
-.autocomplete-menu small,
-.autocomplete-new small {
+.autocomplete-menu small {
   display: block;
   font-size: calc(9px * var(--text-scale, 1));
   font-weight: 400;
   color: #6a7865;
   margin-top: 1px;
-}
-.autocomplete-new {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  padding: 10px 9px;
-  color: #657a58;
-  border-top: 1px solid #edf1e5;
-  font-size: calc(10px * var(--text-scale, 1));
-}
-.autocomplete-new b {
-  font-weight: 500;
-}
-.autocomplete-empty {
-  padding: 14px 10px;
-  color: #6a7865;
-  font-size: calc(10px * var(--text-scale, 1));
 }
 .upload-field {
   border: 1px dashed #dce8ce;

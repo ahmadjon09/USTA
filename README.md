@@ -34,6 +34,27 @@ for local D1 use `npm run d1:migrate:local`. If code deploys first, the app stil
 but the catalog is empty until the migration is applied and the app is reloaded.
 The demo mirrors the seeded dictionary.
 
+## Namangan district and institution directory
+
+In **Qurilma qo‘shish** or **Tahrirlash**, choose **Tuman yoki shahar** first.
+**Muassasa** then lists only that area's institutions. Select a suggestion or type
+an unlisted name. Saving the device creates or reuses a workspace organization in
+that district. **Boshqa hudud / tumansiz** keeps the name-only workflow for existing
+organizations and those outside the directory; private intake needs neither field.
+
+The D1 seed contains **14 districts/cities and 260 institutions** from
+`namangan_viloyati_muassasalar.csv`, with the same data in demo mode. The authenticated
+initial page loads the directory and saved names once (including names with no
+active devices). The picker searches this snapshot in memory, with Latin/Cyrillic,
+common facility abbreviations and typo-tolerant suggestions. Newly saved and renamed
+organizations update the snapshot immediately. Refreshing workshop data does not
+reload the directory; reload the app to get changes from another session.
+
+Run `npm run d1:migrate:local` for local D1, or `npm run d1:migrate` before deploying
+to apply `0013_namangan_institutions.sql`. Until it is applied, intake still supports
+existing name-only organizations. The seed adds no service orders or workspace
+organizations by itself.
+
 ## 1.8 update - "Tuzatilmadi": a device the workshop cannot repair
 
 **The repair stage now has two exits.** The update drawer (**Holatni
@@ -146,12 +167,9 @@ multi-page workbook can never mix slices. An empty selection keeps the dialog
 open instead of downloading a blank sheet. The sheet gained an **Aksessuarlar**
 column (18th) - the photo columns keep their indexes.
 
-**Organizations are cached in memory.** The bootstrap payload already contains
-the workspace's organizations; the app stores that list in a context cache and
-`OrganizationInput` filters it locally. Typing an organization name (in Latin or
-Cyrillic) no longer sends a request per keystroke. `/api/organizations` remains
-the single fallback load for screens that mount without bootstrap data, and the
-same promise is shared, so it still runs at most once per session.
+**Organizations are cached in memory.** The intake picker uses the
+[startup directory](#namangan-district-and-institution-directory), not a search
+request per keystroke. `/api/organizations` remains available for workspace management.
 
 **Accessories on intake.** New devices record which cables/parts arrived with
 them. Suggestions follow the device name (*EKG* → `EKG kabeli`, `EKG qog'ozi`,
@@ -414,7 +432,7 @@ Key properties:
 - SQL triggers in D1 append an audit record for each equipment insert/update. Updates/deletes of audit rows are blocked, the last active administrator cannot be deactivated, and the handover-photo rule is enforced even if application code regresses.
 - Equipment version checks return HTTP `409` for stale edits rather than silently losing another worker's changes.
 - A maintained lower-cased `search_text` column plus workspace/status/order/phone/date indexes support search and frequently used queries (SQLite has no trigram operator).
-- Suggestions are derived from current records; obsolete, unused organizations and old phone numbers do not remain in suggestions.
+- Phone suggestions are derived from current records. The intake directory retains saved organization names that can be reused, even when they have no active devices.
 
 ```bash
 npm run d1:check      # what exists already? changes nothing
@@ -442,14 +460,11 @@ Every script runs the installed CLI directly (`node node_modules/wrangler/bin/wr
 
 ### Smart organization autocomplete
 
-[`components/forms/organization-input.tsx`](components/forms/organization-input.tsx) reads the organization list from an in-memory cache (`useOrganizations()`), filters it locally with alphabet-insensitive matching (Cyrillic ↔ Latin) and offers accessible listbox semantics with keyboard selection. The list is hydrated once from the bootstrap payload; `/api/organizations` is only a one-time fallback when a screen mounts without it. The server still performs a normalized-name upsert when the equipment form is saved.
-
-```tsx
-<OrganizationInput
-  value={values.organizationName}
-  onChange={(name) => setValues((old) => ({ ...old, organizationName: name }))}
-/>
-```
+[`OrganizationInput`](components/forms/organization-input.tsx) filters the
+selected district's in-memory choices and supports keyboard selection and free text.
+The [directory provider](components/organization-directory-provider.tsx) receives
+its snapshot at signed-in startup. On equipment writes the server reuses names within
+the workspace and district; old orders and clients can still omit the district.
 
 ### QR generation and thermal printing
 
