@@ -55,6 +55,26 @@ to apply `0013_namangan_institutions.sql`. Until it is applied, intake still sup
 existing name-only organizations. The seed adds no service orders or workspace
 organizations by itself.
 
+## Administrator dashboards
+
+**Boshqaruv → Tizim holati** shows the workspace's R2 object count and size
+alongside the separate upload registry (R2, D1, imgbb, or local demo). It also
+shows D1 and KV read checks, whether imgbb is configured, and workspace counts
+for devices, organizations, staff, sessions, spare parts, and recent activity.
+The 10 GB-month R2 Standard free tier is an account-wide reference, not the
+bucket's capacity or verified storage remaining. Demo mode uses local storage.
+
+**Boshqaruv → Statistika** groups non-deleted devices by their linked
+organization's district or city, with an explicit **Tuman ko‘rsatilmagan** group.
+Filter by all time, this month or this year (Tashkent intake dates), then select
+a district to see the status breakdown and a paginated list of recorded models
+and names. Different spellings count separately. The app's general categories
+are not a medical equipment taxonomy. Before migration `0013`, devices still
+count but appear under **Tuman ko‘rsatilmagan**.
+
+Both views are admin-only and refresh in place. On a phone, open the menu at the
+top left. These dashboards require no new migration or credentials.
+
 ## 1.8 update - "Tuzatilmadi": a device the workshop cannot repair
 
 **The repair stage now has two exits.** The update drawer (**Holatni

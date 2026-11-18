@@ -9,6 +9,8 @@ import {
   UsersRound,
   QrCode,
   ChartNoAxesCombined,
+  BarChart3,
+  Activity,
   Settings,
   ChevronsUpDown,
   ChevronRight,
@@ -59,6 +61,18 @@ const SettingsView = dynamic(() => import('./settings-view').then((mod) => mod.S
     </div>
   ),
 });
+const SystemHealthView = dynamic(
+  () => import('./admin/system-health-view').then((mod) => mod.SystemHealthView),
+  { ssr: false },
+);
+const StatisticsView = dynamic(
+  () => import('./admin/statistics-view').then((mod) => mod.StatisticsView),
+  { ssr: false },
+);
+const adminItems = [
+  { key: 'statistics', Icon: BarChart3 },
+  { key: 'health', Icon: Activity },
+] as const;
 const AppModals = dynamic(() => import('./app-modals'), { ssr: false });
 export default function ServiceApp({
   initialData,
@@ -78,11 +92,13 @@ export default function ServiceApp({
     [refreshKey, setRefreshKey] = useState(0),
     [online, setOnline] = useState(true);
   const rawView = params.get('view') ?? 'overview';
-  const view = ['overview', 'equipment', 'organizations', 'team', 'reports', 'settings'].includes(
-    rawView,
-  )
-    ? rawView
-    : 'overview';
+  const adminView = adminItems.some(({ key }) => rawView === key);
+  const isAdmin = data.user.role === 'admin';
+  const view =
+    adminView ||
+    ['overview', 'equipment', 'organizations', 'team', 'reports', 'settings'].includes(rawView)
+      ? rawView
+      : 'overview';
   useEffect(() => {
     const update = () => setOnline(navigator.onLine);
     update();
@@ -173,6 +189,8 @@ export default function ServiceApp({
     organizations: 'organizationSubtitle',
     team: 'teamSubtitle',
     reports: 'reportSubtitle',
+    statistics: 'statisticsSubtitle',
+    health: 'healthSubtitle',
     settings: 'settingsSubtitle',
   };
   return (
@@ -236,6 +254,25 @@ export default function ServiceApp({
             {t('reports')}
           </button>
         </nav>
+        {isAdmin && (
+          <>
+            <div className="nav-group-label nav-tools-label">{t('adminMenu')}</div>
+            <nav className="sidebar-nav" aria-label={t('adminMenu')}>
+              {adminItems.map(({ key, Icon }) => (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => navigate(key)}
+                  className={`nav-item ${view === key ? 'active' : ''}`}
+                  aria-current={view === key ? 'page' : undefined}
+                >
+                  <Icon size={18} aria-hidden="true" />
+                  <span>{t(key)}</span>
+                </button>
+              ))}
+            </nav>
+          </>
+        )}
         <div className="sidebar-bottom">
           <div className="help-card">
             <div className="help-card-top">
@@ -335,14 +372,15 @@ export default function ServiceApp({
             action={
               <>
                 {/* Every main page offers an in-place refresh (no page reload). */}
-                <RefreshButton />
+                {(!adminView || isAdmin) && <RefreshButton />}
                 {view === 'equipment' && (
                   <Button variant="secondary" onClick={() => modalRouter.open('csv-analysis')}>
                     <FileUp size={16} />
                     {t('csvAnalysis')}
                   </Button>
                 )}
-                {view !== 'settings' &&
+                {!adminView &&
+                  view !== 'settings' &&
                   (view === 'team' ? (
                     data.user.role === 'admin' ? (
                       <Button onClick={() => modalRouter.open('worker')}>
@@ -566,6 +604,21 @@ export default function ServiceApp({
                 <ActivityList expanded logs={data.activity} onOpen={openEquipment} />
               </section>
             </>
+          )}
+          {isAdmin && view === 'health' && <SystemHealthView />}
+          {isAdmin && view === 'statistics' && <StatisticsView />}
+          {adminView && !isAdmin && (
+            <section className="panel">
+              <EmptyState
+                title={t('permissionNotice')}
+                description=""
+                action={
+                  <Button variant="secondary" onClick={() => navigate('overview')}>
+                    {t('overview')}
+                  </Button>
+                }
+              />
+            </section>
           )}
           {view === 'settings' && (
             <SettingsView

@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, onTestFinished, vi } from 'vitest';
 import { readMigration, readSchema, readSchemaUpTo } from './d1-harness';
 import { createD1Shim } from './d1-shim';
 import { createD1Repository } from '@/lib/server/d1-repository';
@@ -14,7 +14,8 @@ import { equipmentCatalogIndex } from '@/lib/equipment-catalog';
 import { analyzeEquipmentCsv } from '@/lib/equipment-csv';
 import type { D1Database } from '@/lib/server/env';
 import type { Equipment, User } from '@/lib/types';
-import { ACTIVITY_WINDOW_MS, creationDateRange } from '@/lib/date-range';
+import { ACTIVITY_WINDOW_MS, creationDateRange, exportDateRange } from '@/lib/date-range';
+import { STATISTICS_NAME_PAGE_SIZE } from '@/lib/admin-metrics';
 
 // Integration tests against a real SQLite engine (Node's node:sqlite, through a
 // small D1-compatible adapter) using the exact migration file that is deployed.
@@ -970,5 +971,192 @@ describe('D1 repository (real SQLite via the node:sqlite D1 shim)', () => {
     });
     expect(cleared.logoId).toBeNull();
     expect(cleared.logoUrl).toBeNull();
+  });
+});
+
+async function metricsFixture(schema = readSchema()) {
+  const shim = createD1Shim();
+  onTestFinished(() => shim.dispose());
+  shim.apply(schema);
+  await seed(shim.database);
+  const repo = createD1Repository(shim.database);
+  const adminA = (await repo.getUser(ADMIN_A))!;
+  const adminB = (await repo.getUser(ADMIN_B))!;
+  return { repo, db: shim.database, adminA, adminB };
+}
+
+function freezeMetricsTime(date: string) {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date(date));
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
+}
+
+describe('D1 administrator metrics', () => {
+  it('groups intake by linked district, current status and exact name within the Tashkent period', async () => {
+    freezeMetricsTime('2026-10-31T18:59:59.999Z');
+    const { repo, adminA, adminB } = await metricsFixture();
+    const chortoq = { ...intake('Portativ EKG'), organizationDistrictId: 'chortoq-tumani' };
+    await repo.createEquipment(adminA, { ...chortoq, name: 'Old month' });
+    vi.setSystemTime(new Date('2026-10-31T19:00:00.000Z')); // Nov 1, 00:00 in Tashkent
+    const fixed = await repo.createEquipment(adminA, chortoq);
+    await repo.updateEquipment(adminA, fixed.id, { version: fixed.version, status: 'ready' });
+    await repo.createEquipment(adminA, chortoq);
+    await repo.createEquipment(adminA, { ...chortoq, organizationDistrictId: 'chust-tumani' });
+    await repo.createEquipment(adminA, { ...intake('Ultratovush'), organizationName: '' });
+    await repo.createEquipment(adminA, intake('Monitor')); // a saved, districtless organization
+    const deleted = await repo.createEquipment(adminA, intake('Removed'));
+    await repo.deleteEquipment(adminA, deleted.id);
+    await repo.createEquipment(adminB, { ...chortoq, name: 'Other workspace' });
+    const range = exportDateRange('month')!;
+    vi.setSystemTime(new Date(range.to));
+    await repo.createEquipment(adminA, { ...chortoq, name: 'Next month' });
+
+    const stats = await repo.equipmentStatistics(WORKSPACE_A, { range, page: 1 });
+    expect(stats.groups.reduce((count, group) => count + group.count, 0)).toBe(5);
+    expect(stats.groups).toEqual(
+      expect.arrayContaining([
+        { districtId: 'chortoq-tumani', status: 'ready', kind: 'other', count: 1 },
+        { districtId: 'chortoq-tumani', status: 'repairing', kind: 'other', count: 1 },
+        { districtId: 'chust-tumani', status: 'repairing', kind: 'other', count: 1 },
+      ]),
+    );
+    expect(stats.names.items).toEqual([
+      { name: 'Portativ EKG', count: 3 },
+      { name: 'Monitor', count: 1 },
+      { name: 'Ultratovush', count: 1 },
+    ]);
+    const chortoqOnly = await repo.equipmentStatistics(WORKSPACE_A, {
+      districtId: 'chortoq-tumani',
+      range,
+      page: 1,
+    });
+    expect(chortoqOnly.groups).toEqual(stats.groups);
+    expect(chortoqOnly.names.items).toEqual([{ name: 'Portativ EKG', count: 2 }]);
+    const unassigned = await repo.equipmentStatistics(WORKSPACE_A, {
+      districtId: null,
+      range,
+      page: 1,
+    });
+    expect(unassigned.names.items).toEqual([
+      { name: 'Monitor', count: 1 },
+      { name: 'Ultratovush', count: 1 },
+    ]);
+    expect((await repo.equipmentStatistics(WORKSPACE_B, { range, page: 1 })).names.items).toEqual([
+      { name: 'Other workspace', count: 1 },
+    ]);
+  });
+
+  it('paginates recorded device names deterministically and returns the total even on an empty page', async () => {
+    const { repo, adminA } = await metricsFixture();
+    const size = STATISTICS_NAME_PAGE_SIZE;
+    for (let i = 0; i <= size; ++i)
+      await repo.createEquipment(adminA, intake(`Apparat ${String(i).padStart(2, '0')}`));
+    const first = await repo.equipmentStatistics(WORKSPACE_A, { page: 1 });
+    const second = await repo.equipmentStatistics(WORKSPACE_A, { page: 2 });
+    const beyond = await repo.equipmentStatistics(WORKSPACE_A, { page: 3 });
+    expect(first.names).toMatchObject({ total: size + 1, page: 1, pageSize: size });
+    expect(first.names.items).toHaveLength(size);
+    expect(first.names.items[0]).toEqual({ name: 'Apparat 00', count: 1 });
+    expect(second.names.items).toEqual([{ name: `Apparat ${size}`, count: 1 }]);
+    expect(beyond.names).toMatchObject({ total: size + 1, items: [] });
+  });
+
+  it('counts legacy intake as unassigned when the district migration has not been applied', async () => {
+    const { repo, adminA } = await metricsFixture(readSchemaUpTo('0013_namangan_institutions.sql'));
+    await repo.createEquipment(adminA, intake('Monitor'));
+    const stats = await repo.equipmentStatistics(WORKSPACE_A, { districtId: null, page: 1 });
+    expect(stats.groups).toEqual([
+      { districtId: null, status: 'repairing', kind: 'monitor', count: 1 },
+    ]);
+    expect(stats.names.items).toEqual([{ name: 'Monitor', count: 1 }]);
+    expect(
+      (await repo.equipmentStatistics(WORKSPACE_A, { districtId: 'chust-tumani', page: 1 })).names
+        .items,
+    ).toEqual([]);
+  });
+
+  it('counts active sessions, recent events and storage inventory without mixing workspaces', async () => {
+    freezeMetricsTime('2026-11-16T07:00:00.000Z');
+    const { repo, db, adminA, adminB } = await metricsFixture();
+    await repo.createEquipment(adminA, intake('Old device'));
+    vi.setSystemTime(new Date('2026-11-18T07:00:00.000Z'));
+    await repo.createEquipment(adminA, intake('New device'));
+    await repo.createEquipment(adminB, intake('Separate workspace'));
+    await repo.rememberSpareParts(WORKSPACE_A, ['EKG kabeli']);
+    await db.prepare('UPDATE users SET is_active=0 WHERE id=?').bind(WORKER_A).run();
+    const expiry = '2026-11-19T00:00:00.000Z';
+    await repo.createSession('active', ADMIN_A, expiry);
+    await repo.createSession('expired', ADMIN_A, '2026-11-17T00:00:00.000Z');
+    await repo.createSession('inactive-user', WORKER_A, expiry);
+    await repo.createSession('other-workspace', ADMIN_B, expiry);
+
+    const upload = {
+      workspaceId: WORKSPACE_A,
+      ownerId: ADMIN_A,
+      mime: 'image/jpeg',
+      url: 'https://i.ibb.co/local/example.jpg',
+    };
+    await repo.saveUpload({
+      ...upload,
+      id: 'legacy-d1',
+      kind: 'equipment',
+      size: 4,
+      path: '/api/images/legacy-d1',
+      data: 'AAAAAA==',
+    });
+    await repo.saveUpload({
+      ...upload,
+      id: 'r2',
+      kind: 'equipment',
+      size: 1000,
+      storage: 'r2',
+      path: '/api/images/r2',
+    });
+    await repo.saveUpload({
+      ...upload,
+      id: 'legacy-r2',
+      kind: 'equipment',
+      size: 300,
+      path: '/api/images/legacy-r2',
+    });
+    await repo.saveUpload({
+      ...upload,
+      id: 'legacy-imgbb',
+      kind: 'receipt',
+      size: 200,
+      url: 'https://i.ibb.co/test/receipt.jpg',
+    });
+    await repo.saveUpload({ ...upload, id: 'unknown', kind: 'avatar', size: 50 });
+    await repo.saveUpload({
+      ...upload,
+      id: 'other-r2',
+      workspaceId: WORKSPACE_B,
+      ownerId: ADMIN_B,
+      kind: 'avatar',
+      size: 99000,
+      storage: 'r2',
+    });
+
+    const inventory = await repo.workspaceInventory(WORKSPACE_A);
+    expect(inventory).toMatchObject({
+      equipment: 2,
+      organizations: 1,
+      staff: 2,
+      activeStaff: 1,
+      sessions: 1,
+      spareParts: 1,
+      eventsLast24h: 1,
+    });
+    expect(inventory.images).toHaveLength(4);
+    expect(inventory.images).toEqual(
+      expect.arrayContaining([
+        { location: 'd1', purpose: 'equipment', count: 1, bytes: 4 },
+        { location: 'r2', purpose: 'equipment', count: 2, bytes: 1300 },
+        { location: 'imgbb', purpose: 'receipt', count: 1, bytes: 200 },
+        { location: 'unknown', purpose: 'avatar', count: 1, bytes: 50 },
+      ]),
+    );
   });
 });

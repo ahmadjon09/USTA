@@ -8,8 +8,7 @@ import { useI18n } from './providers';
  * Installed PWAs are used one-handed, so the most frequent destinations sit at
  * the bottom edge, within thumb reach, and accepting a new device is a raised
  * centre action. The sidebar/hamburger keeps the remaining views (team,
- * reports) and the QR scanner stays in the page actions. Hidden above 760px by
- * CSS.
+ * reports, admin dashboards) and the QR scanner. Hidden above 760px by CSS.
  */
 export function MobileTabBar({
   view,

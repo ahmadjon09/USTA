@@ -35,7 +35,11 @@ export interface R2ObjectBody {
   httpMetadata?: { contentType?: string };
   arrayBuffer(): Promise<ArrayBuffer>;
 }
+export type R2ListPage = {
+  objects: { key: string; size: number }[];
+} & ({ truncated: true; cursor: string } | { truncated: false });
 export interface R2Bucket {
+  list(options: { prefix: string; limit: number; cursor?: string }): Promise<R2ListPage>;
   put(
     key: string,
     value: ArrayBuffer | ArrayBufferView | Blob | ReadableStream | string,

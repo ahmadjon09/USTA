@@ -23,6 +23,13 @@ import {
 import { EQUIPMENT_STATUSES } from '@/lib/types';
 import type { EquipmentStatus, ExportFilter, Upload, User } from '@/lib/types';
 import { exportDateRange, isIsoDate } from '@/lib/date-range';
+import {
+  NO_DISTRICT,
+  STATISTICS_PERIODS,
+  STATISTICS_MAX_NAME_PAGE,
+  type StatisticsResponse,
+} from '@/lib/admin-metrics';
+import { systemHealth } from './system-health';
 import { isPublicApi, normalizePath } from '@/lib/security-policy';
 const uuid = z.string().uuid();
 function admin(user: User) {
@@ -97,6 +104,34 @@ async function dispatch(request: Request, repo: Repository): Promise<Response> {
   // Every other API is closed: no session is 403, not a public 401.
   assert(user, 403, 'Avval tizimga kiring', 'UNAUTHENTICATED');
   const wid = user.workspaceId;
+  if (path === '/api/admin/health' && method === 'GET') {
+    admin(user);
+    return NextResponse.json(await systemHealth(repo, wid));
+  }
+  if (path === '/api/admin/statistics' && method === 'GET') {
+    admin(user);
+    const period = z.enum(STATISTICS_PERIODS).parse(url.searchParams.get('period') ?? 'all');
+    const district = url.searchParams.get('district');
+    const districtId =
+      district === NO_DISTRICT
+        ? null
+        : district === null
+          ? undefined
+          : z
+              .string()
+              .max(64)
+              .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)
+              .parse(district);
+    const page = z.coerce
+      .number()
+      .int()
+      .min(1)
+      .max(STATISTICS_MAX_NAME_PAGE)
+      .parse(url.searchParams.get('page') ?? 1);
+    const range = exportDateRange(period) ?? undefined;
+    const statistics = await repo.equipmentStatistics(wid, { range, districtId, page });
+    return NextResponse.json({ ...statistics, period, district } satisfies StatisticsResponse);
+  }
   if (path === '/api/bootstrap' && method === 'GET')
     return NextResponse.json(await bootstrap(repo, user));
   if (path === '/api/me' && method === 'GET') return NextResponse.json(user);

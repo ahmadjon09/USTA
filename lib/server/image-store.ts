@@ -16,8 +16,9 @@ import { AppError } from './errors';
  */
 export type StorageKind = 'r2' | 'imgbb' | 'd1';
 
-/** Deterministic key: no extra column, no lookup table. */
-export const r2Key = (workspaceId: string, id: string) => `uploads/${workspaceId}/${id}`;
+/** Deterministic, tenant-scoped key: no extra column, no lookup table. */
+export const r2WorkspacePrefix = (workspaceId: string) => `uploads/${workspaceId}/`;
+export const r2Key = (workspaceId: string, id: string) => r2WorkspacePrefix(workspaceId) + id;
 
 /**
  * The legacy `uploads.url` column still has `CHECK (url LIKE 'https://i.ibb.co/%')`
