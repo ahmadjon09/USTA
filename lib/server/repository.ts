@@ -9,7 +9,9 @@ import type {
   ExportPage,
   ListQuery,
   Organization,
+  OrganizationChoice,
   OrganizationDirectory,
+  OrganizationUpdate,
   PublicEquipment,
   RepairLog,
   SparePart,
@@ -58,7 +60,11 @@ export interface Repository {
   updateEquipment(user: User, id: string, input: EquipmentUpdate): Promise<Equipment>;
   deleteEquipment(user: User, id: string): Promise<void>;
   organizations(workspaceId: string, query?: string): Promise<Organization[]>;
-  renameOrganization(workspaceId: string, id: string, name: string): Promise<void>;
+  updateOrganization(
+    workspaceId: string,
+    id: string,
+    input: OrganizationUpdate,
+  ): Promise<OrganizationChoice>;
   /** Shared district directory and workspace choices, read once on app startup. */
   organizationDirectory(workspaceId: string): Promise<OrganizationDirectory>;
   /** Shared device-type dictionary, read once on app startup. */

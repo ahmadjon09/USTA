@@ -20,7 +20,8 @@ import type {
   User,
 } from '@/lib/types';
 import { equipmentCatalogIndex, type EquipmentCatalog } from '@/lib/equipment-catalog';
-import { api, errorMessage } from '@/lib/client/api';
+import { api, ApiError, errorMessage } from '@/lib/client/api';
+import { toCyrillic } from '@/lib/i18n';
 import { useI18n, useToast } from './providers';
 import { useOrganizationDirectory } from './organization-directory-provider';
 import { URLDrivenModal, useModalRouter } from './url-modal';
@@ -151,7 +152,7 @@ function WorkerForm({ onSaved, onCancel }: { onSaved: () => void; onCancel: () =
     </form>
   );
 }
-function RenameOrganization({
+function EditOrganization({
   organization,
   onSaved,
   onCancel,
@@ -160,23 +161,42 @@ function RenameOrganization({
   onSaved: () => void;
   onCancel: () => void;
 }) {
-  const { t } = useI18n();
-  const { remember } = useOrganizationDirectory();
-  const [value, setValue] = useState(organization.name),
+  const { t, locale } = useI18n();
+  const { districts, remember } = useOrganizationDirectory();
+  const originalDistrict = organization.districtId ?? '';
+  const [name, setName] = useState(organization.name),
+    [district, setDistrict] = useState(originalDistrict),
     [busy, setBusy] = useState(false),
     [error, setError] = useState('');
   const save = async (e: FormEvent) => {
     e.preventDefault();
+    if (busy) return;
     setBusy(true);
+    setError('');
     try {
-      await api('/api/organizations/' + organization.id, {
-        method: 'PATCH',
-        body: JSON.stringify({ name: value }),
-      });
-      remember({ ...organization, name: value.trim() });
+      const { organization: saved } = await api<{ organization: OrganizationChoice }>(
+        '/api/organizations/' + organization.id,
+        {
+          method: 'PATCH',
+          body: JSON.stringify({
+            name,
+            ...(districts.length && district !== originalDistrict
+              ? { districtId: district || null }
+              : {}),
+          }),
+        },
+      );
+      remember(saved);
       onSaved();
-    } catch (e) {
-      setError(errorMessage(e));
+    } catch (caught) {
+      const message = errorMessage(caught);
+      setError(
+        caught instanceof ApiError && caught.code === 'ORGANIZATION_EXISTS'
+          ? t('organizationExists')
+          : locale === 'cyrl'
+            ? toCyrillic(message)
+            : message,
+      );
     } finally {
       setBusy(false);
     }
@@ -184,19 +204,44 @@ function RenameOrganization({
   return (
     <form onSubmit={save} className="modal-form">
       <div className="modal-body">
-        <Field label={t('companyName')} required>
-          <input
-            value={value}
-            onChange={(e) => setValue(e.target.value)}
-            required
-            minLength={2}
-            maxLength={160}
-          />
-        </Field>
-        {error && <p className="form-error">{error}</p>}
+        <div className="profile-fields">
+          <Field label={t('companyName')} required>
+            <input
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              required
+              maxLength={160}
+              disabled={busy}
+            />
+          </Field>
+          {districts.length > 0 ? (
+            <Field label={t('district')} hint={t('organizationDistrictHint')}>
+              <select
+                aria-label={t('district')}
+                value={district}
+                onChange={(e) => setDistrict(e.target.value)}
+                disabled={busy}
+              >
+                <option value="">{t('otherDistrict')}</option>
+                {districts.map(({ id, name }) => (
+                  <option key={id} value={id}>
+                    {locale === 'cyrl' ? toCyrillic(name) : name}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          ) : (
+            <p className="field-hint">{t('organizationDistrictUnavailable')}</p>
+          )}
+        </div>
+        {error && (
+          <p className="form-error" role="alert">
+            {error}
+          </p>
+        )}
       </div>
       <div className="modal-footer">
-        <Button type="button" variant="secondary" onClick={onCancel}>
+        <Button type="button" variant="secondary" onClick={onCancel} disabled={busy}>
           {t('cancel')}
         </Button>
         <Button loading={busy} type="submit">
@@ -438,13 +483,25 @@ export default function AppModals({
     if (org)
       return (
         <URLDrivenModal
-          title={t('renameOrganization')}
-          subtitle={t('renameOrganizationHint')}
+          title={t('editOrganization')}
+          subtitle={t('editOrganizationHint')}
           onClose={close}
         >
-          <RenameOrganization
+          <EditOrganization
+            key={org.id}
             organization={org}
             onSaved={() => {
+              // A move affects every linked device and the per-district
+              // aggregates. Clear old entries even for unmounted views.
+              void mutate(
+                (key) =>
+                  typeof key === 'string' &&
+                  (key.startsWith('/api/equipment?') ||
+                    key.startsWith('/api/equipment/') ||
+                    key.startsWith('/api/admin/statistics?')),
+                undefined,
+                { revalidate: true },
+              );
               toast(t('updated'));
               afterSave();
             }}

@@ -139,6 +139,9 @@ describe('system health snapshot', () => {
   it('uses the authenticated workspace inventory and does not claim R2/KV are running in demo', async () => {
     vi.stubEnv('DEMO_MODE', 'true');
     vi.stubEnv('IMGBB_API_KEY', 'fake-do-not-return');
+    vi.stubEnv('TELEGRAM_WORKSPACE_ID', 'workspace-a');
+    vi.stubEnv('TELEGRAM_CHAT_ID', '@TestChannel');
+    vi.stubEnv('TELEGRAM_BOT_TOKEN', '12345:fake_bot_configured_in_demo');
     const inventory: WorkspaceInventory = {
       equipment: 3,
       organizations: 2,
@@ -161,6 +164,7 @@ describe('system health snapshot', () => {
       cache: { state: 'not-configured' },
       r2: { state: 'not-configured' },
       imgbbConfigured: false,
+      telegramConfigured: false,
       inventory,
     });
     expect(JSON.stringify(result)).not.toContain('fake-do-not-return');
@@ -173,7 +177,14 @@ describe('system health snapshot', () => {
     const get = vi.fn().mockResolvedValue(null);
     const bucket = { list, get: vi.fn(), put: vi.fn(), delete: vi.fn() };
     cloudflare.getCloudflareContext.mockReturnValue({
-      env: { UPLOADS: bucket, CACHE: { get }, IMGBB_API_KEY: 'private-key' },
+      env: {
+        UPLOADS: bucket,
+        CACHE: { get },
+        IMGBB_API_KEY: 'private-key',
+        TELEGRAM_WORKSPACE_ID: 'workspace-a',
+        TELEGRAM_CHAT_ID: '@HiddenTestChannel',
+        TELEGRAM_BOT_TOKEN: '12345:fake_token_only_for_health_test',
+      },
     });
     const repo = {
       workspaceInventory: vi.fn().mockResolvedValue({ images: [] }),
@@ -185,12 +196,16 @@ describe('system health snapshot', () => {
       r2: { state: 'ok', count: 1, bytes: 200 },
       cache: { state: 'ok' },
       imgbbConfigured: true,
+      telegramConfigured: true,
     });
     expect(get).toHaveBeenCalledExactlyOnceWith('xolt:health:workspace-a');
     expect(bucket.get).not.toHaveBeenCalled();
     expect(bucket.put).not.toHaveBeenCalled();
     expect(bucket.delete).not.toHaveBeenCalled();
-    expect(JSON.stringify(result)).not.toContain('private-key');
+    expect(JSON.stringify(result)).not.toMatch(
+      /private-key|HiddenTestChannel|fake_token_only_for_health_test/,
+    );
+    expect((await systemHealth(repo, 'different-workspace')).telegramConfigured).toBe(false);
   });
 
   it('marks a failed registry read as unavailable rather than returning zero inventories', async () => {

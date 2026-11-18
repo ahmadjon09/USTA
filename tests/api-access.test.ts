@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SignJWT } from 'jose';
 import { handleRequest } from '@/lib/server/router';
+import { AppError } from '@/lib/server/errors';
 import {
   DEVELOPMENT_SESSION_COOKIE,
   LEGACY_SESSION_COOKIES,
@@ -10,6 +11,10 @@ import {
 const mocks = vi.hoisted(() => ({
   session: vi.fn(),
   listEquipment: vi.fn(),
+  createEquipment: vi.fn(),
+  updateEquipment: vi.fn(),
+  updateOrganization: vi.fn(),
+  notifyTelegramOfIntake: vi.fn(),
   equipmentStatistics: vi.fn(),
   workspaceInventory: vi.fn(),
   exportPage: vi.fn(),
@@ -18,6 +23,11 @@ const mocks = vi.hoisted(() => ({
 }));
 vi.mock('@/lib/server/repository', () => ({
   withRepository: mocks.withRepository,
+}));
+
+vi.mock('@/lib/server/telegram', () => ({
+  notifyTelegramOfIntake: mocks.notifyTelegramOfIntake,
+  telegramConfigured: () => false,
 }));
 
 const secret = 'test-only-secret-at-least-thirty-two-characters';
@@ -30,10 +40,12 @@ async function token(expires = '1h', key = secret) {
     .setExpirationTime(expires)
     .sign(new TextEncoder().encode(key));
 }
-function request(path: string, cookie?: string, origin?: string, method = 'GET') {
+function request(path: string, cookie?: string, origin?: string, method = 'GET', body?: unknown) {
   return new Request('https://xolt.uz' + path, {
     method,
+    body: body === undefined ? undefined : JSON.stringify(body),
     headers: {
+      ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
       ...(cookie
         ? {
             Cookie:
@@ -117,6 +129,96 @@ describe('API authentication independent of middleware', () => {
     mocks.session.mockResolvedValue({ user: { id: 'staff', workspaceId: 'workspace' } });
     expect((await handleRequest(request('/api/equipment/', await token()))).status).toBe(200);
     expect(mocks.listEquipment).toHaveBeenCalledWith('workspace', expect.any(Object));
+  });
+  it('updates an organization only in the authenticated workspace and returns the saved choice', async () => {
+    const id = '57bd0e6a-5543-4f28-a89d-20833d50401d';
+    const path = '/api/organizations/' + id;
+    const origin = 'https://xolt.uz';
+    const organization = { id, name: 'Muassasa', districtId: 'norin-tumani' };
+    mocks.session.mockResolvedValue({
+      user: { id: 'staff', workspaceId: 'current', role: 'worker' },
+    });
+    mocks.updateOrganization.mockResolvedValue(organization);
+    const body = { name: ' Muassasa ', districtId: 'norin-tumani' };
+    expect((await handleRequest(request(path, undefined, origin, 'PATCH', body))).status).toBe(403);
+    expect(mocks.updateOrganization).not.toHaveBeenCalled();
+    const cookie = await token();
+    const response = await handleRequest(
+      request(path + '?workspaceId=unrelated', cookie, origin, 'PATCH', body),
+    );
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ ok: true, organization });
+    expect(mocks.updateOrganization).toHaveBeenCalledExactlyOnceWith('current', id, {
+      name: 'Muassasa',
+      districtId: 'norin-tumani',
+    });
+    for (const districtId of ['Norin tumani', '_other', ''])
+      expect(
+        (await handleRequest(request(path, cookie, origin, 'PATCH', { ...body, districtId })))
+          .status,
+      ).toBe(400);
+    expect(mocks.updateOrganization).toHaveBeenCalledTimes(1);
+    await handleRequest(request(path, cookie, origin, 'PATCH', { name: 'Muassasa' }));
+    expect(mocks.updateOrganization).toHaveBeenLastCalledWith('current', id, { name: 'Muassasa' });
+    await handleRequest(
+      request(path, cookie, origin, 'PATCH', { name: 'Muassasa', districtId: null }),
+    );
+    expect(mocks.updateOrganization).toHaveBeenLastCalledWith('current', id, {
+      name: 'Muassasa',
+      districtId: null,
+    });
+  });
+  it('schedules Telegram only once after successful intake, not on edit or failed intake', async () => {
+    const user = { id: 'staff', workspaceId: 'current', role: 'worker' };
+    const item = {
+      id: '57bd0e6a-5543-4f28-a89d-20833d50401d',
+      name: 'EKG apparati',
+      orderNumber: '000093',
+      phone: '+998901234567',
+      publicToken: 'synthetic-qr-not-for-telegram',
+    };
+    mocks.session.mockResolvedValue({ user });
+    mocks.createEquipment.mockImplementationOnce(async () => {
+      expect(mocks.notifyTelegramOfIntake).not.toHaveBeenCalled();
+      return item;
+    });
+    const cookie = await token();
+    const origin = 'https://xolt.uz';
+    const body = { name: item.name, phone: item.phone };
+    const created = await handleRequest(
+      request('/api/equipment?workspaceId=wrong', cookie, origin, 'POST', body),
+    );
+    expect(created.status).toBe(201);
+    expect(await created.json()).toEqual(item);
+    expect(mocks.createEquipment).toHaveBeenCalledExactlyOnceWith(
+      user,
+      expect.objectContaining(body),
+    );
+    expect(mocks.notifyTelegramOfIntake).toHaveBeenCalledExactlyOnceWith('current', {
+      name: item.name,
+      orderNumber: item.orderNumber,
+    });
+
+    mocks.updateEquipment.mockResolvedValue(item);
+    const edited = await handleRequest(
+      request('/api/equipment/' + item.id, cookie, origin, 'PATCH', {
+        name: 'After edit',
+        version: 1,
+      }),
+    );
+    expect(edited.status).toBe(200);
+    expect(
+      (
+        await handleRequest(
+          request('/api/equipment', cookie, origin, 'POST', { ...body, phone: 'invalid' }),
+        )
+      ).status,
+    ).toBe(400);
+    mocks.createEquipment.mockRejectedValueOnce(new AppError(400, 'Rasm topilmadi'));
+    expect(
+      (await handleRequest(request('/api/equipment', cookie, origin, 'POST', body))).status,
+    ).toBe(400);
+    expect(mocks.notifyTelegramOfIntake).toHaveBeenCalledTimes(1);
   });
   it.each(['/api/admin/health', '/api/admin/statistics'])(
     'denies authenticated workers before gathering metrics at %s',

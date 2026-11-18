@@ -46,7 +46,7 @@ The D1 seed contains **14 districts/cities and 260 institutions** from
 `namangan_viloyati_muassasalar.csv`, with the same data in demo mode. The authenticated
 initial page loads the directory and saved names once (including names with no
 active devices). The picker searches this snapshot in memory, with Latin/Cyrillic,
-common facility abbreviations and typo-tolerant suggestions. Newly saved and renamed
+common facility abbreviations and typo-tolerant suggestions. Newly saved and edited
 organizations update the snapshot immediately. Refreshing workshop data does not
 reload the directory; reload the app to get changes from another session.
 
@@ -55,11 +55,29 @@ to apply `0013_namangan_institutions.sql`. Until it is applied, intake still sup
 existing name-only organizations. The seed adds no service orders or workspace
 organizations by itself.
 
+On **Tashkilotlar**, use the pencil button on a card to update its name or
+choose its district/city. Linked devices keep the same organization ID and
+move to the selected area in statistics. Choose **Boshqa hudud / tumansiz** to
+clear the district. The app rejects a conflicting name in the destination
+area instead of merging organizations. Migration `0014_organization_district_revision.sql`
+keeps the workspace data revision current on district-only edits.
+
+## Telegram intake notifications
+
+An optional Telegram bot posts successfully registered devices as native Rich
+Messages to one channel for an explicitly configured workspace. The post has a
+heading, monospace order number, and a separate device block. It does not contain
+customer contact details, serials, photos, repair notes, or QR tokens. Editing
+an existing device does not post another message.
+See [setup in Cloudflare](docs/DEPLOYMENT.md#telegram-channel-for-new-devices).
+**Tizim holati** indicates whether settings are present for the signed-in
+workspace; it does not test delivery. Demo mode never posts to Telegram.
+
 ## Administrator dashboards
 
 **Boshqaruv → Tizim holati** shows the workspace's R2 object count and size
 alongside the separate upload registry (R2, D1, imgbb, or local demo). It also
-shows D1 and KV read checks, whether imgbb is configured, and workspace counts
+shows D1 and KV read checks, whether imgbb and Telegram are configured, and workspace counts
 for devices, organizations, staff, sessions, spare parts, and recent activity.
 The 10 GB-month R2 Standard free tier is an account-wide reference, not the
 bucket's capacity or verified storage remaining. Demo mode uses local storage.

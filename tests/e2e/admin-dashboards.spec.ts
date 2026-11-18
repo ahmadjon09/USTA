@@ -39,6 +39,8 @@ test('mobile menu opens health and refreshing updates the local image registry, 
   ).toBeVisible();
   await expect(page.getByTestId('r2-object-count')).toHaveText('—');
   await expect(page.getByText('10 GB-oy', { exact: true })).toBeVisible();
+  const telegram = page.getByRole('listitem').filter({ has: page.getByText('Telegram', { exact: true }) });
+  await expect(telegram.getByText('Ulanmagan', { exact: true })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 
   const upload = await request.post('/api/uploads', {

@@ -25,15 +25,14 @@ DEMO_MODE = "false"
 
 PASSWORD_ITERATIONS = "100000"
 
-# Nested form: the flat `[observability] head_sampling_rate` was ignored by
-# Wrangler 4.15x and silently deployed as 1 for both logs and traces.
+# Keep sampled request logs. Telegram Bot API authenticates in the URL path,
+# so automatic outbound-request traces must not record those URLs.
 [observability.logs]
 enabled = true
 head_sampling_rate = 0.1
 
 [observability.traces]
-enabled = true
-head_sampling_rate = 0.1
+enabled = false
 
 [[services]]
 binding = "WORKER_SELF_REFERENCE"

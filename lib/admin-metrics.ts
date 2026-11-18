@@ -74,5 +74,6 @@ export interface SystemHealth {
   cache: ReadHealth;
   r2: R2Usage;
   imgbbConfigured: boolean;
+  telegramConfigured: boolean;
   inventory: WorkspaceInventory | null;
 }

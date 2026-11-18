@@ -53,6 +53,9 @@ export interface RuntimeEnv {
   APP_ORIGIN?: string;
   AUTH_SECRET?: string;
   IMGBB_API_KEY?: string;
+  TELEGRAM_WORKSPACE_ID?: string;
+  TELEGRAM_BOT_TOKEN?: string;
+  TELEGRAM_CHAT_ID?: string;
   PASSWORD_ITERATIONS?: string;
   AUTH_LIMITER?: RateBinding;
   UPLOAD_LIMITER?: RateBinding;
