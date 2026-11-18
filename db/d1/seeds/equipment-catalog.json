@@ -1,0 +1,1321 @@
+[
+  {
+    "id": "MED-001",
+    "nameUz": "Gematologik analizator (3-Diff)",
+    "nameRu": "Гематологический анализатор (3-Diff)",
+    "nameEn": "Hematology Analyzer (3-Diff)",
+    "aliases": []
+  },
+  {
+    "id": "MED-002",
+    "nameUz": "Avtomatik biokimyoviy analizator",
+    "nameRu": "Автоматический биохимический анализатор",
+    "nameEn": "Automatic Biochemistry Analyzer",
+    "aliases": []
+  },
+  {
+    "id": "MED-003",
+    "nameUz": "Yarim avtomatik biokimyoviy analizator",
+    "nameRu": "Полуавтоматический биохимический анализатор",
+    "nameEn": "Semi-Automatic Biochemistry Analyzer",
+    "aliases": []
+  },
+  {
+    "id": "MED-004",
+    "nameUz": "Suyuqlik xromatografi",
+    "nameRu": "Жидкостный хроматограф",
+    "nameEn": "Liquid Chromatograph",
+    "aliases": []
+  },
+  {
+    "id": "MED-005",
+    "nameUz": "Gaz xromatografi",
+    "nameRu": "Газовый хроматограф",
+    "nameEn": "Gas Chromatograph",
+    "aliases": []
+  },
+  {
+    "id": "MED-006",
+    "nameUz": "Real-Time PCR tizimi",
+    "nameRu": "Real-Time PCR система",
+    "nameEn": "Real-Time PCR System",
+    "aliases": []
+  },
+  {
+    "id": "MED-007",
+    "nameUz": "Flyuorimetr",
+    "nameRu": "Флуориметр",
+    "nameEn": "Fluorimeter",
+    "aliases": []
+  },
+  {
+    "id": "MED-008",
+    "nameUz": "Termotsikler",
+    "nameRu": "Термоциклер",
+    "nameEn": "Thermocycler",
+    "aliases": []
+  },
+  {
+    "id": "MED-009",
+    "nameUz": "Ultra past haroratli muzlatgich",
+    "nameRu": "Морозильник сверхнизких температур",
+    "nameEn": "Ultra-Low Temperature Freezer",
+    "aliases": []
+  },
+  {
+    "id": "MED-010",
+    "nameUz": "Siydik cho'kmasi analizatori",
+    "nameRu": "Анализатор осадка мочи",
+    "nameEn": "Urine Sediment Analyzer",
+    "aliases": []
+  },
+  {
+    "id": "MED-011",
+    "nameUz": "CO2-inkubator",
+    "nameRu": "CO2-инкубатор",
+    "nameEn": "CO2 Incubator",
+    "aliases": []
+  },
+  {
+    "id": "MED-012",
+    "nameUz": "Mikroplanshet o'quvchi",
+    "nameRu": "Микропланшетный ридер",
+    "nameEn": "Microplate Reader",
+    "aliases": []
+  },
+  {
+    "id": "MED-013",
+    "nameUz": "Osmometr",
+    "nameRu": "Осмометр",
+    "nameEn": "Osmometer",
+    "aliases": []
+  },
+  {
+    "id": "MED-014",
+    "nameUz": "Elektrolitlar analizatori",
+    "nameRu": "Анализатор электролитов",
+    "nameEn": "Electrolyte Analyzer",
+    "aliases": []
+  },
+  {
+    "id": "MED-015",
+    "nameUz": "HbA1c analizatori",
+    "nameRu": "Анализатор HbA1c",
+    "nameEn": "HbA1c Analyzer",
+    "aliases": []
+  },
+  {
+    "id": "MED-016",
+    "nameUz": "Alangali fotometr",
+    "nameRu": "Пламенный фотометр",
+    "nameEn": "Flame Photometer",
+    "aliases": []
+  },
+  {
+    "id": "MED-017",
+    "nameUz": "Qon banki sovutgichi",
+    "nameRu": "Холодильник банка крови",
+    "nameEn": "Blood Bank Refrigerator",
+    "aliases": []
+  },
+  {
+    "id": "MED-018",
+    "nameUz": "Trombotsitlar inkubatori",
+    "nameRu": "Инкубатор тромбоцитов",
+    "nameEn": "Platelet Incubator",
+    "aliases": []
+  },
+  {
+    "id": "MED-019",
+    "nameUz": "Konduktometr",
+    "nameRu": "Кондуктометр",
+    "nameEn": "Conductometer",
+    "aliases": []
+  },
+  {
+    "id": "MED-020",
+    "nameUz": "Ekspress analizator",
+    "nameRu": "Экспресс-анализатор",
+    "nameEn": "Rapid Analyzer",
+    "aliases": []
+  },
+  {
+    "id": "MED-021",
+    "nameUz": "Laboratoriya inkubatori",
+    "nameRu": "Лабораторный инкубатор",
+    "nameEn": "Laboratory Incubator",
+    "aliases": []
+  },
+  {
+    "id": "MED-022",
+    "nameUz": "Quruq havo termostati",
+    "nameRu": "Суховоздушный термостат",
+    "nameEn": "Dry Air Thermostat",
+    "aliases": []
+  },
+  {
+    "id": "MED-023",
+    "nameUz": "Qon aralashtirgich",
+    "nameRu": "Перемешиватель крови",
+    "nameEn": "Blood Mixer",
+    "aliases": []
+  },
+  {
+    "id": "MED-024",
+    "nameUz": "Vorteks mikser",
+    "nameRu": "Вортекс-миксер",
+    "nameEn": "Vortex Mixer",
+    "aliases": []
+  },
+  {
+    "id": "MED-025",
+    "nameUz": "Rolikli mikser",
+    "nameRu": "Роликовый миксер",
+    "nameEn": "Roller Mixer",
+    "aliases": []
+  },
+  {
+    "id": "MED-026",
+    "nameUz": "Kolorimetr",
+    "nameRu": "Колориметр",
+    "nameEn": "Colorimeter",
+    "aliases": []
+  },
+  {
+    "id": "MED-027",
+    "nameUz": "Mikrotom",
+    "nameRu": "Микротом",
+    "nameEn": "Microtome",
+    "aliases": []
+  },
+  {
+    "id": "MED-028",
+    "nameUz": "Mufel pechi",
+    "nameRu": "Муфельная печь",
+    "nameEn": "Muffle Furnace",
+    "aliases": []
+  },
+  {
+    "id": "MED-029",
+    "nameUz": "Mikroto'lqinli parchalash tizimi",
+    "nameRu": "Система микроволнового разложения",
+    "nameEn": "Microwave Digestion System",
+    "aliases": []
+  },
+  {
+    "id": "MED-030",
+    "nameUz": "Tsitometr",
+    "nameRu": "Цитометр",
+    "nameEn": "Cytometer",
+    "aliases": []
+  },
+  {
+    "id": "MED-031",
+    "nameUz": "Laboratoriya mikroskopi",
+    "nameRu": "Лабораторный микроскоп",
+    "nameEn": "Laboratory Microscope",
+    "aliases": []
+  },
+  {
+    "id": "MED-032",
+    "nameUz": "Immunokimyoviy analizator",
+    "nameRu": "Иммунохимический анализатор",
+    "nameEn": "Immunochemistry Analyzer",
+    "aliases": []
+  },
+  {
+    "id": "MED-033",
+    "nameUz": "Immunoferment analizatori (IFA)",
+    "nameRu": "Иммуноферментный анализатор (ИФА)",
+    "nameEn": "ELISA Analyzer",
+    "aliases": [
+      "IFA",
+      "ELISA"
+    ]
+  },
+  {
+    "id": "MED-034",
+    "nameUz": "Koagulometr",
+    "nameRu": "Коагулометр",
+    "nameEn": "Coagulometer",
+    "aliases": []
+  },
+  {
+    "id": "MED-035",
+    "nameUz": "Qon gazlari analizatori",
+    "nameRu": "Анализатор газов крови",
+    "nameEn": "Blood Gas Analyzer",
+    "aliases": []
+  },
+  {
+    "id": "MED-036",
+    "nameUz": "Siydik analizatori",
+    "nameRu": "Анализатор мочи",
+    "nameEn": "Urine Analyzer",
+    "aliases": []
+  },
+  {
+    "id": "MED-037",
+    "nameUz": "EChT analizatori",
+    "nameRu": "Анализатор СОЭ",
+    "nameEn": "ESR Analyzer",
+    "aliases": []
+  },
+  {
+    "id": "MED-038",
+    "nameUz": "PCR amplifikator",
+    "nameRu": "PCR-амплификатор",
+    "nameEn": "PCR Amplifier",
+    "aliases": []
+  },
+  {
+    "id": "MED-039",
+    "nameUz": "Mikroplanshet yuvgich",
+    "nameRu": "Микропланшетный промыватель",
+    "nameEn": "Microplate Washer",
+    "aliases": []
+  },
+  {
+    "id": "MED-040",
+    "nameUz": "Laboratoriya tsentrifugasi",
+    "nameRu": "Лабораторная центрифуга",
+    "nameEn": "Laboratory Centrifuge",
+    "aliases": []
+  },
+  {
+    "id": "MED-041",
+    "nameUz": "Laboratoriya sheykeri",
+    "nameRu": "Лабораторный шейкер",
+    "nameEn": "Laboratory Shaker",
+    "aliases": []
+  },
+  {
+    "id": "MED-042",
+    "nameUz": "Magnit aralashtirgich",
+    "nameRu": "Магнитная мешалка",
+    "nameEn": "Magnetic Stirrer",
+    "aliases": []
+  },
+  {
+    "id": "MED-043",
+    "nameUz": "Suv hammomi",
+    "nameRu": "Водяная баня",
+    "nameEn": "Water Bath",
+    "aliases": []
+  },
+  {
+    "id": "MED-044",
+    "nameUz": "Termostat",
+    "nameRu": "Термостат",
+    "nameEn": "Thermostat",
+    "aliases": []
+  },
+  {
+    "id": "MED-045",
+    "nameUz": "Tortuvchi shkaf",
+    "nameRu": "Вытяжной шкаф",
+    "nameEn": "Fume Hood",
+    "aliases": []
+  },
+  {
+    "id": "MED-046",
+    "nameUz": "Bug' sterilizatori",
+    "nameRu": "Паровой стерилизатор",
+    "nameEn": "Steam Sterilizer (Autoclave)",
+    "aliases": [
+      "Avtoklav",
+      "Автоклав",
+      "Autoclave"
+    ]
+  },
+  {
+    "id": "MED-047",
+    "nameUz": "Quruq issiqlik sterilizatori",
+    "nameRu": "Сухожаровой шкаф",
+    "nameEn": "Dry Heat Sterilizer",
+    "aliases": []
+  },
+  {
+    "id": "MED-048",
+    "nameUz": "Suv distillyatori",
+    "nameRu": "Дистиллятор воды",
+    "nameEn": "Water Distiller",
+    "aliases": []
+  },
+  {
+    "id": "MED-049",
+    "nameUz": "Suv tozalash tizimi",
+    "nameRu": "Система очистки воды",
+    "nameEn": "Water Purification System",
+    "aliases": []
+  },
+  {
+    "id": "MED-050",
+    "nameUz": "Laboratoriya muzlatgichi",
+    "nameRu": "Лабораторный холодильник",
+    "nameEn": "Laboratory Refrigerator",
+    "aliases": []
+  },
+  {
+    "id": "MED-051",
+    "nameUz": "Laboratoriya muzlatkichi",
+    "nameRu": "Лабораторный морозильник",
+    "nameEn": "Laboratory Freezer",
+    "aliases": []
+  },
+  {
+    "id": "MED-052",
+    "nameUz": "Analitik tarozi",
+    "nameRu": "Аналитические весы",
+    "nameEn": "Analytical Balance",
+    "aliases": []
+  },
+  {
+    "id": "MED-053",
+    "nameUz": "pH-metr",
+    "nameRu": "pH-метр",
+    "nameEn": "pH Meter",
+    "aliases": []
+  },
+  {
+    "id": "MED-054",
+    "nameUz": "Spektrofotometr",
+    "nameRu": "Спектрофотометр",
+    "nameEn": "Spectrophotometer",
+    "aliases": []
+  },
+  {
+    "id": "MED-055",
+    "nameUz": "Densitometr",
+    "nameRu": "Денситометр",
+    "nameEn": "Densitometer",
+    "aliases": []
+  },
+  {
+    "id": "MED-056",
+    "nameUz": "Rentgen apparati",
+    "nameRu": "Рентгеновский аппарат",
+    "nameEn": "X-Ray Machine",
+    "aliases": [
+      "Rentgen",
+      "Рентген аппарат",
+      "X-Ray",
+      "Roentgen",
+      "Röntgen",
+      "Radiography Machine"
+    ]
+  },
+  {
+    "id": "MED-057",
+    "nameUz": "Rentgen suratlarini raqamlashtiruvchi",
+    "nameRu": "Оцифровщик рентгеновских снимков",
+    "nameEn": "X-Ray Digitizer",
+    "aliases": []
+  },
+  {
+    "id": "MED-058",
+    "nameUz": "Flyuorograf",
+    "nameRu": "Флюорограф",
+    "nameEn": "Fluorograph",
+    "aliases": []
+  },
+  {
+    "id": "MED-059",
+    "nameUz": "Ko'chma rentgen apparati",
+    "nameRu": "Мобильный передвижной рентгеновский аппарат",
+    "nameEn": "Mobile X-Ray Machine",
+    "aliases": []
+  },
+  {
+    "id": "MED-060",
+    "nameUz": "Rentgen detektori",
+    "nameRu": "Рентгеновский детектор",
+    "nameEn": "X-Ray Detector",
+    "aliases": []
+  },
+  {
+    "id": "MED-061",
+    "nameUz": "Tibbiy termografik printer",
+    "nameRu": "Термографический медицинский принтер",
+    "nameEn": "Medical Thermographic Printer",
+    "aliases": []
+  },
+  {
+    "id": "MED-062",
+    "nameUz": "Mammograf",
+    "nameRu": "Маммограф",
+    "nameEn": "Mammograph",
+    "aliases": []
+  },
+  {
+    "id": "MED-063",
+    "nameUz": "Kompyuter tomografi (KT)",
+    "nameRu": "Компьютерный томограф (КТ)",
+    "nameEn": "CT Scanner",
+    "aliases": [
+      "CT",
+      "CAT Scanner",
+      "Computed Tomography"
+    ]
+  },
+  {
+    "id": "MED-064",
+    "nameUz": "Magnit-rezonans tomografi (MRT)",
+    "nameRu": "Магнитно-резонансный томограф (МРТ)",
+    "nameEn": "MRI Scanner",
+    "aliases": [
+      "MRI",
+      "MRT",
+      "Magnetic Resonance Imaging"
+    ]
+  },
+  {
+    "id": "MED-065",
+    "nameUz": "Angiograf",
+    "nameRu": "Ангиограф",
+    "nameEn": "Angiograph",
+    "aliases": []
+  },
+  {
+    "id": "MED-066",
+    "nameUz": "C-yoy (C-arm)",
+    "nameRu": "С-дуга",
+    "nameEn": "C-Arm",
+    "aliases": [
+      "C-yoy",
+      "C дуга"
+    ]
+  },
+  {
+    "id": "MED-067",
+    "nameUz": "Statsionar ultratovush diagnostika apparati",
+    "nameRu": "Ультразвуковой диагностический аппарат стационарный",
+    "nameEn": "Stationary Ultrasound Machine",
+    "aliases": [
+      "USI",
+      "UZI",
+      "USI apparati",
+      "UZI apparati",
+      "Аппарат УЗИ",
+      "УЗИ аппарат",
+      "Ultrasound",
+      "Ultrasound Machine",
+      "Ultrasound Scanner",
+      "Ultratovush",
+      "Ultratovush apparati",
+      "Ultrasonography"
+    ]
+  },
+  {
+    "id": "MED-068",
+    "nameUz": "Exokardiograf",
+    "nameRu": "Эхокардиограф",
+    "nameEn": "Echocardiograph",
+    "aliases": []
+  },
+  {
+    "id": "MED-069",
+    "nameUz": "Spirt bug'lari analizatori (alkotester)",
+    "nameRu": "Анализатор паров спирта (алкотестер)",
+    "nameEn": "Breathalyzer",
+    "aliases": []
+  },
+  {
+    "id": "MED-070",
+    "nameUz": "Veloergometr (VEM)",
+    "nameRu": "Велоэргометр (ВЭМ)",
+    "nameEn": "Bicycle Ergometer",
+    "aliases": []
+  },
+  {
+    "id": "MED-071",
+    "nameUz": "Kompyuter podometrik o'lchov tizimi",
+    "nameRu": "Компьютерная подометрическая измерительная система",
+    "nameEn": "Computer Podometric Measurement System",
+    "aliases": []
+  },
+  {
+    "id": "MED-072",
+    "nameUz": "Exoentsefalograf (EXO-EG)",
+    "nameRu": "Эхоэнцефалограф (ЭХО-ЭГ)",
+    "nameEn": "Echoencephalograph",
+    "aliases": [
+      "Exoentsefалograf (EXO-EG)"
+    ]
+  },
+  {
+    "id": "MED-073",
+    "nameUz": "Elektrokardiograf (EKG)",
+    "nameRu": "Электрокардиограф (ЭКГ)",
+    "nameEn": "Electrocardiograph (ECG)",
+    "aliases": [
+      "ECG machine",
+      "EKG apparati",
+      "ЭКГ аппарат"
+    ]
+  },
+  {
+    "id": "MED-074",
+    "nameUz": "Xolter monitor",
+    "nameRu": "Холтеровский монитор",
+    "nameEn": "Holter Monitor",
+    "aliases": []
+  },
+  {
+    "id": "MED-075",
+    "nameUz": "Elektroentsefalograf (EEG)",
+    "nameRu": "Электроэнцефалограф (ЭЭГ)",
+    "nameEn": "Electroencephalograph (EEG)",
+    "aliases": []
+  },
+  {
+    "id": "MED-076",
+    "nameUz": "Tibbiy tarozi",
+    "nameRu": "Весы медицинские",
+    "nameEn": "Medical Scale",
+    "aliases": []
+  },
+  {
+    "id": "MED-077",
+    "nameUz": "Elektromiograf (EMG)",
+    "nameRu": "Электромиограф (ЭМГ)",
+    "nameEn": "Electromyograph (EMG)",
+    "aliases": []
+  },
+  {
+    "id": "MED-078",
+    "nameUz": "Spirometr",
+    "nameRu": "Спирометр",
+    "nameEn": "Spirometer",
+    "aliases": []
+  },
+  {
+    "id": "MED-079",
+    "nameUz": "Fetal monitor",
+    "nameRu": "Фетальный монитор",
+    "nameEn": "Fetal Monitor",
+    "aliases": []
+  },
+  {
+    "id": "MED-080",
+    "nameUz": "Qon bosimining sutkalik monitori (ABPM)",
+    "nameRu": "Суточный монитор артериального давления",
+    "nameEn": "Ambulatory Blood Pressure Monitor (ABPM)",
+    "aliases": []
+  },
+  {
+    "id": "MED-081",
+    "nameUz": "CPAP va BiPAP apparatlari",
+    "nameRu": "CPAP- и BiPAP-аппараты",
+    "nameEn": "CPAP and BiPAP Devices",
+    "aliases": []
+  },
+  {
+    "id": "MED-082",
+    "nameUz": "Kapnograf",
+    "nameRu": "Капнограф",
+    "nameEn": "Capnograph",
+    "aliases": []
+  },
+  {
+    "id": "MED-083",
+    "nameUz": "Funksional karavot",
+    "nameRu": "Функциональная кровать",
+    "nameEn": "Functional (Hospital) Bed",
+    "aliases": []
+  },
+  {
+    "id": "MED-084",
+    "nameUz": "Kardiostimulyator (tashqi vaqtinchalik)",
+    "nameRu": "Кардиостимулятор (внешний временный)",
+    "nameEn": "External Temporary Pacemaker",
+    "aliases": [
+      "Kardiostimуlyator (tashqi vaqtinchalik)"
+    ]
+  },
+  {
+    "id": "MED-085",
+    "nameUz": "Sun'iy o'pka ventilyatsiyasi apparati (IVL)",
+    "nameRu": "Аппарат искусственной вентиляции лёгких (ИВЛ)",
+    "nameEn": "Mechanical Ventilator",
+    "aliases": [
+      "IVL apparati",
+      "Аппарат ИВЛ",
+      "Ventilator"
+    ]
+  },
+  {
+    "id": "MED-086",
+    "nameUz": "Laringoskop",
+    "nameRu": "Ларингоскоп",
+    "nameEn": "Laryngoscope",
+    "aliases": []
+  },
+  {
+    "id": "MED-087",
+    "nameUz": "Narkoz-nafas apparati",
+    "nameRu": "Наркозно-дыхательный аппарат",
+    "nameEn": "Anesthesia Machine",
+    "aliases": []
+  },
+  {
+    "id": "MED-088",
+    "nameUz": "Defibrillator",
+    "nameRu": "Дефибриллятор",
+    "nameEn": "Defibrillator",
+    "aliases": []
+  },
+  {
+    "id": "MED-089",
+    "nameUz": "Bemor monitori",
+    "nameRu": "Монитор пациента",
+    "nameEn": "Patient Monitor",
+    "aliases": []
+  },
+  {
+    "id": "MED-090",
+    "nameUz": "Shprits nasos",
+    "nameRu": "Шприцевой насос",
+    "nameEn": "Syringe Pump",
+    "aliases": []
+  },
+  {
+    "id": "MED-091",
+    "nameUz": "Infuzion nasos",
+    "nameRu": "Инфузионный насос",
+    "nameEn": "Infusion Pump",
+    "aliases": []
+  },
+  {
+    "id": "MED-092",
+    "nameUz": "Tibbiy aspirator",
+    "nameRu": "Аспиратор медицинский",
+    "nameEn": "Medical Aspirator",
+    "aliases": []
+  },
+  {
+    "id": "MED-093",
+    "nameUz": "Kislorod kontsentrator",
+    "nameRu": "Кислородный концентратор",
+    "nameEn": "Oxygen Concentrator",
+    "aliases": []
+  },
+  {
+    "id": "MED-094",
+    "nameUz": "Pulsoksimetr",
+    "nameRu": "Пульсоксиметр",
+    "nameEn": "Pulse Oximeter",
+    "aliases": []
+  },
+  {
+    "id": "MED-095",
+    "nameUz": "Operatsion mikroskop",
+    "nameRu": "Операционный микроскоп",
+    "nameEn": "Surgical Microscope",
+    "aliases": []
+  },
+  {
+    "id": "MED-096",
+    "nameUz": "Laparoskopik stend",
+    "nameRu": "Лапароскопическая стойка",
+    "nameEn": "Laparoscopic Tower",
+    "aliases": []
+  },
+  {
+    "id": "MED-097",
+    "nameUz": "Argon-plazma koagulyator",
+    "nameRu": "Аргоноплазменный коагулятор",
+    "nameEn": "Argon Plasma Coagulator",
+    "aliases": []
+  },
+  {
+    "id": "MED-098",
+    "nameUz": "Ultratovush skalpel",
+    "nameRu": "Ультразвуковой скальпель",
+    "nameEn": "Ultrasonic Scalpel",
+    "aliases": []
+  },
+  {
+    "id": "MED-099",
+    "nameUz": "Elektroxirurgik koagulyator",
+    "nameRu": "Электрохирургический коагулятор",
+    "nameEn": "Electrosurgical Coagulator",
+    "aliases": []
+  },
+  {
+    "id": "MED-100",
+    "nameUz": "Shiftga o'rnatilgan operatsion chiroq",
+    "nameRu": "Операционный светильник потолочный",
+    "nameEn": "Ceiling-Mounted Surgical Light",
+    "aliases": []
+  },
+  {
+    "id": "MED-101",
+    "nameUz": "Ko'chma operatsion chiroq",
+    "nameRu": "Операционный светильник передвижной",
+    "nameEn": "Mobile Surgical Light",
+    "aliases": []
+  },
+  {
+    "id": "MED-102",
+    "nameUz": "Sun'iy qon aylanishi apparati (AIK)",
+    "nameRu": "Аппарат искусственного кровообращения (АИК)",
+    "nameEn": "Heart-Lung Machine",
+    "aliases": []
+  },
+  {
+    "id": "MED-103",
+    "nameUz": "Artroskop",
+    "nameRu": "Артроскоп",
+    "nameEn": "Arthroscope",
+    "aliases": []
+  },
+  {
+    "id": "MED-104",
+    "nameUz": "Sheyver motor tizimi",
+    "nameRu": "Шейверная моторная система",
+    "nameEn": "Shaver Motor System",
+    "aliases": []
+  },
+  {
+    "id": "MED-105",
+    "nameUz": "Operatsion stol",
+    "nameRu": "Операционный стол",
+    "nameEn": "Operating Table",
+    "aliases": []
+  },
+  {
+    "id": "MED-106",
+    "nameUz": "Operatsion chiroq",
+    "nameRu": "Операционный светильник",
+    "nameEn": "Surgical Light",
+    "aliases": []
+  },
+  {
+    "id": "MED-107",
+    "nameUz": "Elektroxirurgik apparat",
+    "nameRu": "Электрохирургический аппарат",
+    "nameEn": "Electrosurgical Unit (ESU)",
+    "aliases": []
+  },
+  {
+    "id": "MED-108",
+    "nameUz": "Soyasiz chiroq",
+    "nameRu": "Бестеневая лампа",
+    "nameEn": "Shadowless Lamp",
+    "aliases": []
+  },
+  {
+    "id": "MED-109",
+    "nameUz": "Yuvish-dezinfeksiya mashinasi",
+    "nameRu": "Моечно-дезинфекционная машина",
+    "nameEn": "Washer-Disinfector",
+    "aliases": []
+  },
+  {
+    "id": "MED-110",
+    "nameUz": "Dezinfeksiya kamerasi",
+    "nameRu": "Дезинфекционная камера",
+    "nameEn": "Disinfection Chamber",
+    "aliases": []
+  },
+  {
+    "id": "MED-111",
+    "nameUz": "Tibbiy qadoqlash mashinasi",
+    "nameRu": "Медицинская упаковочная машина",
+    "nameEn": "Medical Packaging Machine",
+    "aliases": []
+  },
+  {
+    "id": "MED-112",
+    "nameUz": "Qadoqlash qurilmasi",
+    "nameRu": "Устройство для запаивания",
+    "nameEn": "Heat Sealing Device",
+    "aliases": []
+  },
+  {
+    "id": "MED-113",
+    "nameUz": "Past haroratli sterilizator",
+    "nameRu": "Низкотемпературный стерилизатор",
+    "nameEn": "Low-Temperature Sterilizer",
+    "aliases": []
+  },
+  {
+    "id": "MED-114",
+    "nameUz": "Ultratovush yuvgich",
+    "nameRu": "Ультразвуковая мойка",
+    "nameEn": "Ultrasonic Cleaner",
+    "aliases": []
+  },
+  {
+    "id": "MED-115",
+    "nameUz": "Dental rentgen apparati",
+    "nameRu": "Дентальный рентгеновский аппарат",
+    "nameEn": "Dental X-Ray Machine",
+    "aliases": []
+  },
+  {
+    "id": "MED-116",
+    "nameUz": "Viziograf",
+    "nameRu": "Визиограф",
+    "nameEn": "Dental Radiograph (Visograph)",
+    "aliases": []
+  },
+  {
+    "id": "MED-117",
+    "nameUz": "Endomotor",
+    "nameRu": "Эндомотор",
+    "nameEn": "Endodontic Motor",
+    "aliases": []
+  },
+  {
+    "id": "MED-118",
+    "nameUz": "Stomatologik bur mashinasi",
+    "nameRu": "Бормашина стоматологическая",
+    "nameEn": "Dental Drill",
+    "aliases": []
+  },
+  {
+    "id": "MED-119",
+    "nameUz": "Apekslokator",
+    "nameRu": "Апекслокатор",
+    "nameEn": "Apex Locator",
+    "aliases": []
+  },
+  {
+    "id": "MED-120",
+    "nameUz": "Tish texnik jihozlari",
+    "nameRu": "Зуботехническое оборудование",
+    "nameEn": "Dental Laboratory Equipment",
+    "aliases": []
+  },
+  {
+    "id": "MED-121",
+    "nameUz": "Stomatologik kreslo (ustanovka)",
+    "nameRu": "Стоматологическая установка",
+    "nameEn": "Dental Unit",
+    "aliases": []
+  },
+  {
+    "id": "MED-122",
+    "nameUz": "Stomatologik kompressor",
+    "nameRu": "Стоматологический компрессор",
+    "nameEn": "Dental Compressor",
+    "aliases": []
+  },
+  {
+    "id": "MED-123",
+    "nameUz": "Kombinatsiyalangan fizioterapiya apparati",
+    "nameRu": "Комбинированный аппарат физиотерапии",
+    "nameEn": "Combined Physiotherapy Device",
+    "aliases": []
+  },
+  {
+    "id": "MED-124",
+    "nameUz": "Ozon terapiyasi apparati",
+    "nameRu": "Аппарат озонотерапии",
+    "nameEn": "Ozone Therapy Device",
+    "aliases": []
+  },
+  {
+    "id": "MED-125",
+    "nameUz": "SMT terapiya apparati",
+    "nameRu": "Аппарат СМТ-терапии",
+    "nameEn": "SMT Therapy Device",
+    "aliases": []
+  },
+  {
+    "id": "MED-126",
+    "nameUz": "UFB terapiya apparati",
+    "nameRu": "Аппарат УФ-терапии",
+    "nameEn": "UV Therapy Device",
+    "aliases": []
+  },
+  {
+    "id": "MED-127",
+    "nameUz": "Parafin terapiyasi apparati",
+    "nameRu": "Аппарат парафинотерапии",
+    "nameEn": "Paraffin Therapy Device",
+    "aliases": []
+  },
+  {
+    "id": "MED-128",
+    "nameUz": "Nebulayzer",
+    "nameRu": "Небулайзер",
+    "nameEn": "Nebulizer",
+    "aliases": []
+  },
+  {
+    "id": "MED-129",
+    "nameUz": "Zarba-to'lqinli terapiya apparati (UVT)",
+    "nameRu": "Аппарат ударно-волновой терапии (УВТ)",
+    "nameEn": "Shockwave Therapy Device",
+    "aliases": []
+  },
+  {
+    "id": "MED-130",
+    "nameUz": "Elektroson terapiyasi apparati",
+    "nameRu": "Аппарат электросонотерапии",
+    "nameEn": "Electrosleep Therapy Device",
+    "aliases": []
+  },
+  {
+    "id": "MED-131",
+    "nameUz": "Transkranial magnit stimulyator (TMS)",
+    "nameRu": "Транскраниальный магнитный стимулятор (ТМС)",
+    "nameEn": "Transcranial Magnetic Stimulator (TMS)",
+    "aliases": []
+  },
+  {
+    "id": "MED-132",
+    "nameUz": "UVCh terapiya apparati",
+    "nameRu": "Аппарат УВЧ-терапии",
+    "nameEn": "UHF Therapy Device",
+    "aliases": []
+  },
+  {
+    "id": "MED-133",
+    "nameUz": "Ultratovush terapiyasi apparati",
+    "nameRu": "Аппарат ультразвуковой терапии",
+    "nameEn": "Ultrasound Therapy Device",
+    "aliases": []
+  },
+  {
+    "id": "MED-134",
+    "nameUz": "Lazerli terapevtik apparat",
+    "nameRu": "Лазерный терапевтический аппарат",
+    "nameEn": "Laser Therapy Device",
+    "aliases": []
+  },
+  {
+    "id": "MED-135",
+    "nameUz": "Magnit terapiya apparati",
+    "nameRu": "Аппарат магнитотерапии",
+    "nameEn": "Magnetic Therapy Device",
+    "aliases": []
+  },
+  {
+    "id": "MED-136",
+    "nameUz": "Elektroforez apparati",
+    "nameRu": "Аппарат электрофореза",
+    "nameEn": "Electrophoresis Device",
+    "aliases": []
+  },
+  {
+    "id": "MED-137",
+    "nameUz": "Darsonvalizatsiya apparati",
+    "nameRu": "Аппарат дарсонвализации",
+    "nameEn": "Darsonval Device",
+    "aliases": []
+  },
+  {
+    "id": "MED-138",
+    "nameUz": "DDT terapiya apparati",
+    "nameRu": "Аппарат ДДТ-терапии",
+    "nameEn": "Diadynamic Therapy Device",
+    "aliases": []
+  },
+  {
+    "id": "MED-139",
+    "nameUz": "Ingalyator",
+    "nameRu": "Ингалятор",
+    "nameEn": "Inhaler",
+    "aliases": []
+  },
+  {
+    "id": "MED-140",
+    "nameUz": "Optik kogerentli tomograf (OKT)",
+    "nameRu": "Оптический когерентный томограф (ОКТ)",
+    "nameEn": "Optical Coherence Tomograph (OCT)",
+    "aliases": []
+  },
+  {
+    "id": "MED-141",
+    "nameUz": "Fakoemulsifikator",
+    "nameRu": "Факоэмульсификатор",
+    "nameEn": "Phacoemulsification Machine",
+    "aliases": []
+  },
+  {
+    "id": "MED-142",
+    "nameUz": "Oftalmologik perimetr",
+    "nameRu": "Периметр офтальмологический",
+    "nameEn": "Ophthalmological Perimeter",
+    "aliases": []
+  },
+  {
+    "id": "MED-143",
+    "nameUz": "Oftalm-otoskop to'plami",
+    "nameRu": "Набор офтальмоскоп-отоскоп",
+    "nameEn": "Ophthalmoscope-Otoscope Set",
+    "aliases": []
+  },
+  {
+    "id": "MED-144",
+    "nameUz": "Oftalmologik A-B-skan",
+    "nameRu": "Офтальмологический А-В-скан",
+    "nameEn": "Ophthalmic A-B Scan",
+    "aliases": []
+  },
+  {
+    "id": "MED-145",
+    "nameUz": "Fundus kamera",
+    "nameRu": "Фундус-камера",
+    "nameEn": "Fundus Camera",
+    "aliases": []
+  },
+  {
+    "id": "MED-146",
+    "nameUz": "Avtorefraktometr",
+    "nameRu": "Авторефрактометр",
+    "nameEn": "Auto-Refractometer",
+    "aliases": []
+  },
+  {
+    "id": "MED-147",
+    "nameUz": "Yoriqli chiroq (slit-lamp)",
+    "nameRu": "Щелевая лампа",
+    "nameEn": "Slit Lamp",
+    "aliases": [
+      "Yoriq chiroq",
+      "Yoriqlı chiroq (slit-lamp)"
+    ]
+  },
+  {
+    "id": "MED-148",
+    "nameUz": "Oftalmologik tonometr",
+    "nameRu": "Тонометр офтальмологический",
+    "nameEn": "Ophthalmic Tonometer",
+    "aliases": []
+  },
+  {
+    "id": "MED-149",
+    "nameUz": "Oftalmoskop",
+    "nameRu": "Офтальмоскоп",
+    "nameEn": "Ophthalmoscope",
+    "aliases": []
+  },
+  {
+    "id": "MED-150",
+    "nameUz": "Chaqaloq tarozisi",
+    "nameRu": "Весы для новорождённых",
+    "nameEn": "Newborn Scale",
+    "aliases": []
+  },
+  {
+    "id": "MED-151",
+    "nameUz": "Fetal doppler",
+    "nameRu": "Фетальный допплер",
+    "nameEn": "Fetal Doppler",
+    "aliases": []
+  },
+  {
+    "id": "MED-152",
+    "nameUz": "Ginekologik kreslo",
+    "nameRu": "Гинекологическое кресло",
+    "nameEn": "Gynecological Chair",
+    "aliases": []
+  },
+  {
+    "id": "MED-153",
+    "nameUz": "Chaqaloq inkubatori",
+    "nameRu": "Инкубатор для новорождённых",
+    "nameEn": "Neonatal Incubator",
+    "aliases": []
+  },
+  {
+    "id": "MED-154",
+    "nameUz": "Chaqaloqlar fototerapiya apparati",
+    "nameRu": "Аппарат фототерапии новорождённых",
+    "nameEn": "Neonatal Phototherapy Device",
+    "aliases": []
+  },
+  {
+    "id": "MED-155",
+    "nameUz": "Otolaringologik endoskop",
+    "nameRu": "Оториноларингологический эндоскоп",
+    "nameEn": "Otolaryngological Endoscope",
+    "aliases": []
+  },
+  {
+    "id": "MED-156",
+    "nameUz": "Timpanometr",
+    "nameRu": "Тимпанометр",
+    "nameEn": "Tympanometer",
+    "aliases": []
+  },
+  {
+    "id": "MED-157",
+    "nameUz": "LOR endoskopi",
+    "nameRu": "Эндоскоп ЛОР",
+    "nameEn": "ENT Endoscope",
+    "aliases": []
+  },
+  {
+    "id": "MED-158",
+    "nameUz": "Otoskop",
+    "nameRu": "Отоскоп",
+    "nameEn": "Otoscope",
+    "aliases": []
+  },
+  {
+    "id": "MED-159",
+    "nameUz": "LOR kombayn",
+    "nameRu": "ЛОР-комбайн",
+    "nameEn": "ENT Workstation",
+    "aliases": [
+      "LOR kombаyn"
+    ]
+  },
+  {
+    "id": "MED-160",
+    "nameUz": "Audiometr",
+    "nameRu": "Аудиометр",
+    "nameEn": "Audiometer",
+    "aliases": []
+  },
+  {
+    "id": "MED-161",
+    "nameUz": "Ochiq reanimatsiya tizimi",
+    "nameRu": "Открытая реанимационная система",
+    "nameEn": "Open Resuscitation System (Radiant Warmer)",
+    "aliases": []
+  },
+  {
+    "id": "MED-162",
+    "nameUz": "Bronxoskop",
+    "nameRu": "Бронхоскоп",
+    "nameEn": "Bronchoscope",
+    "aliases": []
+  },
+  {
+    "id": "MED-163",
+    "nameUz": "Kolonoskop",
+    "nameRu": "Колоноскоп",
+    "nameEn": "Colonoscope",
+    "aliases": []
+  },
+  {
+    "id": "MED-164",
+    "nameUz": "Gastrofibroskop",
+    "nameRu": "Гастрофиброскоп",
+    "nameEn": "Gastrofiberscope",
+    "aliases": []
+  },
+  {
+    "id": "MED-165",
+    "nameUz": "Endoskopik yorug'lik manbai",
+    "nameRu": "Источник света эндоскопический",
+    "nameEn": "Endoscopic Light Source",
+    "aliases": []
+  },
+  {
+    "id": "MED-166",
+    "nameUz": "Rektoskop",
+    "nameRu": "Ректоскоп",
+    "nameEn": "Rectoscope",
+    "aliases": []
+  },
+  {
+    "id": "MED-167",
+    "nameUz": "Videogastroskop",
+    "nameRu": "Видеогастроскоп",
+    "nameEn": "Video Gastroscope",
+    "aliases": []
+  },
+  {
+    "id": "MED-168",
+    "nameUz": "Videokolonoskop",
+    "nameRu": "Видеоколоноскоп",
+    "nameEn": "Video Colonoscope",
+    "aliases": []
+  },
+  {
+    "id": "MED-169",
+    "nameUz": "Endoskopik stend",
+    "nameRu": "Эндоскопическая стойка",
+    "nameEn": "Endoscopic Tower",
+    "aliases": []
+  },
+  {
+    "id": "MED-170",
+    "nameUz": "Videokolposkop",
+    "nameRu": "Видеокольпоскоп",
+    "nameEn": "Video Colposcope",
+    "aliases": []
+  },
+  {
+    "id": "MED-171",
+    "nameUz": "Kardiotokograf",
+    "nameRu": "Кардиотокограф",
+    "nameEn": "Cardiotocograph (CTG)",
+    "aliases": [
+      "KTG"
+    ]
+  },
+  {
+    "id": "MED-172",
+    "nameUz": "Uretroskop",
+    "nameRu": "Уретроскоп",
+    "nameEn": "Urethroscope",
+    "aliases": []
+  },
+  {
+    "id": "MED-173",
+    "nameUz": "Litotriptor",
+    "nameRu": "Литотриптор",
+    "nameEn": "Lithotripter",
+    "aliases": []
+  },
+  {
+    "id": "MED-174",
+    "nameUz": "Gemodializ apparati",
+    "nameRu": "Гемодиализный аппарат",
+    "nameEn": "Hemodialysis Machine",
+    "aliases": []
+  },
+  {
+    "id": "MED-175",
+    "nameUz": "Plazmaferez apparati",
+    "nameRu": "Аппарат плазмафереза",
+    "nameEn": "Plasmapheresis Machine",
+    "aliases": []
+  },
+  {
+    "id": "MED-176",
+    "nameUz": "Kattalar va bolalar tarozisi",
+    "nameRu": "Весы для взрослых и детей",
+    "nameEn": "Adult and Pediatric Scale",
+    "aliases": []
+  },
+  {
+    "id": "MED-177",
+    "nameUz": "Ko‘rik chirog‘i",
+    "nameRu": "Смотровая лампа",
+    "nameEn": "Examination Lamp",
+    "aliases": [
+      "Ko'rikxa chirоq"
+    ]
+  },
+  {
+    "id": "MED-178",
+    "nameUz": "Protsedura va donor kreslolari",
+    "nameRu": "Процедурные и донорские кресла",
+    "nameEn": "Procedure and Donor Chairs",
+    "aliases": []
+  },
+  {
+    "id": "MED-179",
+    "nameUz": "Dermatoskop",
+    "nameRu": "Дерматоскоп",
+    "nameEn": "Dermatoscope",
+    "aliases": []
+  },
+  {
+    "id": "MED-180",
+    "nameUz": "Gamma-terapevtik apparat",
+    "nameRu": "Гамма-терапевтический аппарат",
+    "nameEn": "Gamma Therapy Machine",
+    "aliases": []
+  }
+]

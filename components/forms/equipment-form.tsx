@@ -2,6 +2,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { ChevronRight, Info } from 'lucide-react';
 import type { Equipment, EquipmentImage, EquipmentInput } from '@/lib/types';
+import type { EquipmentCatalog } from '@/lib/equipment-catalog';
 import { fallbackOwnerName, fallbackSerialNumber } from '@/lib/utils';
 import { normalizeAccessoryList } from '@/lib/accessories';
 import { newSpareParts } from '@/lib/spare-parts';
@@ -9,15 +10,18 @@ import { api, ApiError, errorMessage } from '@/lib/client/api';
 import { useI18n, useOrganizations, useSpareParts, useToast } from '../providers';
 import { Button, Field } from '../ui/primitives';
 import { AccessoriesInput } from './accessories-input';
+import { EquipmentNameInput } from './equipment-name-input';
 import { OrganizationInput } from './organization-input';
 import { UploadField } from './upload-field';
 import { isValidPhoneNumber, PhoneField } from './phone-field';
 export function EquipmentForm({
   record,
+  catalog,
   onSaved,
   onCancel,
 }: {
   record?: Equipment;
+  catalog?: EquipmentCatalog;
   onSaved: (record: Equipment) => void;
   onCancel: () => void;
 }) {
@@ -121,19 +125,12 @@ export function EquipmentForm({
           {t('information')}
         </div>
         <div className="form-grid">
-          <Field label={t('equipmentName')} required error={fields.name} className="span-2">
-            <input
-              required
-              minLength={2}
-              maxLength={160}
-              placeholder={t('equipmentPlaceholder')}
-              value={values.name}
-              onChange={(e) => set('name', e.target.value)}
-              autoComplete="off"
-              autoCapitalize="sentences"
-              enterKeyHint="next"
-            />
-          </Field>
+          <EquipmentNameInput
+            value={values.name}
+            onChange={(name) => set('name', name)}
+            catalog={catalog}
+            error={fields.name}
+          />
           <Field
             label={t('serialNumber')}
             optional={t('optional')}

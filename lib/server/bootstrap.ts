@@ -3,6 +3,13 @@ import type { Repository } from './repository';
 import type { Bootstrap, User } from '@/lib/types';
 import { cachedSummary } from './cache';
 import { isDemo } from './env';
+
+/** Initial render only; /api/bootstrap refreshes workshop data, not the catalog. */
+export async function initializeApp(repo: Repository, user: User) {
+  const [data, catalog] = await Promise.all([bootstrap(repo, user), repo.equipmentCatalog()]);
+  return { data, catalog };
+}
+
 export async function bootstrap(repo: Repository, user: User): Promise<Bootstrap> {
   const workspace = await repo.getWorkspace(user.workspaceId);
   const [equipment, summary, organizations, spareParts, workers, activity] = await Promise.all([

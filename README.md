@@ -8,6 +8,30 @@ A working Next.js 16 / React / TypeScript application with an Uzbek Latin/Cyrill
 
 The application, public pages, exports, labels and installable app use the **Ustaxona** name and logo. User-owned service center names and logos remain unchanged. Existing `xolt.uz` production origins, Cloudflare resource names, authentication cookies, local preference keys and demo credentials are retained for compatibility; changing the brand does not rename a domain or cloud resource. PWA core assets are versioned so existing installations pick up the new identity.
 
+## Equipment catalog and CSV analysis
+
+Open **Qurilmalar → CSV tahlili** and choose a CSV. No column mapping is needed:
+recognized headers and sample values identify device names, IDs, dates, departments,
+repair statuses and notes. The analyzer supports UTF-8, BOM-marked UTF-16 and
+Windows-1251, with comma, semicolon, tab or pipe separators (up to 2 MB, 5,000 rows
+and 64 columns). The preview can filter to review rows; **JSON yuklab olish** downloads
+all rows with the detected schema, original fields, proposed names and review reasons.
+
+The shared D1 catalog is seeded from the 180 Uzbek, Russian and English entries in
+`apparatlar_uz_ru_en.csv`, with source spelling variants retained as aliases. It is read
+once on the initial signed-in page load, not by the recurring `/api/bootstrap` refresh.
+CSV matching and the optional intake-name suggestions use the same in-memory index.
+A weak or ambiguous match shows the closest candidates without assigning a confirmed
+catalog ID. For a fresh catalog snapshot, reload the app.
+
+**Qo‘shimcha holat** (`condition` in JSON) is always `tuzatildi`, `tuzalmadi` or
+`yaroqsiz`. Missing or conflicting evidence is flagged; `tuzalmadi` in that case is
+only a pending-review placeholder, not proof of a failed repair. A names-only catalog
+has no repair evidence. CSVs stay in the browser and do not create or update orders.
+
+Apply `0012_equipment_catalog.sql` before deploying (`npm run d1:migrate`); for local
+D1 use `npm run d1:migrate:local`. The demo mirrors the seeded dictionary.
+
 ## 1.8 update - "Tuzatilmadi": a device the workshop cannot repair
 
 **The repair stage now has two exits.** The update drawer (**Holatni

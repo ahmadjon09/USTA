@@ -4,6 +4,7 @@ import type { D1Database, D1PreparedStatement } from './env';
 import type {
   Equipment,
   EquipmentImage,
+  EquipmentReference,
   EquipmentInput,
   EquipmentUpdate,
   EquipmentStatus,
@@ -892,6 +893,19 @@ export class D1Repository implements Repository {
       .bind(name.trim(), normalize(name), iso(), workspaceId, id)
       .first<{ id: string }>();
     assert(result, 404, 'Tashkilot topilmadi');
+  }
+
+  async equipmentCatalog(): Promise<EquipmentReference[]> {
+    const { results } = await this.db
+      .prepare(
+        `SELECT id,name_uz AS nameUz,name_ru AS nameRu,name_en AS nameEn,aliases
+         FROM equipment_catalog ORDER BY id`,
+      )
+      .all<Omit<EquipmentReference, 'aliases'> & { aliases: string }>();
+    return results.map((row) => {
+      const aliases: unknown[] = JSON.parse(row.aliases);
+      return { ...row, aliases: aliases.filter((alias) => typeof alias === 'string') };
+    });
   }
 
   async spareParts(workspaceId: string) {
