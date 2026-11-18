@@ -37,6 +37,14 @@ import equipmentCatalogSeed from '@/db/d1/seeds/equipment-catalog.json';
 import institutionSeed from '@/db/d1/seeds/namangan-institutions.json';
 import { normalizeOrganizationName, organizationLookupKey } from '@/lib/organization-directory';
 import { assertOrganizationName, updatedOrganization } from './equipment-organization';
+import {
+  STATISTICS_NAME_PAGE_SIZE,
+  type EquipmentStatistics,
+  type EquipmentStatisticsGroup,
+  type ImageInventoryGroup,
+  type StatisticsFilter,
+  type WorkspaceInventory,
+} from '@/lib/admin-metrics';
 const knownDistricts = new Set(institutionSeed.districts.map((district) => district.id));
 interface DemoData {
   workspace: Workspace;
@@ -105,7 +113,7 @@ async function seed(): Promise<DemoData> {
       createdAt: now.toISOString(),
     })),
   ];
-  const organizations = [
+  const organizations: Organization[] = [
     'Texnomart',
     'Artel Electronics',
     'IT Park',
@@ -113,6 +121,16 @@ async function seed(): Promise<DemoData> {
     'Mediapark',
     'AKFA Group',
   ].map((name) => ({ id: crypto.randomUUID(), name, equipmentCount: 0 }));
+  // Real directory labels with fictional equipment assignments, for previewing
+  // the district charts. Existing demo files and legacy organizations stay intact.
+  const regionalOrganizations = ['chortoq-tumani', 'chust-tumani', 'namangan-shahri'].flatMap(
+    (districtId) => {
+      const reference = institutionSeed.institutions.find((item) => item.districtId === districtId);
+      return reference
+        ? [{ id: crypto.randomUUID(), districtId, name: reference.name, equipmentCount: 0 }]
+        : [];
+    },
+  );
   const devices = [
     'Mindray DP-10 ultratovush apparati',
     'Siemens Multix rentgen apparati',
@@ -169,7 +187,11 @@ async function seed(): Promise<DemoData> {
     const changed = new Date(
       Math.min(now.getTime() - 60000, d.getTime() + 4 * 3600000),
     ).toISOString();
-    const organization = i % 7 === 6 ? null : organizations[i % organizations.length];
+    const source =
+      i >= 12 && i % 4 !== 0 && regionalOrganizations.length
+        ? regionalOrganizations
+        : organizations;
+    const organization = i % 7 === 6 ? null : source[i % source.length];
     const name = devices[i % devices.length];
     return {
       id: crypto.randomUUID(),
@@ -193,6 +215,7 @@ async function seed(): Promise<DemoData> {
         ][i % 8],
       organizationId: organization?.id ?? null,
       organizationName: organization?.name ?? '',
+      organizationDistrictId: organization?.districtId ?? null,
       issue: issues[i % issues.length],
       status,
       kind: inferKind(name),
@@ -282,7 +305,7 @@ async function seed(): Promise<DemoData> {
     },
     users,
     equipment,
-    organizations,
+    organizations: [...organizations, ...regionalOrganizations],
     spareParts: demoSpareParts(),
     logs,
     uploads: [],
@@ -813,6 +836,85 @@ class DemoRepository implements Repository {
       .filter((p) => p.includes(query.replace(/[^\d+]/g, '')))
       .slice(0, 8);
   }
+  async equipmentStatistics(
+    workspaceId: string,
+    filter: StatisticsFilter,
+  ): Promise<EquipmentStatistics> {
+    this.inWorkspace(workspaceId);
+    const districts = new Map(
+      this.data.organizations.map((org) => [org.id, org.districtId ?? null]),
+    );
+    const groups = new Map<string, EquipmentStatisticsGroup>();
+    const counts = new Map<string, number>();
+    for (const device of this.data.equipment) {
+      if (
+        device.deletedAt ||
+        (filter.range &&
+          (device.createdAt < filter.range.from || device.createdAt >= filter.range.to))
+      )
+        continue;
+      const districtId = device.organizationId
+        ? (districts.get(device.organizationId) ?? null)
+        : null;
+      const key = JSON.stringify([districtId, device.status, device.kind]);
+      const group = groups.get(key) ?? {
+        districtId,
+        status: device.status,
+        kind: device.kind,
+        count: 0,
+      };
+      group.count++;
+      groups.set(key, group);
+      if (filter.districtId === undefined || filter.districtId === districtId)
+        counts.set(device.name, (counts.get(device.name) ?? 0) + 1);
+    }
+    const pageSize = STATISTICS_NAME_PAGE_SIZE;
+    const items = Array.from(counts, ([name, count]) => ({ name, count }))
+      .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name))
+      .slice((filter.page - 1) * pageSize, filter.page * pageSize);
+    return {
+      checkedAt: new Date().toISOString(),
+      groups: [...groups.values()],
+      names: { items, total: counts.size, page: filter.page, pageSize },
+    };
+  }
+
+  async workspaceInventory(workspaceId: string): Promise<WorkspaceInventory> {
+    this.inWorkspace(workspaceId);
+    const now = Date.now();
+    const users = this.data.users.filter(
+      (user) => user.workspaceId === workspaceId && !user.deletedAt,
+    );
+    const active = new Set(users.filter((user) => user.active).map((user) => user.id));
+    const images = new Map<string, ImageInventoryGroup>();
+    for (const upload of this.data.uploads) {
+      if (upload.workspaceId !== workspaceId) continue;
+      const location =
+        upload.data || upload.demoData || upload.storage === 'd1'
+          ? 'demo'
+          : (upload.storage ?? 'unknown');
+      const key = `${location}:${upload.kind}`;
+      const group = images.get(key) ?? { location, purpose: upload.kind, count: 0, bytes: 0 };
+      group.count++;
+      group.bytes += upload.size;
+      images.set(key, group);
+    }
+    return {
+      equipment: this.data.equipment.filter((device) => !device.deletedAt).length,
+      organizations: this.data.organizations.length,
+      staff: users.length,
+      activeStaff: active.size,
+      sessions: this.data.sessions.filter(
+        (session) => active.has(session.userId) && Date.parse(session.expiresAt) > now,
+      ).length,
+      spareParts: this.data.spareParts.length,
+      eventsLast24h: this.data.logs.filter(
+        (log) => Date.parse(log.createdAt) >= now - ACTIVITY_WINDOW_MS,
+      ).length,
+      images: [...images.values()],
+    };
+  }
+
   async summary(workspaceId: string) {
     this.inWorkspace(workspaceId);
     const items = this.data.equipment.filter((e) => !e.deletedAt);

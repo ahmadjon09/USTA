@@ -10,6 +10,8 @@ import {
 const mocks = vi.hoisted(() => ({
   session: vi.fn(),
   listEquipment: vi.fn(),
+  equipmentStatistics: vi.fn(),
+  workspaceInventory: vi.fn(),
   exportPage: vi.fn(),
   publicEquipment: vi.fn(),
   withRepository: vi.fn(),
@@ -65,6 +67,8 @@ describe('API authentication independent of middleware', () => {
     '/api/equipment',
     '/api/equipment/',
     '/api/bootstrap',
+    '/api/admin/health',
+    '/api/admin/statistics',
     '/api/me',
     '/api/workers',
     '/api/export',
@@ -113,6 +117,80 @@ describe('API authentication independent of middleware', () => {
     mocks.session.mockResolvedValue({ user: { id: 'staff', workspaceId: 'workspace' } });
     expect((await handleRequest(request('/api/equipment/', await token()))).status).toBe(200);
     expect(mocks.listEquipment).toHaveBeenCalledWith('workspace', expect.any(Object));
+  });
+  it.each(['/api/admin/health', '/api/admin/statistics'])(
+    'denies authenticated workers before gathering metrics at %s',
+    async (path) => {
+      mocks.session.mockResolvedValue({
+        user: { id: 'staff', workspaceId: 'workspace', role: 'worker' },
+      });
+      const response = await handleRequest(request(path, await token()));
+      expect(response.status).toBe(403);
+      expect((await response.json()).code).toBe('FORBIDDEN');
+      expect(mocks.workspaceInventory).not.toHaveBeenCalled();
+      expect(mocks.equipmentStatistics).not.toHaveBeenCalled();
+    },
+  );
+  it('lets admins read health metrics scoped only to their session workspace, never cached publicly', async () => {
+    mocks.session.mockResolvedValue({
+      user: { id: 'staff', workspaceId: 'current', role: 'admin' },
+    });
+    mocks.workspaceInventory.mockResolvedValue({ equipment: 18, images: [] });
+    const response = await handleRequest(
+      request('/api/admin/health?workspaceId=unrelated', await token()),
+    );
+    expect(response.status).toBe(200);
+    expect(mocks.workspaceInventory).toHaveBeenCalledExactlyOnceWith('current');
+    expect(await response.json()).toMatchObject({ inventory: { equipment: 18 } });
+    expect(response.headers.get('Cache-Control')).toContain('no-store');
+  });
+  it('validates the statistics filter and passes session scope, not a caller-selected workspace', async () => {
+    mocks.session.mockResolvedValue({
+      user: { id: 'staff', workspaceId: 'current', role: 'admin' },
+    });
+    mocks.equipmentStatistics.mockResolvedValue({ groups: [], names: { items: [], total: 0 } });
+    const cookie = await token();
+    const ok = await handleRequest(
+      request('/api/admin/statistics?district=_unassigned&page=2&workspaceId=unrelated', cookie),
+    );
+    expect(ok.status).toBe(200);
+    expect(mocks.equipmentStatistics).toHaveBeenCalledExactlyOnceWith('current', {
+      range: undefined,
+      districtId: null,
+      page: 2,
+    });
+    for (const search of ['?period=hour', '?page=0', '?page=Infinity', '?district=Norin+tumani'])
+      expect((await handleRequest(request('/api/admin/statistics' + search, cookie))).status).toBe(
+        400,
+      );
+    expect(mocks.equipmentStatistics).toHaveBeenCalledTimes(1);
+  });
+  it('interprets the statistics period in Tashkent even at UTC month/year boundaries', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(new Date('2026-12-31T19:00:00.000Z'));
+      mocks.session.mockResolvedValue({
+        user: { id: 'staff', workspaceId: 'current', role: 'admin' },
+      });
+      const cookie = await token();
+      for (const [period, to] of [
+        ['month', '2027-01-31T19:00:00.000Z'],
+        ['year', '2027-12-31T19:00:00.000Z'],
+      ]) {
+        const response = await handleRequest(
+          request(`/api/admin/statistics?period=${period}`, cookie),
+        );
+        expect(response.status).toBe(200);
+        expect(await response.json()).toMatchObject({ period, district: null });
+        expect(mocks.equipmentStatistics).toHaveBeenLastCalledWith('current', {
+          range: { from: '2026-12-31T19:00:00.000Z', to },
+          districtId: undefined,
+          page: 1,
+        });
+      }
+    } finally {
+      vi.useRealTimers();
+    }
   });
   it('passes Excel status and Tashkent date filters to the repository', async () => {
     mocks.session.mockResolvedValue({ user: { id: 'staff', workspaceId: 'workspace' } });

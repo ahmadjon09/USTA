@@ -19,6 +19,11 @@ import type {
   UserCredential,
   Workspace,
 } from '@/lib/types';
+import type {
+  EquipmentStatistics,
+  StatisticsFilter,
+  WorkspaceInventory,
+} from '@/lib/admin-metrics';
 import { assert } from './errors';
 export interface Repository {
   getWorkspace(id: string): Promise<Workspace>;
@@ -68,6 +73,8 @@ export interface Repository {
   deleteSparePart(workspaceId: string, id: string): Promise<void>;
   phoneSuggestions(workspaceId: string, query: string): Promise<string[]>;
   summary(workspaceId: string): Promise<Summary>;
+  equipmentStatistics(workspaceId: string, filter: StatisticsFilter): Promise<EquipmentStatistics>;
+  workspaceInventory(workspaceId: string): Promise<WorkspaceInventory>;
   activity(workspaceId: string): Promise<RepairLog[]>;
   workers(workspaceId: string): Promise<User[]>;
   createWorker(

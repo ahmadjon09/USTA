@@ -174,6 +174,20 @@ key is deterministic - `uploads/<workspace_id>/<upload_id>` - and bytes are
 served through the same authenticated `/api/images/<id>` proxy, so no bucket
 CORS or public bucket access is needed.
 
+### Admin health and statistics
+
+The dashboard reads only the signed-in administrator's workspace. R2 health
+uses the existing `UPLOADS` binding to list metadata under that workspace's
+`uploads/<workspace_id>/` prefix. A scan makes at most ten list calls (1,000
+objects per page); a capped scan is labeled partial. Totals can be cached per
+Worker isolate for up to 60 seconds. Bucket-wide or account-wide consumption
+and remaining free-tier storage are not measured. The upload registry reports
+original uploaded bytes, not D1 disk use or third-party storage billing.
+
+No new binding or schema change is required for these views. `0013` enables
+district attribution where an organization has a district assigned; earlier
+and districtless records still appear in statistics as unassigned.
+
 ### Updating production (every release)
 
 `wrangler deploy` uploads code only - it **never** applies D1 migrations.

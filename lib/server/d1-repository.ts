@@ -34,6 +34,14 @@ import { MAX_SPARE_PARTS, newSpareParts } from '@/lib/spare-parts';
 import { normalizeSearch } from '@/lib/search-normalize';
 import { normalizeOrganizationName, organizationLookupKey } from '@/lib/organization-directory';
 import { assertOrganizationName, updatedOrganization } from './equipment-organization';
+import {
+  STATISTICS_NAME_PAGE_SIZE,
+  type EquipmentStatistics,
+  type EquipmentStatisticsGroup,
+  type ImageInventoryGroup,
+  type StatisticsFilter,
+  type WorkspaceInventory,
+} from '@/lib/admin-metrics';
 
 // Cloudflare D1 (SQLite) implementation.
 //
@@ -1083,6 +1091,95 @@ export class D1Repository implements Repository {
       .bind(workspaceId, like(query.replace(/[^\d+]/g, '')))
       .all<{ phone: string }>();
     return rows.results.map((r) => r.phone);
+  }
+
+  async equipmentStatistics(
+    workspaceId: string,
+    filter: StatisticsFilter,
+  ): Promise<EquipmentStatistics> {
+    const params: unknown[] = [workspaceId];
+    let scope = ` FROM equipment e
+      LEFT JOIN organizations o ON o.workspace_id=e.workspace_id AND o.id=e.organization_id
+      WHERE e.workspace_id=? AND e.deleted_at IS NULL`;
+    if (filter.range) {
+      scope += ' AND e.created_at>=? AND e.created_at<?';
+      params.push(filter.range.from, filter.range.to);
+    }
+    const pageSize = STATISTICS_NAME_PAGE_SIZE;
+    return withOrganizationDistrict(async (district) => {
+      const namesScope = filter.districtId === undefined ? scope : scope + ` AND ${district} IS ?`;
+      const nameParams = filter.districtId === undefined ? params : [...params, filter.districtId];
+      const [groups, names] = await Promise.all([
+        this.db
+          .prepare(
+            `SELECT ${district} AS "districtId",e.status,e.kind,COUNT(*) AS count${scope}
+                    GROUP BY ${district},e.status,e.kind`,
+          )
+          .bind(...params)
+          .all<EquipmentStatisticsGroup>(),
+        this.db
+          .prepare(
+            `WITH names AS (SELECT e.name,COUNT(*) AS count${namesScope} GROUP BY e.name),
+                    page AS (SELECT name,count FROM names ORDER BY count DESC,name COLLATE NOCASE,name LIMIT ? OFFSET ?)
+                    SELECT page.name,page.count,totals.total
+                    FROM (SELECT COUNT(*) AS total FROM names) totals LEFT JOIN page ON 1=1
+                    ORDER BY page.count DESC,page.name COLLATE NOCASE,page.name`,
+          )
+          .bind(...nameParams, pageSize, (filter.page - 1) * pageSize)
+          .all<{ name: string | null; count: number | null; total: number }>(),
+      ]);
+      return {
+        checkedAt: iso(),
+        groups: groups.results,
+        names: {
+          items: names.results.flatMap(({ name, count }) =>
+            name !== null && count !== null ? [{ name, count }] : [],
+          ),
+          total: names.results[0]?.total ?? 0,
+          page: filter.page,
+          pageSize,
+        },
+      };
+    });
+  }
+
+  async workspaceInventory(workspaceId: string): Promise<WorkspaceInventory> {
+    const now = new Date();
+    const [counts, images] = await Promise.all([
+      this.db
+        .prepare(
+          `SELECT
+          (SELECT COUNT(*) FROM equipment e WHERE e.workspace_id=w.id AND e.deleted_at IS NULL) AS equipment,
+          (SELECT COUNT(*) FROM organizations o WHERE o.workspace_id=w.id) AS organizations,
+          (SELECT COUNT(*) FROM users u WHERE u.workspace_id=w.id AND u.deleted_at IS NULL) AS staff,
+          (SELECT COUNT(*) FROM users u WHERE u.workspace_id=w.id AND u.deleted_at IS NULL AND u.is_active=1) AS "activeStaff",
+          (SELECT COUNT(*) FROM sessions s JOIN users u ON u.id=s.user_id WHERE u.workspace_id=w.id AND u.deleted_at IS NULL AND u.is_active=1 AND s.expires_at>?) AS sessions,
+          (SELECT COUNT(*) FROM spare_parts p WHERE p.workspace_id=w.id) AS "spareParts",
+          (SELECT COUNT(*) FROM repair_logs l WHERE l.workspace_id=w.id AND l.created_at>=?) AS "eventsLast24h"
+          FROM workspaces w WHERE w.id=?`,
+        )
+        .bind(
+          now.toISOString(),
+          new Date(now.getTime() - ACTIVITY_WINDOW_MS).toISOString(),
+          workspaceId,
+        )
+        .first<Omit<WorkspaceInventory, 'images'>>(),
+      this.db
+        .prepare(
+          `SELECT CASE
+          WHEN storage IN ('r2','d1','imgbb') THEN storage
+          WHEN data IS NOT NULL AND data <> '' THEN 'd1'
+          WHEN path IS NOT NULL AND path <> '' THEN 'r2'
+          WHEN url NOT LIKE 'https://i.ibb.co/local/%' AND url NOT LIKE 'https://i.ibb.co/r2/%' THEN 'imgbb'
+          ELSE 'unknown' END AS location,
+          kind AS purpose,COUNT(*) AS count,SUM(size_bytes) AS bytes
+          FROM uploads WHERE workspace_id=? GROUP BY location,purpose`,
+        )
+        .bind(workspaceId)
+        .all<ImageInventoryGroup>(),
+    ]);
+    assert(counts, 404, 'Ish maydoni topilmadi');
+    return { ...counts, images: images.results };
   }
 
   async summary(workspaceId: string) {
