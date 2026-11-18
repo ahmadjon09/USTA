@@ -1,7 +1,7 @@
 import type { EquipmentStatus, ExportPage, ExportPeriod, Locale } from '@/lib/types';
 import { api } from './api';
 import { optimizeImage } from './images';
-import { translate } from '@/lib/i18n';
+import { toCyrillic, translate } from '@/lib/i18n';
 import {
   DEFAULT_PREFERENCES,
   excelDateFormat,
@@ -10,6 +10,9 @@ import {
 /** Filters chosen in the export dialog. `all` keeps the full history. */
 export interface ExportOptions {
   withImages: boolean;
+  withQrCodes: boolean;
+  /** Existing startup directory; resolving captions never needs an API call. */
+  districtNames: ReadonlyMap<string, string>;
   status?: EquipmentStatus | 'all';
   range?: ExportPeriod;
   /** `YYYY-MM-DD`, only meaningful with `range: 'custom'`. */
@@ -24,8 +27,21 @@ export async function exportEquipment(
   onProgress: (count: number) => void,
   preferences: DisplayPreferences = DEFAULT_PREFERENCES,
 ) {
-  const { withImages, status = 'all', range = 'all', from, to } = options;
-  const ExcelJS = await import('exceljs');
+  const {
+    withImages,
+    withQrCodes,
+    districtNames,
+    status = 'all',
+    range = 'all',
+    from,
+    to,
+  } = options;
+  const [ExcelJS, qr] = await Promise.all([
+    import('exceljs'),
+    withQrCodes ? import('qrcode').catch(() => null) : null,
+  ]);
+  const qrCanvas = qr ? document.createElement('canvas') : null;
+  const origin = window.location.origin;
   const workbook = new ExcelJS.Workbook();
   workbook.creator = 'Ustaxona';
   workbook.created = new Date();
@@ -36,7 +52,11 @@ export async function exportEquipment(
   // ExcelJS column width 29 ≈ 29*7+5 = 208px; row height is set in points
   // (128px ≈ 96pt).
   const PHOTO_COL_PX = 208,
-    PHOTO_ROW_PX = 128;
+    PHOTO_ROW_PX = 128,
+    QR_COL_CHARS = 22,
+    QR_COL_PX = QR_COL_CHARS * 7 + 5,
+    QR_MAX_PX = 132,
+    QR_ROW_PX = QR_MAX_PX + 16;
   const sheet = workbook.addWorksheet(t('equipment'), {
     views: [{ state: 'frozen', ySplit: 1 }],
     properties: {
@@ -71,8 +91,11 @@ export async function exportEquipment(
     ['acceptedBy', 27],
     ['publicPage', 50],
     ['accessories', 34],
+    ['district', 27],
+    ...(withQrCodes ? ([['exportQrColumn', QR_COL_CHARS]] as const) : []),
   ] as const;
   sheet.columns = columns.map(([key, width]) => ({ header: t(key), key, width }));
+  const qrColumn = withQrCodes ? sheet.getColumn('exportQrColumn').number - 1 : -1;
   if (withImages) {
     // 1-based 12/13 = device and handover photo. Column width 29 ≈ 208 px,
     // which is the box the pictures are fitted and centered into below.
@@ -95,10 +118,31 @@ export async function exportEquipment(
   });
   // The filter spans every column, so it grows with the column list above.
   sheet.autoFilter = { from: 'A1', to: `${String.fromCharCode(64 + columns.length)}1` };
+  // Excel drawing offsets are in EMUs; 9525 EMUs = 1 pixel at 96 dpi.
+  function embedImage(
+    id: number,
+    row: number,
+    col: number,
+    width: number,
+    height: number,
+    boxWidth: number,
+    boxHeight: number,
+  ) {
+    const tl = {
+      col,
+      row: row - 1,
+      nativeCol: col,
+      nativeRow: row - 1,
+      nativeColOff: Math.round(((boxWidth - width) / 2) * 9525),
+      nativeRowOff: Math.round(((boxHeight - height) / 2) * 9525),
+    };
+    sheet.addImage(id, { tl, ext: { width, height }, editAs: 'oneCell' });
+  }
   let cursor: string | null = null,
     snapshot: string | undefined,
     count = 0,
-    imageFailures = 0;
+    imageFailures = 0,
+    qrFailures = 0;
   do {
     const params = new URLSearchParams();
     if (cursor) params.set('cursor', cursor);
@@ -114,8 +158,17 @@ export async function exportEquipment(
     const page: ExportPage = await api('/api/export?' + params);
     snapshot = page.snapshot;
     for (const e of page.items) {
-      // ExcelJS writes these as string cells, never formula objects. Customer input
-      // is not evaluated, including phone numbers beginning with '+'.
+      const link = e.publicToken ? origin + '/q/' + encodeURIComponent(e.publicToken) : '';
+      const district = e.organizationDistrictId
+        ? districtNames.get(e.organizationDistrictId)
+        : undefined;
+      const districtLabel = district
+        ? locale === 'cyrl'
+          ? toCyrillic(district)
+          : district
+        : t(e.organizationDistrictId ? 'statsUnknownDistrict' : 'statsNoDistrict');
+      // Customer input is written as text, never a formula. Only the app's own
+      // token URL is written as an actual Excel hyperlink.
       const row = sheet.addRow([
         e.orderNumber,
         e.shortId,
@@ -139,8 +192,9 @@ export async function exportEquipment(
         e.unrepairedAt ? new Date(new Date(e.unrepairedAt).getTime() + 5 * 3600000) : '',
         e.returnedAt ? new Date(new Date(e.returnedAt).getTime() + 5 * 3600000) : '',
         e.createdByName,
-        window.location.origin + '/q/' + e.publicToken,
+        link ? { text: link, hyperlink: link } : '',
         (e.accessories ?? []).join(', '),
+        districtLabel,
       ]);
       row.font = {
         name: preferences.fontFamily === 'serif' ? 'Georgia' : 'Arial',
@@ -149,6 +203,12 @@ export async function exportEquipment(
         color: { argb: 'FF364631' },
       };
       row.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+      if (link)
+        row.getCell('publicPage').font = {
+          ...row.font,
+          color: { argb: 'FF254B91' },
+          underline: true,
+        };
       row.getCell(10).numFmt = excelDateFormat(preferences, true);
       row.getCell(11).numFmt = excelDateFormat(preferences, true);
       row.getCell(6).numFmt = '@';
@@ -160,6 +220,26 @@ export async function exportEquipment(
         if (count % 2 === 0)
           cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF5F8EF' } };
       });
+      if (withQrCodes && link) {
+        try {
+          if (!qr || !qrCanvas) throw new Error('QR generation unavailable');
+          // A standard four-module quiet zone and lossless PNG keep these
+          // scannable. The URL is encoded on a reused canvas, never fetched.
+          const base64 = await qr.toDataURL(qrCanvas, link, {
+            margin: 4,
+            scale: 3,
+            errorCorrectionLevel: 'M',
+          });
+          if (!base64.startsWith('data:image/png;base64,')) throw new Error('QR image unavailable');
+          const size = Math.min(QR_MAX_PX, qrCanvas.width);
+          const image = workbook.addImage({ base64, extension: 'png' });
+          embedImage(image, row.number, qrColumn, size, size, QR_COL_PX, QR_ROW_PX);
+          row.height = QR_ROW_PX * 0.75; // CSS px → points
+        } catch {
+          qrFailures++;
+          // The clickable URL is still present if the QR chunk/canvas failed.
+        }
+      }
       if (withImages) {
         // Zero-based column indexes for ExcelJS anchors: 11 → 12th column
         // (device photo), 12 → 13th column (handover photo).
@@ -167,7 +247,8 @@ export async function exportEquipment(
           [e.photoId, 11],
           [e.receiptId, 12],
         ];
-        if (photos.some(([id]) => !!id)) row.height = PHOTO_ROW_PX * 0.75; // px → pt
+        const rowPx = row.height ? row.height / 0.75 : PHOTO_ROW_PX;
+        if (photos.some(([id]) => !!id)) row.height = rowPx * 0.75;
         for (const [id, col] of photos) {
           if (!id) continue;
           try {
@@ -179,13 +260,11 @@ export async function exportEquipment(
             if (!response.ok) throw new Error('Image unavailable');
             const blob = await optimizeImage(await response.blob(), 320, 0.72);
             // Fit inside the photo cell preserving aspect ratio (the old
-            // fixed 132×98 box stretched every image), then center it:
-            // fractional anchors are relative to the cell, so half of the
-            // leftover space becomes the offset on each axis.
+            // fixed 132×98 box stretched every image), then center it.
             const bitmap = await createImageBitmap(blob);
             const scale = Math.min(
               (PHOTO_COL_PX - 12) / bitmap.width,
-              (PHOTO_ROW_PX - 12) / bitmap.height,
+              (rowPx - 12) / bitmap.height,
               1,
             );
             const width = Math.max(1, Math.round(bitmap.width * scale)),
@@ -193,28 +272,25 @@ export async function exportEquipment(
             bitmap.close();
             const bytes = await blob.arrayBuffer();
             const image = workbook.addImage({ buffer: bytes as never, extension: 'jpeg' });
-            sheet.addImage(image, {
-              tl: {
-                col: col + (PHOTO_COL_PX - width) / 2 / PHOTO_COL_PX,
-                row: row.number - 1 + (PHOTO_ROW_PX - height) / 2 / PHOTO_ROW_PX,
-              },
-              ext: { width, height },
-              editAs: 'oneCell',
-            });
+            embedImage(image, row.number, col, width, height, PHOTO_COL_PX, rowPx);
           } catch {
             imageFailures++;
           }
         }
       }
       count++;
-      if (count % 10 === 0) onProgress(count);
+      if (count % 10 === 0) {
+        onProgress(count);
+        // Canvas encoding is CPU work; let the browser paint between batches.
+        if (qrCanvas) await new Promise<void>((resolve) => setTimeout(resolve, 0));
+      }
     }
     onProgress(count);
     cursor = page.nextCursor;
   } while (cursor);
   // Nothing matched the selected status/date filters: keep the dialog open so
   // the technician can adjust them instead of downloading an empty workbook.
-  if (count === 0) return { count, imageFailures, downloaded: false };
+  if (count === 0) return { count, imageFailures, qrFailures, downloaded: false };
   const buffer = await workbook.xlsx.writeBuffer();
   const blob = new Blob([buffer as BlobPart], {
     type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
@@ -226,5 +302,5 @@ export async function exportEquipment(
   a.download = `ustaxona-${new Date().toISOString().slice(0, 10)}-${suffix}${withImages ? '-images' : ''}.xlsx`;
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 30000);
-  return { count, imageFailures, downloaded: true };
+  return { count, imageFailures, qrFailures, downloaded: true };
 }

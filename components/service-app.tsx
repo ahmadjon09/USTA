@@ -29,7 +29,6 @@ import {
   ShieldCheck,
   Download,
   FileSpreadsheet,
-  FileUp,
   Phone,
   Pencil,
   WifiOff,
@@ -372,12 +371,6 @@ export default function ServiceApp({
               <>
                 {/* Every main page offers an in-place refresh (no page reload). */}
                 {(!adminView || isAdmin) && <RefreshButton />}
-                {view === 'equipment' && (
-                  <Button variant="secondary" onClick={() => modalRouter.open('csv-analysis')}>
-                    <FileUp size={16} />
-                    {t('csvAnalysis')}
-                  </Button>
-                )}
                 {!adminView &&
                   view !== 'settings' &&
                   (view === 'team' ? (

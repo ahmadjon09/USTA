@@ -1,3 +1,5 @@
+import { TOPICS_BACKEND, TOPICS_CONTEXT_HEADER, TOPICS_ORIGIN, TOPICS_UUID } from './topics';
+
 /**
  * Production API allowlist. Hardcoded on purpose: `APP_ORIGIN` and the
  * workers.dev hostname must not be able to widen it. Local demo and tests
@@ -148,17 +150,48 @@ export function originAllowed(origin: string, extraOrigins: readonly string[] = 
   return devOriginAllowed(origin, extraOrigins);
 }
 
+type ApiRequest = { url: string; method: string; headers: { get(name: string): string | null } };
+const feedApiHost = new URL(TOPICS_BACKEND).hostname;
+const feedRequestHeaders = new Set(['content-type', TOPICS_CONTEXT_HEADER]);
+
+/** A separate frontend origin, not an additional API host or general-purpose client. */
+function topicsApiAllowed(request: ApiRequest) {
+  if (request.headers.get('origin') !== TOPICS_ORIGIN) return false;
+  const hosts = requestHosts(request);
+  if (!hosts.length || hosts.some((host) => host !== feedApiHost)) return false;
+  const path = normalizePath(new URL(request.url).pathname);
+  const preflight = request.method.toUpperCase() === 'OPTIONS';
+  const method = (
+    preflight ? request.headers.get('access-control-request-method') : request.method
+  )?.toUpperCase();
+  if (preflight) {
+    const headers = request.headers.get('access-control-request-headers');
+    if (headers?.split(',').some((header) => !feedRequestHeaders.has(header.trim().toLowerCase())))
+      return false;
+  }
+  if (method === 'GET') {
+    return (
+      ['/api/topics', '/api/topics/organizations', '/api/topics/messages'].includes(path) ||
+      (path.startsWith('/api/images/') && TOPICS_UUID.test(path.slice('/api/images/'.length)))
+    );
+  }
+  if (method === 'POST' && ['/api/topics/read', '/api/uploads', '/api/auth/logout'].includes(path))
+    return true;
+  return (
+    (method === 'POST' || method === 'PATCH') &&
+    path.startsWith('/api/topics/devices/') &&
+    TOPICS_UUID.test(path.slice('/api/topics/devices/'.length))
+  );
+}
+
 /**
- * Close the API to every host and origin except the two public sites.
+ * Keep API hosts closed and allow the feed only on its enumerated calls.
  * Same-origin GET often omits `Origin` (images, SWR); mutations and any
  * request that names an origin must match the allowlist. A present
  * `Sec-Fetch-Site: cross-site` is rejected even when the caller spoofs nothing
  * else a browser would refuse to spoof.
  */
-export function gateApiRequest(
-  request: { url: string; method: string; headers: { get(name: string): string | null } },
-  extraOrigins: readonly string[] = [],
-): ApiGate {
+export function gateApiRequest(request: ApiRequest, extraOrigins: readonly string[] = []): ApiGate {
   const production = process.env.NODE_ENV === 'production';
   const extras = production ? [] : extraOrigins;
   if (production) {
@@ -169,18 +202,22 @@ export function gateApiRequest(
   const origin = request.headers.get('origin');
   const method = request.method.toUpperCase();
   const needsOrigin = method !== 'GET' && method !== 'HEAD';
+  const feed = origin === TOPICS_ORIGIN;
   if (origin) {
-    if (!originAllowed(origin, extras)) return DENIED_ORIGIN;
+    if (feed ? !topicsApiAllowed(request) : !originAllowed(origin, extras)) return DENIED_ORIGIN;
   } else if (needsOrigin) return MISSING_ORIGIN;
   const site = request.headers.get('sec-fetch-site');
   if (site === 'cross-site') return DENIED_ORIGIN;
-  if (production && site === 'same-site') {
+  if (production && site === 'same-site' && !feed) {
     if (!origin || !PRODUCTION_ORIGIN_SET.has(originKey(origin))) return DENIED_ORIGIN;
   }
   return ALLOWED;
 }
 
-export function allowedCorsOrigin(origin: string | null, extraOrigins: readonly string[] = []) {
-  if (!origin || !originAllowed(origin, extraOrigins)) return null;
-  return originKey(origin);
+export function allowedCorsOrigin(request: ApiRequest, extraOrigins: readonly string[] = []) {
+  const origin = request.headers.get('origin');
+  if (!origin) return null;
+  if (origin === TOPICS_ORIGIN)
+    return gateApiRequest(request, extraOrigins).ok ? TOPICS_ORIGIN : null;
+  return originAllowed(origin, extraOrigins) ? originKey(origin) : null;
 }

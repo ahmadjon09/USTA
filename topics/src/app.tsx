@@ -1,13 +1,22 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowUpRight, Info, WifiOff, X } from 'lucide-react';
 import { announceSessionChange, watchSessionChange } from '@/lib/client/session-sync';
-import { topicDistrictKey, topicViewerKey, type TopicsOverview } from '@/lib/topics';
+import { TOPICS_ORIGIN, topicDistrictKey, topicViewerKey, type TopicsOverview } from '@/lib/topics';
 import { makeCopy } from './copy';
 import { clearTopicsCache, requestTopics, TOPIC_SESSION_CHANGED, useResource } from './data';
-import { goParent, initializeHistory, readRoute, routeUrl, useRoute } from './location';
+import {
+  goParent,
+  initializeHistory,
+  readRoute,
+  routeUrl,
+  useRoute,
+  type TopicRoute,
+} from './location';
 import { clearViewState } from './view-state';
 import { promptInstall } from './pwa';
-import { Rail, Sidebar } from './sidebar';
+import { DistrictPane, OrganizationPane } from './sidebar';
+import { backendUrl, dedicatedFeed } from './hosts';
+import { ImageViewerProvider } from './image-viewer';
 import { Thread } from './thread';
 import { BrandMark, DrawerLoadBoundary, IconButton, RetryNotice, Skeletons } from './ui';
 
@@ -17,12 +26,50 @@ const UPDATE_MS = 30_000;
 function returnToLogin() {
   clearTopicsCache();
   clearViewState();
-  const next = routeUrl(readRoute(location.search));
-  location.replace(`/login?next=${encodeURIComponent(next)}`);
+  const path = routeUrl(readRoute(location.search));
+  const next = dedicatedFeed() ? TOPICS_ORIGIN + path : path;
+  location.replace(backendUrl(`/login?next=${encodeURIComponent(next)}`));
+}
+
+const compactMedia = '(max-width: 820px)';
+
+// Hold the outgoing pane's contents until it has slid out of view. After that,
+// unmount its thread so hidden panes do not duplicate polling or trap focus.
+function usePaneRoute(route: TopicRoute, shown: boolean) {
+  const [leaving, setLeaving] = useState(route);
+  useLayoutEffect(() => {
+    if (shown) {
+      setLeaving(route);
+      return;
+    }
+    const timeout = window.setTimeout(() => setLeaving(route), 260);
+    return () => window.clearTimeout(timeout);
+  }, [route, shown]);
+  return shown ? route : leaving;
 }
 
 export function App() {
   const route = useRoute();
+  const depth = route.organization ? 'thread' : route.district ? 'district' : 'topics';
+  const [compact, setCompact] = useState(() => matchMedia(compactMedia).matches);
+  const appNode = useRef<HTMLDivElement>(null);
+  const previousDepth = useRef(depth);
+  const organizationRoute = usePaneRoute(route, !compact || depth !== 'topics');
+  const threadRoute = usePaneRoute(route, !compact || depth === 'thread');
+  useEffect(() => {
+    const media = matchMedia(compactMedia);
+    const size = () => setCompact(media.matches);
+    media.addEventListener('change', size);
+    return () => media.removeEventListener('change', size);
+  }, []);
+  useLayoutEffect(() => {
+    if (compact && previousDepth.current !== depth && !route.device) {
+      appNode.current
+        ?.querySelector<HTMLElement>(`[data-pane="${depth}"] [data-pane-heading]`)
+        ?.focus({ preventScroll: true });
+    }
+    previousDepth.current = depth;
+  }, [depth, compact, route.device]);
   const [epoch, setEpoch] = useState(0);
   const [online, setOnline] = useState(navigator.onLine);
   const [notice, setNotice] = useState<string>();
@@ -53,7 +100,8 @@ export function App() {
     }
     viewer.current = key;
   }, [key, refresh]);
-  const area = data?.districts.find((district) => topicDistrictKey(district.id) === route.district);
+  const findArea = (current: TopicRoute) =>
+    data?.districts.find((district) => topicDistrictKey(district.id) === current.district);
   useEffect(() => {
     function changed() {
       setClosingSession(true);
@@ -84,6 +132,7 @@ export function App() {
     window.addEventListener(TOPIC_SESSION_CHANGED, changed);
     window.addEventListener('online', onlineChanged);
     window.addEventListener('offline', onlineChanged);
+    window.addEventListener('focus', visible);
     window.addEventListener('pagehide', suspend);
     window.addEventListener('pageshow', restored);
     document.addEventListener('visibilitychange', visible);
@@ -93,6 +142,7 @@ export function App() {
       window.removeEventListener(TOPIC_SESSION_CHANGED, changed);
       window.removeEventListener('online', onlineChanged);
       window.removeEventListener('offline', onlineChanged);
+      window.removeEventListener('focus', visible);
       window.removeEventListener('pagehide', suspend);
       window.removeEventListener('pageshow', restored);
       document.removeEventListener('visibilitychange', visible);
@@ -108,7 +158,7 @@ export function App() {
   };
   const logout = async () => {
     try {
-      await requestTopics('/api/auth/logout', undefined, { method: 'POST', body: '{}' });
+      await requestTopics('/api/auth/logout', key, { method: 'POST', body: '{}' });
       setClosingSession(true);
       announceSessionChange();
       returnToLogin();
@@ -134,7 +184,7 @@ export function App() {
           ) : (
             <Skeletons count={3} label={t('loading')} />
           )}
-          <a className="launch-back" href="/">
+          <a className="launch-back" href={backendUrl('/')}>
             {t('workspaceHome')}
             <ArrowUpRight size={14} />
           </a>
@@ -142,79 +192,84 @@ export function App() {
       </main>
     );
   return (
-    <div
-      className="topics-app"
-      data-depth={route.organization ? 'thread' : route.district ? 'district' : 'topics'}
-    >
-      <Rail route={route} t={t} install={() => void install()} />
-      <Sidebar
-        key={key}
-        route={route}
-        area={area}
-        overview={data}
-        viewer={key}
-        t={t}
-        epoch={epoch}
-        refresh={refresh}
-        install={() => void install()}
-        logout={() => void logout()}
-      />
-      <Thread
-        key={key}
-        route={route}
-        area={area}
-        overview={data}
-        viewer={key}
-        t={t}
-        epoch={epoch}
-        refresh={refresh}
-        online={online}
-        busy={overview.pending}
-      />
-      {!online && (
-        <div className="cache-banner" role="status">
-          <WifiOff size={15} />
-          {t('cachedData')}
-        </div>
-      )}
-      {!closingSession && online && overview.error && (
-        <div className="overview-error">
-          <RetryNotice message={overview.error.message} t={t} retry={refresh} />
-        </div>
-      )}
-      {notice && (
-        <div className="app-notice" role="status">
-          <Info size={18} />
-          <span>{notice}</span>
-          <IconButton description={t('close')} onClick={() => setNotice(undefined)}>
-            <X size={18} />
-          </IconButton>
-        </div>
-      )}
-      {route.device && (
-        <DrawerLoadBoundary key={route.device} t={t}>
-          <Suspense
-            fallback={
-              <div className="drawer-loading" role="status">
-                {t('loading')}
-              </div>
-            }
-          >
-            <DeviceDrawer
-              key={route.device}
-              id={route.device}
-              viewer={key}
-              t={t}
-              locale={data.locale}
-              online={online}
-              demo={data.demo}
-              handoverRequired={data.requireHandoverPhoto}
-              onClose={goParent}
-              onRead={refresh}
-            />
-          </Suspense>
-        </DrawerLoadBoundary>
-      )}
-    </div>
+    <ImageViewerProvider key={key} t={t}>
+      <div className="topics-app" ref={appNode} data-depth={depth}>
+        <DistrictPane
+          route={route}
+          overview={data}
+          t={t}
+          inactive={compact && depth !== 'topics'}
+          install={() => void install()}
+          logout={() => void logout()}
+        />
+        <OrganizationPane
+          route={organizationRoute}
+          area={findArea(organizationRoute)}
+          viewer={key}
+          locale={data.locale}
+          t={t}
+          epoch={epoch}
+          refresh={refresh}
+          inactive={compact && depth !== 'district'}
+        />
+        <Thread
+          route={threadRoute}
+          area={findArea(threadRoute)}
+          overview={data}
+          viewer={key}
+          t={t}
+          epoch={epoch}
+          refresh={refresh}
+          online={online}
+          busy={overview.pending}
+          overviewStarted={overview.started}
+          inactive={compact && depth !== 'thread'}
+        />
+        {!online && (
+          <div className="cache-banner" role="status">
+            <WifiOff size={15} />
+            {t('cachedData')}
+          </div>
+        )}
+        {!closingSession && online && overview.error && (
+          <div className="overview-error">
+            <RetryNotice message={overview.error.message} t={t} retry={refresh} />
+          </div>
+        )}
+        {notice && (
+          <div className="app-notice" role="status">
+            <Info size={18} />
+            <span>{notice}</span>
+            <IconButton description={t('close')} onClick={() => setNotice(undefined)}>
+              <X size={18} />
+            </IconButton>
+          </div>
+        )}
+        {route.device && (
+          <DrawerLoadBoundary key={route.device} t={t}>
+            <Suspense
+              fallback={
+                <div className="drawer-loading" role="status">
+                  {t('loading')}
+                </div>
+              }
+            >
+              <DeviceDrawer
+                key={route.device}
+                id={route.device}
+                viewer={key}
+                t={t}
+                locale={data.locale}
+                online={online}
+                demo={data.demo}
+                handoverRequired={data.requireHandoverPhoto}
+                onClose={goParent}
+                onRead={refresh}
+              />
+            </Suspense>
+          </DrawerLoadBoundary>
+        )}
+      </div>
+    </ImageViewerProvider>
   );
 }

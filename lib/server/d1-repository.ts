@@ -51,6 +51,7 @@ import {
   type TopicMessageQuery,
   type TopicOrganization,
   type TopicOrganizationPage,
+  type TopicScope,
   type TopicMessage,
 } from '@/lib/topics';
 
@@ -1275,8 +1276,10 @@ export class D1Repository implements Repository {
         `SELECT e.id,e.name,e.serial_number AS serialNumber,e.version,${orderSql} AS orderNumber,e.status,substr(e.issue,1,${TOPICS_PREVIEW_TEXT_LIMIT}) AS issue,
        substr(e.repair_note,1,${TOPICS_PREVIEW_TEXT_LIMIT}) AS repairNote, e.created_at AS createdAt,e.updated_at AS updatedAt,
        e.organization_id AS organizationId,o.district_id AS districtId,coalesce(o.name,'') AS organizationName,
-       coalesce(p.path,p.url) AS photoUrl,coalesce(r.version,0)<e.version AS unread
+       coalesce(p.path,p.url) AS photoUrl,coalesce(h.path,h.url) AS receiptUrl,
+       e.returned_at AS returnedAt,coalesce(r.version,0)<e.version AS unread
        ${topicFrom} LEFT JOIN uploads p ON p.id=e.photo_id AND p.workspace_id=e.workspace_id
+       LEFT JOIN uploads h ON h.id=e.receipt_id AND h.workspace_id=e.workspace_id
        WHERE e.workspace_id=? AND e.deleted_at IS NULL${filter} ORDER BY e.order_no DESC LIMIT ?`,
       )
       .bind(...args, limit + 1)
@@ -1300,6 +1303,24 @@ export class D1Repository implements Repository {
       )
       .bind(user.id, version, user.workspaceId, equipmentId)
       .run();
+  }
+
+  async markTopicScopeRead(user: User, scope: TopicScope, through: string) {
+    // One set-based upsert for the entire thread, including unopened pages.
+    // Never touch another member's receipts or revisions newer than the cutoff.
+    const result = await this.db
+      .prepare(
+        `INSERT INTO topic_reads(workspace_id,user_id,equipment_id,version)
+         SELECT e.workspace_id,?,e.id,e.version ${topicFrom}
+         WHERE e.workspace_id=? AND e.deleted_at IS NULL
+           AND e.organization_id IS ? AND o.district_id IS ? AND e.updated_at<=?
+           AND coalesce(r.version,0)<e.version
+         ON CONFLICT(workspace_id,user_id,equipment_id) DO UPDATE SET version=excluded.version
+         WHERE excluded.version>topic_reads.version`,
+      )
+      .bind(user.id, user.id, user.workspaceId, scope.organizationId, scope.districtId, through)
+      .run();
+    return result.meta.changes ?? 0;
   }
 
   async summary(workspaceId: string) {

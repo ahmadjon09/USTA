@@ -3,10 +3,8 @@ import {
   ArrowUpRight,
   ChevronRight,
   Download,
-  LayoutGrid,
   LogOut,
   MapPin,
-  MessageSquare,
   Plus,
 } from 'lucide-react';
 import type {
@@ -18,13 +16,13 @@ import type {
 import { TOPICS_NO_ORGANIZATION_NAME, topicDistrictKey, topicOrganizationKey } from '@/lib/topics';
 import { normalizeSearch } from '@/lib/search-normalize';
 import type { Locale } from '@/lib/types';
-import { goParent, navigateTopic, routeUrl, type TopicRoute } from './location';
+import { goParent, navigateTopic, type TopicRoute } from './location';
 import { displayDate, districtLabel, shortTime, dayKey, type Copy } from './copy';
 import { useDebounce, useResource } from './data';
+import { backendUrl } from './hosts';
 import { useListScroll, useViewState } from './view-state';
 import {
   Badge,
-  BrandMark,
   EmptyState,
   IconButton,
   RetryNotice,
@@ -62,50 +60,19 @@ function Account({ viewer, t, logout }: { viewer: TopicViewer; t: Copy; logout: 
   );
 }
 
-export function Rail({ t, install, route }: { t: Copy; install: () => void; route: TopicRoute }) {
-  return (
-    <aside className="rail" aria-label="Ustaxona">
-      <a
-        href={routeUrl({})}
-        aria-label={t('topicFeed')}
-        onClick={(event) => {
-          if (!event.metaKey && !event.ctrlKey) {
-            event.preventDefault();
-            navigateTopic({});
-          }
-        }}
-      >
-        <BrandMark />
-      </a>
-      <nav className="rail-nav" aria-label={t('topics')}>
-        <IconButton
-          description={t('topics')}
-          pressed={!route.district}
-          onClick={() => navigateTopic({})}
-        >
-          <MessageSquare size={23} strokeWidth={1.8} />
-        </IconButton>
-        <a
-          className="icon-action"
-          href="/"
-          aria-label={t('workspaceHome')}
-          title={t('workspaceHome')}
-        >
-          <LayoutGrid size={21} strokeWidth={1.8} />
-        </a>
-      </nav>
-      <div className="rail-bottom">
-        <IconButton description={t('install')} onClick={install}>
-          <Download size={21} strokeWidth={1.8} />
-        </IconButton>
-      </div>
-    </aside>
-  );
-}
-
 const tones = ['blue', 'mint', 'violet', 'amber', 'sky', 'rose'];
 
-function DistrictRows({ areas, locale, t }: { areas: TopicDistrict[]; locale: Locale; t: Copy }) {
+function DistrictRows({
+  areas,
+  route,
+  locale,
+  t,
+}: {
+  areas: TopicDistrict[];
+  route: TopicRoute;
+  locale: Locale;
+  t: Copy;
+}) {
   const [input, setInput] = useViewState('district-search', '');
   const [unreadOnly, setUnreadOnly] = useViewState('district-unread-only', false);
   const scroll = useListScroll('district-scroll', true);
@@ -127,7 +94,9 @@ function DistrictRows({ areas, locale, t }: { areas: TopicDistrict[]; locale: Lo
       <div className="side-title">
         <div>
           <p className="eyebrow">{t('districtsRegion')}</p>
-          <h1>{t('topics')}</h1>
+          <h1 tabIndex={-1} data-pane-heading>
+            {t('topics')}
+          </h1>
         </div>
         <span className="side-title-icon" aria-hidden="true">
           <MapPin size={21} strokeWidth={1.8} />
@@ -169,7 +138,11 @@ function DistrictRows({ areas, locale, t }: { areas: TopicDistrict[]; locale: Lo
                   aria-description={
                     area.unreadCount ? `${t('unread')}: ${area.unreadCount}` : undefined
                   }
-                  onClick={() => navigateTopic({ district: id })}
+                  aria-current={route.district === id ? 'page' : undefined}
+                  onClick={() => {
+                    if (route.district === id && route.organization) goParent();
+                    else navigateTopic({ district: id }, !!route.district && !route.organization);
+                  }}
                 >
                   <TopicAvatar kind="district" tone={tone} />
                   <span className="topic-row-copy">
@@ -181,7 +154,6 @@ function DistrictRows({ areas, locale, t }: { areas: TopicDistrict[]; locale: Lo
                   </span>
                   <span className="topic-row-meta">
                     <Badge count={area.unreadCount} label={t('unread')} />
-                    <ChevronRight size={16} aria-hidden="true" />
                   </span>
                 </button>
               </li>
@@ -220,7 +192,7 @@ function OrganizationRows({
     viewer,
     epoch,
   );
-  const scroll = useListScroll(`${stateKey}:scroll`, !!groups.value, !route.organization);
+  const scroll = useListScroll(`${stateKey}:scroll`, !!groups.value);
   const choosePage = (next: number) => {
     setPage(next);
     if (scroll.ref.current?.clientHeight) scroll.ref.current.scrollTop = 0;
@@ -228,18 +200,17 @@ function OrganizationRows({
   const areaName = area ? districtLabel(area.name, locale) : t('districtDetails');
   return (
     <>
-      <div className="side-title has-back">
-        <IconButton
-          description={t('previous')}
-          onClick={() => (route.organization ? navigateTopic({}) : goParent())}
-        >
+      <div className="side-title organization-title">
+        <IconButton description={t('previous')} onClick={goParent} className="pane-back">
           <ArrowLeft size={22} />
         </IconButton>
         <div>
           <p className="eyebrow" title={areaName}>
             {areaName}
           </p>
-          <h1>{t('organizations')}</h1>
+          <h2 tabIndex={-1} data-pane-heading>
+            {t('organizations')}
+          </h2>
         </div>
       </div>
       <div className="side-tools organization-tools">
@@ -297,7 +268,7 @@ function OrganizationRows({
                     </small>
                   </span>
                   <span className="topic-row-meta has-time">
-                    <small>{timeLabel(group.latestAt, locale)}</small>
+                    <small className="row-date">{timeLabel(group.latestAt, locale)}</small>
                     <Badge count={group.unreadCount} label={t('unread')} />
                   </span>
                 </button>
@@ -329,71 +300,76 @@ function OrganizationRows({
   );
 }
 
-export function Sidebar({
+export function DistrictPane({
   overview,
-  viewer,
   route,
-  area,
   t,
-  epoch,
+  inactive,
   install,
-  refresh,
   logout,
 }: {
   overview: TopicsOverview;
-  viewer: string;
   route: TopicRoute;
-  area?: TopicDistrict;
   t: Copy;
-  epoch: number;
+  inactive: boolean;
   install: () => void;
-  refresh: () => void;
   logout: () => void;
 }) {
   return (
-    <aside className="sidebar" aria-label={t('topics')}>
-      <div className="sidebar-brand">
-        <BrandMark small />
-        <span>
-          <strong>Ustaxona</strong>
-          <small>{t('feed')}</small>
-        </span>
-        <div className="sidebar-mobile-tools">
-          <IconButton description={t('install')} onClick={install}>
-            <Download size={19} />
-          </IconButton>
+    <aside
+      className="sidebar district-pane"
+      data-pane="topics"
+      aria-label={t('topics')}
+      inert={inactive}
+      aria-hidden={inactive || undefined}
+    >
+      <DistrictRows areas={overview.districts} route={route} locale={overview.locale} t={t} />
+      <div className="sidebar-bottom">
+        <div className="sidebar-shortcuts">
+          <a className="main-shortcut" href={backendUrl('/?modal=add')}>
+            <Plus size={17} aria-hidden="true" />
+            {t('newIntake')}
+          </a>
           <a
-            href="/"
             className="icon-action"
+            href={backendUrl('/')}
             aria-label={t('workspaceHome')}
             title={t('workspaceHome')}
           >
-            <ArrowUpRight size={20} />
+            <ArrowUpRight size={19} aria-hidden="true" />
           </a>
+          <IconButton description={t('install')} onClick={install}>
+            <Download size={17} />
+          </IconButton>
         </div>
-      </div>
-      {route.district ? (
-        <OrganizationRows
-          key={route.district}
-          area={area}
-          route={route}
-          viewer={viewer}
-          locale={overview.locale}
-          t={t}
-          epoch={epoch}
-          refresh={refresh}
-        />
-      ) : (
-        <DistrictRows areas={overview.districts} locale={overview.locale} t={t} />
-      )}
-      <div className="sidebar-bottom">
-        <a className="main-shortcut" href="/?modal=add">
-          <Plus size={16} />
-          {t('newIntake')}
-          <ArrowUpRight size={14} />
-        </a>
         <Account viewer={overview.viewer} t={t} logout={logout} />
       </div>
+    </aside>
+  );
+}
+
+export function OrganizationPane({
+  inactive,
+  ...props
+}: Parameters<typeof OrganizationRows>[0] & { inactive: boolean }) {
+  return (
+    <aside
+      className="sidebar organization-pane"
+      data-pane="district"
+      aria-label={props.t('organizations')}
+      inert={inactive}
+      aria-hidden={inactive || undefined}
+    >
+      {props.route.district ? (
+        <OrganizationRows key={props.route.district} {...props} />
+      ) : (
+        <>
+          <div className="side-title organization-title">
+            <h2>{props.t('organizations')}</h2>
+          </div>
+          <EmptyState title={props.t('chooseDistrict')} kind="district" />
+        </>
+      )}
     </aside>
   );
 }

@@ -24,6 +24,7 @@
     "r2:check": "node scripts/r2-setup.mjs --check",
     "wr": "node scripts/wr.mjs",
     "d1:check": "node scripts/d1-setup.mjs --check",
+    "topics:prepare": "npm run topics:build && node scripts/prepare-topics.mjs",
     "topics:build": "vite build --config topics/vite.config.mts"
   },
   "dependencies": {

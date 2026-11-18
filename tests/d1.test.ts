@@ -1172,6 +1172,70 @@ describe('D1 staff topics', () => {
     expect(await db.prepare('SELECT COUNT(*) AS n FROM topic_reads').first()).toEqual({ n: 0 });
   });
 
+  it('marks an entire organization beyond one page without affecting other scopes, readers or newer versions', async () => {
+    const { repo, db, adminA, adminB } = await metricsFixture();
+    const scope = { organizationDistrictId: 'chust-tumani' };
+    const sibling = await repo.createEquipment(adminA, {
+      ...intake('Sibling'),
+      ...scope,
+      organizationName: 'Other clinic',
+    });
+    const foreign = await repo.createEquipment(adminB, { ...intake('Foreign'), ...scope });
+    const unassigned = await repo.createEquipment(adminA, {
+      ...intake('Unassigned'),
+      organizationName: '',
+    });
+    const records: Equipment[] = [];
+    for (let index = 0; index < 19; index++) {
+      records.push(await repo.createEquipment(adminA, { ...intake('EKG apparati'), ...scope }));
+    }
+    const [older, future, removed] = records;
+    await repo.deleteEquipment(adminA, removed.id);
+    const cutoff = '2030-01-01T00:00:00.000Z';
+    await db
+      .prepare('UPDATE equipment SET updated_at=? WHERE id=?')
+      .bind('2030-01-01T00:00:01.000Z', future.id)
+      .run();
+    const thread = { districtId: 'chust-tumani', organizationId: older.organizationId };
+    const head = await repo.topicMessages(adminA, { scope: thread, limit: 16 });
+    expect(head.before).not.toBeNull();
+    expect(head.items.some(({ id }) => id === older.id)).toBe(false);
+    expect(
+      await repo.markTopicScopeRead(adminA, { ...thread, districtId: 'norin-tumani' }, cutoff),
+    ).toBe(0);
+    expect(await repo.markTopicScopeRead(adminB, thread, cutoff)).toBe(0);
+    expect(await repo.markTopicScopeRead(adminA, thread, cutoff)).toBe(17);
+    expect(await repo.markTopicScopeRead(adminA, thread, cutoff)).toBe(0);
+    const all = (await repo.topicMessages(adminA, { limit: 100 })).items;
+    expect(
+      all
+        .filter(({ unread }) => unread)
+        .map(({ id }) => id)
+        .sort(),
+    ).toEqual([sibling.id, unassigned.id, future.id].sort());
+    const worker = (await repo.getUser(WORKER_A))!;
+    expect(
+      (await repo.topicMessages(worker, { scope: thread, limit: 50 })).items.every(
+        ({ unread }) => unread,
+      ),
+    ).toBe(true);
+    expect((await repo.topicMessages(adminB, { limit: 10 })).items).toMatchObject([
+      { id: foreign.id, unread: true },
+    ]);
+    await repo.updateEquipment(worker, older.id, {
+      version: older.version,
+      repairNote: 'Keyingi yangilanish',
+    });
+    expect(await repo.topicOrganizations(adminA, thread.districtId, 1, '')).toMatchObject({
+      items: expect.arrayContaining([
+        expect.objectContaining({ id: older.organizationId, unreadCount: 2 }),
+      ]),
+    });
+    expect(
+      await repo.markTopicScopeRead(adminA, { districtId: null, organizationId: null }, cutoff),
+    ).toBe(1);
+  });
+
   it('paginates topic messages by order cursor without overlap when new orders arrive', async () => {
     const { repo, adminA } = await metricsFixture();
     const seed = { ...intake('Monitor'), organizationDistrictId: 'chortoq-tumani' };

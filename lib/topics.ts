@@ -1,6 +1,8 @@
 import type { Equipment, EquipmentStatus, Locale, RepairLog, User } from './types';
 
 export const TOPICS_PATH = '/topics/';
+export const TOPICS_ORIGIN = 'https://tel.xolt.uz';
+export const TOPICS_BACKEND = 'https://xolt.uz';
 export const TOPICS_UNASSIGNED = '_unassigned';
 export const TOPICS_NO_ORGANIZATION = '_no_org';
 export const TOPIC_GROUP_PAGE_SIZE = 30;
@@ -40,9 +42,15 @@ export interface TopicMessage extends TopicScope {
   issue: string;
   repairNote: string;
   photoUrl: string | null;
+  receiptUrl: string | null;
+  returnedAt: string | null;
   createdAt: string;
   updatedAt: string;
   unread: boolean;
+}
+export interface TopicReadResult {
+  marked: number;
+  through: string;
 }
 export interface TopicMessagePage {
   items: TopicMessage[];

@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import {
-  ArrowUpRight,
   Camera,
   Check,
   ChevronLeft,
@@ -18,7 +17,8 @@ import { EQUIPMENT_STATUSES, type EquipmentStatus, type Locale } from '@/lib/typ
 import { topicDevicePath, type TopicDevice } from '@/lib/topics';
 import { ApiFailure, cachedDevice, cacheDevice, requestTopics } from './data';
 import { displayDate, shortTime, type Copy } from './copy';
-import { DevicePhoto, IconButton, RetryNotice, Skeletons, StatusPill } from './ui';
+import { IconButton, RetryNotice, Skeletons, StatusPill } from './ui';
+import { DevicePhoto, makePhoto, PhotoThumb } from './photo';
 
 export interface DeviceDrawerProps {
   id: string;
@@ -34,24 +34,32 @@ export interface DeviceDrawerProps {
 
 function DetailGallery({ item, demo, t }: { item: TopicDevice; demo: boolean; t: Copy }) {
   const [selected, setSelected] = useState(0);
-  const photo = item.photos[selected]?.url ?? item.photoUrl;
+  const photos = item.photos
+    .map(({ url }, index) =>
+      makePhoto(url, item.photos.length > 1 ? `${item.name} · ${index + 1}` : item.name),
+    )
+    .filter((photo) => photo !== null);
   return (
     <div className="detail-gallery">
-      <DevicePhoto url={photo} name={item.name} demo={demo} t={t} eager />
-      {item.photos.length > 1 && (
+      {photos.length ? (
+        <PhotoThumb photos={photos} index={selected} t={t} eager />
+      ) : (
+        <DevicePhoto url={item.photoUrl} name={item.name} demo={demo} t={t} eager />
+      )}
+      {photos.length > 1 && (
         <div className="gallery-controls">
           <IconButton
-            description={t('previous')}
-            onClick={() => setSelected((selected - 1 + item.photos.length) % item.photos.length)}
+            description={t('previousPhoto')}
+            onClick={() => setSelected((selected - 1 + photos.length) % photos.length)}
           >
             <ChevronLeft size={18} />
           </IconButton>
           <span>
-            {selected + 1} / {item.photos.length}
+            {selected + 1} / {photos.length}
           </span>
           <IconButton
             description={t('nextPhoto')}
-            onClick={() => setSelected((selected + 1) % item.photos.length)}
+            onClick={() => setSelected((selected + 1) % photos.length)}
           >
             <ChevronRight size={18} />
           </IconButton>
@@ -81,6 +89,13 @@ function DetailInfo({
   t: Copy;
   locale: Locale;
 }) {
+  const receipts = item.receipts
+    .map(({ id, url }, index) => ({
+      id,
+      photo: makePhoto(url, `${t('handoverPhoto')} ${index + 1} · #${item.orderNumber}`),
+    }))
+    .flatMap(({ id, photo }) => (photo ? [{ id, photo }] : []));
+  const receiptPhotos = receipts.map(({ photo }) => photo);
   return (
     <>
       <div className="detail-hero">
@@ -138,19 +153,16 @@ function DetailInfo({
           </ul>
         </section>
       )}
-      {item.receipts.length > 0 && (
+      {receipts.length > 0 && (
         <section className="detail-section">
           <h3>
             <Camera size={17} />
             {t('handoverPhoto')}
           </h3>
           <ul className="receipt-list">
-            {item.receipts.map(({ id, url }, index) => (
+            {receipts.map(({ id }, index) => (
               <li key={id}>
-                <a href={url} target="_blank" rel="noreferrer">
-                  {t('handoverPhoto')} {index + 1}
-                  <ArrowUpRight size={14} />
-                </a>
+                <PhotoThumb photos={receiptPhotos} index={index} t={t} />
               </li>
             ))}
           </ul>

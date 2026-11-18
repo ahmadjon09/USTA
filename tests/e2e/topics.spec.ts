@@ -13,7 +13,12 @@ test.afterAll(async () => {
   if (backup) await writeFile('.data/demo.json', backup);
 });
 
-async function receive(request: APIRequestContext, district = 'norin-tumani', withPhoto = false) {
+async function receive(
+  request: APIRequestContext,
+  district = 'norin-tumani',
+  withPhoto = false,
+  overrides: Partial<Pick<Equipment, 'organizationName' | 'name' | 'issue' | 'serialNumber'>> = {},
+) {
   let photoId = null;
   if (withPhoto) {
     const upload = await request.post('/api/uploads', {
@@ -41,6 +46,7 @@ async function receive(request: APIRequestContext, district = 'norin-tumani', wi
       organizationDistrictId: district,
       issue: 'Lineer datchikning tasvirida uzilish bor.',
       photoId,
+      ...overrides,
     },
   });
   expect(created.status(), await created.text()).toBe(201);
@@ -85,18 +91,60 @@ test('opens district → organization → apparatus on mobile using one staff se
   const organization = page.getByRole('button', { name: 'QA Servis muassasasi', exact: true });
   await expect(organization.locator('.unread-badge')).toHaveText('1');
   await organization.click();
-  const card = page.getByRole('button', { name: `${item.name} · Buyurtma #${item.orderNumber}` });
+  const details = page.getByRole('button', {
+    name: `${item.name} · Buyurtma #${item.orderNumber}`,
+  });
+  const card = page.locator('.message-card').filter({ has: details });
   await expect(card).toBeVisible();
   await expect(card.getByRole('img')).toHaveAttribute('src', `/api/images/${item.photoId}`);
   await expect(card).toContainText('Lineer datchikning tasvirida uzilish bor.');
-  await withinViewport(page);
   await expect(card).toContainText('QA-UTT-871A');
-  await card.click();
+  await withinViewport(page);
+  const activePane = page.locator('[data-pane="thread"]');
+  await expect
+    .poll(() =>
+      activePane.evaluate((el) => [Math.round(el.getBoundingClientRect().left), el.clientWidth]),
+    )
+    .toEqual([0, 320]);
+  await expect(page.locator('[data-pane="topics"]')).toHaveAttribute('inert', '');
+  await expect(page.locator('[data-pane="district"]')).toHaveAttribute('inert', '');
+  const thumbnail = card.getByRole('button', { name: `Rasmni ochish: ${item.name}` });
+  await thumbnail.click();
+  const viewer = page.getByRole('dialog', { name: 'Rasmni ko‘rish' });
+  await expect(viewer).toBeVisible();
+  await expect(viewer).toHaveCSS('width', '320px');
+  const original = viewer.getByRole('img');
+  await expect(original).toHaveAttribute('src', `/api/images/${item.photoId}`);
+  await expect(viewer.getByRole('button', { name: 'Kattalashtirish' })).toBeEnabled();
+  expect(
+    await original.evaluate((image: HTMLImageElement) => image.naturalWidth > image.clientWidth),
+  ).toBe(true);
+  await viewer.getByRole('button', { name: 'Kattalashtirish' }).click();
+  await expect(viewer.getByText('140%')).toBeVisible();
+  const stage = (await viewer.locator('.viewer-stage').boundingBox())!;
+  await page.mouse.move(stage.x + stage.width / 2, stage.y + stage.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(stage.x + stage.width / 2 + 42, stage.y + stage.height / 2);
+  await page.mouse.up();
+  await expect(original).toHaveAttribute('style', /translate3d\(42px, 0px, 0px\) scale\(1.4\)/);
+  await viewer.getByRole('button', { name: 'Ekranga moslash' }).click();
+  await expect(viewer.getByText('100%')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(viewer).toHaveCount(0);
+  await expect(thumbnail).toBeFocused();
+  expect(await counts()).toBe(initialUnread);
+  await details.click();
   await expect(page).toHaveURL(base + devicePath(item));
   const drawer = page.getByRole('dialog', { name: 'Qurilma ma’lumotlari' });
   await expect(drawer.getByText('QA-UTT-871A')).toBeVisible();
   await expect(drawer.getByText('QA Tibbiyot Muhandisi')).toBeVisible();
   await expect(drawer.getByRole('heading', { name: 'Ta’mirlash tarixi' })).toBeAttached();
+  const drawerPhoto = drawer.getByRole('button', { name: `Rasmni ochish: ${item.name}` });
+  await drawerPhoto.click();
+  await expect(viewer.getByRole('img')).toHaveAttribute('src', `/api/images/${item.photoId}`);
+  await page.goBack();
+  await expect(viewer).toHaveCount(0);
+  await expect(drawerPhoto).toBeFocused();
   await withinViewport(page);
   await expect.poll(counts).toBe(initialUnread - 1);
   await drawer.getByLabel('Holat', { exact: true }).selectOption('ready');
@@ -113,10 +161,10 @@ test('opens district → organization → apparatus on mobile using one staff se
   await expect(drawer).toHaveCount(0);
   await expect(card).toContainText(repair);
   await expect(card).toContainText('Tayyor');
-  await page.goBack();
+  await page.getByRole('button', { name: 'Orqaga', exact: true }).click();
   await expect(organization).toBeVisible();
   await expect(organization.locator('.unread-badge')).toHaveCount(0);
-  await page.goBack();
+  await page.getByRole('button', { name: 'Orqaga', exact: true }).click();
   await expect(page).toHaveURL(base + '/topics/');
   await expect(page.getByRole('heading', { name: 'Tumanlar', exact: true })).toBeVisible();
   await expect(page.getByRole('searchbox', { name: 'Tumanlarni qidirish' })).toHaveValue('Норин');
@@ -213,7 +261,11 @@ test('uses the existing handover-photo requirement and rejects stale edits', asy
   page,
   request,
 }) => {
-  const item = await receive(request, 'uychi-tumani');
+  const item = await receive(request, 'uychi-tumani', true, {
+    name: 'QA apparati ' + 'Ta’mirlanganQurilma'.repeat(5),
+    serialNumber: 'A'.repeat(80),
+  });
+  await page.setViewportSize({ width: 320, height: 700 });
   const current = await request.get('/api/bootstrap');
   const { workspace } = await current.json();
   const putPolicy = async (requireHandoverPhoto: boolean) =>
@@ -248,10 +300,36 @@ test('uses the existing handover-photo requirement and rejects stale edits', asy
     await drawer.locator('input[type=file]').setInputFiles('topics/public/demo/monitor.webp');
     await drawer.getByRole('button', { name: 'O‘zgarishlarni saqlash' }).click();
     await expect(drawer.getByRole('status')).toContainText('O‘zgarishlar saqlandi');
-    expect(await (await request.get(`/api/equipment/${item.id}`)).json()).toMatchObject({
+    const updated = (await (await request.get(`/api/equipment/${item.id}`)).json()) as Equipment;
+    expect(updated).toMatchObject({
       status: 'returned',
       receipts: [expect.objectContaining({ url: expect.stringMatching(/^\/api\/images\//) })],
     });
+    const receiptInDrawer = drawer.locator('.receipt-list').getByRole('button');
+    await receiptInDrawer.click();
+    const viewer = page.getByRole('dialog', { name: 'Rasmni ko‘rish' });
+    await expect(viewer.getByRole('img')).toHaveAttribute('src', updated.receipts[0].url);
+    await viewer.getByRole('button', { name: 'Yopish' }).click();
+    await expect(receiptInDrawer).toBeFocused();
+    await page.goBack();
+    await expect(drawer).toHaveCount(0);
+    const card = page.locator('.message-card').filter({ hasText: '#' + item.orderNumber });
+    const handover = card.locator('.message-handover');
+    await expect(card.locator('.status-returned')).toHaveText('Topshirildi');
+    await expect(handover.locator('time')).toHaveAttribute('datetime', updated.returnedAt!);
+    await expect(handover.getByRole('img')).toHaveAttribute('src', updated.receipts[0].url);
+    await expect(handover.getByRole('img')).toHaveCSS('object-fit', 'contain');
+    const inWidth = async () =>
+      card.evaluate((el) =>
+        [...el.querySelectorAll('.status-pill, .message-handover, img')].every((node) => {
+          const { left, right, width } = node.getBoundingClientRect();
+          return left >= 0 && right <= innerWidth && width > 0;
+        }),
+      );
+    await expect.poll(inWidth).toBe(true);
+    await handover.getByRole('button').click();
+    await expect(viewer.getByRole('img')).toHaveAttribute('src', updated.receipts[0].url);
+    await withinViewport(page);
   } finally {
     await putPolicy(workspace.requireHandoverPhoto);
   }
@@ -286,7 +364,7 @@ test('loads older devices chronologically and remembers the searched thread and 
   await selection.scrollIntoViewIfNeeded();
   const scroller = page.locator('.messages-scroll');
   const oldScroll = await scroller.evaluate((el) => el.scrollTop);
-  await selection.click();
+  await selection.locator('.message-link').click();
   await expect(page.getByRole('dialog').getByText('QA-UTT-871A')).toBeVisible();
   await page.goBack();
   await expect(page.getByRole('dialog')).toHaveCount(0);
@@ -342,10 +420,101 @@ test('desktop organization switches keep the district as the parent history entr
   await organizations.first().click();
   const firstUrl = page.url();
   await expect(page.locator('.message-card').first()).toBeVisible();
+  const selectedDistrict = page.getByRole('button', { name: 'Namangan shahri', exact: true });
+  await expect(selectedDistrict).toBeVisible();
+  await expect(selectedDistrict).toHaveAttribute('aria-current', 'page');
+  await expect(organizations.first()).toHaveAttribute('aria-current', 'page');
+  const panes = await page.locator('.topics-app > [data-pane]').evaluateAll((elements) =>
+    elements.map((el) => {
+      const { left, right, width } = el.getBoundingClientRect();
+      return [left, right, width];
+    }),
+  );
+  expect(panes).toHaveLength(3);
+  expect(panes[0][1]).toBeCloseTo(panes[1][0]);
+  expect(panes[1][1]).toBeCloseTo(panes[2][0]);
+  expect(panes[2][2]).toBeGreaterThan(550);
+  await expect(page.locator('.sidebar-brand, .rail')).toHaveCount(0);
   await organizations.last().click();
+  await expect(organizations.last()).toHaveAttribute('aria-current', 'page');
   await expect(page).not.toHaveURL(firstUrl);
   await page.goBack();
   await expect(page).toHaveURL(base + '/topics/?district=namangan-shahri');
   await expect(organizations.first()).toBeVisible();
   await withinViewport(page);
+});
+
+test('marks the whole organization with one click, including searched-out and archived devices', async ({
+  page,
+  request,
+}) => {
+  const district = 'mingbuloq-tumani';
+  const sibling = await receive(request, district, false, {
+    organizationName: 'QA Alohida klinika',
+  });
+  const records: Equipment[] = [];
+  for (let i = 0; i < 19; i++) records.push(await receive(request, district));
+  const newest = records.at(-1)!;
+  const params = new URLSearchParams({ district, organization: newest.organizationId! });
+  const districtRow = page.getByRole('button', { name: 'Mingbuloq tumani', exact: true });
+  const group = page.getByRole('button', { name: 'QA Servis muassasasi', exact: true });
+  const side = page.getByRole('button', { name: 'QA Alohida klinika', exact: true });
+  const start = (await (await request.get('/api/topics')).json()) as TopicsOverview;
+  const districtUnread = start.districts.find(({ id }) => id === district)!.unreadCount;
+  await page.goto('/topics/?' + params);
+  await expect(districtRow.locator('.unread-badge')).toHaveText(String(districtUnread));
+  await expect(group.locator('.unread-badge')).toHaveText('19');
+  const cards = page.locator('.message-card');
+  await expect(cards).toHaveCount(16);
+  await page.getByRole('button', { name: 'Avvalgi buyurtmalar' }).click();
+  await expect(cards).toHaveCount(19);
+  await expect(cards.locator('.unread-dot')).toHaveCount(19);
+  await page.getByRole('button', { name: 'Qidirish', exact: true }).click();
+  const search = page.getByRole('searchbox', { name: 'Qurilma yoki buyurtma raqami' });
+  await search.fill(newest.orderNumber);
+  await expect(cards).toHaveCount(1);
+  const readButton = page.getByRole('button', { name: 'Barchasini o‘qish' });
+  await page.route(
+    '**/api/topics/read',
+    (route) => route.fulfill({ status: 503, json: { error: 'Vaqtinchalik xato' } }),
+    { times: 1 },
+  );
+  await readButton.click();
+  await expect(page.getByRole('alert')).toHaveText('Vaqtinchalik xato');
+  await expect(group.locator('.unread-badge')).toHaveText('19');
+  await expect(cards.locator('.unread-dot')).toHaveCount(1);
+  const committed = page.waitForResponse(
+    (response) => response.url().endsWith('/api/topics/read') && response.ok(),
+  );
+  await readButton.click();
+  expect(await (await committed).json()).toMatchObject({ marked: 19 });
+  await expect(group.locator('.unread-badge')).toHaveCount(0);
+  await expect(districtRow.locator('.unread-badge')).toHaveText(String(districtUnread - 19));
+  await expect(side.locator('.unread-badge')).toHaveText('1');
+  await expect(cards.locator('.unread-dot')).toHaveCount(0);
+  await search.clear();
+  await expect(cards).toHaveCount(19);
+  await expect(cards.locator('.unread-dot')).toHaveCount(0);
+  await page.goBack();
+  await expect(group.locator('.unread-badge')).toHaveCount(0);
+  await page.goForward();
+  await expect(cards).toHaveCount(19);
+  await expect(cards.locator('.unread-dot')).toHaveCount(0);
+  const patched = await request.patch('/api/equipment/' + newest.id, {
+    headers,
+    data: { version: newest.version, repairNote: 'Keyingi yangilanish' },
+  });
+  expect(patched.ok()).toBe(true);
+  await page.getByRole('button', { name: 'Yangilash', exact: true }).click();
+  await expect(cards.locator('.unread-dot')).toHaveCount(1);
+  await expect(group.locator('.unread-badge')).toHaveText('1');
+  expect(
+    (
+      await (
+        await request.get(
+          '/api/topics/messages?district=' + district + '&organization=' + sibling.organizationId,
+        )
+      ).json()
+    ).items[0].unread,
+  ).toBe(true);
 });

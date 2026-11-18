@@ -1,5 +1,15 @@
 import { useEffect, useSyncExternalStore, useState } from 'react';
-import { TOPICS_CONTEXT_HEADER, topicDevicePath, type TopicDevice } from '@/lib/topics';
+import {
+  TOPICS_CONTEXT_HEADER,
+  TOPICS_PREVIEW_TEXT_LIMIT,
+  topicDistrictKey,
+  topicOrganizationKey,
+  topicDevicePath,
+  type TopicDevice,
+  type TopicMessage,
+  type TopicReadResult,
+} from '@/lib/topics';
+import { backendUrl, dedicatedFeed } from './hosts';
 
 export class ApiFailure extends Error {
   constructor(
@@ -26,13 +36,14 @@ export async function requestTopics<T>(
   options.signal?.addEventListener('abort', cancel, { once: true });
   const timeout = window.setTimeout(cancel, 18_000);
   try {
-    // Only same-origin relative /api calls, with the existing HttpOnly cookie.
-    const response = await fetch(path, {
+    // The host-only cookie is sent to xolt.uz, not to the static frontend.
+    const crossOrigin = dedicatedFeed();
+    const response = await fetch(backendUrl(path), {
       ...options,
       headers,
-      credentials: 'same-origin',
+      credentials: crossOrigin ? 'include' : 'same-origin',
       cache: 'no-store',
-      mode: 'same-origin',
+      mode: crossOrigin ? 'cors' : 'same-origin',
       redirect: 'error',
       signal: abort.signal,
     });
@@ -68,10 +79,68 @@ interface Snapshot<T = unknown> {
   pending: boolean;
   at: number;
   epoch: number;
+  started: number;
 }
-const EMPTY: Snapshot = { pending: false, at: 0, epoch: -1 };
+const EMPTY: Snapshot = { pending: false, at: 0, epoch: -1, started: 0 };
 const FRESH_MS = 20_000;
 const CAPACITY = 40;
+let sequence = 0;
+export const requestStamp = () => ++sequence;
+const readReceipts = new Map<string, TopicReadResult & { started: number }>();
+const scopeKey = (viewer: string, district: string, organization: string) =>
+  `${viewer}/${district}/${organization}`;
+export function confirmScopeRead(
+  viewer: string,
+  district: string,
+  organization: string,
+  started: number,
+  result: TopicReadResult,
+) {
+  const key = scopeKey(viewer, district, organization);
+  if ((readReceipts.get(key)?.started ?? 0) > started) return;
+  readReceipts.delete(key);
+  readReceipts.set(key, { ...result, started });
+  if (readReceipts.size > CAPACITY) readReceipts.delete(readReceipts.keys().next().value!);
+}
+
+// Apply a confirmed receipt only to pre-action snapshots. A fresh server read
+// can already see a subsequent edit (even one with the same timestamp).
+export function presentMessage(
+  message: TopicMessage,
+  viewer: string,
+  started: number,
+): TopicMessage {
+  const detail = cachedDevice(viewer, message.id);
+  if (detail && detail.version >= message.version) {
+    return {
+      ...message,
+      version: detail.version,
+      status: detail.status,
+      updatedAt: detail.updatedAt,
+      returnedAt: detail.returnedAt,
+      unread: false,
+      issue: detail.issue.slice(0, TOPICS_PREVIEW_TEXT_LIMIT),
+      repairNote: detail.repairNote.slice(0, TOPICS_PREVIEW_TEXT_LIMIT),
+      serialNumber: detail.serialNumber,
+      photoUrl: detail.photoUrl,
+      receiptUrl: detail.receipts[0]?.url ?? null,
+      name: detail.name,
+    };
+  }
+  const receipt = readReceipts.get(
+    scopeKey(
+      viewer,
+      topicDistrictKey(message.districtId),
+      topicOrganizationKey(message.organizationId),
+    ),
+  );
+  return message.unread &&
+    receipt &&
+    started < receipt.started &&
+    message.updatedAt <= receipt.through
+    ? { ...message, unread: false }
+    : message;
+}
 const values = new Map<string, Snapshot>();
 const requests = new Map<string, { controller: AbortController; epoch: number }>();
 const listeners = new Set<() => void>();
@@ -85,6 +154,7 @@ export function clearTopicsCache() {
   for (const { controller } of requests.values()) controller.abort();
   requests.clear();
   values.clear();
+  readReceipts.clear();
   emit();
 }
 
@@ -106,6 +176,7 @@ export function cacheDevice(viewer: string, item: TopicDevice) {
     pending: false,
     at: Date.now(),
     epoch: -1,
+    started: requestStamp(),
   });
 }
 
@@ -115,6 +186,7 @@ function load(key: string, path: string, viewer: string | undefined, epoch: numb
   const running = requests.get(key);
   if (running?.epoch === epoch || (!navigator.onLine && last.value)) return;
   running?.controller.abort();
+  const started = requestStamp();
   const active = { controller: new AbortController(), epoch };
   requests.set(key, active);
   put(key, { ...last, error: undefined, pending: true });
@@ -122,7 +194,7 @@ function load(key: string, path: string, viewer: string | undefined, epoch: numb
     .then(
       (value) => {
         if (requests.get(key) === active)
-          put(key, { value, pending: false, at: Date.now(), epoch });
+          put(key, { value, pending: false, at: Date.now(), epoch, started });
       },
       (error: ApiFailure) => {
         if (requests.get(key) === active) put(key, { ...last, error, pending: false });

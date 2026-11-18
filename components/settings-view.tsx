@@ -25,7 +25,12 @@ import {
   Printer,
   Trash2,
 } from 'lucide-react';
-import type { Bootstrap, QrPageSettings } from '@/lib/types';
+import {
+  DEFAULT_QR_PAGE_SETTINGS,
+  type Bootstrap,
+  type PublicEquipment,
+  type QrPageSettings,
+} from '@/lib/types';
 import { api, errorMessage } from '@/lib/client/api';
 import { uploadImage } from '@/lib/client/images';
 import { DATE_FORMATS, PREFERENCES_KEY, type DisplayPreferences } from '@/lib/display-preferences';
@@ -45,6 +50,7 @@ import { useI18n, useToast, usePreferences } from './providers';
 import { Button, Field, Brand, StatusBadge } from './ui/primitives';
 import { PasswordForm } from './forms/password-form';
 import { SettingsSpareParts } from './settings-spare-parts';
+import { PublicStatusView } from './public-status-view';
 import { installApp } from './pwa';
 import styles from './settings-view.module.css';
 
@@ -69,6 +75,20 @@ function ControlGroup({ label, children }: { label: string; children: ReactNode 
 }
 
 const SAMPLE_DATE = '2026-10-22T09:45:30.000Z';
+const QR_SAMPLE: Omit<PublicEquipment, 'qrSettings' | 'workspaceName' | 'acceptedBy'> = {
+  name: 'Mindray DP-10 UTT apparati',
+  orderNumber: '000036',
+  shortId: 'NAMUNA',
+  status: 'ready',
+  breakdownAt: '2026-10-21T07:25:00.000Z',
+  createdAt: SAMPLE_DATE,
+  repairedAt: '2026-10-23T06:15:00.000Z',
+  unrepairedAt: null,
+  returnedAt: null,
+  // This small illustrative image ships with the static Topics demo assets.
+  photoUrl: '/topics/demo/ultrasound.webp',
+};
+
 function Toggle({
   checked,
   onChange,
@@ -123,39 +143,32 @@ export function SettingsView({
     [requirePhoto, setRequirePhoto] = useState(data.workspace.requireHandoverPhoto),
     [logoId, setLogoId] = useState<string | null>(data.workspace.logoId ?? null),
     [logoUrl, setLogoUrl] = useState<string | null>(data.workspace.logoUrl ?? null),
-    [qrSettings, setQrSettings] = useState<QrPageSettings>(
-      data.workspace.qrSettings ?? {
-        showPhoto: true,
-        showTimeline: true,
-        showAcceptedBy: true,
-        theme: 'clinical',
-      },
-    ),
+    [qrSettings, setQrSettings] = useState(data.workspace.qrSettings ?? DEFAULT_QR_PAGE_SETTINGS),
     [logoUploading, setLogoUploading] = useState(false),
     [busy, setBusy] = useState(false),
     [error, setError] = useState('');
   const logoInput = useRef<HTMLInputElement>(null);
+  const workspaceFormId = useId();
+  const qrTitleId = useId();
+  const { showPhoto, showTimeline, showAcceptedBy, theme } =
+    data.workspace.qrSettings ?? DEFAULT_QR_PAGE_SETTINGS;
   useEffect(() => {
     setName(data.workspace.name);
     setCity(data.workspace.city);
     setRequirePhoto(data.workspace.requireHandoverPhoto);
     setLogoId(data.workspace.logoId ?? null);
     setLogoUrl(data.workspace.logoUrl ?? null);
-    setQrSettings(
-      data.workspace.qrSettings ?? {
-        showPhoto: true,
-        showTimeline: true,
-        showAcceptedBy: true,
-        theme: 'clinical',
-      },
-    );
+    setQrSettings({ showPhoto, showTimeline, showAcceptedBy, theme });
   }, [
     data.workspace.name,
     data.workspace.city,
     data.workspace.requireHandoverPhoto,
     data.workspace.logoId,
     data.workspace.logoUrl,
-    data.workspace.qrSettings,
+    showPhoto,
+    showTimeline,
+    showAcceptedBy,
+    theme,
   ]);
   const [orientation, setOrientation] = useState<LabelOrientation>('horizontal'),
     [calibrating, setCalibrating] = useState(false);
@@ -526,7 +539,7 @@ export function SettingsView({
         <div className="settings-grid">
           <section className="panel settings-panel">
             {data.user.role === 'admin' ? (
-              <form onSubmit={save}>
+              <form id={workspaceFormId} onSubmit={save}>
                 <h2>
                   <Building2 size={18} />
                   {t('workspaceSettings')}
@@ -618,71 +631,12 @@ export function SettingsView({
                     }}
                   />
                 </div>
-                <div className="preferences-section qr-admin-settings">
-                  <h3>QR holat sahifasi</h3>
-                  <p className="settings-panel-description">
-                    Mijoz QR kodni skanerlaganda ko‘radigan ma’lumotlarni tanlang.
-                  </p>
-                  <Toggle
-                    checked={qrSettings.showPhoto}
-                    onChange={() =>
-                      setQrSettings({ ...qrSettings, showPhoto: !qrSettings.showPhoto })
-                    }
-                    title="Qurilma rasmini ko‘rsatish"
-                  />
-                  <Toggle
-                    checked={qrSettings.showTimeline}
-                    onChange={() =>
-                      setQrSettings({ ...qrSettings, showTimeline: !qrSettings.showTimeline })
-                    }
-                    title="Ta’mirlash bosqichlarini ko‘rsatish"
-                  />
-                  <Toggle
-                    checked={qrSettings.showAcceptedBy}
-                    onChange={() =>
-                      setQrSettings({ ...qrSettings, showAcceptedBy: !qrSettings.showAcceptedBy })
-                    }
-                    title="Qabul qilgan xodimni ko‘rsatish"
-                  />
-                  <Field label="Sahifa dizayni">
-                    <select
-                      value={qrSettings.theme}
-                      onChange={(event) =>
-                        setQrSettings({
-                          ...qrSettings,
-                          theme: event.target.value as QrPageSettings['theme'],
-                        })
-                      }
-                    >
-                      <option value="clinical">Klinik yashil</option>
-                      <option value="minimal">Minimal ko‘k</option>
-                    </select>
-                  </Field>
-                  <div
-                    className={`public-card qr-settings-preview theme-${qrSettings.theme}`}
-                    aria-live="polite"
-                  >
-                    <strong>{name || data.workspace.name}</strong>
-                    <h4>Mindray DP-10 ultratovush apparati</h4>
-                    <span>Ta’mirlanmoqda</span>
-                    {qrSettings.showPhoto && <p>Qurilma rasmi namunasi</p>}
-                    {qrSettings.showTimeline && <p>Qabul qilindi → Ta’mirlanmoqda → Tayyor</p>}
-                    {qrSettings.showAcceptedBy && <small>Qabul qilgan: Mutaxassis</small>}
-                  </div>
-                </div>
                 <Toggle
                   checked={requirePhoto}
                   onChange={() => setRequirePhoto(!requirePhoto)}
                   title={t('receiptSetting')}
                   hint={t('receiptSettingHint')}
                 />
-                {error && <p className="form-error">{error}</p>}
-                <div className="settings-save">
-                  <Button type="submit" loading={busy} disabled={logoUploading}>
-                    <Save size={15} />
-                    {t('save')}
-                  </Button>
-                </div>
               </form>
             ) : (
               <>
@@ -694,7 +648,93 @@ export function SettingsView({
               </>
             )}
           </section>
-          <section className="panel settings-info">
+          {data.user.role === 'admin' && (
+            <section className={styles.qrSettings} aria-labelledby={qrTitleId}>
+              <div className={`panel ${styles.qrControls}`}>
+                <div className="settings-section-heading">
+                  <span className="settings-section-icon">
+                    <QrCode size={18} />
+                  </span>
+                  <div>
+                    <h3 id={qrTitleId}>{t('qrPageSettings')}</h3>
+                    <p>{t('qrPageSettingsHint')}</p>
+                  </div>
+                </div>
+                <Field label={t('qrPageTheme')}>
+                  <select
+                    value={qrSettings.theme}
+                    onChange={(event) =>
+                      setQrSettings({
+                        ...qrSettings,
+                        theme: event.target.value as QrPageSettings['theme'],
+                      })
+                    }
+                  >
+                    <option value="clinical">{t('qrPageClinical')}</option>
+                    <option value="minimal">{t('qrPageMinimal')}</option>
+                  </select>
+                </Field>
+                <div className="preferences-toggles">
+                  {(
+                    [
+                      ['showPhoto', 'qrPagePhoto'],
+                      ['showTimeline', 'qrPageTimeline'],
+                      ['showAcceptedBy', 'qrPageAcceptedBy'],
+                    ] as const
+                  ).map(([key, label]) => (
+                    <Toggle
+                      key={key}
+                      checked={qrSettings[key]}
+                      onChange={() =>
+                        setQrSettings((settings) => ({ ...settings, [key]: !settings[key] }))
+                      }
+                      title={t(label)}
+                    />
+                  ))}
+                </div>
+                <p className={styles.qrSaveHint}>{t('qrPageSaveHint')}</p>
+                {error && (
+                  <p className="form-error" role="alert">
+                    {error}
+                  </p>
+                )}
+                <div className="settings-save">
+                  <Button
+                    type="submit"
+                    form={workspaceFormId}
+                    loading={busy}
+                    disabled={logoUploading}
+                  >
+                    <Save size={15} />
+                    {t('save')}
+                  </Button>
+                </div>
+              </div>
+              <aside
+                className={styles.qrPreview}
+                aria-label={t('livePreview')}
+                data-testid="qr-page-preview"
+              >
+                <div className={styles.qrPreviewBar}>
+                  <span>{t('livePreview')}</span>
+                  <small>{t('qrPreviewSample')}</small>
+                </div>
+                <PublicStatusView
+                  equipment={{
+                    ...QR_SAMPLE,
+                    workspaceName: name.trim() || data.workspace.name,
+                    qrSettings,
+                    acceptedBy: {
+                      fullName: t('qrPreviewStaff'),
+                      avatarUrl: null,
+                      phone: '+998000000000',
+                    },
+                  }}
+                />
+              </aside>
+            </section>
+          )}
+          <section className={`panel settings-info ${styles.workspaceLabel}`}>
             <span className="info-icon">
               <Building2 size={19} />
             </span>

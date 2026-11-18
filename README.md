@@ -8,31 +8,32 @@ A Next.js 16 / React / TypeScript service application with an Uzbek Latin/Cyrill
 
 The application, public pages, exports, labels and installable app use the **Ustaxona** name and logo. User-owned service center names and logos remain unchanged. Existing `xolt.uz` production origins, Cloudflare resource names, authentication cookies, local preference keys and demo credentials are retained for compatibility; changing the brand does not rename a domain or cloud resource. PWA core assets are versioned so existing installations pick up the new identity.
 
-## Equipment catalog and CSV analysis
-
-Open **Qurilmalar → CSV tahlili** and choose a CSV. No column mapping is needed:
-recognized headers and sample values identify device names, IDs, dates, departments,
-repair statuses and notes. The analyzer supports UTF-8, BOM-marked UTF-16 and
-Windows-1251, with comma, semicolon, tab or pipe separators (up to 2 MB, 5,000 rows
-and 64 columns). The preview can filter to review rows; **JSON yuklab olish** downloads
-all rows with the detected schema, original fields, proposed names and review reasons.
+## Equipment name suggestions
 
 The shared D1 catalog is seeded from the 180 Uzbek, Russian and English entries in
 `apparatlar_uz_ru_en.csv`, with source spelling variants retained as aliases. It is read
 once on the initial signed-in page load, not by the recurring `/api/bootstrap` refresh.
-CSV matching and the optional intake-name suggestions use the same in-memory index.
-A weak or ambiguous match shows the closest candidates without assigning a confirmed
-catalog ID. For a fresh catalog snapshot, reload the app.
-
-**Qo‘shimcha holat** (`condition` in JSON) is always `tuzatildi`, `tuzalmadi` or
-`yaroqsiz`. Missing or conflicting evidence is flagged; `tuzalmadi` in that case is
-only a pending-review placeholder, not proof of a failed repair. A names-only catalog
-has no repair evidence. CSVs stay in the browser and do not create or update orders.
+Intake and edit use the in-memory index for optional name suggestions; custom names
+are still allowed. For a fresh catalog snapshot, reload the app.
 
 Apply `0012_equipment_catalog.sql` before enabling the catalog (`npm run d1:migrate`);
 for local D1 use `npm run d1:migrate:local`. If code deploys first, the app still opens
 but the catalog is empty until the migration is applied and the app is reloaded.
 The demo mirrors the seeded dictionary.
+
+## Customer status preview and Excel reports
+
+Under **Sozlamalar → Servis markazi → QR holat sahifasi**, admins see a compact
+customer-page preview next to the QR controls. The sample uses the same layout as
+`/q/<token>`; the draft center name, theme, photo, repair timeline and accepting
+staff section update immediately. The customer page itself changes only after
+**Saqlash**. The sample does not read a real device or open customer links.
+
+Excel reports include the saved district/city name and a clickable customer-page
+link. **QR kodlarni qo‘shish** (on by default) embeds a scannable QR in a separate
+column, independently of the device/handover photo option. QR images use the links
+from the existing export pages and are generated entirely in the browser. Turn off
+both kinds of images for a lighter workbook; the links and district names remain.
 
 ## Namangan district and institution directory
 
@@ -78,31 +79,26 @@ Register a test order in the configured workspace to verify delivery. Demo mode 
 
 ## Tumanlar lentasi — the staff feed
 
-Open **Vositalar → Tumanlar lentasi** in the main app, or visit **`/topics/`**
-on the same origin. The dedicated React/Vite interface uses the same staff
-session: districts → organizations → device updates. Cards show real uploaded
-photos (when available), faults, status and repair notes. Opening a device
-shows its client and technical fields, lifecycle dates and the existing
-24-hour detailed history. Staff can update status/repair notes and attach
-handover proof without leaving the feed. Browser Back closes the drawer, then
-returns through the organization and district. Direct links keep their target
-through the existing login. Unread means that the staff member hasn't opened
-the current version of the device; counts are private to that member and sync
-across devices. Unassigned orders have an explicit topic.
+Open **Vositalar → Tumanlar lentasi** or visit **`/topics/`** on the main app.
+The [dedicated `tel.xolt.uz` deployment](docs/DEPLOYMENT.md#dedicated-staff-feed-at-telxoltuz)
+serves the same Vite build with the existing `xolt.uz` staff session. Desktop
+shows districts, organizations and devices at once. On phones the panes slide
+across the full screen, with Back returning to the previous level.
 
-The browser uses same-origin REST directly with the existing Secure/HttpOnly
-cookie in production. The feed does not copy that token into browser-readable
-storage or persist private feed responses. Already loaded pages use a bounded
-in-memory cache with background refresh.
-The installable PWA caches only its **public** static shell, never APIs or
-private photos. A fresh offline launch shows a connection prompt. Use the
-install button or your browser's **Add to Home Screen** menu.
+Tap a device or handover photo to view it full-screen at its stored resolution
+with zoom and pan. Open **Tafsilotlar** separately to see the lifecycle and
+24-hour detailed history, update the status or notes, and attach handover proof.
+**Barchasini o‘qish** marks the current versions across the whole organization,
+including pages outside the search. Unread state is private to each staff member;
+a subsequent device revision is unread again.
 
-`npm run demo` and `npm run build` build the Vite shell automatically. In the
-local demo, the equipment sample photos are illustrations, not actual service
-records. For production apply `0015_topic_reads.sql` (and earlier migrations)
-before deploying. Configure a separate private Telegram audit group to receive
-successful opens and saves: [setup](docs/DEPLOYMENT.md#telegram-staff-feed-audit).
+Direct links keep their target through the existing login. The browser calls
+the API directly and never copies the session into browser-readable storage.
+The installable PWA caches only the **public** shell; already loaded private
+pages are retained in bounded tab memory, not on disk. A fresh offline launch
+shows a connection prompt. `npm run demo` and `npm run build` build the shell
+as well. Demo photos are illustrations. The optional [Telegram audit](docs/DEPLOYMENT.md#telegram-staff-feed-audit)
+notifies on intentional detail opens and saves, not read-all actions.
 
 ## Administrator statistics
 

@@ -8,6 +8,7 @@ import {
   TOPICS_UNASSIGNED,
   TOPIC_MESSAGE_PAGE_SIZE,
   type TopicDevice,
+  type TopicReadResult,
   type TopicsOverview,
 } from '@/lib/topics';
 import type { Equipment, User } from '@/lib/types';
@@ -24,6 +25,7 @@ const district = z
 const organization = z
   .union([z.literal(TOPICS_NO_ORGANIZATION), z.uuid()])
   .transform((id) => (id === TOPICS_NO_ORGANIZATION ? null : id));
+const threadScope = z.object({ district, organization }).strict();
 const query = z.string().trim().max(160);
 const patch = equipmentUpdateSchema
   .pick({ version: true, status: true, repairNote: true, receiptIds: true })
@@ -166,6 +168,20 @@ export async function handleTopicsRequest(
           limit: TOPIC_MESSAGE_PAGE_SIZE,
         }),
       );
+    }
+    if (path === '/api/topics/read' && request.method === 'POST') {
+      const scope = threadScope.parse(await readJson(request));
+      await rateLimit(request, 'PUBLIC_LIMITER', 'topics-read:' + user.id);
+      const through = new Date().toISOString();
+      const marked = await repo.markTopicScopeRead(
+        user,
+        {
+          districtId: scope.district,
+          organizationId: scope.organization,
+        },
+        through,
+      );
+      return NextResponse.json({ marked, through } satisfies TopicReadResult);
     }
     const device = path.match(/^\/api\/topics\/devices\/([^/]+)$/);
     if (device && (request.method === 'POST' || request.method === 'PATCH')) {
