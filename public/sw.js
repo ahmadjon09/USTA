@@ -1,6 +1,6 @@
 /* Private-by-design: never cache authenticated HTML, RSC, API responses, photos,
    customer data, or mutations. Offline mode is a static, non-sensitive shell. */
-const VERSION = 'ustaxona-static-v4';
+const VERSION = 'ustaxona-static-v5';
 const OFFLINE = '/offline.html?v=ustaxona';
 const CORE = [
   OFFLINE,
@@ -42,6 +42,12 @@ self.addEventListener('fetch', (event) => {
   const request = event.request,
     url = new URL(request.url);
   if (request.method !== 'GET' || url.origin !== self.location.origin) return;
+  if (
+    url.pathname.startsWith('/api/') ||
+    url.pathname === '/topics' ||
+    url.pathname.startsWith('/topics/')
+  )
+    return;
   if (request.mode === 'navigate') {
     event.respondWith(fetch(request).catch(() => caches.match(OFFLINE)));
     return;

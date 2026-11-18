@@ -25,7 +25,7 @@ test('registers a device, remembers a new organization, updates status, protects
 }) => {
   await page.goto('/?modal=add');
   const dialog = page.getByRole('dialog');
-  await dialog.getByPlaceholder('Masalan, Samsung Galaxy A54').fill('QA Redmi repair');
+  await dialog.getByPlaceholder('Masalan, Mindray DP-10 UTT apparati').fill('QA EKG ta’miri');
   await dialog.getByPlaceholder('Qurilmaning seriya raqami').fill('QA-2026-001');
   await dialog.getByPlaceholder('Ism va familiya').fill('QA Customer');
   await dialog.getByPlaceholder('+998 90 123 45 67').fill('+998901110022');
@@ -38,7 +38,7 @@ test('registers a device, remembers a new organization, updates status, protects
     .fill('Private issue that must not be public');
   await dialog.getByRole('button', { name: 'Qabul qilish', exact: true }).click();
   await expect(page).toHaveURL(/modal=equipment/);
-  await expect(dialog.getByRole('heading', { name: 'QA Redmi repair' })).toBeVisible();
+  await expect(dialog.getByRole('heading', { name: 'QA EKG ta’miri' })).toBeVisible();
   const id = new URL(page.url()).searchParams.get('id');
   const before = await (await request.get('/api/equipment/' + id)).json();
   await dialog.getByRole('checkbox', { name: /Tuzatildi/ }).check();
@@ -81,7 +81,7 @@ test('supports mobile navigation and QR manual fallback without overflow', async
   await page.getByPlaceholder('Masalan, 000036 yoki UXA341').fill('000036');
   await page.getByRole('button', { name: 'Qurilmani topish' }).click();
   await expect(
-    page.getByRole('dialog').getByRole('heading', { name: 'iPhone 13 Pro' }),
+    page.getByRole('dialog').getByRole('heading', { name: 'Mindray DP-10 ultratovush apparati' }),
   ).toBeVisible();
 });
 test('rejects CSRF, persists a six-month cookie, and enforces Worker RBAC', async ({
@@ -303,7 +303,7 @@ test('phone fields are formatted widgets and reject invalid numbers', async ({ p
   await expect(phone).toHaveValue('+998 90 111 00 22');
   await phone.fill('');
   await phone.fill('123');
-  await dialog.getByPlaceholder('Masalan, Samsung Galaxy A54').fill('QA phone validation');
+  await dialog.getByPlaceholder('Masalan, Mindray DP-10 UTT apparati').fill('QA phone validation');
   await dialog.getByPlaceholder('Qurilmaning seriya raqami').fill('QA-PHONE-1');
   await dialog.getByPlaceholder('Ism va familiya').fill('QA Phone');
   await dialog.getByRole('button', { name: 'Qabul qilish', exact: true }).click();

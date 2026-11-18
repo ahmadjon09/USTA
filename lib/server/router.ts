@@ -29,7 +29,8 @@ import {
   STATISTICS_MAX_NAME_PAGE,
   type StatisticsResponse,
 } from '@/lib/admin-metrics';
-import { systemHealth } from './system-health';
+import { TOPICS_CONTEXT_HEADER, topicViewerKey } from '@/lib/topics';
+import { handleTopicsRequest } from './topics';
 import { notifyTelegramOfIntake } from './telegram';
 import { isPublicApi, normalizePath } from '@/lib/security-policy';
 const uuid = z.string().uuid();
@@ -104,11 +105,18 @@ async function dispatch(request: Request, repo: Repository): Promise<Response> {
   // Client page (`/api/public/<token>`) and login/logout are handled above.
   // Every other API is closed: no session is 403, not a public 401.
   assert(user, 403, 'Avval tizimga kiring', 'UNAUTHENTICATED');
+  // An optional concurrency guard for tabs that remember a viewer. The
+  // authenticated cookie, never this header, controls access and tenant scope.
+  const expectedViewer = request.headers.get(TOPICS_CONTEXT_HEADER);
+  assert(
+    expectedViewer === null || expectedViewer === topicViewerKey(user),
+    409,
+    'Seans o‘zgardi. Ilovani qayta oching.',
+    'SESSION_CHANGED',
+  );
   const wid = user.workspaceId;
-  if (path === '/api/admin/health' && method === 'GET') {
-    admin(user);
-    return NextResponse.json(await systemHealth(repo, wid));
-  }
+  if (path === '/api/topics' || path.startsWith('/api/topics/'))
+    return handleTopicsRequest(request, url, path, user, repo);
   if (path === '/api/admin/statistics' && method === 'GET') {
     admin(user);
     const period = z.enum(STATISTICS_PERIODS).parse(url.searchParams.get('period') ?? 'all');

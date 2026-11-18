@@ -163,7 +163,9 @@ test('blocked localStorage does not break preferences, pages, or modals', async 
   );
   await page.goto('/');
   await settings(page);
-  await expect(page.getByText('Brauzer lokal xotirani cheklagan', { exact: true })).toBeVisible();
+  await expect(
+    page.getByText('Brauzer mahalliy xotirani cheklagan', { exact: true }),
+  ).toBeVisible();
   await page.getByTestId('date-format').selectOption('yyyy-MM-dd');
   await expect(page.getByTestId('date-preview')).toHaveText('2026-10-22');
   await view(page, 'Qurilmalar');

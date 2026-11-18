@@ -1,5 +1,27 @@
 import type { NextConfig } from 'next';
+// Static Vite shell has no Next.js nonce. Restrict it to its existing origin
+// instead of weakening the CSP on authenticated Next pages or API routes.
+const topicsCsp = [
+  "default-src 'none'",
+  "script-src 'self'",
+  "style-src 'self'",
+  "img-src 'self' data: blob: https://i.ibb.co",
+  "font-src 'self'",
+  "connect-src 'self'",
+  "worker-src 'self'",
+  "manifest-src 'self'",
+  "object-src 'none'",
+  "base-uri 'none'",
+  "form-action 'self'",
+  ...(process.env.NODE_ENV === 'production' ? ["frame-ancestors 'none'"] : []),
+].join('; ');
 const config: NextConfig = {
+  // Keep /topics/ inside the installable app's scope in Next dev/Node too.
+  // Workers Assets serves the same index.html directly in production.
+  skipTrailingSlashRedirect: true,
+  async rewrites() {
+    return [{ source: '/topics', destination: '/topics/index.html' }];
+  },
   poweredByHeader: false,
   devIndicators: false,
   reactStrictMode: true,
@@ -14,6 +36,25 @@ const config: NextConfig = {
           { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
           { key: 'Permissions-Policy', value: 'camera=(self), geolocation=()' },
         ],
+      },
+      {
+        source: '/topics/:path*',
+        headers: [
+          { key: 'Content-Security-Policy', value: topicsCsp },
+          { key: 'Cache-Control', value: 'no-cache' },
+        ],
+      },
+      {
+        source: '/topics/assets/:path*',
+        headers: [{ key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }],
+      },
+      {
+        source: '/topics/manifest.webmanifest',
+        headers: [{ key: 'Content-Type', value: 'application/manifest+json' }],
+      },
+      {
+        source: '/topics/sw.js',
+        headers: [{ key: 'Cache-Control', value: 'no-cache, no-store, must-revalidate' }],
       },
       {
         source: '/sw.js',

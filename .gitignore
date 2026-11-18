@@ -10,3 +10,6 @@ pages-artifact/
 playwright-report/
 test-results/
 *.tsbuildinfo
+
+# Generated standalone Vite shell (built before Next/OpenNext).
+/public/topics/

@@ -1094,88 +1094,97 @@ describe('D1 administrator metrics', () => {
         .items,
     ).toEqual([]);
   });
+});
 
-  it('counts active sessions, recent events and storage inventory without mixing workspaces', async () => {
-    freezeMetricsTime('2026-11-16T07:00:00.000Z');
+describe('D1 staff topics', () => {
+  it('keeps visible topic counts tenant- and reader-scoped, including unassigned devices', async () => {
     const { repo, db, adminA, adminB } = await metricsFixture();
-    await repo.createEquipment(adminA, intake('Old device'));
-    vi.setSystemTime(new Date('2026-11-18T07:00:00.000Z'));
-    await repo.createEquipment(adminA, intake('New device'));
-    await repo.createEquipment(adminB, intake('Separate workspace'));
-    await repo.rememberSpareParts(WORKSPACE_A, ['EKG kabeli']);
-    await db.prepare('UPDATE users SET is_active=0 WHERE id=?').bind(WORKER_A).run();
-    const expiry = '2026-11-19T00:00:00.000Z';
-    await repo.createSession('active', ADMIN_A, expiry);
-    await repo.createSession('expired', ADMIN_A, '2026-11-17T00:00:00.000Z');
-    await repo.createSession('inactive-user', WORKER_A, expiry);
-    await repo.createSession('other-workspace', ADMIN_B, expiry);
-
-    const upload = {
-      workspaceId: WORKSPACE_A,
-      ownerId: ADMIN_A,
-      mime: 'image/jpeg',
-      url: 'https://i.ibb.co/local/example.jpg',
+    const scope = {
+      organizationName: 'Markaziy poliklinika',
+      organizationDistrictId: 'chust-tumani',
     };
-    await repo.saveUpload({
-      ...upload,
-      id: 'legacy-d1',
-      kind: 'equipment',
-      size: 4,
-      path: '/api/images/legacy-d1',
-      data: 'AAAAAA==',
+    const item = await repo.createEquipment(adminA, { ...intake('EKG apparati'), ...scope });
+    const other = await repo.createEquipment(adminB, { ...intake('Private apparatus'), ...scope });
+    const legacy = await repo.createEquipment(adminA, {
+      ...intake('UTT apparati'),
+      organizationName: '',
     });
-    await repo.saveUpload({
-      ...upload,
-      id: 'r2',
-      kind: 'equipment',
-      size: 1000,
-      storage: 'r2',
-      path: '/api/images/r2',
+    const worker = (await repo.getUser(WORKER_A))!;
+    const district = () =>
+      repo.topicDistricts(adminA).then((list) => list.find(({ id }) => id === 'chust-tumani'));
+    expect(await district()).toMatchObject({
+      equipmentCount: 1,
+      organizationCount: 1,
+      activeCount: 1,
+      unreadCount: 1,
     });
-    await repo.saveUpload({
-      ...upload,
-      id: 'legacy-r2',
-      kind: 'equipment',
-      size: 300,
-      path: '/api/images/legacy-r2',
+    expect((await repo.topicDistricts(adminA)).at(-1)).toMatchObject({
+      id: null,
+      equipmentCount: 1,
     });
-    await repo.saveUpload({
-      ...upload,
-      id: 'legacy-imgbb',
-      kind: 'receipt',
-      size: 200,
-      url: 'https://i.ibb.co/test/receipt.jpg',
+    expect(await repo.topicOrganizations(adminA, 'chust-tumani', 1, 'поликлиника')).toMatchObject({
+      items: [{ id: item.organizationId, unreadCount: 1 }],
+      nextPage: null,
     });
-    await repo.saveUpload({ ...upload, id: 'unknown', kind: 'avatar', size: 50 });
-    await repo.saveUpload({
-      ...upload,
-      id: 'other-r2',
-      workspaceId: WORKSPACE_B,
-      ownerId: ADMIN_B,
-      kind: 'avatar',
-      size: 99000,
-      storage: 'r2',
-    });
-
-    const inventory = await repo.workspaceInventory(WORKSPACE_A);
-    expect(inventory).toMatchObject({
-      equipment: 2,
-      organizations: 1,
-      staff: 2,
-      activeStaff: 1,
-      sessions: 1,
-      spareParts: 1,
-      eventsLast24h: 1,
-    });
-    expect(inventory.images).toHaveLength(4);
-    expect(inventory.images).toEqual(
-      expect.arrayContaining([
-        { location: 'd1', purpose: 'equipment', count: 1, bytes: 4 },
-        { location: 'r2', purpose: 'equipment', count: 2, bytes: 1300 },
-        { location: 'imgbb', purpose: 'receipt', count: 1, bytes: 200 },
-        { location: 'unknown', purpose: 'avatar', count: 1, bytes: 50 },
-      ]),
+    const thread = { districtId: 'chust-tumani', organizationId: item.organizationId };
+    expect((await repo.topicMessages(adminB, { scope: thread, limit: 16 })).items).toEqual([]);
+    expect(
+      (
+        await repo.topicMessages(adminA, {
+          scope: { ...thread, districtId: 'norin-tumani' },
+          limit: 16,
+        })
+      ).items,
+    ).toEqual([]);
+    expect(
+      (
+        await repo.topicMessages(adminA, {
+          scope: { districtId: null, organizationId: null },
+          limit: 16,
+        })
+      ).items[0]?.id,
+    ).toBe(legacy.id);
+    await repo.markTopicRead(adminA, other.id, other.version);
+    await repo.markTopicRead(adminA, item.id, item.version);
+    expect(await district()).toMatchObject({ unreadCount: 0 });
+    expect((await repo.topicMessages(worker, { scope: thread, limit: 16 })).items[0]?.unread).toBe(
+      true,
     );
+    const updated = await repo.updateEquipment(worker, item.id, {
+      version: item.version,
+      status: 'ready',
+      repairNote: 'EKG kabeli almashtirildi',
+    });
+    expect(await district()).toMatchObject({ activeCount: 0, unreadCount: 1 });
+    await repo.markTopicRead(adminA, item.id, updated.version);
+    await repo.markTopicRead(adminA, item.id, item.version); // stale tab cannot roll back a receipt
+    expect(
+      (await repo.topicMessages(adminA, { scope: thread, limit: 16, search: 'ЭКГ' })).items,
+    ).toEqual([
+      expect.objectContaining({
+        id: item.id,
+        unread: false,
+        status: 'ready',
+        repairNote: 'EKG kabeli almashtirildi',
+      }),
+    ]);
+    await repo.deleteEquipment(adminA, item.id);
+    expect(await db.prepare('SELECT COUNT(*) AS n FROM topic_reads').first()).toEqual({ n: 0 });
+  });
+
+  it('paginates topic messages by order cursor without overlap when new orders arrive', async () => {
+    const { repo, adminA } = await metricsFixture();
+    const seed = { ...intake('Monitor'), organizationDistrictId: 'chortoq-tumani' };
+    for (let i = 0; i < 5; i++) await repo.createEquipment(adminA, seed);
+    const head = await repo.topicMessages(adminA, { limit: 2 });
+    expect(head.items.map(({ orderNumber }) => orderNumber)).toEqual(['000005', '000004']);
+    expect(head.before).toBe('000004');
+    await repo.createEquipment(adminA, seed);
+    const next = await repo.topicMessages(adminA, { limit: 2, before: head.before! });
+    expect(next.items.map(({ orderNumber }) => orderNumber)).toEqual(['000003', '000002']);
+    const tail = await repo.topicMessages(adminA, { limit: 2, before: next.before! });
+    expect(tail.items.map(({ orderNumber }) => orderNumber)).toEqual(['000001']);
+    expect(tail.before).toBeNull();
   });
 });
 

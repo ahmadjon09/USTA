@@ -35,11 +35,7 @@ export interface R2ObjectBody {
   httpMetadata?: { contentType?: string };
   arrayBuffer(): Promise<ArrayBuffer>;
 }
-export type R2ListPage = {
-  objects: { key: string; size: number }[];
-} & ({ truncated: true; cursor: string } | { truncated: false });
 export interface R2Bucket {
-  list(options: { prefix: string; limit: number; cursor?: string }): Promise<R2ListPage>;
   put(
     key: string,
     value: ArrayBuffer | ArrayBufferView | Blob | ReadableStream | string,
@@ -56,6 +52,8 @@ export interface RuntimeEnv {
   TELEGRAM_WORKSPACE_ID?: string;
   TELEGRAM_BOT_TOKEN?: string;
   TELEGRAM_CHAT_ID?: string;
+  TELEGRAM_AUDIT_CHAT_ID?: string;
+  TELEGRAM_AUDIT_THREAD_ID?: string;
   PASSWORD_ITERATIONS?: string;
   AUTH_LIMITER?: RateBinding;
   UPLOAD_LIMITER?: RateBinding;
@@ -96,12 +94,3 @@ export const isDemo = () =>
  * upload path falls back to imgbb and then to D1 bytes.
  */
 export const r2Uploads = () => binding<R2Bucket>('UPLOADS');
-
-export function isCloudflareRuntime() {
-  try {
-    getCloudflareContext();
-    return true;
-  } catch {
-    return false;
-  }
-}

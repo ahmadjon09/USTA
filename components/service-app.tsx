@@ -10,7 +10,7 @@ import {
   QrCode,
   ChartNoAxesCombined,
   BarChart3,
-  Activity,
+  MessagesSquare,
   Settings,
   ChevronsUpDown,
   ChevronRight,
@@ -39,7 +39,9 @@ import {
 } from 'lucide-react';
 import type { Bootstrap, EquipmentReference } from '@/lib/types';
 import { ACTIVITY_WINDOW_MS } from '@/lib/date-range';
+import { TOPICS_PATH } from '@/lib/topics';
 import { api, errorMessage } from '@/lib/client/api';
+import { announceSessionChange } from '@/lib/client/session-sync';
 import { formatPhone } from '@/lib/utils';
 import { useI18n, useRefresh, useSpareParts, useToast } from './providers';
 import { useOrganizationDirectory } from './organization-directory-provider';
@@ -61,18 +63,11 @@ const SettingsView = dynamic(() => import('./settings-view').then((mod) => mod.S
     </div>
   ),
 });
-const SystemHealthView = dynamic(
-  () => import('./admin/system-health-view').then((mod) => mod.SystemHealthView),
-  { ssr: false },
-);
 const StatisticsView = dynamic(
   () => import('./admin/statistics-view').then((mod) => mod.StatisticsView),
   { ssr: false },
 );
-const adminItems = [
-  { key: 'statistics', Icon: BarChart3 },
-  { key: 'health', Icon: Activity },
-] as const;
+const adminItems = [{ key: 'statistics', Icon: BarChart3 }] as const;
 const AppModals = dynamic(() => import('./app-modals'), { ssr: false });
 export default function ServiceApp({
   initialData,
@@ -171,6 +166,7 @@ export default function ServiceApp({
   const logout = async () => {
     try {
       await api('/api/auth/logout', { method: 'POST', body: '{}' });
+      announceSessionChange();
       window.location.assign('/login');
     } catch (e) {
       toast(errorMessage(e), true);
@@ -190,7 +186,6 @@ export default function ServiceApp({
     team: 'teamSubtitle',
     reports: 'reportSubtitle',
     statistics: 'statisticsSubtitle',
-    health: 'healthSubtitle',
     settings: 'settingsSubtitle',
   };
   return (
@@ -241,6 +236,10 @@ export default function ServiceApp({
         </nav>
         <div className="nav-group-label nav-tools-label">{t('tools')}</div>
         <nav className="sidebar-nav" aria-label={t('tools')}>
+          <a href={TOPICS_PATH} className="nav-item">
+            <MessagesSquare size={18} aria-hidden="true" />
+            <span>{t('topicsFeed')}</span>
+          </a>
           <button onClick={() => modalRouter.open('scan')} className="nav-item">
             <QrCode size={18} />
             {t('qrScanner')}
@@ -605,7 +604,6 @@ export default function ServiceApp({
               </section>
             </>
           )}
-          {isAdmin && view === 'health' && <SystemHealthView />}
           {isAdmin && view === 'statistics' && <StatisticsView />}
           {adminView && !isAdmin && (
             <section className="panel">

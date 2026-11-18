@@ -237,14 +237,14 @@ describe('unrepaired wording', () => {
     expect(translate('latn', 'unrepaired')).toBe('Tuzatilmadi');
     expect(translate('latn', 'unrepairedCheck')).toBe('Tuzatilmadi');
     expect(translate('latn', 'unrepairedHint')).toBe('Qurilmani ta’mirlab bo‘lmadi');
-    expect(translate('latn', 'unrepairedReason')).toBe('Tuzatilmadi sababi');
-    expect(translate('latn', 'unrepairedDate')).toBe('Tuzatilmadi sanasi');
+    expect(translate('latn', 'unrepairedReason')).toBe('Ta’mirlanmaganining sababi');
+    expect(translate('latn', 'unrepairedDate')).toBe('Ta’mir imkonsiz deb topilgan sana');
     expect(translate('latn', 'historyUnrepairedTitle')).toBe('Qurilma ta’mirlanmadi');
     expect(translate('latn', 'publicUnrepaired')).toContain('ta’mirlab bo‘lmadi');
 
     expect(translate('cyrl', 'unrepaired')).toBe('Тузатилмади');
     expect(translate('cyrl', 'unrepairedCheck')).toBe('Тузатилмади');
-    expect(translate('cyrl', 'unrepairedReason')).toBe('Тузатилмади сабаби');
+    expect(translate('cyrl', 'unrepairedReason')).toBe('Таъмирланмаганининг сабаби');
     expect(translate('cyrl', 'historyUnrepairedTitle')).toBe('Қурилма таъмирланмади');
   });
 });

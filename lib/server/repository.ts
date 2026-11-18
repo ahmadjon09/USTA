@@ -21,11 +21,13 @@ import type {
   UserCredential,
   Workspace,
 } from '@/lib/types';
+import type { EquipmentStatistics, StatisticsFilter } from '@/lib/admin-metrics';
 import type {
-  EquipmentStatistics,
-  StatisticsFilter,
-  WorkspaceInventory,
-} from '@/lib/admin-metrics';
+  TopicDistrict,
+  TopicMessagePage,
+  TopicMessageQuery,
+  TopicOrganizationPage,
+} from '@/lib/topics';
 import { assert } from './errors';
 export interface Repository {
   getWorkspace(id: string): Promise<Workspace>;
@@ -80,7 +82,15 @@ export interface Repository {
   phoneSuggestions(workspaceId: string, query: string): Promise<string[]>;
   summary(workspaceId: string): Promise<Summary>;
   equipmentStatistics(workspaceId: string, filter: StatisticsFilter): Promise<EquipmentStatistics>;
-  workspaceInventory(workspaceId: string): Promise<WorkspaceInventory>;
+  topicDistricts(user: User): Promise<TopicDistrict[]>;
+  topicOrganizations(
+    user: User,
+    districtId: string | null,
+    page: number,
+    query: string,
+  ): Promise<TopicOrganizationPage>;
+  topicMessages(user: User, query: TopicMessageQuery): Promise<TopicMessagePage>;
+  markTopicRead(user: User, equipmentId: string, version: number): Promise<void>;
   activity(workspaceId: string): Promise<RepairLog[]>;
   workers(workspaceId: string): Promise<User[]>;
   createWorker(

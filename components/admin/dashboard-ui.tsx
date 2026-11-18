@@ -10,17 +10,6 @@ import styles from './dashboard.module.css';
 const number = new Intl.NumberFormat('uz-Latn-UZ', { maximumFractionDigits: 1 });
 export const countText = (value: number) => number.format(value);
 
-export function bytesText(bytes: number) {
-  for (const [unit, size] of [
-    ['TB', 1e12],
-    ['GB', 1e9],
-    ['MB', 1e6],
-    ['KB', 1e3],
-  ] as const)
-    if (bytes >= size) return `${number.format(bytes / size)} ${unit}`;
-  return `${number.format(bytes)} B`;
-}
-
 export function MetricCard({
   icon: Icon,
   label,

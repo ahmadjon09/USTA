@@ -1,6 +1,6 @@
 import 'server-only';
 import { getCloudflareContext } from '@opennextjs/cloudflare';
-import type { Equipment } from '@/lib/types';
+import type { Equipment, EquipmentStatus, User } from '@/lib/types';
 import { isDemo, runtimeEnv } from './env';
 
 const SEND_TIMEOUT_MS = 5_000;
@@ -9,19 +9,22 @@ const BOT_TOKEN = /^\d{1,20}:[A-Za-z0-9_-]{20,128}$/;
 const clean = (value: unknown) => (typeof value === 'string' ? value.trim() : '');
 type IntakeNotice = Pick<Equipment, 'name' | 'orderNumber'>;
 
-function telegramSettings(workspaceId: string) {
+function scopedBot(workspaceId: string) {
   if (isDemo()) return null;
   const env = runtimeEnv();
-  // A deployment's Telegram destination is explicitly bound to one workspace.
-  // Never use a chat ID, token or workspace ID supplied in the intake request.
+  // A deployment's Telegram destinations are explicitly bound to one workspace.
+  // No request can supply a token or destination.
   if (!workspaceId || clean(env.TELEGRAM_WORKSPACE_ID) !== workspaceId) return null;
   const token = clean(env.TELEGRAM_BOT_TOKEN);
-  const chatId = clean(env.TELEGRAM_CHAT_ID);
-  return BOT_TOKEN.test(token) && CHANNEL.test(chatId) ? { token, chatId } : null;
+  return BOT_TOKEN.test(token) ? { token, env } : null;
 }
 
-/** Configuration only; this check does not contact Telegram. */
-export const telegramConfigured = (workspaceId: string) => !!telegramSettings(workspaceId);
+function telegramSettings(workspaceId: string) {
+  const bot = scopedBot(workspaceId);
+  if (!bot) return null;
+  const chatId = clean(bot.env.TELEGRAM_CHAT_ID);
+  return CHANNEL.test(chatId) ? { token: bot.token, chatId } : null;
+}
 
 const HEADING = '📥 Yangi apparat qabul qilindi';
 const FOOTER = 'USTAXONA · Qabul bildirishnomasi';
@@ -149,5 +152,100 @@ export function notifyTelegramOfIntake(workspaceId: string, notice: IntakeNotice
     getCloudflareContext().ctx.waitUntil(sendIntakeNotice(settings, notice));
   } catch {
     console.warn('[Telegram] Intake notification could not be scheduled');
+  }
+}
+
+export type TopicAuditAction =
+  | { action: 'viewed'; orderNumber: string }
+  | {
+      action: 'updated';
+      orderNumber: string;
+      status?: EquipmentStatus;
+      hasRepairNote: boolean;
+      hasReceipt: boolean;
+    };
+
+const statusText: Record<EquipmentStatus, string> = {
+  repairing: 'Ta’mirlanmoqda',
+  ready: 'Tayyor',
+  unrepaired: 'Tuzatilmadi',
+  returned: 'Topshirildi',
+};
+
+async function sendTopicAudit(
+  settings: { token: string; chatId: string },
+  thread: number | undefined,
+  actor: Pick<User, 'id' | 'fullName'>,
+  event: TopicAuditAction,
+) {
+  const label = event.action === 'viewed' ? 'Qurilma ko‘rildi' : 'Qurilma yangilandi';
+  // The staff name is from the authenticated session, not the payload. Do not
+  // send customer data, specs, free-form notes, photo URLs or public QR tokens.
+  const name = actor.fullName
+    .replace(/[\p{Cc}\p{Cf}]/gu, ' ')
+    .replace(/\s+/gu, ' ')
+    .trim();
+  const text = [
+    '🛠 Ustaxona · Amallar jurnali',
+    label,
+    `Buyurtma: #${event.orderNumber}`,
+    `Xodim: ${name} · ${actor.id.slice(0, 8)}`,
+    ...(event.action === 'updated'
+      ? [
+          ...(event.status ? [`Holat: ${statusText[event.status]}`] : []),
+          ...(event.hasRepairNote ? ['Ta’mir izohi yangilandi'] : []),
+          ...(event.hasReceipt ? ['Topshirish tasdig‘i yangilandi'] : []),
+        ]
+      : []),
+    `Vaqt (UTC): ${new Date().toISOString()}`,
+  ].join('\n');
+  try {
+    const response = await postTelegram(
+      settings,
+      'sendMessage',
+      {
+        text,
+        ...(thread !== undefined && { message_thread_id: thread }),
+        link_preview_options: { is_disabled: true },
+      },
+      AbortSignal.timeout(SEND_TIMEOUT_MS),
+    );
+    if (!response.ok) {
+      console.warn('[Telegram] Topic audit rejected', { status: response.status });
+      await response.body?.cancel();
+    } else if (((await response.json()) as { ok?: boolean } | null)?.ok !== true) {
+      console.warn('[Telegram] Topic audit was not accepted');
+    }
+  } catch {
+    console.warn('[Telegram] Topic audit could not be sent');
+  }
+}
+
+/** Each successful intentional open or saved change attempts a private group
+ * post independently of intake notifications. Egress failures never undo a save. */
+export function notifyTelegramOfTopicAction(user: User, event: TopicAuditAction) {
+  const bot = scopedBot(user.workspaceId);
+  if (!bot) return;
+  const chatId = clean(bot.env.TELEGRAM_AUDIT_CHAT_ID);
+  const thread = clean(bot.env.TELEGRAM_AUDIT_THREAD_ID);
+  // Negative group/supergroup IDs only. Don't accidentally post this log to
+  // the configured intake channel or to a personal chat.
+  if (
+    !/^-[1-9]\d{0,17}$/.test(chatId) ||
+    chatId === clean(bot.env.TELEGRAM_CHAT_ID) ||
+    (thread && !/^[1-9]\d{0,8}$/.test(thread))
+  )
+    return;
+  try {
+    getCloudflareContext().ctx.waitUntil(
+      sendTopicAudit(
+        { token: bot.token, chatId },
+        thread ? Number(thread) : undefined,
+        user,
+        event,
+      ),
+    );
+  } catch {
+    console.warn('[Telegram] Topic audit could not be scheduled');
   }
 }
