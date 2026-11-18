@@ -896,16 +896,27 @@ export class D1Repository implements Repository {
   }
 
   async equipmentCatalog(): Promise<EquipmentReference[]> {
-    const { results } = await this.db
-      .prepare(
-        `SELECT id,name_uz AS nameUz,name_ru AS nameRu,name_en AS nameEn,aliases
-         FROM equipment_catalog ORDER BY id`,
+    try {
+      const { results } = await this.db
+        .prepare(
+          `SELECT id,name_uz AS nameUz,name_ru AS nameRu,name_en AS nameEn,aliases
+           FROM equipment_catalog ORDER BY id`,
+        )
+        .all<Omit<EquipmentReference, 'aliases'> & { aliases: string }>();
+      return results.map((row) => {
+        const aliases: unknown[] = JSON.parse(row.aliases);
+        return { ...row, aliases: aliases.filter((alias) => typeof alias === 'string') };
+      });
+    } catch (error) {
+      // A code deploy can arrive before migration 0012. Keep the signed-in app
+      // usable and show the empty-catalog notice until D1 has been migrated.
+      if (
+        error instanceof Error &&
+        /\bno such table:\s*(?:main\.)?equipment_catalog\b/i.test(error.message)
       )
-      .all<Omit<EquipmentReference, 'aliases'> & { aliases: string }>();
-    return results.map((row) => {
-      const aliases: unknown[] = JSON.parse(row.aliases);
-      return { ...row, aliases: aliases.filter((alias) => typeof alias === 'string') };
-    });
+        return [];
+      throw error;
+    }
   }
 
   async spareParts(workspaceId: string) {

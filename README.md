@@ -29,8 +29,10 @@ catalog ID. For a fresh catalog snapshot, reload the app.
 only a pending-review placeholder, not proof of a failed repair. A names-only catalog
 has no repair evidence. CSVs stay in the browser and do not create or update orders.
 
-Apply `0012_equipment_catalog.sql` before deploying (`npm run d1:migrate`); for local
-D1 use `npm run d1:migrate:local`. The demo mirrors the seeded dictionary.
+Apply `0012_equipment_catalog.sql` before enabling the catalog (`npm run d1:migrate`);
+for local D1 use `npm run d1:migrate:local`. If code deploys first, the app still opens
+but the catalog is empty until the migration is applied and the app is reloaded.
+The demo mirrors the seeded dictionary.
 
 ## 1.8 update - "Tuzatilmadi": a device the workshop cannot repair
 

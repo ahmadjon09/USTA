@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
-import { readSchema } from './d1-harness';
+import { readSchema, readSchemaUpTo } from './d1-harness';
 import { createD1Shim } from './d1-shim';
 import { createD1Repository } from '@/lib/server/d1-repository';
 import { bootstrap, initializeApp } from '@/lib/server/bootstrap';
@@ -81,6 +81,21 @@ describe('D1 repository (real SQLite via the node:sqlite D1 shim)', () => {
 
   afterAll(async () => {
     shim.dispose();
+  });
+
+  it('keeps the signed-in app usable if migration 0012 has not run yet', async () => {
+    const prior = createD1Shim();
+    try {
+      prior.apply(readSchemaUpTo('0012_equipment_catalog.sql'));
+      prior.raw
+        .prepare('INSERT INTO workspaces(id,name,city,created_at) VALUES(?,?,?,?)')
+        .run(WORKSPACE_A, 'Alpha servis', 'Toshkent', new Date().toISOString());
+      const initial = await initializeApp(createD1Repository(prior.database), workerA);
+      expect(initial.data.workspace.id).toBe(WORKSPACE_A);
+      expect(initial.catalog).toEqual([]);
+    } finally {
+      prior.dispose();
+    }
   });
 
   it('loads the seeded catalog once on startup; refreshes and lookups stay off that table', async () => {
