@@ -4,6 +4,7 @@ export const TOPICS_PATH = '/topics/';
 export const TOPICS_ORIGIN = 'https://tel.xolt.uz';
 export const TOPICS_BACKEND = 'https://xolt.uz';
 export const TOPICS_UNASSIGNED = '_unassigned';
+export const TOPICS_ALL_ORGANIZATIONS = '_all';
 export const TOPICS_NO_ORGANIZATION = '_no_org';
 export const TOPIC_GROUP_PAGE_SIZE = 30;
 export const TOPIC_MESSAGE_PAGE_SIZE = 16;
@@ -31,6 +32,13 @@ export interface TopicScope {
   districtId: string | null;
   organizationId: string | null;
 }
+export interface TopicContract {
+  issuedAt: string;
+  note: string;
+}
+export const TOPIC_CONTRACT_FILTERS = ['issued', 'pending'] as const;
+export type TopicContractFilter = (typeof TOPIC_CONTRACT_FILTERS)[number];
+
 export interface TopicMessage extends TopicScope {
   id: string;
   name: string;
@@ -47,6 +55,7 @@ export interface TopicMessage extends TopicScope {
   createdAt: string;
   updatedAt: string;
   unread: boolean;
+  contract: TopicContract | null;
 }
 export interface TopicReadResult {
   marked: number;
@@ -57,7 +66,9 @@ export interface TopicMessagePage {
   before: string | null;
 }
 export interface TopicMessageQuery {
-  scope?: TopicScope;
+  scope?: Omit<TopicScope, 'organizationId'> & { organizationId?: string | null };
+  status?: EquipmentStatus;
+  contract?: TopicContractFilter;
   before?: string;
   search?: string;
   limit: number;
@@ -109,7 +120,7 @@ export type TopicDevice = Pick<
   | 'accessories'
   | 'createdByName'
   | 'version'
-> & { history: TopicHistory[] };
+> & { history: TopicHistory[]; contract: TopicContract | null };
 
 export const topicViewerKey = (viewer: Pick<TopicViewer, 'workspaceId' | 'id'>) =>
   `${viewer.workspaceId}:${viewer.id}`;

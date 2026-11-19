@@ -5,6 +5,7 @@ import {
   topicDistrictKey,
   topicOrganizationKey,
   topicDevicePath,
+  type TopicContract,
   type TopicDevice,
   type TopicMessage,
   type TopicReadResult,
@@ -22,6 +23,7 @@ export class ApiFailure extends Error {
 }
 
 export const TOPIC_SESSION_CHANGED = 'topics-session-changed';
+export const TOPIC_ADMIN_ONLY = 'topics-admin-only';
 export async function requestTopics<T>(
   path: string,
   viewer?: string,
@@ -56,6 +58,7 @@ export async function requestTopics<T>(
     if (!response.ok) {
       if (body.code === 'UNAUTHENTICATED' || body.code === 'SESSION_CHANGED')
         window.dispatchEvent(new Event(TOPIC_SESSION_CHANGED));
+      if (body.code === 'TOPICS_ADMIN_ONLY') window.dispatchEvent(new Event(TOPIC_ADMIN_ONLY));
       throw new ApiFailure(body.error ?? 'So‘rov bajarilmadi.', response.status, body.code);
     }
     return body as T;
@@ -86,6 +89,18 @@ const FRESH_MS = 20_000;
 const CAPACITY = 40;
 let sequence = 0;
 export const requestStamp = () => ++sequence;
+const contractChanges = new Map<string, { contract: TopicContract | null; started: number }>();
+export function confirmContract(viewer: string, id: string, contract: TopicContract | null) {
+  const key = `${viewer}/${id}`;
+  contractChanges.delete(key);
+  contractChanges.set(key, {
+    contract: contract && { ...contract, note: contract.note.slice(0, TOPICS_PREVIEW_TEXT_LIMIT) },
+    started: requestStamp(),
+  });
+  if (contractChanges.size > CAPACITY) contractChanges.delete(contractChanges.keys().next().value!);
+  emit();
+}
+
 const readReceipts = new Map<string, TopicReadResult & { started: number }>();
 const scopeKey = (viewer: string, district: string, organization: string) =>
   `${viewer}/${district}/${organization}`;
@@ -110,6 +125,8 @@ export function presentMessage(
   viewer: string,
   started: number,
 ): TopicMessage {
+  const change = contractChanges.get(`${viewer}/${message.id}`);
+  if (change && started < change.started) message = { ...message, contract: change.contract };
   const detail = cachedDevice(viewer, message.id);
   if (detail && detail.version >= message.version) {
     return {
@@ -155,6 +172,7 @@ export function clearTopicsCache() {
   requests.clear();
   values.clear();
   readReceipts.clear();
+  contractChanges.clear();
   emit();
 }
 

@@ -3,6 +3,9 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import {
   TOPICS_DISTRICT,
+  TOPICS_ALL_ORGANIZATIONS,
+  TOPIC_CONTRACT_FILTERS,
+  type TopicContract,
   TOPICS_NO_ORGANIZATION,
   TOPICS_RECENT_SIZE,
   TOPICS_UNASSIGNED,
@@ -11,7 +14,7 @@ import {
   type TopicReadResult,
   type TopicsOverview,
 } from '@/lib/topics';
-import type { Equipment, User } from '@/lib/types';
+import { EQUIPMENT_STATUSES, type Equipment, type User } from '@/lib/types';
 import { equipmentUpdateSchema } from '@/lib/validation';
 import type { Repository } from './repository';
 import { AppError, assert } from './errors';
@@ -37,7 +40,11 @@ const patch = equipmentUpdateSchema
     'Saqlash uchun holat yoki ta’mir izohini o‘zgartiring',
   );
 
-function detail(item: Equipment): TopicDevice {
+const contractPatch = z
+  .object({ issued: z.boolean(), note: z.string().trim().max(2000).optional() })
+  .strict();
+
+function detail(item: Equipment, contract: TopicContract | null): TopicDevice {
   const {
     id,
     name,
@@ -89,6 +96,7 @@ function detail(item: Equipment): TopicDevice {
     accessories,
     createdByName,
     version,
+    contract,
     history: (item.logs ?? []).map(
       ({ id, action, createdAt, actorName, fromStatus, toStatus, changes }) => {
         const after = changes?.after as { repairNote?: unknown; issue?: unknown } | undefined;
@@ -115,6 +123,12 @@ export async function handleTopicsRequest(
   user: User,
   repo: Repository,
 ) {
+  assert(
+    user.role === 'admin',
+    403,
+    'Tumanlar lentasi faqat administratorlar uchun.',
+    'TOPICS_ADMIN_ONLY',
+  );
   const wid = user.workspaceId;
   const params = url.searchParams;
   try {
@@ -157,7 +171,10 @@ export async function handleTopicsRequest(
         await repo.topicMessages(user, {
           scope: {
             districtId: district.parse(params.get('district')),
-            organizationId: organization.parse(params.get('organization')),
+            organizationId:
+              params.get('organization') === TOPICS_ALL_ORGANIZATIONS
+                ? undefined
+                : organization.parse(params.get('organization')),
           },
           before: z
             .string()
@@ -165,6 +182,14 @@ export async function handleTopicsRequest(
             .optional()
             .parse(params.get('before') ?? undefined),
           search: query.parse(params.get('q') ?? ''),
+          status: z
+            .enum(EQUIPMENT_STATUSES)
+            .optional()
+            .parse(params.get('status') ?? undefined),
+          contract: z
+            .enum(TOPIC_CONTRACT_FILTERS)
+            .optional()
+            .parse(params.get('contract') ?? undefined),
           limit: TOPIC_MESSAGE_PAGE_SIZE,
         }),
       );
@@ -183,19 +208,29 @@ export async function handleTopicsRequest(
       );
       return NextResponse.json({ marked, through } satisfies TopicReadResult);
     }
+    const contract = path.match(/^\/api\/topics\/devices\/([^/]+)\/contract$/);
+    if (contract && request.method === 'PATCH') {
+      const id = z.uuid().parse(contract[1]);
+      const input = contractPatch.parse(await readJson(request));
+      return NextResponse.json({ contract: await repo.saveTopicContract(wid, id, input) });
+    }
     const device = path.match(/^\/api\/topics\/devices\/([^/]+)$/);
     if (device && (request.method === 'POST' || request.method === 'PATCH')) {
       const id = z.uuid().parse(device[1]);
       if (request.method === 'POST') {
         // An intentional open, not a speculative fetch or a list read.
         await rateLimit(request, 'PUBLIC_LIMITER', 'topics-view:' + user.id);
-        const item = await repo.getEquipment(wid, id);
+        const [item, currentContract] = await Promise.all([
+          repo.getEquipment(wid, id),
+          repo.getTopicContract(wid, id),
+        ]);
         assert(item, 404, 'Qurilma topilmadi', 'NOT_FOUND');
         await repo.markTopicRead(user, item.id, item.version);
         notifyTelegramOfTopicAction(user, { action: 'viewed', orderNumber: item.orderNumber });
-        return NextResponse.json(detail(item));
+        return NextResponse.json(detail(item, currentContract));
       }
       const input = patch.parse(await readJson(request));
+      const currentContract = await repo.getTopicContract(wid, id);
       const item = await repo.updateEquipment(user, id, input);
       notifyTelegramOfTopicAction(user, {
         action: 'updated',
@@ -208,13 +243,13 @@ export async function handleTopicsRequest(
       await repo.markTopicRead(user, item.id, item.version).catch(() => {
         console.warn('[Topics] Could not update read receipt');
       });
-      return NextResponse.json(detail(item));
+      return NextResponse.json(detail(item, currentContract));
     }
     throw new AppError(404, 'API yo‘li topilmadi', 'NOT_FOUND');
   } catch (error) {
     if (
       error instanceof Error &&
-      /no such table: (?:topic_reads|service_districts)\b/.test(error.message)
+      /no such table: (?:topic_reads|topic_contracts|service_districts)\b/.test(error.message)
     )
       throw new AppError(
         503,

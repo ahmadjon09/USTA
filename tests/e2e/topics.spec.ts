@@ -388,7 +388,7 @@ test('closes a cached private view after logout on another tab', async ({
     (
       await context.request.post('/api/auth/login', {
         headers,
-        data: { phone: '+998907654321', password: 'XoltDemo2026!' },
+        data: { phone: '+998901234567', password: 'XoltDemo2026!' },
       })
     ).ok(),
   ).toBe(true);
@@ -517,4 +517,80 @@ test('marks the whole organization with one click, including searched-out and ar
       ).json()
     ).items[0].unread,
   ).toBe(true);
+});
+
+test('tracks and searches contracts across a district without exposing them in the main app', async ({
+  page,
+  request,
+}) => {
+  const district = 'uychi-tumani';
+  const overview: TopicsOverview = await (await request.get('/api/topics')).json();
+  const existing = overview.districts.find((area) => area.id === district)?.equipmentCount ?? 0;
+  const item = await receive(request, district, false, { serialNumber: 'CONTRACT-QA-71' });
+  await receive(request, district, false, { organizationName: 'QA Ikkinchi klinika' });
+  await page.setViewportSize({ width: 390, height: 780 });
+  await page.goto(`/topics/?district=${district}`);
+  await page.getByRole('button', { name: 'Tumandagi barcha qurilmalar' }).click();
+  const cards = page.locator('.message-card');
+  await expect(cards).toHaveCount(Math.min(16, existing + 2));
+  await expect(cards.getByText('QA Ikkinchi klinika', { exact: true })).toBeVisible();
+  const card = cards.filter({ hasText: '#' + item.orderNumber });
+  await card.locator('.message-link').click();
+  const drawer = page.getByRole('dialog');
+  const checkbox = drawer.getByRole('checkbox', { name: 'Shartnoma berildi' });
+  await checkbox.check();
+  await drawer.getByRole('textbox', { name: 'Shartnoma izohi' }).fill('Nusxasi klinikaga berildi');
+  await drawer.getByRole('button', { name: 'Shartnomani saqlash' }).click();
+  await expect(drawer.getByRole('status')).toHaveText('Shartnoma ma’lumotlari saqlandi');
+  const issuedAt = await drawer.locator('.contract-date time').getAttribute('datetime');
+  expect(issuedAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+  await page.goBack();
+  await expect(card).toHaveClass(/contract-issued/);
+  await expect(card.locator('.message-contract time')).toHaveAttribute('datetime', issuedAt!);
+  await expect(card).toContainText('Nusxasi klinikaga berildi');
+  await page.getByRole('combobox', { name: 'Shartnoma', exact: true }).selectOption('issued');
+  await expect(cards).toHaveCount(1);
+  await page.getByRole('combobox', { name: 'Qurilma holati' }).selectOption('ready');
+  await expect(cards).toHaveCount(0);
+  await page.getByRole('combobox', { name: 'Qurilma holati' }).selectOption('repairing');
+  await expect(cards).toHaveCount(1);
+  await page.getByRole('button', { name: 'Qidirish', exact: true }).click();
+  const search = page.getByRole('searchbox', { name: 'Qurilma yoki buyurtma raqami' });
+  await search.fill('not found');
+  await expect(page.getByText('Qidiruvga mos natija topilmadi')).toBeVisible();
+  await search.fill('CONTRACT-QA-71');
+  await expect(card).toBeVisible();
+  await card.locator('.message-link').click();
+  await expect(checkbox).toBeChecked();
+  await expect(drawer.getByRole('textbox', { name: 'Shartnoma izohi' })).toHaveValue(
+    'Nusxasi klinikaga berildi',
+  );
+  const equipment = await (await request.get(`/api/equipment/${item.id}`)).json();
+  expect(equipment).not.toHaveProperty('contract');
+  expect(equipment.version).toBe(item.version);
+});
+
+test('hides the feed link from workers and rejects a worker deep link', async ({
+  page,
+  context,
+  request,
+}) => {
+  const item = await receive(request, 'norin-tumani');
+  const login = await context.request.post('/api/auth/login', {
+    headers,
+    data: { phone: '+998907654321', password: 'XoltDemo2026!' },
+  });
+  expect(login.status()).toBe(200);
+  expect(await login.json()).toMatchObject({ user: { role: 'worker' } });
+  await page.goto('/');
+  await expect(page.locator('a[href="/topics/"]')).toHaveCount(0);
+  await page.goto(devicePath(item));
+  await expect(page).toHaveURL(base + '/');
+  await expect(page.locator('.topics-app')).toHaveCount(0);
+  const response = await context.request.patch(`/api/topics/devices/${item.id}/contract`, {
+    headers,
+    data: { issued: true, note: 'Not allowed' },
+  });
+  expect(response.status()).toBe(403);
+  expect(await response.json()).toMatchObject({ code: 'TOPICS_ADMIN_ONLY' });
 });

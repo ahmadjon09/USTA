@@ -3,6 +3,7 @@ import type { TopicMessage } from '@/lib/topics';
 import {
   clearTopicsCache,
   confirmScopeRead,
+  confirmContract,
   presentMessage,
   requestStamp,
 } from '../topics/src/data';
@@ -25,6 +26,7 @@ const message: TopicMessage = {
   createdAt: '2026-11-18T10:00:00.000Z',
   updatedAt: '2026-11-18T10:30:00.000Z',
   unread: true,
+  contract: null,
 };
 
 afterEach(clearTopicsCache);
@@ -57,4 +59,16 @@ describe('confirmed organization reads for retained pages', () => {
     clearTopicsCache();
     expect(presentMessage(message, 'tenant:reader', archiveStarted).unread).toBe(true);
   });
+});
+
+it('reconciles contract status on retained pages without overriding fresh server reads', () => {
+  const viewer = 'tenant:admin';
+  const started = requestStamp();
+  const contract = { issuedAt: message.createdAt, note: 'Imzolandi' };
+  confirmContract(viewer, message.id, contract);
+  expect(presentMessage(message, viewer, started).contract).toEqual(contract);
+  expect(presentMessage(message, 'other:admin', started).contract).toBeNull();
+  expect(presentMessage(message, viewer, requestStamp()).contract).toBeNull();
+  confirmContract(viewer, message.id, null);
+  expect(presentMessage({ ...message, contract }, viewer, started).contract).toBeNull();
 });

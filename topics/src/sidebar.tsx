@@ -3,6 +3,7 @@ import {
   ArrowUpRight,
   ChevronRight,
   Download,
+  ListFilter,
   LogOut,
   MapPin,
   Plus,
@@ -13,7 +14,12 @@ import type {
   TopicViewer,
   TopicsOverview,
 } from '@/lib/topics';
-import { TOPICS_NO_ORGANIZATION_NAME, topicDistrictKey, topicOrganizationKey } from '@/lib/topics';
+import {
+  TOPICS_ALL_ORGANIZATIONS,
+  TOPICS_NO_ORGANIZATION_NAME,
+  topicDistrictKey,
+  topicOrganizationKey,
+} from '@/lib/topics';
 import { normalizeSearch } from '@/lib/search-normalize';
 import type { Locale } from '@/lib/types';
 import { goParent, navigateTopic, type TopicRoute } from './location';
@@ -223,6 +229,20 @@ function OrganizationRows({
           }}
           t={t}
         />
+        <button
+          className="district-devices"
+          type="button"
+          aria-current={route.organization === TOPICS_ALL_ORGANIZATIONS ? 'page' : undefined}
+          onClick={() =>
+            navigateTopic(
+              { district: route.district, organization: TOPICS_ALL_ORGANIZATIONS },
+              !!route.organization,
+            )
+          }
+        >
+          <ListFilter size={17} aria-hidden="true" />
+          {t('districtDevices')}
+        </button>
       </div>
       <div className="side-list" aria-label={t('organizations')} {...scroll}>
         <div className="side-list-caption">

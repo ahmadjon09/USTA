@@ -4,6 +4,7 @@ import {
   ArrowLeft,
   Camera,
   CheckCheck,
+  FileCheck2,
   ChevronRight,
   Clock3,
   FolderOpen,
@@ -13,12 +14,19 @@ import {
 } from 'lucide-react';
 import type {
   TopicDistrict,
+  TopicContractFilter,
   TopicMessage,
   TopicMessagePage,
   TopicReadResult,
   TopicsOverview,
 } from '@/lib/topics';
-import { TOPICS_NO_ORGANIZATION, topicDistrictKey, topicOrganizationKey } from '@/lib/topics';
+import { EQUIPMENT_STATUSES, type EquipmentStatus } from '@/lib/types';
+import {
+  TOPICS_ALL_ORGANIZATIONS,
+  TOPICS_NO_ORGANIZATION,
+  topicDistrictKey,
+  topicOrganizationKey,
+} from '@/lib/topics';
 import { displayDate, districtLabel, dayKey, dayLabel, shortTime, type Copy } from './copy';
 import {
   confirmScopeRead,
@@ -40,24 +48,28 @@ export function MessageCard({
   recent,
   eager,
   locale,
+  districtWide,
 }: {
   message: TopicMessage;
   t: Copy;
   demo: boolean;
   recent: boolean;
   eager?: boolean;
+  districtWide?: boolean;
   locale: TopicsOverview['locale'];
 }) {
   const open = () =>
     openDevice({
       district: topicDistrictKey(message.districtId),
-      organization: topicOrganizationKey(message.organizationId),
+      organization: districtWide
+        ? TOPICS_ALL_ORGANIZATIONS
+        : topicOrganizationKey(message.organizationId),
       device: message.id,
     });
   const receipt = makePhoto(message.receiptUrl, `${t('handoverPhoto')} · #${message.orderNumber}`);
   return (
-    <article className="message-card">
-      {recent && (
+    <article className={`message-card${message.contract ? ' contract-issued' : ''}`}>
+      {(recent || districtWide) && (
         <p className="message-sender">
           <span className="sender-dot" aria-hidden="true" />
           {message.organizationName || t('noOrganization')}
@@ -81,6 +93,18 @@ export function MessageCard({
           </p>
         </div>
       </div>
+      {message.contract && (
+        <div className="message-contract">
+          <span className="contract-label">
+            <FileCheck2 size={15} aria-hidden="true" />
+            {t('contractIssued')}
+          </span>
+          <time dateTime={message.contract.issuedAt}>
+            {displayDate(message.contract.issuedAt, locale)}
+          </time>
+          {message.contract.note && <p>{message.contract.note}</p>}
+        </div>
+      )}
       {message.repairNote && (
         <div className="message-note">
           <Wrench size={14} aria-hidden="true" />
@@ -187,11 +211,13 @@ function Timeline({
   overview,
   t,
   recent,
+  districtWide,
 }: {
   items: TopicMessage[];
   overview: TopicsOverview;
   t: Copy;
   recent: boolean;
+  districtWide?: boolean;
 }) {
   return (
     <div className="timeline" aria-label={t(recent ? 'overview' : 'records')}>
@@ -209,6 +235,7 @@ function Timeline({
             t={t}
             demo={overview.demo}
             recent={recent}
+            districtWide={districtWide}
             eager={index === 0}
             locale={overview.locale}
           />
@@ -245,6 +272,9 @@ function Conversation({
 }: ThreadProps) {
   const view = `conversation:${route.district}:${route.organization}`;
   const [searching, setSearching] = useViewState(`${view}:search-open`, false);
+  const [status, setStatus] = useViewState<EquipmentStatus | ''>(`${view}:status`, '');
+  const [contract, setContract] = useViewState<TopicContractFilter | ''>(`${view}:contract`, '');
+  const districtWide = route.organization === TOPICS_ALL_ORGANIZATIONS;
   const [input, setInput] = useViewState(`${view}:search`, '');
   const [focusSearch, setFocusSearch] = useState(false);
   const [readPending, setReadPending] = useState(false);
@@ -256,6 +286,9 @@ function Conversation({
     organization: route.organization!,
     q: search,
   });
+  if (status) params.set('status', status);
+  if (contract) params.set('contract', contract);
+  const filtered = !!(search || status || contract);
   const path = `/api/topics/messages?${params}`;
   const head = useResource<TopicMessagePage>(path, viewer, epoch);
   const [archive, setArchive] = useViewState(`${view}:archive`, {
@@ -280,14 +313,21 @@ function Conversation({
     for (const item of page.items) visible.set(item.id, presentMessage(item, viewer, page.started));
   for (const item of head.value?.items ?? [])
     visible.set(item.id, presentMessage(item, viewer, head.started));
-  const items = [...visible.values()].sort((a, b) => Number(a.orderNumber) - Number(b.orderNumber));
+  const items = [...visible.values()]
+    .filter(
+      (item) =>
+        (!status || item.status === status) &&
+        (!contract || Boolean(item.contract) === (contract === 'issued')),
+    )
+    .sort((a, b) => Number(a.orderNumber) - Number(b.orderNumber));
   const before = pages.length ? pages.at(-1)?.before : head.value?.before;
-  const name =
-    first?.organizationName ||
-    orgName ||
-    (route.organization === TOPICS_NO_ORGANIZATION ? t('noOrganization') : t('organizations'));
+  const name = districtWide
+    ? t('districtDevices')
+    : first?.organizationName ||
+      orgName ||
+      (route.organization === TOPICS_NO_ORGANIZATION ? t('noOrganization') : t('organizations'));
   useEffect(() => {
-    if (first?.organizationName) setOrgName(first.organizationName);
+    if (!districtWide && first?.organizationName) setOrgName(first.organizationName);
   }, [first?.organizationName]);
   useEffect(() => {
     setLoadingMore(false);
@@ -383,18 +423,20 @@ function Conversation({
       <div className="thread-tools">
         <p>
           {head.value
-            ? `${items.length}${before ? '+' : ''} ${t(search ? 'searchResults' : 'deviceCount')}`
+            ? `${items.length}${before ? '+' : ''} ${t(filtered ? 'searchResults' : 'deviceCount')}`
             : t('records')}
         </p>
-        <button
-          className="read-all"
-          type="button"
-          disabled={readPending || !online}
-          onClick={() => void markAll()}
-        >
-          <CheckCheck size={18} aria-hidden="true" />
-          {t(readPending ? 'markingRead' : 'markAllRead')}
-        </button>
+        {!districtWide && (
+          <button
+            className="read-all"
+            type="button"
+            disabled={readPending || !online}
+            onClick={() => void markAll()}
+          >
+            <CheckCheck size={18} aria-hidden="true" />
+            {t(readPending ? 'markingRead' : 'markAllRead')}
+          </button>
+        )}
       </div>
       {readFeedback && (
         <p
@@ -404,6 +446,33 @@ function Conversation({
           {readFeedback.text}
         </p>
       )}
+      <div className="thread-filters">
+        <label>
+          {t('statusFilter')}
+          <select
+            value={status}
+            onChange={(event) => setStatus(event.currentTarget.value as typeof status)}
+          >
+            <option value="">{t('all')}</option>
+            {EQUIPMENT_STATUSES.map((value) => (
+              <option key={value} value={value}>
+                {t(value)}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          {t('contract')}
+          <select
+            value={contract}
+            onChange={(event) => setContract(event.currentTarget.value as typeof contract)}
+          >
+            <option value="">{t('all')}</option>
+            <option value="issued">{t('contractIssued')}</option>
+            <option value="pending">{t('contractPending')}</option>
+          </select>
+        </label>
+      </div>
       {searching && (
         <div className="thread-search">
           <SearchBox
@@ -443,11 +512,17 @@ function Conversation({
         {olderError && <RetryNotice message={olderError} t={t} retry={() => void earlier()} />}
         {head.value && items.length === 0 && (
           <EmptyState
-            title={search ? t('noMatches') : t('emptyThread')}
-            description={!search ? t('emptyHint') : undefined}
+            title={filtered ? t('noMatches') : t('emptyThread')}
+            description={!filtered ? t('emptyHint') : undefined}
           />
         )}
-        <Timeline items={items} overview={overview} t={t} recent={false} />
+        <Timeline
+          items={items}
+          overview={overview}
+          t={t}
+          recent={false}
+          districtWide={districtWide}
+        />
       </div>
       {(!nearBottom || pages.length > 0) && (
         <IconButton className="jump-latest" description={t('toLatest')} onClick={jumpLatest}>

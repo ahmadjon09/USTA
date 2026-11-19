@@ -235,10 +235,12 @@ export default function ServiceApp({
         </nav>
         <div className="nav-group-label nav-tools-label">{t('tools')}</div>
         <nav className="sidebar-nav" aria-label={t('tools')}>
-          <a href={TOPICS_PATH} className="nav-item">
-            <MessagesSquare size={18} aria-hidden="true" />
-            <span>{t('topicsFeed')}</span>
-          </a>
+          {isAdmin && (
+            <a href={TOPICS_PATH} className="nav-item">
+              <MessagesSquare size={18} aria-hidden="true" />
+              <span>{t('topicsFeed')}</span>
+            </a>
+          )}
           <button onClick={() => modalRouter.open('scan')} className="nav-item">
             <QrCode size={18} />
             {t('qrScanner')}

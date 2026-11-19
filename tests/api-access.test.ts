@@ -21,6 +21,8 @@ const mocks = vi.hoisted(() => ({
   topicDistricts: vi.fn(),
   topicOrganizations: vi.fn(),
   topicMessages: vi.fn(),
+  getTopicContract: vi.fn(),
+  saveTopicContract: vi.fn(),
   markTopicRead: vi.fn(),
   markTopicScopeRead: vi.fn(),
   notifyTelegramOfTopicAction: vi.fn(),
@@ -398,6 +400,7 @@ describe('dedicated staff feed CORS', () => {
     ['/api/topics/messages', 'GET'],
     ['/api/topics/read', 'POST'],
     [device, 'PATCH'],
+    [device + '/contract', 'PATCH'],
     [device, 'POST'],
     ['/api/uploads', 'POST'],
     ['/api/auth/logout', 'POST'],
@@ -462,11 +465,11 @@ describe('dedicated staff feed CORS', () => {
   });
 });
 
-describe('staff topics REST API', () => {
+describe('admin topics REST API', () => {
   const id = '57bd0e6a-5543-4f28-a89d-20833d50401d';
   const path = '/api/topics/devices/' + id;
   const origin = 'https://xolt.uz';
-  const user = { id: 'staff', workspaceId: 'current', role: 'worker', fullName: 'Technician' };
+  const user = { id: 'staff', workspaceId: 'current', role: 'admin', fullName: 'Administrator' };
   const record = {
     id,
     version: 4,
@@ -480,8 +483,63 @@ describe('staff topics REST API', () => {
   beforeEach(() => {
     mocks.session.mockResolvedValue({ user });
     mocks.getEquipment.mockResolvedValue(record);
+    mocks.getTopicContract.mockResolvedValue(null);
     mocks.updateEquipment.mockResolvedValue({ ...record, version: 5 });
     mocks.markTopicRead.mockResolvedValue(undefined);
+  });
+  it('denies workers on every feed route, including direct reads and contract writes', async () => {
+    const worker = { ...user, role: 'worker' };
+    mocks.session.mockResolvedValue({ user: worker });
+    const cookie = await token();
+    for (const [endpoint, method] of [
+      ['/api/topics', 'GET'],
+      ['/api/topics/organizations', 'GET'],
+      ['/api/topics/messages', 'GET'],
+      ['/api/topics/read', 'POST'],
+      [path, 'POST'],
+      [path, 'PATCH'],
+      [path + '/contract', 'PATCH'],
+    ]) {
+      const response = await handleRequest(request(endpoint, cookie, origin, method));
+      expect(response.status).toBe(403);
+      expect(await response.json()).toMatchObject({ code: 'TOPICS_ADMIN_ONLY' });
+    }
+    expect(mocks.getWorkspace).not.toHaveBeenCalled();
+    expect(mocks.topicOrganizations).not.toHaveBeenCalled();
+    expect(mocks.topicMessages).not.toHaveBeenCalled();
+    expect(mocks.markTopicScopeRead).not.toHaveBeenCalled();
+    expect(mocks.getEquipment).not.toHaveBeenCalled();
+    expect(mocks.updateEquipment).not.toHaveBeenCalled();
+    expect(mocks.saveTopicContract).not.toHaveBeenCalled();
+  });
+  it('saves validated admin-only contract metadata without updating equipment or trusting client timestamps', async () => {
+    const cookie = await token();
+    const endpoint = path + '/contract?workspaceId=other';
+    const contract = { issuedAt: '2026-11-19T10:00:00.000Z', note: 'Imzolandi' };
+    mocks.saveTopicContract.mockResolvedValue(contract);
+    const invalid = await handleRequest(
+      request(endpoint, cookie, origin, 'PATCH', {
+        issued: true,
+        note: 'Imzolandi',
+        issuedAt: contract.issuedAt,
+      }),
+    );
+    expect(invalid.status).toBe(400);
+    const response = await handleRequest(
+      request(endpoint, cookie, origin, 'PATCH', {
+        issued: true,
+        note: ' Imzolandi ',
+      }),
+    );
+    expect(response.status).toBe(200);
+    expect(response.headers.get('Cache-Control')).toContain('no-store');
+    expect(await response.json()).toEqual({ contract });
+    expect(mocks.saveTopicContract).toHaveBeenCalledExactlyOnceWith('current', id, {
+      issued: true,
+      note: 'Imzolandi',
+    });
+    expect(mocks.updateEquipment).not.toHaveBeenCalled();
+    expect(mocks.notifyTelegramOfTopicAction).not.toHaveBeenCalled();
   });
   it('treats the viewer header as an anti-stale guard, not a credential', async () => {
     const authenticated = request('/api/topics/organizations?district=chust-tumani', await token());
@@ -505,6 +563,8 @@ describe('staff topics REST API', () => {
       scope: { districtId: null, organizationId: null },
       before: '000005',
       search: '',
+      status: undefined,
+      contract: undefined,
       limit: 16,
     });
     expect(mocks.notifyTelegramOfTopicAction).not.toHaveBeenCalled();

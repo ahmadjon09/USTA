@@ -53,6 +53,7 @@ import {
   type TopicOrganizationPage,
   type TopicScope,
   type TopicMessage,
+  type TopicContract,
 } from '@/lib/topics';
 
 // Cloudflare D1 (SQLite) implementation.
@@ -1254,14 +1255,24 @@ export class D1Repository implements Repository {
 
   async topicMessages(
     user: User,
-    { scope, before, search, limit }: TopicMessageQuery,
+    { scope, before, search, status, contract, limit }: TopicMessageQuery,
   ): Promise<TopicMessagePage> {
     const args: unknown[] = [user.id, user.workspaceId];
     let filter = '';
     if (scope) {
-      filter += ' AND e.organization_id IS ? AND o.district_id IS ?';
-      args.push(scope.organizationId, scope.districtId);
+      filter += ' AND o.district_id IS ?';
+      args.push(scope.districtId);
+      if (scope.organizationId !== undefined) {
+        filter += ' AND e.organization_id IS ?';
+        args.push(scope.organizationId);
+      }
     }
+    if (status) {
+      filter += ' AND e.status=?';
+      args.push(status);
+    }
+    if (contract)
+      filter += contract === 'issued' ? ' AND c.issued_at IS NOT NULL' : ' AND c.issued_at IS NULL';
     if (before) {
       filter += ' AND e.order_no < CAST(? AS INTEGER)';
       args.push(before);
@@ -1277,20 +1288,69 @@ export class D1Repository implements Repository {
        substr(e.repair_note,1,${TOPICS_PREVIEW_TEXT_LIMIT}) AS repairNote, e.created_at AS createdAt,e.updated_at AS updatedAt,
        e.organization_id AS organizationId,o.district_id AS districtId,coalesce(o.name,'') AS organizationName,
        coalesce(p.path,p.url) AS photoUrl,coalesce(h.path,h.url) AS receiptUrl,
-       e.returned_at AS returnedAt,coalesce(r.version,0)<e.version AS unread
-       ${topicFrom} LEFT JOIN uploads p ON p.id=e.photo_id AND p.workspace_id=e.workspace_id
+       e.returned_at AS returnedAt,coalesce(r.version,0)<e.version AS unread,
+       c.issued_at AS contractIssuedAt,substr(c.note,1,${TOPICS_PREVIEW_TEXT_LIMIT}) AS contractNote
+       ${topicFrom} LEFT JOIN topic_contracts c ON c.workspace_id=e.workspace_id AND c.equipment_id=e.id
+       LEFT JOIN uploads p ON p.id=e.photo_id AND p.workspace_id=e.workspace_id
        LEFT JOIN uploads h ON h.id=e.receipt_id AND h.workspace_id=e.workspace_id
        WHERE e.workspace_id=? AND e.deleted_at IS NULL${filter} ORDER BY e.order_no DESC LIMIT ?`,
       )
       .bind(...args, limit + 1)
-      .all<Omit<TopicMessage, 'unread'> & { unread: number }>();
+      .all<
+        Omit<TopicMessage, 'unread' | 'contract'> & {
+          unread: number;
+          contractIssuedAt: string | null;
+          contractNote: string | null;
+        }
+      >();
     const items = rows.results
       .slice(0, limit)
-      .map(({ unread, ...message }) => ({ ...message, unread: !!unread }));
+      .map(({ unread, contractIssuedAt, contractNote, ...message }) => ({
+        ...message,
+        unread: !!unread,
+        contract: contractIssuedAt
+          ? { issuedAt: contractIssuedAt, note: contractNote ?? '' }
+          : null,
+      }));
     return {
       items,
       before: rows.results.length > limit ? (items.at(-1)?.orderNumber ?? null) : null,
     };
+  }
+
+  async getTopicContract(workspaceId: string, equipmentId: string) {
+    return this.db
+      .prepare(
+        `SELECT issued_at AS issuedAt,note FROM topic_contracts
+       WHERE workspace_id=? AND equipment_id=? AND issued_at IS NOT NULL`,
+      )
+      .bind(workspaceId, equipmentId)
+      .first<TopicContract>();
+  }
+
+  async saveTopicContract(
+    workspaceId: string,
+    equipmentId: string,
+    input: { issued: boolean; note?: string },
+  ) {
+    const saved = await this.db
+      .prepare(
+        `INSERT INTO topic_contracts(workspace_id,equipment_id,issued_at,note)
+       SELECT workspace_id,id,?,? FROM equipment WHERE workspace_id=? AND id=? AND deleted_at IS NULL
+       ON CONFLICT(workspace_id,equipment_id) DO UPDATE SET
+         issued_at=CASE WHEN excluded.issued_at IS NULL THEN NULL ELSE coalesce(topic_contracts.issued_at,excluded.issued_at) END,
+         note=excluded.note
+       RETURNING issued_at AS issuedAt,note`,
+      )
+      .bind(
+        input.issued ? iso() : null,
+        input.issued ? (input.note ?? '') : '',
+        workspaceId,
+        equipmentId,
+      )
+      .first<{ issuedAt: string | null; note: string }>();
+    assert(saved, 404, 'Qurilma topilmadi', 'NOT_FOUND');
+    return saved.issuedAt ? { issuedAt: saved.issuedAt, note: saved.note } : null;
   }
 
   async markTopicRead(user: User, equipmentId: string, version: number) {
