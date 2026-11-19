@@ -52,6 +52,7 @@ import {
   type TopicDistrict,
   type TopicMessagePage,
   type TopicMessageQuery,
+  type TopicContract,
   type TopicOrganization,
   type TopicOrganizationPage,
   type TopicScope,
@@ -67,6 +68,7 @@ interface DemoData {
   uploads: Upload[];
   sessions: { id: string; userId: string; expiresAt: string }[];
   lastOrder: number;
+  topicContracts?: Record<string, TopicContract>;
   topicReads?: Record<string, Record<string, number>>;
 }
 export const DEMO_ADMIN_ID = '11111111-1111-4111-8111-111111111111';
@@ -772,6 +774,7 @@ class DemoRepository implements Repository {
     const index = this.data.equipment.findIndex((e) => e.id === id && !e.deletedAt);
     assert(index !== -1, 404, 'Qurilma topilmadi');
     const [removed] = this.data.equipment.splice(index, 1);
+    if (this.data.topicContracts) delete this.data.topicContracts[id];
     for (const reads of Object.values(this.data.topicReads ?? {})) delete reads[id];
     this.data.logs = this.data.logs.filter((l) => l.equipmentId !== id);
     const candidateUploadIds = new Set(
@@ -1013,14 +1016,18 @@ class DemoRepository implements Repository {
 
   async topicMessages(
     user: User,
-    { scope, before, search, limit }: TopicMessageQuery,
+    { scope, before, search, status, contract, limit }: TopicMessageQuery,
   ): Promise<TopicMessagePage> {
     const query = normalizeSearch(search);
     const rows = this.topicRecords(user)
       .filter(
         ({ item, districtId }) =>
           (!scope ||
-            (districtId === scope.districtId && item.organizationId === scope.organizationId)) &&
+            (districtId === scope.districtId &&
+              (scope.organizationId === undefined ||
+                item.organizationId === scope.organizationId))) &&
+          (!status || item.status === status) &&
+          (!contract || Boolean(this.data.topicContracts?.[item.id]) === (contract === 'issued')) &&
           (!before || Number(item.orderNumber) < Number(before)) &&
           (!query ||
             normalizeSearch(
@@ -1054,8 +1061,44 @@ class DemoRepository implements Repository {
       createdAt: item.createdAt,
       updatedAt: item.updatedAt,
       unread,
+      contract: this.topicContractPreview(item.id),
     }));
     return { items, before: rows.length > limit ? (items.at(-1)?.orderNumber ?? null) : null };
+  }
+
+  private topicContractPreview(equipmentId: string) {
+    const contract = this.data.topicContracts?.[equipmentId];
+    return contract
+      ? { ...contract, note: contract.note.slice(0, TOPICS_PREVIEW_TEXT_LIMIT) }
+      : null;
+  }
+
+  async getTopicContract(workspaceId: string, equipmentId: string) {
+    this.inWorkspace(workspaceId);
+    return this.data.topicContracts?.[equipmentId] ?? null;
+  }
+
+  async saveTopicContract(
+    workspaceId: string,
+    equipmentId: string,
+    input: { issued: boolean; note?: string },
+  ) {
+    this.inWorkspace(workspaceId);
+    assert(
+      this.data.equipment.some((item) => item.id === equipmentId && !item.deletedAt),
+      404,
+      'Qurilma topilmadi',
+      'NOT_FOUND',
+    );
+    const contracts = (this.data.topicContracts ??= {});
+    if (input.issued) {
+      contracts[equipmentId] = {
+        issuedAt: contracts[equipmentId]?.issuedAt ?? new Date().toISOString(),
+        note: input.note ?? '',
+      };
+    } else delete contracts[equipmentId];
+    this.dirty = true;
+    return contracts[equipmentId] ?? null;
   }
 
   async markTopicRead(user: User, equipmentId: string, version: number) {

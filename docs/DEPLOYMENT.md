@@ -183,10 +183,10 @@ the installable manifest and the service-worker scope. No API proxy, Next.js
 runtime, additional D1/R2/KV binding or shared-cookie domain is used there.
 
 1. Deploy the **main** `xolt` Worker with `npm run cf:deploy` so it includes the
-   feed API and origin policy. Ensure existing migrations through
-   `0015_topic_reads.sql` have been applied first. The bulk read action reuses
-   the existing workspace/user/device version key; it does not send Telegram
-   view events or require a new migration.
+   admin-only feed API and origin policy. Apply D1 migrations with
+   `npm run d1:migrate` before deploying; `0016_topic_contracts.sql` adds the
+   feed-only contract store. The bulk read action still uses `0015_topic_reads.sql`
+   and does not send Telegram view events.
 2. From a Cloudflare account that manages the active `xolt.uz` zone, prepare
    and deploy the frontend separately:
 
@@ -202,10 +202,11 @@ runtime, additional D1/R2/KV binding or shared-cookie domain is used there.
    confirm it is safe to detach before resolving the conflict; do not change
    the main `xolt.uz` route. Verify the custom domain and certificate are active
    before sharing the URL. No `APP_ORIGIN` or cookie change is needed.
-3. Test in a browser: while signed in on `https://xolt.uz`, following a
+3. Test in a browser: while signed in as an administrator on `https://xolt.uz`, following a
    `https://tel.xolt.uz/topics/` deep link opens the feed without a second login.
    A signed-out visit uses the main login and returns to that exact feed link.
-   Check a protected image, a versioned update, the read-all action, and logout
+   A worker is sent back to the main app and receives 403 from the feed API.
+   Check a protected image, a repair update, a contract save, the read-all action, and logout
    from each origin. Separate origins revalidate on focus, visibility changes,
    and the feed's background refresh, not via cross-origin BroadcastChannel.
 

@@ -24,6 +24,7 @@ import type {
 import type { EquipmentStatistics, StatisticsFilter } from '@/lib/admin-metrics';
 import type {
   TopicDistrict,
+  TopicContract,
   TopicMessagePage,
   TopicMessageQuery,
   TopicOrganizationPage,
@@ -91,6 +92,12 @@ export interface Repository {
     query: string,
   ): Promise<TopicOrganizationPage>;
   topicMessages(user: User, query: TopicMessageQuery): Promise<TopicMessagePage>;
+  getTopicContract(workspaceId: string, equipmentId: string): Promise<TopicContract | null>;
+  saveTopicContract(
+    workspaceId: string,
+    equipmentId: string,
+    input: { issued: boolean; note?: string },
+  ): Promise<TopicContract | null>;
   markTopicRead(user: User, equipmentId: string, version: number): Promise<void>;
   markTopicScopeRead(user: User, scope: TopicScope, through: string): Promise<number>;
   activity(workspaceId: string): Promise<RepairLog[]>;

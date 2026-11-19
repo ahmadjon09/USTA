@@ -177,10 +177,11 @@ function topicsApiAllowed(request: ApiRequest) {
   }
   if (method === 'POST' && ['/api/topics/read', '/api/uploads', '/api/auth/logout'].includes(path))
     return true;
+  const device = path.match(/^\/api\/topics\/devices\/([^/]+)(\/contract)?$/);
   return (
-    (method === 'POST' || method === 'PATCH') &&
-    path.startsWith('/api/topics/devices/') &&
-    TOPICS_UUID.test(path.slice('/api/topics/devices/'.length))
+    !!device &&
+    TOPICS_UUID.test(device[1]) &&
+    (method === 'PATCH' || (method === 'POST' && !device[2]))
   );
 }
 

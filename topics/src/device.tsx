@@ -6,6 +6,7 @@ import {
   ChevronRight,
   CircleAlert,
   ClipboardList,
+  FileCheck2,
   Clock3,
   LoaderCircle,
   Phone,
@@ -14,8 +15,8 @@ import {
 } from 'lucide-react';
 import { MAX_INPUT_BYTES, optimizeImage } from '@/lib/client/image-prepare';
 import { EQUIPMENT_STATUSES, type EquipmentStatus, type Locale } from '@/lib/types';
-import { topicDevicePath, type TopicDevice } from '@/lib/topics';
-import { ApiFailure, cachedDevice, cacheDevice, requestTopics } from './data';
+import { topicDevicePath, type TopicDevice, type TopicContract } from '@/lib/topics';
+import { ApiFailure, cachedDevice, cacheDevice, confirmContract, requestTopics } from './data';
 import { displayDate, shortTime, type Copy } from './copy';
 import { IconButton, RetryNotice, Skeletons, StatusPill } from './ui';
 import { DevicePhoto, makePhoto, PhotoThumb } from './photo';
@@ -239,6 +240,118 @@ function History({ item, t, locale }: { item: TopicDevice; t: Copy; locale: Loca
   );
 }
 
+function ContractForm({
+  item,
+  viewer,
+  t,
+  locale,
+  disabled,
+  busy,
+  setBusy,
+  onSaved,
+}: {
+  item: TopicDevice;
+  viewer: string;
+  t: Copy;
+  locale: Locale;
+  disabled: boolean;
+  busy: boolean;
+  setBusy: (value: boolean) => void;
+  onSaved: (contract: TopicContract | null) => void;
+}) {
+  const [issued, setIssued] = useState(!!item.contract);
+  const [note, setNote] = useState(item.contract?.note ?? '');
+  const [feedback, setFeedback] = useState<{ error: boolean; text: string }>();
+  const active = useRef<AbortController>(null);
+  const dirty =
+    issued !== !!item.contract || (issued && note.trim() !== (item.contract?.note ?? ''));
+  useEffect(() => () => active.current?.abort(), []);
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    if (disabled || busy || !dirty) return;
+    const controller = new AbortController();
+    active.current = controller;
+    setBusy(true);
+    setFeedback(undefined);
+    try {
+      const { contract } = await requestTopics<{ contract: TopicContract | null }>(
+        `${topicDevicePath(item.id)}/contract`,
+        viewer,
+        {
+          method: 'PATCH',
+          signal: controller.signal,
+          body: JSON.stringify({ issued, ...(issued && { note }) }),
+        },
+      );
+      if (controller.signal.aborted) return;
+      setNote(contract?.note ?? '');
+      setFeedback({ error: false, text: t('contractSaved') });
+      onSaved(contract);
+    } catch (caught) {
+      if (!controller.signal.aborted) setFeedback({ error: true, text: (caught as Error).message });
+    } finally {
+      if (!controller.signal.aborted) setBusy(false);
+    }
+  };
+  return (
+    <form className="contract-form repair-form detail-section" onSubmit={submit}>
+      <h3>
+        <FileCheck2 size={17} aria-hidden="true" />
+        {t('contract')}
+      </h3>
+      <label className="contract-checkbox">
+        <input
+          type="checkbox"
+          checked={issued}
+          disabled={disabled || busy}
+          onChange={(event) => {
+            setIssued(event.currentTarget.checked);
+            setFeedback(undefined);
+          }}
+        />
+        {t('contractIssued')}
+      </label>
+      {issued && (
+        <>
+          {item.contract && (
+            <p className="contract-date">
+              {t('contractDate')}:{' '}
+              <time dateTime={item.contract.issuedAt}>
+                {displayDate(item.contract.issuedAt, locale)}
+              </time>
+            </p>
+          )}
+          <div className="repair-field">
+            <label htmlFor="topic-contract-note">{t('contractNote')}</label>
+            <textarea
+              id="topic-contract-note"
+              rows={2}
+              maxLength={2000}
+              value={note}
+              disabled={disabled || busy}
+              onChange={(event) => {
+                setNote(event.currentTarget.value);
+                setFeedback(undefined);
+              }}
+            />
+          </div>
+        </>
+      )}
+      {feedback && (
+        <p
+          className={feedback.error ? 'save-error' : 'contract-feedback'}
+          role={feedback.error ? 'alert' : 'status'}
+        >
+          {feedback.text}
+        </p>
+      )}
+      <button className="primary-button" type="submit" disabled={disabled || busy || !dirty}>
+        {t(busy ? 'saving' : 'saveContract')}
+      </button>
+    </form>
+  );
+}
+
 function DeviceForm({
   item,
   viewer,
@@ -249,6 +362,7 @@ function DeviceForm({
   demo,
   handoverRequired,
   onSaved,
+  onContractSaved,
   reload,
 }: {
   item: TopicDevice;
@@ -260,6 +374,7 @@ function DeviceForm({
   demo: boolean;
   handoverRequired: boolean;
   onSaved: (value: TopicDevice) => void;
+  onContractSaved: (contract: TopicContract | null) => void;
   reload: () => void;
 }) {
   const [status, setStatus] = useState(item.status);
@@ -268,6 +383,7 @@ function DeviceForm({
   const [error, setError] = useState<string>();
   const [conflict, setConflict] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [contractBusy, setContractBusy] = useState(false);
   const active = useRef<AbortController>(null);
   const uploaded = useRef<{ file: File; id: string }>(null);
   const noteChanged = note.trim() !== item.repairNote;
@@ -279,7 +395,7 @@ function DeviceForm({
   useEffect(() => () => active.current?.abort(), []);
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    if (!online || validating || busy || !dirty || conflict) return;
+    if (!online || validating || busy || contractBusy || !dirty || conflict) return;
     if (receiptNeeded && !file) {
       setError(t('photoRequired'));
       return;
@@ -330,6 +446,16 @@ function DeviceForm({
     <>
       <div className="detail-scroll">
         <DetailInfo item={item} demo={demo} t={t} locale={locale} />
+        <ContractForm
+          item={item}
+          viewer={viewer}
+          t={t}
+          locale={locale}
+          disabled={!online || validating || busy}
+          busy={contractBusy}
+          setBusy={setContractBusy}
+          onSaved={onContractSaved}
+        />
         <form id="topic-repair-form" className="repair-form detail-section" onSubmit={submit}>
           <h3>
             <Wrench size={17} />
@@ -344,7 +470,7 @@ function DeviceForm({
                 setStatus(event.target.value as EquipmentStatus);
                 setError(undefined);
               }}
-              disabled={!online || busy || validating}
+              disabled={!online || busy || contractBusy || validating}
             >
               {EQUIPMENT_STATUSES.map((value) => (
                 <option key={value} value={value}>
@@ -363,7 +489,7 @@ function DeviceForm({
                 setNote(event.target.value);
                 setError(undefined);
               }}
-              disabled={!online || busy || validating}
+              disabled={!online || busy || contractBusy || validating}
               maxLength={2000}
               placeholder={t('notePlaceholder')}
             />
@@ -377,7 +503,7 @@ function DeviceForm({
               <input
                 type="file"
                 accept="image/*,.heic,.heif"
-                disabled={!online || busy || validating}
+                disabled={!online || busy || contractBusy || validating}
                 onChange={(event) => {
                   const next = event.currentTarget.files?.[0];
                   if (next && next.size > MAX_INPUT_BYTES) {
@@ -412,7 +538,7 @@ function DeviceForm({
           className="primary-button"
           type="submit"
           form="topic-repair-form"
-          disabled={!online || validating || !dirty || busy || conflict}
+          disabled={!online || validating || !dirty || busy || contractBusy || conflict}
         >
           {busy ? <LoaderCircle size={17} className="spin" /> : <Check size={17} />}
           {t(busy ? 'saving' : 'save')}
@@ -544,6 +670,13 @@ export default function DeviceDrawer({
           demo={demo}
           handoverRequired={handoverRequired}
           reload={reload}
+          onContractSaved={(contract) => {
+            const updated = { ...item, contract };
+            confirmContract(viewer, item.id, contract);
+            cacheDevice(viewer, updated);
+            setItem(updated);
+            onRead();
+          }}
           onSaved={(record) => {
             cacheDevice(viewer, record);
             setItem(record);

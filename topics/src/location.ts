@@ -1,6 +1,7 @@
 import { useMemo, useSyncExternalStore } from 'react';
 import {
   TOPICS_DISTRICT,
+  TOPICS_ALL_ORGANIZATIONS,
   TOPICS_NO_ORGANIZATION,
   TOPICS_PATH,
   TOPICS_UNASSIGNED,
@@ -25,7 +26,11 @@ export function readRoute(search: string): TopicRoute {
     return {};
   const organization = params.get('organization');
   if (
-    !(organization === TOPICS_NO_ORGANIZATION || (organization && TOPICS_UUID.test(organization)))
+    !(
+      organization === TOPICS_NO_ORGANIZATION ||
+      organization === TOPICS_ALL_ORGANIZATIONS ||
+      (organization && TOPICS_UUID.test(organization))
+    )
   )
     return { district };
   const device = params.get('device');

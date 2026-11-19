@@ -1172,6 +1172,70 @@ describe('D1 staff topics', () => {
     expect(await db.prepare('SELECT COUNT(*) AS n FROM topic_reads').first()).toEqual({ n: 0 });
   });
 
+  it('stores contract dates and notes only for the feed and filters the paginated district results', async () => {
+    const { repo, db, adminA, adminB } = await metricsFixture();
+    const scope = { districtId: 'chust-tumani' };
+    const create = (name: string, organizationName: string) =>
+      repo.createEquipment(adminA, {
+        ...intake(name),
+        organizationName,
+        organizationDistrictId: scope.districtId,
+      });
+    const older = await create('EKG one', 'Clinic A');
+    const newer = await create('EKG two', 'Clinic B');
+    const pending = await create('EKG three', 'Clinic C');
+    const get = (id: string) => repo.getTopicContract(adminA.workspaceId, id);
+    expect(await get(older.id)).toBeNull();
+    const first = await repo.saveTopicContract(adminA.workspaceId, older.id, {
+      issued: true,
+      note: 'first note',
+    });
+    expect(first?.issuedAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+    await repo.saveTopicContract(adminA.workspaceId, newer.id, { issued: true });
+    const edited = await repo.saveTopicContract(adminA.workspaceId, older.id, {
+      issued: true,
+      note: 'edited note',
+    });
+    expect(edited).toEqual({ issuedAt: first?.issuedAt, note: 'edited note' });
+    expect(await get(older.id)).toEqual(edited);
+    expect(await repo.getEquipment(adminA.workspaceId, older.id)).not.toHaveProperty('contract');
+    expect(await repo.getEquipment(adminA.workspaceId, older.id)).toMatchObject({
+      version: older.version,
+    });
+    expect(await repo.getTopicContract(adminB.workspaceId, older.id)).toBeNull();
+    await expect(
+      repo.saveTopicContract(adminB.workspaceId, older.id, { issued: false }),
+    ).rejects.toMatchObject({ status: 404 });
+    const query = {
+      scope,
+      limit: 1,
+      contract: 'issued',
+      status: 'repairing',
+      search: 'ЭКГ',
+    } as const;
+    const head = await repo.topicMessages(adminA, query);
+    expect(head).toMatchObject({ items: [{ id: newer.id }], before: newer.orderNumber });
+    expect(await repo.topicMessages(adminA, { ...query, before: head.before! })).toMatchObject({
+      items: [{ id: older.id, contract: edited }],
+      before: null,
+    });
+    expect((await repo.topicMessages(adminA, { ...query, status: 'ready' })).items).toEqual([]);
+    expect(
+      (await repo.topicMessages(adminA, { ...query, contract: 'pending' })).items[0],
+    ).toMatchObject({ id: pending.id, contract: null });
+    expect(
+      await repo.saveTopicContract(adminA.workspaceId, older.id, {
+        issued: false,
+        note: 'discarded',
+      }),
+    ).toBeNull();
+    expect(await get(older.id)).toBeNull();
+    await repo.deleteEquipment(adminA, newer.id);
+    expect(
+      await db.prepare('SELECT 1 FROM topic_contracts WHERE equipment_id=?').bind(newer.id).first(),
+    ).toBeNull();
+  });
+
   it('marks an entire organization beyond one page without affecting other scopes, readers or newer versions', async () => {
     const { repo, db, adminA, adminB } = await metricsFixture();
     const scope = { organizationDistrictId: 'chust-tumani' };

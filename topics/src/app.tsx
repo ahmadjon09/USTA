@@ -3,7 +3,13 @@ import { ArrowUpRight, Info, WifiOff, X } from 'lucide-react';
 import { announceSessionChange, watchSessionChange } from '@/lib/client/session-sync';
 import { TOPICS_ORIGIN, topicDistrictKey, topicViewerKey, type TopicsOverview } from '@/lib/topics';
 import { makeCopy } from './copy';
-import { clearTopicsCache, requestTopics, TOPIC_SESSION_CHANGED, useResource } from './data';
+import {
+  clearTopicsCache,
+  requestTopics,
+  TOPIC_ADMIN_ONLY,
+  TOPIC_SESSION_CHANGED,
+  useResource,
+} from './data';
 import {
   goParent,
   initializeHistory,
@@ -107,6 +113,13 @@ export function App() {
       setClosingSession(true);
       returnToLogin();
     }
+    function denied() {
+      setClosingSession(true);
+      clearTopicsCache();
+      clearViewState();
+      location.replace(backendUrl('/'));
+    }
+    window.addEventListener(TOPIC_ADMIN_ONLY, denied);
     function onlineChanged() {
       setOnline(navigator.onLine);
       if (navigator.onLine) refresh();
@@ -140,6 +153,7 @@ export function App() {
     return () => {
       unwatch();
       window.removeEventListener(TOPIC_SESSION_CHANGED, changed);
+      window.removeEventListener(TOPIC_ADMIN_ONLY, denied);
       window.removeEventListener('online', onlineChanged);
       window.removeEventListener('offline', onlineChanged);
       window.removeEventListener('focus', visible);
@@ -166,7 +180,7 @@ export function App() {
       setNotice((error as Error).message);
     }
   };
-  if (closingSession || changedViewer || !data || !key)
+  if (closingSession || changedViewer || !data || !key || data.viewer.role !== 'admin')
     return (
       <main className="launch-screen">
         <div className="launch-card">

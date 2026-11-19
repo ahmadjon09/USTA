@@ -1,6 +1,6 @@
 # Ustaxona: service center & equipment tracking
 
-A Next.js 16 / React / TypeScript service application with an Uzbek Latin/Cyrillic interface and a dedicated React/Vite staff feed. Built for a small, fast initial mobile experience, with heavier tools loaded on demand.
+A Next.js 16 / React / TypeScript service application with an Uzbek Latin/Cyrillic interface and a dedicated React/Vite administrator feed. Built for a small, fast initial mobile experience, with heavier tools loaded on demand.
 
 **This is tested application source, not a deployed production account.** The live workspace preview uses an explicitly labeled local demo. Production requires a Cloudflare **D1** database, a **KV** namespace, an HTTPS origin and an `AUTH_SECRET`. Since 1.5 photos go to a Cloudflare **R2** bucket (`npm run r2:setup`); if R2 is not configured, imgbb is used when `IMGBB_API_KEY` is set, and the D1 row is the last resort - an upload only fails when all three refuse. No PostgreSQL, no Hyperdrive, no Redis/Upstash, and nothing that needs a paid Workers plan. No Cloudflare resources or external image-storage account have been created on your behalf.
 
@@ -77,9 +77,9 @@ an existing device does not post to the intake channel.
 See [setup in Cloudflare](docs/DEPLOYMENT.md#telegram-channel-for-new-devices).
 Register a test order in the configured workspace to verify delivery. Demo mode never posts to Telegram.
 
-## Tumanlar lentasi — the staff feed
+## Tumanlar lentasi — the administrator feed
 
-Open **Vositalar → Tumanlar lentasi** or visit **`/topics/`** on the main app.
+Administrators can open **Vositalar → Tumanlar lentasi** or visit **`/topics/`** on the main app. The feed API also enforces the administrator role.
 The [dedicated `tel.xolt.uz` deployment](docs/DEPLOYMENT.md#dedicated-staff-feed-at-telxoltuz)
 serves the same Vite build with the existing `xolt.uz` staff session. Desktop
 shows districts, organizations and devices at once. On phones the panes slide
@@ -88,8 +88,13 @@ across the full screen, with Back returning to the previous level.
 Tap a device or handover photo to view it full-screen at its stored resolution
 with zoom and pan. Open **Tafsilotlar** separately to see the lifecycle and
 24-hour detailed history, update the status or notes, and attach handover proof.
+In the feed only, check **Shartnoma berildi**, optionally enter a contract note,
+and save. The server records the issue date; note edits keep that date, and
+unchecking and saving clears it along with the note. Issued devices stand out
+with a badge, date and muted styling. Search and filter by repair status and
+contract status within each organization or under **Tumandagi barcha qurilmalar**.
 **Barchasini o‘qish** marks the current versions across the whole organization,
-including pages outside the search. Unread state is private to each staff member;
+including pages outside the search. Unread state is private to each administrator;
 a subsequent device revision is unread again.
 
 Direct links keep their target through the existing login. The browser calls
