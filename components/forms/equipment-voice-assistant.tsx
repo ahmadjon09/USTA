@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Mic, MicOff, Radio, Volume2 } from 'lucide-react';
 import type { Equipment, EquipmentInput } from '@/lib/types';
 import { GEMINI_LIVE_PROXY_PATH } from '@/lib/voice-assistant';
+import { websocketMessageText } from '@/lib/live-socket-message';
 import { api, errorMessage } from '@/lib/client/api';
 import { useI18n } from '../providers';
 import { Button } from '../ui/primitives';
@@ -235,9 +236,16 @@ export function EquipmentVoiceAssistant({
   };
 
   const diagnoseSocketFailure = async (version: number, config: LiveSessionConfiguration) => {
-    if (diagnosingSocketFailureRef.current || version !== sessionVersionRef.current) return;
+    if (
+      diagnosingSocketFailureRef.current ||
+      version !== sessionVersionRef.current ||
+      closingByUserRef.current
+    )
+      return;
+    const sessionWasListening = captureStartedRef.current;
     diagnosingSocketFailureRef.current = true;
-    let message = t('voiceConnectionError');
+    let message =
+      config.transport === 'proxy' ? t('voiceConnectionError') : t('voiceSessionFailed');
     try {
       if (config.transport === 'proxy') {
         const result = await api<{ ok: boolean }>('/api/ai/live/diagnostics', {
@@ -251,7 +259,14 @@ export function EquipmentVoiceAssistant({
     } finally {
       diagnosingSocketFailureRef.current = false;
     }
-    if (version === sessionVersionRef.current && !closingByUserRef.current) failSession(message);
+    // A slow setup may complete while the diagnostic request is running. Do
+    // not tear down a session that began listening during that race.
+    if (
+      version === sessionVersionRef.current &&
+      !closingByUserRef.current &&
+      (sessionWasListening || !captureStartedRef.current)
+    )
+      failSession(message);
   };
 
   const scheduleSaveAfterSpeech = () => {
@@ -409,9 +424,11 @@ export function EquipmentVoiceAssistant({
     socket: WebSocket,
     message: Record<string, any>,
     version: number,
+    config: LiveSessionConfiguration,
   ) => {
     if (message.error) {
-      failSession(t('voiceProviderRejected'));
+      if (config.transport === 'proxy') void diagnoseSocketFailure(version, config);
+      else failSession(t('voiceProviderRejected'));
       return;
     }
     if (message.setupComplete) {
@@ -537,11 +554,11 @@ export function EquipmentVoiceAssistant({
       });
       if (version !== sessionVersionRef.current || !mountedRef.current) return;
       const socket = new WebSocket(socketUrl(config));
+      socket.binaryType = 'arraybuffer';
       socketRef.current = socket;
       setupTimeoutRef.current = window.setTimeout(() => {
         if (version !== sessionVersionRef.current || captureStartedRef.current) return;
-        if (config.transport === 'proxy') void diagnoseSocketFailure(version, config);
-        else failSession(t('voiceSessionFailed'));
+        void diagnoseSocketFailure(version, config);
       }, 20_000);
 
       socket.onopen = () => {
@@ -552,18 +569,30 @@ export function EquipmentVoiceAssistant({
           failSession(t('voiceConnectionError'));
         }
       };
+      let incomingMessages = Promise.resolve();
       socket.onmessage = (event) => {
-        if (version !== sessionVersionRef.current || typeof event.data !== 'string') return;
-        let message: Record<string, any>;
-        try {
-          message = JSON.parse(event.data);
-        } catch {
-          failSession(t('voiceSessionFailed'));
-          return;
-        }
-        void handleServerMessage(socket, message, version).catch(() => {
-          if (version === sessionVersionRef.current) failSession(t('voiceSessionFailed'));
-        });
+        incomingMessages = incomingMessages
+          .then(async () => {
+            if (version !== sessionVersionRef.current) return;
+            const text = await websocketMessageText(event.data);
+            if (text === null) {
+              void diagnoseSocketFailure(version, config);
+              return;
+            }
+            let message: Record<string, any>;
+            try {
+              message = JSON.parse(text);
+            } catch {
+              void diagnoseSocketFailure(version, config);
+              return;
+            }
+            await handleServerMessage(socket, message, version, config);
+          })
+          .catch(() => {
+            if (version !== sessionVersionRef.current) return;
+            if (config.transport === 'proxy') void diagnoseSocketFailure(version, config);
+            else failSession(t('voiceSessionFailed'));
+          });
       };
       socket.onerror = () => {
         if (version !== sessionVersionRef.current || closingByUserRef.current) return;
