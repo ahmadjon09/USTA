@@ -1,7 +1,8 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import { Mic, MicOff, Radio, Volume2 } from 'lucide-react';
-import type { Equipment, EquipmentInput } from '@/lib/types';
+import { createPortal } from 'react-dom';
+import { ChevronDown, ChevronUp, Mic, MicOff, Radio, Volume2 } from 'lucide-react';
+import type { EquipmentInput } from '@/lib/types';
 import { GEMINI_LIVE_PROXY_PATH } from '@/lib/voice-assistant';
 import { websocketMessageText } from '@/lib/live-socket-message';
 import { api, errorMessage } from '@/lib/client/api';
@@ -34,12 +35,22 @@ type VoiceToolResponse = {
   error?: string;
   result?: Record<string, unknown>;
   event?: VoiceToolEvent;
-  record?: Equipment;
 };
 type ToolCall = { id?: string; name?: string; args?: Record<string, unknown> };
+type ReviewSummary = {
+  name: string;
+  phone: string;
+  district: string;
+  organization: string;
+  serialNumber: string;
+  ownerName: string;
+  issue: string;
+  accessories: string[];
+};
 
 const TARGET_SAMPLE_RATE = 16_000;
 const OUTPUT_SAMPLE_RATE = 24_000;
+const WAVE_BARS = [0.55, 0.92, 0.7, 1, 0.78, 0.64, 0.88];
 
 function resampleToPcm16(input: Float32Array, sampleRate: number) {
   const ratio = sampleRate / TARGET_SAMPLE_RATE;
@@ -97,61 +108,72 @@ export function EquipmentVoiceAssistant({
   disabled = false,
   isUploading = false,
   getDraft,
+  districtName,
   onToolEvent,
-  onSaved,
+  onConfirm,
 }: {
   disabled?: boolean;
   isUploading?: boolean;
   getDraft: () => EquipmentInput;
+  districtName: (id: string | null) => string;
   onToolEvent: (event: VoiceToolEvent) => void;
-  onSaved: (record: Equipment) => void;
+  /** Saves via the ordinary form submit path; resolves true only after a real save. */
+  onConfirm: () => Promise<boolean>;
 }) {
   const { t } = useI18n();
   const [status, setStatus] = useState<AssistantStatus>('idle');
   const [error, setError] = useState('');
   const [heard, setHeard] = useState('');
   const [reply, setReply] = useState('');
+  const [expanded, setExpanded] = useState(false);
+  const [review, setReview] = useState<ReviewSummary | null>(null);
+  const [confirming, setConfirming] = useState(false);
+  const [mounted, setMounted] = useState(false);
   const streamRef = useRef<MediaStream | null>(null);
   const contextRef = useRef<AudioContext | null>(null);
   const inputSourceRef = useRef<MediaStreamAudioSourceNode | null>(null);
   const processorRef = useRef<ScriptProcessorNode | null>(null);
   const muteRef = useRef<GainNode | null>(null);
+  const playbackAnalyserRef = useRef<AnalyserNode | null>(null);
+  const playbackSilenceRef = useRef<GainNode | null>(null);
   const socketRef = useRef<WebSocket | null>(null);
   const playbackSourcesRef = useRef(new Set<AudioBufferSourceNode>());
   const playbackCursorRef = useRef(0);
   const setupTimeoutRef = useRef<number | null>(null);
-  const saveTimeoutRef = useRef<number | null>(null);
   const statusTimeoutRef = useRef<number | null>(null);
-  const pendingRecordRef = useRef<Equipment | null>(null);
-  const submissionInFlightRef = useRef(false);
+  const frameRef = useRef<number | null>(null);
+  const barsRef = useRef<(HTMLSpanElement | null)[]>([]);
+  const inputLevelRef = useRef(0);
   const mountedRef = useRef(false);
   const closingByUserRef = useRef(false);
   const captureStartedRef = useRef(false);
   const sessionVersionRef = useRef(0);
   const startingRef = useRef(false);
+  const confirmingRef = useRef(false);
   const diagnosingSocketFailureRef = useRef(false);
   const getDraftRef = useRef(getDraft);
+  const districtNameRef = useRef(districtName);
   const onToolEventRef = useRef(onToolEvent);
-  const onSavedRef = useRef(onSaved);
+  const onConfirmRef = useRef(onConfirm);
   const statusRef = useRef(status);
   const isUploadingRef = useRef(isUploading);
   getDraftRef.current = getDraft;
+  districtNameRef.current = districtName;
   onToolEventRef.current = onToolEvent;
-  onSavedRef.current = onSaved;
+  onConfirmRef.current = onConfirm;
   statusRef.current = status;
   isUploadingRef.current = isUploading;
 
   const clearTimeouts = () => {
     if (setupTimeoutRef.current !== null) window.clearTimeout(setupTimeoutRef.current);
-    if (saveTimeoutRef.current !== null) window.clearTimeout(saveTimeoutRef.current);
     if (statusTimeoutRef.current !== null) window.clearTimeout(statusTimeoutRef.current);
     setupTimeoutRef.current = null;
-    saveTimeoutRef.current = null;
     statusTimeoutRef.current = null;
   };
 
   const stopCapture = () => {
     captureStartedRef.current = false;
+    inputLevelRef.current = 0;
     const processor = processorRef.current;
     if (processor) {
       processor.onaudioprocess = null;
@@ -185,18 +207,15 @@ export function EquipmentVoiceAssistant({
   const closeMedia = () => {
     stopCapture();
     stopPlayback();
+    try {
+      playbackAnalyserRef.current?.disconnect();
+      playbackSilenceRef.current?.disconnect();
+    } catch {}
+    playbackAnalyserRef.current = null;
+    playbackSilenceRef.current = null;
     const context = contextRef.current;
     contextRef.current = null;
     if (context && context.state !== 'closed') void context.close().catch(() => {});
-  };
-
-  const finishPendingSave = () => {
-    clearTimeouts();
-    const record = pendingRecordRef.current;
-    if (!record) return;
-    pendingRecordRef.current = null;
-    submissionInFlightRef.current = false;
-    onSavedRef.current(record);
   };
 
   const closeSocket = () => {
@@ -218,7 +237,10 @@ export function EquipmentVoiceAssistant({
     closeSocket();
     setStatus('idle');
     setError('');
-    finishPendingSave();
+    setReview(null);
+    setConfirming(false);
+    confirmingRef.current = false;
+    setExpanded(false);
   };
 
   const failSession = (message: string) => {
@@ -231,8 +253,9 @@ export function EquipmentVoiceAssistant({
     if (mountedRef.current) {
       setStatus('idle');
       setError(message);
+      setConfirming(false);
+      confirmingRef.current = false;
     }
-    finishPendingSave();
   };
 
   const diagnoseSocketFailure = async (version: number, config: LiveSessionConfiguration) => {
@@ -269,14 +292,30 @@ export function EquipmentVoiceAssistant({
       failSession(message);
   };
 
-  const scheduleSaveAfterSpeech = () => {
-    if (!pendingRecordRef.current) return;
-    clearTimeouts();
-    const context = contextRef.current;
-    const delay = context
-      ? Math.max(0, playbackCursorRef.current - context.currentTime) * 1000 + 300
-      : 300;
-    saveTimeoutRef.current = window.setTimeout(finishPendingSave, Math.min(delay, 7000));
+  // Drive the small waveform from real PCM levels (microphone + AI playback).
+  const animateWaveRef = useRef(() => {});
+  animateWaveRef.current = () => {
+    let outputLevel = 0;
+    const analyser = playbackAnalyserRef.current;
+    if (analyser && contextRef.current) {
+      const data = new Uint8Array(analyser.fftSize);
+      analyser.getByteTimeDomainData(data);
+      let sum = 0;
+      for (let index = 0; index < data.length; index++) {
+        const sample = (data[index] - 128) / 128;
+        sum += sample * sample;
+      }
+      outputLevel = Math.sqrt(sum / data.length) * 3.5;
+    }
+    const level = Math.min(1, Math.max(inputLevelRef.current, outputLevel));
+    inputLevelRef.current *= 0.82;
+    barsRef.current.forEach((bar, index) => {
+      if (!bar) return;
+      const shape = WAVE_BARS[index % WAVE_BARS.length];
+      const height = 14 + Math.min(86, level * 86 * shape);
+      bar.style.height = `${height}%`;
+    });
+    frameRef.current = window.requestAnimationFrame(animateWaveRef.current);
   };
 
   const playPcm = (encoded: string, mimeType?: string) => {
@@ -295,6 +334,7 @@ export function EquipmentVoiceAssistant({
     const source = context.createBufferSource();
     source.buffer = buffer;
     source.connect(context.destination);
+    if (playbackAnalyserRef.current) source.connect(playbackAnalyserRef.current);
     const startAt = Math.max(context.currentTime + 0.025, playbackCursorRef.current);
     source.start(startAt);
     playbackCursorRef.current = startAt + buffer.duration;
@@ -330,23 +370,13 @@ export function EquipmentVoiceAssistant({
       id: call.id ?? `${name}-${crypto.randomUUID()}`,
       name,
     };
-    if (pendingRecordRef.current || submissionInFlightRef.current) {
-      sendToolResponse(socket, normalizedCall, {
-        ok: false,
-        error: 'Forma saqlanmoqda. Boshqa maydonni o‘zgartirmang.',
-      });
-      return;
-    }
-
     if (name === 'confirm_and_submit' && isUploadingRef.current) {
       sendToolResponse(socket, normalizedCall, {
         ok: false,
-        error: 'Rasm yuklanishi tugamaguncha kuting, keyin saqlayman.',
+        error: 'Rasm yuklanishi tugamaguncha kuting, keyin tasdiqlayman.',
       });
       return;
     }
-
-    if (name === 'confirm_and_submit') submissionInFlightRef.current = true;
     setStatus('speaking');
     let response: VoiceToolResponse;
     try {
@@ -363,18 +393,23 @@ export function EquipmentVoiceAssistant({
       response = { ok: false, error: errorMessage(caught) };
     }
 
-    if (version !== sessionVersionRef.current || !mountedRef.current) {
-      if (response.record) onSavedRef.current(response.record);
-      return;
-    }
-    if (name === 'confirm_and_submit' && !response.record) submissionInFlightRef.current = false;
+    if (version !== sessionVersionRef.current || !mountedRef.current) return;
     if (response.event) onToolEventRef.current(response.event);
-    if (response.record) {
-      pendingRecordRef.current = response.record;
-      stopCapture();
-      setStatus('speaking');
-      saveTimeoutRef.current = window.setTimeout(finishPendingSave, 20_000);
-    }
+    if (response.result?.requiresConfirmation === true) {
+      const draft = getDraftRef.current();
+      setReview({
+        name: draft.name.trim(),
+        phone: draft.phone.trim(),
+        district: districtNameRef.current(draft.organizationDistrictId ?? null),
+        organization: draft.organizationName.trim(),
+        serialNumber: draft.serialNumber?.trim() ?? '',
+        ownerName: draft.ownerName?.trim() ?? '',
+        issue: draft.issue.trim(),
+        accessories: draft.accessories ?? [],
+      });
+      setExpanded(true);
+    } else if (name === 'confirm_and_submit' && !response.ok && response.error)
+      setError(response.error);
     sendToolResponse(socket, normalizedCall, response);
   };
 
@@ -393,8 +428,12 @@ export function EquipmentVoiceAssistant({
           socket.bufferedAmount > 1_000_000
         )
           return;
+        const input = event.inputBuffer.getChannelData(0);
+        let sum = 0;
+        for (let index = 0; index < input.length; index++) sum += (input[index] ?? 0) ** 2;
+        inputLevelRef.current = Math.min(1, Math.sqrt(sum / input.length) * 5);
         try {
-          const pcm = resampleToPcm16(event.inputBuffer.getChannelData(0), context.sampleRate);
+          const pcm = resampleToPcm16(input, context.sampleRate);
           socket.send(
             JSON.stringify({
               realtimeInput: {
@@ -447,7 +486,7 @@ export function EquipmentVoiceAssistant({
         setReply(responseText.trim().slice(-320));
       if (content.interrupted) {
         stopPlayback();
-        if (!pendingRecordRef.current) setStatus('listening');
+        setStatus('listening');
       }
       const parts = content.modelTurn?.parts;
       if (Array.isArray(parts))
@@ -455,26 +494,23 @@ export function EquipmentVoiceAssistant({
           if (part?.inlineData?.data) playPcm(part.inlineData.data, part.inlineData.mimeType);
         }
       if (content.turnComplete && content.interactionStatus !== 'IN_PROGRESS') {
-        if (pendingRecordRef.current) scheduleSaveAfterSpeech();
-        else {
-          const contextAudio = contextRef.current;
-          const wait = contextAudio
-            ? Math.max(0, playbackCursorRef.current - contextAudio.currentTime) * 1000 + 100
-            : 100;
-          if (statusTimeoutRef.current !== null) window.clearTimeout(statusTimeoutRef.current);
-          statusTimeoutRef.current = window.setTimeout(
-            () => {
-              statusTimeoutRef.current = null;
-              if (
-                mountedRef.current &&
-                version === sessionVersionRef.current &&
-                statusRef.current === 'speaking'
-              )
-                setStatus('listening');
-            },
-            Math.min(wait, 7000),
-          );
-        }
+        const contextAudio = contextRef.current;
+        const wait = contextAudio
+          ? Math.max(0, playbackCursorRef.current - contextAudio.currentTime) * 1000 + 100
+          : 100;
+        if (statusTimeoutRef.current !== null) window.clearTimeout(statusTimeoutRef.current);
+        statusTimeoutRef.current = window.setTimeout(
+          () => {
+            statusTimeoutRef.current = null;
+            if (
+              mountedRef.current &&
+              version === sessionVersionRef.current &&
+              statusRef.current === 'speaking'
+            )
+              setStatus('listening');
+          },
+          Math.min(wait, 7000),
+        );
       }
     }
 
@@ -490,11 +526,13 @@ export function EquipmentVoiceAssistant({
     if (startingRef.current || disabled) return;
     startingRef.current = true;
     closingByUserRef.current = false;
-    submissionInFlightRef.current = false;
-    pendingRecordRef.current = null;
     setError('');
     setHeard('');
     setReply('');
+    setReview(null);
+    setConfirming(false);
+    confirmingRef.current = false;
+    setExpanded(true);
     setStatus('connecting');
     const version = ++sessionVersionRef.current;
 
@@ -508,6 +546,14 @@ export function EquipmentVoiceAssistant({
       const context = makeAudioContext();
       contextRef.current = context;
       await context.resume();
+      const analyser = context.createAnalyser();
+      analyser.fftSize = 512;
+      const silence = context.createGain();
+      silence.gain.value = 0;
+      analyser.connect(silence);
+      silence.connect(context.destination);
+      playbackAnalyserRef.current = analyser;
+      playbackSilenceRef.current = silence;
     } catch {
       failSession(t('voiceUnsupported'));
       return;
@@ -596,13 +642,11 @@ export function EquipmentVoiceAssistant({
       };
       socket.onerror = () => {
         if (version !== sessionVersionRef.current || closingByUserRef.current) return;
-        if (pendingRecordRef.current) finishPendingSave();
-        else void diagnoseSocketFailure(version, config);
+        void diagnoseSocketFailure(version, config);
       };
       socket.onclose = () => {
         if (version !== sessionVersionRef.current || closingByUserRef.current) return;
-        if (pendingRecordRef.current) finishPendingSave();
-        else void diagnoseSocketFailure(version, config);
+        void diagnoseSocketFailure(version, config);
       };
     } catch (caught) {
       if (version === sessionVersionRef.current)
@@ -619,6 +663,23 @@ export function EquipmentVoiceAssistant({
     else void startSession();
   };
 
+  const acceptReview = async () => {
+    if (!review || confirmingRef.current || disabled) return;
+    confirmingRef.current = true;
+    setConfirming(true);
+    let saved = false;
+    try {
+      saved = await onConfirmRef.current();
+    } catch {
+      saved = false;
+    }
+    confirmingRef.current = false;
+    setConfirming(false);
+    if (!mountedRef.current) return;
+    if (saved) stopSession();
+    else setError(t('voiceConfirmFailed'));
+  };
+
   const cleanupRef = useRef(() => {});
   cleanupRef.current = () => {
     sessionVersionRef.current++;
@@ -626,14 +687,36 @@ export function EquipmentVoiceAssistant({
     clearTimeouts();
     closeMedia();
     closeSocket();
+    if (frameRef.current !== null) {
+      window.cancelAnimationFrame(frameRef.current);
+      frameRef.current = null;
+    }
   };
   useEffect(() => {
     mountedRef.current = true;
+    setMounted(true);
     return () => {
       mountedRef.current = false;
       cleanupRef.current();
     };
   }, []);
+  useEffect(() => {
+    if (!mounted) return;
+    if (status === 'idle') {
+      if (frameRef.current !== null) {
+        window.cancelAnimationFrame(frameRef.current);
+        frameRef.current = null;
+      }
+      barsRef.current.forEach((bar) => bar?.style.setProperty('height', '14%'));
+    } else if (frameRef.current === null)
+      frameRef.current = window.requestAnimationFrame(animateWaveRef.current);
+    return () => {
+      if (frameRef.current !== null) {
+        window.cancelAnimationFrame(frameRef.current);
+        frameRef.current = null;
+      }
+    };
+  }, [status, mounted]);
 
   const active = status !== 'idle' || startingRef.current;
   const statusText =
@@ -652,51 +735,193 @@ export function EquipmentVoiceAssistant({
         : status === 'connecting'
           ? Radio
           : Mic;
+  const wave = (
+    <span className="voice-wave" aria-hidden="true">
+      {WAVE_BARS.map((_, index) => (
+        <span
+          key={index}
+          ref={(node) => {
+            barsRef.current[index] = node;
+          }}
+        />
+      ))}
+    </span>
+  );
+  const transcript = (heard || reply) && (
+    <div className="voice-assistant-transcript" aria-live="polite">
+      {heard && (
+        <p>
+          <b>{t('voiceYouSaid')}:</b> {heard}
+        </p>
+      )}
+      {reply && (
+        <p>
+          <b>AI:</b> {reply}
+        </p>
+      )}
+    </div>
+  );
+  const stopButton = (
+    <button
+      type="button"
+      className="voice-assistant-stop"
+      onClick={toggle}
+      aria-label={t('voiceStop')}
+    >
+      <MicOff size={15} aria-hidden="true" />
+      <span>{t('voiceStop')}</span>
+    </button>
+  );
 
-  return (
+  // Render once in place for SSR/first paint, then move to <body> so the
+  // widget stays above the drawer and is never clipped by its scroll area.
+  const panel = (
     <section
-      className={`voice-assistant voice-assistant-${status}`}
+      className={`voice-assistant voice-assistant-${status}${active ? ' is-active' : ''}${expanded ? ' is-expanded' : ''}${review ? ' has-review' : ''}`}
+      data-testid="voice-assistant"
       aria-label={t('voiceAssistantTitle')}
     >
-      <div className="voice-assistant-main">
-        <span className={`voice-assistant-icon${status === 'listening' ? ' is-pulsing' : ''}`}>
-          <Indicator size={18} aria-hidden="true" />
-        </span>
-        <div className="voice-assistant-copy">
-          <strong>{t('voiceAssistantTitle')}</strong>
-          <span aria-live="polite">{statusText}</span>
+      {expanded ? (
+        <div className="voice-assistant-sheet" role="dialog" aria-label={t('voiceAssistantTitle')}>
+          <div className="voice-assistant-head">
+            <span className={`voice-assistant-icon${status === 'listening' ? ' is-pulsing' : ''}`}>
+              <Indicator size={18} aria-hidden="true" />
+            </span>
+            <div className="voice-assistant-copy">
+              <strong>{t('voiceAssistantTitle')}</strong>
+              <span aria-live="polite">{statusText}</span>
+            </div>
+            {wave}
+            <button
+              type="button"
+              className="voice-assistant-icon-button"
+              onClick={() => setExpanded(false)}
+              aria-label={t('voiceMinimize')}
+              title={t('voiceMinimize')}
+            >
+              <ChevronDown size={17} aria-hidden="true" />
+            </button>
+            {stopButton}
+          </div>
+          <div className="voice-assistant-sheet-body">
+            {transcript}
+            {review && (
+              <div className="voice-assistant-review">
+                <div className="voice-assistant-review-heading">
+                  <strong>{t('voiceReadyTitle')}</strong>
+                  <span>{t('voiceReadyHint')}</span>
+                </div>
+                <dl className="voice-assistant-review-grid">
+                  <div>
+                    <dt>{t('equipmentName')}</dt>
+                    <dd>{review.name || '—'}</dd>
+                  </div>
+                  <div>
+                    <dt>{t('phone')}</dt>
+                    <dd>{review.phone || '—'}</dd>
+                  </div>
+                  {review.district && (
+                    <div>
+                      <dt>{t('district')}</dt>
+                      <dd>{review.district}</dd>
+                    </div>
+                  )}
+                  {review.organization && (
+                    <div>
+                      <dt>{t('institution')}</dt>
+                      <dd>{review.organization}</dd>
+                    </div>
+                  )}
+                  {review.serialNumber && (
+                    <div>
+                      <dt>{t('serialNumber')}</dt>
+                      <dd>{review.serialNumber}</dd>
+                    </div>
+                  )}
+                  {review.ownerName && (
+                    <div>
+                      <dt>{t('ownerName')}</dt>
+                      <dd>{review.ownerName}</dd>
+                    </div>
+                  )}
+                  {review.issue && (
+                    <div className="span-2">
+                      <dt>{t('issue')}</dt>
+                      <dd>{review.issue}</dd>
+                    </div>
+                  )}
+                  {review.accessories.length > 0 && (
+                    <div className="span-2">
+                      <dt>{t('accessories')}</dt>
+                      <dd>{review.accessories.join(', ')}</dd>
+                    </div>
+                  )}
+                </dl>
+                <div className="voice-assistant-review-actions">
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    onClick={() => setReview(null)}
+                    disabled={confirming}
+                  >
+                    {t('voiceKeepEditing')}
+                  </Button>
+                  <Button type="button" onClick={acceptReview} loading={confirming}>
+                    {t('voiceAccept')}
+                  </Button>
+                </div>
+              </div>
+            )}
+            {error && (
+              <p className="voice-assistant-error" role="alert">
+                {error}
+              </p>
+            )}
+          </div>
         </div>
-        <Button
-          type="button"
-          variant={active ? 'danger' : 'secondary'}
-          className="voice-assistant-button"
-          onClick={toggle}
-          disabled={disabled && !active}
-          aria-pressed={active}
-        >
-          {active ? <MicOff size={15} aria-hidden="true" /> : <Mic size={15} aria-hidden="true" />}
-          {active ? t('voiceStop') : t('voiceStart')}
-        </Button>
-      </div>
-      {(heard || reply) && (
-        <div className="voice-assistant-transcript" aria-live="polite">
-          {heard && (
-            <p>
-              <b>{t('voiceYouSaid')}:</b> {heard}
+      ) : (
+        <div className="voice-assistant-pill">
+          {active ? (
+            <>
+              <span
+                className={`voice-assistant-icon${status === 'listening' ? ' is-pulsing' : ''}`}
+              >
+                <Indicator size={16} aria-hidden="true" />
+              </span>
+              {wave}
+              <span className="voice-assistant-pill-status" aria-live="polite">
+                {statusText}
+              </span>
+              <button
+                type="button"
+                className="voice-assistant-icon-button"
+                onClick={() => setExpanded(true)}
+                aria-label={t('voiceExpand')}
+                title={t('voiceExpand')}
+              >
+                <ChevronUp size={17} aria-hidden="true" />
+              </button>
+              {stopButton}
+            </>
+          ) : (
+            <button
+              type="button"
+              className="voice-assistant-start"
+              onClick={toggle}
+              disabled={disabled}
+            >
+              <Mic size={16} aria-hidden="true" />
+              {t('voiceStart')}
+            </button>
+          )}
+          {error && (
+            <p className="voice-assistant-error" role="alert">
+              {error}
             </p>
           )}
-          {reply && (
-            <p>
-              <b>AI:</b> {reply}
-            </p>
-          )}
         </div>
-      )}
-      {error && (
-        <p className="voice-assistant-error" role="alert">
-          {error}
-        </p>
       )}
     </section>
   );
+  return mounted ? createPortal(panel, document.body) : panel;
 }

@@ -31,7 +31,10 @@ transcription plus workspace-specific place-name vocabulary, updates fields as
 tools run, and labels them as empty, AI-filled, or manually changed. It uses the
 workspace's actual district/institution directory; changing a district clears
 the dependent institution, and the backend checks required fields and district
-consistency before the assistant can save. A valid device name and phone are
+consistency before offering a review. The assistant never writes a record on its
+own: a sticky bottom widget (with a live waveform and a stop button) expands into
+a bottom sheet, and only tapping **Qabul qilish** in its review card saves the
+device through the normal form submit path. A valid device name and phone are
 required; an institution is additionally required when a district is selected.
 The setting is workspace-wide and is enforced by the session and tool APIs, not
 only by hiding the voice controls in the browser.

@@ -84,7 +84,7 @@ export const GEMINI_LIVE_FUNCTIONS = [
   {
     name: 'confirm_and_submit',
     description:
-      'Majburiy maydonlar to‘liq va haqiqiy bo‘lganda yangi qurilmani saqlaydi. Saqlashdan oldin boshqa majburiy bo‘lmagan ma’lumotlarni so‘ramang; saqlangandan keyin foydalanuvchiga xabar bering.',
+      'Majburiy maydonlar to‘liq va haqiqiy bo‘lganda formani tekshiradi va ma’lumotlarni ekranda tasdiqlash uchun tayyorlaydi. Hech qanday yozuv saqlamaydi; faqat foydalanuvchi “Qabul qilish” tugmasini bosgandan keyin qurilma yaratiladi. Yaroqsiz maydonlar bo‘lsa, ularni qisqa tushuntiring.',
     parameters: { type: 'OBJECT', properties: {} },
   },
   {
@@ -151,8 +151,9 @@ AMAL TARTIBI
 - Ovozdan kerakli qiymatlarni ajrating va darhol fill_field yoki select_option orqali formaga kiriting.
 - Har bir to‘ldirilgan qiymatni qayta ovoz chiqarib takrorlash shart emas.
 - Majburiy maydonlar to‘lmagan bo‘lsa, report_missing_fields chaqirib faqat yetishmayotgan ma’lumotni so‘rang. Ixtiyoriy maydonlar saqlashga to‘sqinlik qilmaydi.
-- Barcha majburiy qiymatlar to‘liq bo‘lsa, confirm_and_submit ni chaqiring. U tuman/tashkilot mosligi va formani backendda tekshiradi hamda saqlaydi. Muvaffaqiyatli natijadan keyingina “Hammasi tayyor, saqladim” deb ayting.
-- Saqlashda xato chiqsa, muvaffaqiyatli bo‘ldi demang; muammoni qisqa tushuntiring.
+- Barcha majburiy qiymatlar to‘liq bo‘lsa, confirm_and_submit ni chaqiring. U tuman/tashkilot mosligi va formani backendda tekshiradi, so‘ng ekranda tasdiqlash kartochkasini chiqaradi. Bu tool hech narsa saqlamaydi: “saqladim” demang, balki “Ma’lumotlar tayyor, ‘Qabul qilish’ tugmasini bosing” deb ayting.
+- Foydalanuvchi “Qabul qilish” tugmasini bosmaguncha hech qanday qurilma yaratilmaydi. U tasdiqlamasa, qo‘shimcha ma’lumot so‘rang yoki maydonlarni tuzating.
+- Tekshiruvda xato chiqsa, muvaffaqiyatli bo‘ldi demang; muammoni qisqa tushuntiring.
 - Tushunarsiz yoki ikki xil talqin qilinadigan ma’lumotni kiritmang, savol bering.`;
 }
 

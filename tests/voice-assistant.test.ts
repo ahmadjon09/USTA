@@ -81,6 +81,9 @@ describe('Gemini Live setup', () => {
     expect(setup.setup.generationConfig.responseModalities).toEqual(['AUDIO']);
     expect(setup.setup.systemInstruction.parts[0].text).toContain('Faqat o‘zbek tilida');
     expect(setup.setup.systemInstruction.parts[0].text).toContain('Namangan shahri');
+    expect(setup.setup.systemInstruction.parts[0].text).toContain(
+      'Foydalanuvchi “Qabul qilish” tugmasini bosmaguncha',
+    );
     expect(setup.setup.inputAudioTranscription.languageCodes).toEqual(['uz-UZ']);
     expect(setup.setup.inputAudioTranscription.customVocabulary).toContain('Namangan shahri');
     expect(setup.setup.inputAudioTranscription.customVocabulary).toContain(
@@ -290,7 +293,7 @@ describe('backend voice tools', () => {
     expect(repo.createEquipment).not.toHaveBeenCalled();
   });
 
-  it('rejects district-only submissions and creates a valid intake through the repository', async () => {
+  it('rejects district-only submissions and stages valid data without writing to the repository', async () => {
     const repo = makeRepository();
     const districtOnly = await executeGeminiVoiceTool(
       repo,
@@ -355,18 +358,16 @@ describe('backend voice tools', () => {
     );
     expect(success).toMatchObject({
       ok: true,
-      result: { saved: true, qurilma: 'Mindray UZI apparati' },
-      record: savedRecord,
+      result: {
+        ready: true,
+        requiresConfirmation: true,
+        saved: false,
+        qurilma: 'Mindray UZI apparati',
+      },
     });
-    expect(repo.createEquipment).toHaveBeenCalledWith(
-      user,
-      expect.objectContaining({
-        name: ready.name,
-        phone: ready.phone,
-        organizationDistrictId: ready.organizationDistrictId,
-        issue: ready.issue,
-        accessories: ready.accessories,
-      }),
-    );
+    expect(success).not.toHaveProperty('record');
+    // The model may only prepare a review; the form's explicit accept button
+    // is the sole path that calls the repository.
+    expect(repo.createEquipment).not.toHaveBeenCalled();
   });
 });
