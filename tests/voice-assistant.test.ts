@@ -1,5 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { Equipment, EquipmentInput, OrganizationDirectory, User } from '@/lib/types';
+import type {
+  Equipment,
+  EquipmentInput,
+  OrganizationDirectory,
+  User,
+  Workspace,
+} from '@/lib/types';
 import type { Repository } from '@/lib/server/repository';
 import {
   buildGeminiLiveSetup,
@@ -47,6 +53,7 @@ const savedRecord = {
 
 function makeRepository(overrides: Partial<Repository> = {}) {
   return {
+    getWorkspace: vi.fn(async () => ({ voiceAssistantEnabled: true }) as Workspace),
     organizationDirectory: vi.fn(async () => directory),
     createEquipment: vi.fn(async () => savedRecord),
     ...overrides,
@@ -98,6 +105,17 @@ describe('Gemini Live setup', () => {
     });
   });
 
+  it('keeps the assistant disabled unless the workspace setting enables it', async () => {
+    const repo = makeRepository({
+      getWorkspace: vi.fn(async () => ({ voiceAssistantEnabled: false }) as Workspace),
+    });
+    await expect(createGeminiLiveSession(repo, user.workspaceId)).rejects.toMatchObject({
+      status: 403,
+      code: 'VOICE_ASSISTANT_DISABLED',
+    });
+    expect(repo.organizationDirectory).not.toHaveBeenCalled();
+  });
+
   it('returns a proxy configuration without returning the long-lived API key', async () => {
     vi.stubEnv('GEMINI_API_KEY', 'server-only-api-key-value');
     vi.stubEnv('GEMINI_LIVE_MODEL', 'gemini-test-live');
@@ -143,6 +161,16 @@ describe('Gemini Live setup', () => {
 });
 
 describe('backend voice tools', () => {
+  it('blocks tool requests when the workspace disables voice AI', async () => {
+    const repo = makeRepository({
+      getWorkspace: vi.fn(async () => ({ voiceAssistantEnabled: false }) as Workspace),
+    });
+    await expect(
+      executeGeminiVoiceTool(repo, user, toolRequest('get_tumanlar')),
+    ).rejects.toMatchObject({ status: 403, code: 'VOICE_ASSISTANT_DISABLED' });
+    expect(repo.organizationDirectory).not.toHaveBeenCalled();
+  });
+
   it('returns only real districts and the special unassigned option', async () => {
     const result = await executeGeminiVoiceTool(
       makeRepository(),

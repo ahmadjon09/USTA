@@ -396,6 +396,7 @@ export default function AppModals({
       <URLDrivenModal title={t('addTitle')} subtitle={t('addSubtitle')} onClose={close} drawer wide>
         <EquipmentForm
           catalog={equipmentCatalogIndex(equipmentCatalog)}
+          voiceAssistantEnabled={data.workspace.voiceAssistantEnabled}
           onSaved={savedRecord}
           onCancel={close}
         />

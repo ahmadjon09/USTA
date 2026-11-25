@@ -373,3 +373,51 @@ test('closes a device as "Tuzatilmadi", filters it, shows it to the customer and
     'Ehtiyot qism topilmadi',
   );
 });
+
+test('voice AI is off by default, is admin-toggleable, and is blocked server-side when off', async ({
+  page,
+  request,
+}) => {
+  const initial = await (await request.get('/api/bootstrap')).json();
+  expect(initial.workspace.voiceAssistantEnabled).toBe(false);
+
+  await page.goto('/?modal=add');
+  await expect(page.locator('.voice-assistant')).toHaveCount(0);
+
+  await page.goto('/?view=settings&tab=workspace');
+  const toggle = page.getByTestId('voice-assistant-setting');
+  await expect(toggle).toHaveAttribute('aria-checked', 'false');
+  await toggle.click();
+  const enabledSave = page.waitForResponse(
+    (response) =>
+      response.url().endsWith('/api/settings') && response.request().method() === 'PATCH',
+  );
+  await page.getByRole('button', { name: 'Saqlash', exact: true }).click();
+  expect((await enabledSave).ok()).toBe(true);
+  expect((await (await request.get('/api/bootstrap')).json()).workspace.voiceAssistantEnabled).toBe(
+    true,
+  );
+
+  await page.goto('/?modal=add');
+  await expect(page.locator('.voice-assistant')).toBeVisible();
+
+  await page.goto('/?view=settings&tab=workspace');
+  const enabledToggle = page.getByTestId('voice-assistant-setting');
+  await expect(enabledToggle).toHaveAttribute('aria-checked', 'true');
+  await enabledToggle.click();
+  const disabledSave = page.waitForResponse(
+    (response) =>
+      response.url().endsWith('/api/settings') && response.request().method() === 'PATCH',
+  );
+  await page.getByRole('button', { name: 'Saqlash', exact: true }).click();
+  expect((await disabledSave).ok()).toBe(true);
+  expect((await (await request.get('/api/bootstrap')).json()).workspace.voiceAssistantEnabled).toBe(
+    false,
+  );
+
+  const blockedSession = await request.post('/api/ai/live/session', { headers: origin, data: {} });
+  expect(blockedSession.status()).toBe(403);
+  expect(await blockedSession.json()).toMatchObject({ code: 'VOICE_ASSISTANT_DISABLED' });
+  await page.goto('/?modal=add');
+  await expect(page.locator('.voice-assistant')).toHaveCount(0);
+});

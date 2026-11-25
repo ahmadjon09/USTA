@@ -1,6 +1,7 @@
 import openNextWorker from './.open-next/worker.js';
 
 const LIVE_PATH = '/api/ai/live';
+const LIVE_DIAGNOSTICS_PATH = '/api/ai/live/diagnostics';
 const MAX_CLIENT_FRAME_BYTES = 512 * 1024;
 const MAX_PENDING_MESSAGES = 8;
 
@@ -62,23 +63,20 @@ function clientMessageAllowed(data) {
   }
 }
 
-async function proxyLiveSocket(request, env, ctx) {
-  if (request.method !== 'GET' || request.headers.get('upgrade')?.toLowerCase() !== 'websocket')
-    return jsonError(426, 'Gemini Live uchun WebSocket ulanishi kerak.', 'WEBSOCKET_REQUIRED');
-  if (!requestHasSameOrigin(request))
-    return jsonError(403, 'Ovozli AI faqat shu ilovadan ulanadi.', 'ORIGIN_DENIED');
-
+async function resolveLiveSession(request, env, ctx) {
   const configured = await sessionConfiguration(request, env, ctx);
   if (!configured.ok) {
     const text = await configured.text();
-    return new Response(text, {
-      status: configured.status,
-      headers: {
-        'content-type': configured.headers.get('content-type') ?? 'application/json',
-        'cache-control': 'private, no-store',
-        'x-content-type-options': 'nosniff',
-      },
-    });
+    return {
+      error: new Response(text, {
+        status: configured.status,
+        headers: {
+          'content-type': configured.headers.get('content-type') ?? 'application/json',
+          'cache-control': 'private, no-store',
+          'x-content-type-options': 'nosniff',
+        },
+      }),
+    };
   }
 
   const session = await configured.json().catch(() => null);
@@ -89,20 +87,30 @@ async function proxyLiveSocket(request, env, ctx) {
     typeof session.model !== 'string' ||
     !session.setup?.setup
   )
-    return jsonError(503, 'Ovozli AI proksi sozlamasi noto‘g‘ri.', 'GEMINI_PROXY_NOT_CONFIGURED');
+    return {
+      error: jsonError(503, 'Ovozli AI proksi sozlamasi noto‘g‘ri.', 'GEMINI_PROXY_NOT_CONFIGURED'),
+    };
+  return { session };
+}
+
+async function openUpstreamSocket(session, env) {
   const apiKey = typeof env.GEMINI_API_KEY === 'string' ? env.GEMINI_API_KEY.trim() : '';
   if (apiKey.length < 10)
-    return jsonError(
-      503,
-      'Ovozli AI ulanmagan. Serverda GEMINI_API_KEY sozlang.',
-      'GEMINI_NOT_CONFIGURED',
-    );
+    return {
+      error: jsonError(
+        503,
+        'Ovozli AI ulanmagan. Serverda GEMINI_API_KEY sozlang.',
+        'GEMINI_NOT_CONFIGURED',
+      ),
+    };
 
   let upstreamUrl;
   try {
     upstreamUrl = new URL(session.endpoint);
   } catch {
-    return jsonError(503, 'Gemini Live endpoint noto‘g‘ri sozlangan.', 'GEMINI_ENDPOINT_INVALID');
+    return {
+      error: jsonError(503, 'Gemini Live endpoint noto‘g‘ri sozlangan.', 'GEMINI_ENDPOINT_INVALID'),
+    };
   }
   if (
     upstreamUrl.protocol !== 'wss:' ||
@@ -111,7 +119,9 @@ async function proxyLiveSocket(request, env, ctx) {
     upstreamUrl.password ||
     upstreamUrl.hash
   )
-    return jsonError(503, 'Gemini Live endpoint xavfsiz emas.', 'GEMINI_ENDPOINT_INVALID');
+    return {
+      error: jsonError(503, 'Gemini Live endpoint xavfsiz emas.', 'GEMINI_ENDPOINT_INVALID'),
+    };
 
   // Workers' outbound WebSocket handshake uses HTTPS + Upgrade. The API key
   // is added only to this server-to-Google request; it never reaches the page.
@@ -123,17 +133,65 @@ async function proxyLiveSocket(request, env, ctx) {
   try {
     upstreamResponse = await fetch(upstreamUrl, { headers: { Upgrade: 'websocket' } });
   } catch {
-    return jsonError(503, 'Gemini Live xizmatiga ulanib bo‘lmadi.', 'GEMINI_UNAVAILABLE');
+    return {
+      error: jsonError(503, 'Gemini Live xizmatiga ulanib bo‘lmadi.', 'GEMINI_UNAVAILABLE'),
+    };
   }
   const upstream = upstreamResponse.webSocket;
   if (upstreamResponse.status !== 101 || !upstream) {
     await upstreamResponse.body?.cancel().catch(() => {});
+    return {
+      error: jsonError(
+        503,
+        'Gemini Live ulanishni qabul qilmadi. Model yoki API kalitini tekshiring.',
+        'GEMINI_UPSTREAM_REJECTED',
+      ),
+    };
+  }
+  return { upstream };
+}
+
+async function diagnoseLiveSocket(request, env, ctx) {
+  if (request.method !== 'POST')
+    return jsonError(405, 'Ulanish tekshiruvi uchun POST so‘rovi kerak.', 'METHOD_NOT_ALLOWED');
+  if (!requestHasSameOrigin(request))
+    return jsonError(403, 'Ovozli AI faqat shu ilovadan ulanadi.', 'ORIGIN_DENIED');
+
+  const configured = await resolveLiveSession(request, env, ctx);
+  if (configured.error) return configured.error;
+  const connected = await openUpstreamSocket(configured.session, env);
+  if (connected.error) return connected.error;
+  try {
+    connected.upstream.accept();
+    connected.upstream.close(1000, 'Diagnostic complete');
+  } catch {
     return jsonError(
       503,
-      'Gemini Live ulanishni qabul qilmadi. Model yoki API kalitini tekshiring.',
-      'GEMINI_UPSTREAM_REJECTED',
+      'Gemini Live tekshiruvini yakunlab bo‘lmadi.',
+      'GEMINI_DIAGNOSTIC_FAILED',
     );
   }
+  return new Response(JSON.stringify({ ok: true }), {
+    headers: {
+      'content-type': 'application/json; charset=utf-8',
+      'cache-control': 'private, no-store',
+      'x-content-type-options': 'nosniff',
+    },
+  });
+}
+
+async function proxyLiveSocket(request, env, ctx) {
+  if (request.method !== 'GET' || request.headers.get('upgrade')?.toLowerCase() !== 'websocket')
+    return jsonError(426, 'Gemini Live uchun WebSocket ulanishi kerak.', 'WEBSOCKET_REQUIRED');
+  if (!requestHasSameOrigin(request))
+    return jsonError(403, 'Ovozli AI faqat shu ilovadan ulanadi.', 'ORIGIN_DENIED');
+
+  const configured = await resolveLiveSession(request, env, ctx);
+  if (configured.error) return configured.error;
+  const opened = await openUpstreamSocket(configured.session, env);
+  if (opened.error) return opened.error;
+  const session = configured.session;
+  const upstream = opened.upstream;
 
   const pair = new WebSocketPair();
   const client = pair[0];
@@ -213,7 +271,9 @@ async function proxyLiveSocket(request, env, ctx) {
 
 export default {
   async fetch(request, env, ctx) {
-    if (new URL(request.url).pathname === LIVE_PATH) return proxyLiveSocket(request, env, ctx);
+    const pathname = new URL(request.url).pathname;
+    if (pathname === LIVE_PATH) return proxyLiveSocket(request, env, ctx);
+    if (pathname === LIVE_DIAGNOSTICS_PATH) return diagnoseLiveSocket(request, env, ctx);
     return openNextWorker.fetch(request, env, ctx);
   },
 };

@@ -197,6 +197,13 @@ export const words: Record<string, string> = {
   addSubtitle: 'Ma’lumotlarni kiriting. Buyurtma raqami va QR kod avtomatik yaratiladi.',
   voiceAssistantTitle: 'Ovozli AI yordamchi',
   voiceAssistantHint: 'Ma’lumotlarni istalgan tartibda ayting. Forma o‘zi to‘ldiriladi.',
+  voiceAssistantSetting: 'Ovozli AI yordamchini yoqish',
+  voiceAssistantSettingHint:
+    'Standart holatda o‘chiq. Yoqilganda, yangi qurilma qabul formasida mikrofon ovozi Gemini Live xizmatiga yuboriladi.',
+  voiceRelayReadyButSocketFailed:
+    'Gemini Live serveri javob berdi, lekin brauzer ovozli WebSocket ulanishini yakunlay olmadi. Sahifani yangilang; muammo davom etsa, administratorga xabar bering.',
+  voiceProviderRejected:
+    'Gemini Live sessiyani qabul qilmadi. Administrator model va API kalitini tekshirsin.',
   voiceStart: 'AI bilan to‘ldirish',
   voiceStop: 'AI’ni o‘chirish',
   voiceConnecting: 'Ovozli sessiyaga ulanmoqda…',

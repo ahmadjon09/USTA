@@ -60,6 +60,16 @@ export type VoiceToolResult = {
   record?: Equipment;
 };
 
+async function requireVoiceAssistantEnabled(repo: Repository, workspaceId: string) {
+  const workspace = await repo.getWorkspace(workspaceId);
+  assert(
+    workspace.voiceAssistantEnabled,
+    403,
+    'Ovozli AI yordamchi o‘chirilgan. Administrator uni sozlamalardan yoqishi mumkin.',
+    'VOICE_ASSISTANT_DISABLED',
+  );
+}
+
 function safeModelName(value: unknown) {
   const model = typeof value === 'string' ? value.trim().replace(/^models\//, '') : '';
   assert(
@@ -105,6 +115,7 @@ export async function createGeminiLiveSession(
   setup: ReturnType<typeof buildGeminiLiveSetup>;
   token?: string;
 }> {
+  await requireVoiceAssistantEnabled(repo, workspaceId);
   const env = runtimeEnv();
   const apiKey = typeof env.GEMINI_API_KEY === 'string' ? env.GEMINI_API_KEY.trim() : '';
   assert(
@@ -299,6 +310,7 @@ export async function executeGeminiVoiceTool(
   user: User,
   rawRequest: unknown,
 ): Promise<VoiceToolResult> {
+  await requireVoiceAssistantEnabled(repo, user.workspaceId);
   const request = toolRequestSchema.parse(rawRequest);
   const { name, args, draft } = request;
   const directory = await repo.organizationDirectory(user.workspaceId);

@@ -351,6 +351,7 @@ async function seed(): Promise<DemoData> {
       name: 'Ustaxona servis markazi',
       city: 'Namangan',
       requireHandoverPhoto: false,
+      voiceAssistantEnabled: false,
       logoId: null,
       logoUrl: null,
       qrSettings: { showPhoto: true, showTimeline: true, showAcceptedBy: true, theme: 'clinical' },
@@ -455,6 +456,7 @@ class DemoRepository implements Repository {
       : null;
     return {
       ...this.data.workspace,
+      voiceAssistantEnabled: this.data.workspace.voiceAssistantEnabled ?? false,
       logoId,
       logoUrl: logo ? (logo.path ?? logo.url) : (this.data.workspace.logoUrl ?? null),
     };
@@ -465,13 +467,16 @@ class DemoRepository implements Repository {
       name: string;
       city: string;
       requireHandoverPhoto: boolean;
+      voiceAssistantEnabled?: boolean;
       logoId?: string | null;
       qrSettings?: import('@/lib/types').QrPageSettings;
     },
   ) {
     this.inWorkspace(id);
-    const { logoId, qrSettings, ...fields } = input;
+    const { logoId, qrSettings, voiceAssistantEnabled, ...fields } = input;
     Object.assign(this.data.workspace, fields);
+    if (voiceAssistantEnabled !== undefined)
+      this.data.workspace.voiceAssistantEnabled = voiceAssistantEnabled;
     if (qrSettings) this.data.workspace.qrSettings = qrSettings;
     if (logoId !== undefined) {
       const image = this.upload(logoId, id, 'avatar');
@@ -1298,8 +1303,9 @@ export async function withDemoRepository<T>(fn: (repo: Repository) => Promise<T>
     let data: DemoData;
     try {
       data = JSON.parse(await readFile(file, 'utf8'));
-      // A demo file written before 0009 has no spare parts yet.
+      // Older local demo files predate these workspace settings.
       data.spareParts ??= demoSpareParts();
+      data.workspace.voiceAssistantEnabled ??= false;
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
       data = await seed();

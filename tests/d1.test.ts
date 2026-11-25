@@ -99,8 +99,37 @@ describe('D1 repository (real SQLite via the node:sqlite D1 shim)', () => {
         .run(WORKSPACE_A, 'Alpha servis', 'Toshkent', new Date().toISOString());
       const initial = await initializeApp(createD1Repository(prior.database), workerA);
       expect(initial.data.workspace.id).toBe(WORKSPACE_A);
+      expect(initial.data.workspace.voiceAssistantEnabled).toBe(false);
       expect(initial.catalog).toEqual([]);
       expect(initial.organizationDirectory).toEqual({ districts: [], institutions: [], saved: [] });
+    } finally {
+      prior.dispose();
+    }
+  });
+
+  it('treats pre-0017 workspaces as disabled and requires the migration to enable AI', async () => {
+    const prior = createD1Shim();
+    try {
+      prior.apply(readSchemaUpTo('0017_voice_assistant_enabled.sql'));
+      await seed(prior.database);
+      const olderRepo = createD1Repository(prior.database);
+      const current = await olderRepo.getWorkspace(WORKSPACE_A);
+      expect(current.voiceAssistantEnabled).toBe(false);
+      await expect(
+        olderRepo.updateWorkspace(WORKSPACE_A, {
+          name: current.name,
+          city: current.city,
+          requireHandoverPhoto: current.requireHandoverPhoto,
+          voiceAssistantEnabled: true,
+        }),
+      ).rejects.toMatchObject({ status: 503, code: 'VOICE_ASSISTANT_MIGRATION_REQUIRED' });
+      const saved = await olderRepo.updateWorkspace(WORKSPACE_A, {
+        name: current.name,
+        city: current.city,
+        requireHandoverPhoto: current.requireHandoverPhoto,
+        voiceAssistantEnabled: false,
+      });
+      expect(saved.voiceAssistantEnabled).toBe(false);
     } finally {
       prior.dispose();
     }
@@ -967,6 +996,28 @@ describe('D1 repository (real SQLite via the node:sqlite D1 shim)', () => {
     expect((await repo.spareParts(WORKSPACE_A)).some((item) => item.id === part.id)).toBe(false);
     await expect(repo.deleteSparePart(WORKSPACE_A, part.id)).rejects.toMatchObject({ status: 404 });
     expect((await repo.getEquipment(WORKSPACE_A, created.id))?.accessories).toEqual(['EKG kabeli']);
+  });
+
+  it('keeps Gemini Live intake off by default and persists the workspace opt-in', async () => {
+    expect((await repo.getWorkspace(WORKSPACE_A)).voiceAssistantEnabled).toBe(false);
+    expect((await repo.getWorkspace(WORKSPACE_B)).voiceAssistantEnabled).toBe(false);
+
+    const enabled = await repo.updateWorkspace(WORKSPACE_A, {
+      name: 'Alpha servis',
+      city: 'Toshkent',
+      requireHandoverPhoto: false,
+      voiceAssistantEnabled: true,
+    });
+    expect(enabled.voiceAssistantEnabled).toBe(true);
+    expect((await repo.getWorkspace(WORKSPACE_A)).voiceAssistantEnabled).toBe(true);
+
+    const disabled = await repo.updateWorkspace(WORKSPACE_A, {
+      name: 'Alpha servis',
+      city: 'Toshkent',
+      requireHandoverPhoto: false,
+      voiceAssistantEnabled: false,
+    });
+    expect(disabled.voiceAssistantEnabled).toBe(false);
   });
 
   it('stores and clears the service center logo on the workspace', async () => {

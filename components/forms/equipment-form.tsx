@@ -33,11 +33,13 @@ type FieldOrigin = 'ai' | 'manual';
 export function EquipmentForm({
   record,
   catalog,
+  voiceAssistantEnabled = false,
   onSaved,
   onCancel,
 }: {
   record?: Equipment;
   catalog?: EquipmentCatalog;
+  voiceAssistantEnabled?: boolean;
   onSaved: (record: Equipment) => void;
   onCancel: () => void;
 }) {
@@ -254,7 +256,7 @@ export function EquipmentForm({
   return (
     <form onSubmit={submit} className="modal-form">
       <div className="modal-body">
-        {!record && (
+        {!record && voiceAssistantEnabled && (
           <EquipmentVoiceAssistant
             disabled={busy || uploading}
             isUploading={uploading}

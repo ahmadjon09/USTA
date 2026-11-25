@@ -116,9 +116,18 @@ describe('new device form', () => {
     expect(html).toContain('Aksessuar nomi');
     expect(html).toContain('Qurilma nomi');
     expect(html).toContain('Tashkilotni qidiring yoki yangi nom kiriting');
-    expect(html).toContain('Ovozli AI yordamchi');
-    expect(html).toContain('AI bilan to‘ldirish');
-    expect(html).toContain('Bo‘sh');
+    expect(html).not.toContain('Ovozli AI yordamchi');
+    expect(html).not.toContain('AI bilan to‘ldirish');
+    const enabledHtml = render(
+      createElement(EquipmentForm, {
+        voiceAssistantEnabled: true,
+        onSaved: () => {},
+        onCancel: () => {},
+      }),
+    );
+    expect(enabledHtml).toContain('Ovozli AI yordamchi');
+    expect(enabledHtml).toContain('AI bilan to‘ldirish');
+    expect(enabledHtml).toContain('Bo‘sh');
     // Device types are not part of intake: the form stays as simple as before.
     expect(html).not.toContain('Qurilma turi');
     expect(html).not.toContain('Yangi tur');

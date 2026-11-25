@@ -141,6 +141,9 @@ export function SettingsView({
   const [name, setName] = useState(data.workspace.name),
     [city, setCity] = useState(data.workspace.city),
     [requirePhoto, setRequirePhoto] = useState(data.workspace.requireHandoverPhoto),
+    [voiceAssistantEnabled, setVoiceAssistantEnabled] = useState(
+      data.workspace.voiceAssistantEnabled ?? false,
+    ),
     [logoId, setLogoId] = useState<string | null>(data.workspace.logoId ?? null),
     [logoUrl, setLogoUrl] = useState<string | null>(data.workspace.logoUrl ?? null),
     [qrSettings, setQrSettings] = useState(data.workspace.qrSettings ?? DEFAULT_QR_PAGE_SETTINGS),
@@ -156,6 +159,7 @@ export function SettingsView({
     setName(data.workspace.name);
     setCity(data.workspace.city);
     setRequirePhoto(data.workspace.requireHandoverPhoto);
+    setVoiceAssistantEnabled(data.workspace.voiceAssistantEnabled ?? false);
     setLogoId(data.workspace.logoId ?? null);
     setLogoUrl(data.workspace.logoUrl ?? null);
     setQrSettings({ showPhoto, showTimeline, showAcceptedBy, theme });
@@ -163,6 +167,7 @@ export function SettingsView({
     data.workspace.name,
     data.workspace.city,
     data.workspace.requireHandoverPhoto,
+    data.workspace.voiceAssistantEnabled,
     data.workspace.logoId,
     data.workspace.logoUrl,
     showPhoto,
@@ -184,6 +189,7 @@ export function SettingsView({
           name,
           city,
           requireHandoverPhoto: requirePhoto,
+          voiceAssistantEnabled,
           logoId,
           qrSettings,
         }),
@@ -636,6 +642,13 @@ export function SettingsView({
                   onChange={() => setRequirePhoto(!requirePhoto)}
                   title={t('receiptSetting')}
                   hint={t('receiptSettingHint')}
+                />
+                <Toggle
+                  checked={voiceAssistantEnabled}
+                  onChange={() => setVoiceAssistantEnabled(!voiceAssistantEnabled)}
+                  title={t('voiceAssistantSetting')}
+                  hint={t('voiceAssistantSettingHint')}
+                  testId="voice-assistant-setting"
                 />
               </form>
             ) : (

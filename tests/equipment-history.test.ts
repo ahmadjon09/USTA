@@ -13,6 +13,7 @@ const workspace: Workspace = {
   name: 'Ustaxona servis markazi',
   city: 'Toshkent',
   requireHandoverPhoto: false,
+  voiceAssistantEnabled: false,
   logoId: null,
   logoUrl: null,
   dataVersion: 1,

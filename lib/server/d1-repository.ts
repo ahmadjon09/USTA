@@ -141,6 +141,11 @@ const organizationSearchName = 'substr(o.normalized_name,instr(o.normalized_name
 const missingDistrictColumn = (error: unknown) =>
   error instanceof Error &&
   /(?:no such column:\s*(?:o\.)?|has no column named\s+)district_id\b/i.test(error.message);
+const missingVoiceAssistantColumn = (error: unknown) =>
+  error instanceof Error &&
+  /(?:no such column:\s*(?:w\.)?|has no column named\s+)voice_assistant_enabled\b/i.test(
+    error.message,
+  );
 
 const unavailableDistrictDirectory = () =>
   new AppError(503, 'Tumanlar ro‘yxati hali yuklanmagan', 'DIRECTORY_NOT_AVAILABLE');
@@ -189,6 +194,7 @@ function workspace(row: Row): Workspace {
     name: row.name as string,
     city: row.city as string,
     requireHandoverPhoto: !!row.requireHandoverPhoto,
+    voiceAssistantEnabled: !!row.voiceAssistantEnabled,
     logoId: (row.logoId as string | null) ?? null,
     logoUrl: (row.logoUrl as string | null) ?? null,
     qrSettings: (() => {
@@ -240,14 +246,23 @@ export class D1Repository implements Repository {
   constructor(private db: D1Database) {}
 
   async getWorkspace(id: string) {
-    const row = await this.db
-      .prepare(
-        `SELECT w.id,w.name,w.city,w.require_handover_photo AS "requireHandoverPhoto",w.logo_id AS "logoId",coalesce(l.path,l.url) AS "logoUrl",w.qr_settings AS "qrSettings",w.data_version AS "dataVersion"
-         FROM workspaces w LEFT JOIN uploads l ON l.id=w.logo_id AND l.workspace_id=w.id
-         WHERE w.id=?`,
-      )
-      .bind(id)
-      .first<Row>();
+    const query = (voiceAssistantColumn: string) =>
+      this.db
+        .prepare(
+          `SELECT w.id,w.name,w.city,w.require_handover_photo AS "requireHandoverPhoto",${voiceAssistantColumn} AS "voiceAssistantEnabled",w.logo_id AS "logoId",coalesce(l.path,l.url) AS "logoUrl",w.qr_settings AS "qrSettings",w.data_version AS "dataVersion"
+           FROM workspaces w LEFT JOIN uploads l ON l.id=w.logo_id AND l.workspace_id=w.id
+           WHERE w.id=?`,
+        )
+        .bind(id)
+        .first<Row>();
+    let row: Row | null;
+    try {
+      row = await query('w.voice_assistant_enabled');
+    } catch (error) {
+      // Read older deployments as disabled until migration 0017 is applied.
+      if (!missingVoiceAssistantColumn(error)) throw error;
+      row = await query('0');
+    }
     assert(row, 404, 'Ish maydoni topilmadi');
     return workspace(row);
   }
@@ -258,38 +273,48 @@ export class D1Repository implements Repository {
       name: string;
       city: string;
       requireHandoverPhoto: boolean;
+      voiceAssistantEnabled?: boolean;
       logoId?: string | null;
       qrSettings?: import('@/lib/types').QrPageSettings;
     },
   ) {
     await this.validUpload(id, input.logoId, 'avatar');
-    if (input.logoId === undefined)
+    const update = async (withVoiceAssistant: boolean) => {
+      const assignments = ['name=?', 'city=?', 'require_handover_photo=?'];
+      const values: (string | number | null)[] = [
+        input.name,
+        input.city,
+        input.requireHandoverPhoto ? 1 : 0,
+      ];
+      if (input.logoId !== undefined) {
+        assignments.push('logo_id=?');
+        values.push(input.logoId);
+      }
+      if (withVoiceAssistant) {
+        assignments.push('voice_assistant_enabled=coalesce(?,voice_assistant_enabled)');
+        values.push(
+          input.voiceAssistantEnabled === undefined ? null : input.voiceAssistantEnabled ? 1 : 0,
+        );
+      }
+      assignments.push('qr_settings=coalesce(?,qr_settings)', 'data_version=data_version+1');
+      values.push(input.qrSettings ? JSON.stringify(input.qrSettings) : null, id);
       await this.db
-        .prepare(
-          'UPDATE workspaces SET name=?,city=?,require_handover_photo=?,qr_settings=coalesce(?,qr_settings),data_version=data_version+1 WHERE id=?',
-        )
-        .bind(
-          input.name,
-          input.city,
-          input.requireHandoverPhoto ? 1 : 0,
-          input.qrSettings ? JSON.stringify(input.qrSettings) : null,
-          id,
-        )
+        .prepare(`UPDATE workspaces SET ${assignments.join(',')} WHERE id=?`)
+        .bind(...values)
         .run();
-    else
-      await this.db
-        .prepare(
-          'UPDATE workspaces SET name=?,city=?,require_handover_photo=?,logo_id=?,qr_settings=coalesce(?,qr_settings),data_version=data_version+1 WHERE id=?',
-        )
-        .bind(
-          input.name,
-          input.city,
-          input.requireHandoverPhoto ? 1 : 0,
-          input.logoId,
-          input.qrSettings ? JSON.stringify(input.qrSettings) : null,
-          id,
-        )
-        .run();
+    };
+    try {
+      await update(true);
+    } catch (error) {
+      if (!missingVoiceAssistantColumn(error)) throw error;
+      assert(
+        input.voiceAssistantEnabled !== true,
+        503,
+        'Ovozli AI sozlamasini yoqish uchun avval D1 migratsiyasini qo‘llang.',
+        'VOICE_ASSISTANT_MIGRATION_REQUIRED',
+      );
+      await update(false);
+    }
     return this.getWorkspace(id);
   }
 

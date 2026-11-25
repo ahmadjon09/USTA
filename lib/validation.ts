@@ -95,6 +95,7 @@ export const settingsSchema = z
     name: text(120).min(2),
     city: text(80).min(2),
     requireHandoverPhoto: z.boolean(),
+    voiceAssistantEnabled: z.boolean().optional(),
     logoId: z.string().uuid().nullable().optional(),
     qrSettings: z
       .object({
