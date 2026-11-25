@@ -69,42 +69,43 @@ export function EquipmentVoiceAssistant({
   onConfirmRef.current = onConfirm;
   isUploadingRef.current = isUploading;
 
-  const { status, error, heard, reply, active, start, stop, setError, waveRef } = useLiveVoice({
-    mode: 'intake',
-    disabled,
-    onToolCall: useCallback(async (call: LiveToolCall): Promise<LiveToolResponse> => {
-      if (!call.name) return { ok: false, error: 'Tool nomi topilmadi.' };
-      if (call.name === 'confirm_and_submit' && isUploadingRef.current)
-        return {
-          ok: false,
-          error: 'Rasm yuklanishi tugamaguncha kuting, keyin tasdiqlayman.',
-        };
-      try {
-        return await api<{ ok: boolean; error?: string; result?: Record<string, unknown> }>(
-          '/api/ai/tools',
-          {
-            method: 'POST',
-            body: JSON.stringify({
-              callId: call.id ?? `${call.name}-${crypto.randomUUID()}`,
-              name: call.name,
-              args: call.args && typeof call.args === 'object' ? call.args : {},
-              draft: getDraftRef.current(),
-            }),
-          },
-        );
-      } catch (caught) {
-        return { ok: false, error: errorMessage(caught) };
-      }
-    }, []),
-    onToolResult: useCallback((call: LiveToolCall, response: LiveToolResponse) => {
-      if (response.event) onToolEventRef.current(response.event as VoiceToolEvent);
-      if (response.result?.requiresConfirmation === true) {
-        setReviewing(true);
-        setExpanded(true);
-      } else if (call.name === 'confirm_and_submit' && !response.ok && response.error)
-        setVoiceErrorRef.current(response.error);
-    }, []),
-  });
+  const { status, error, heard, reply, muted, active, start, stop, toggleMute, setError, waveRef } =
+    useLiveVoice({
+      mode: 'intake',
+      disabled,
+      onToolCall: useCallback(async (call: LiveToolCall): Promise<LiveToolResponse> => {
+        if (!call.name) return { ok: false, error: 'Tool nomi topilmadi.' };
+        if (call.name === 'confirm_and_submit' && isUploadingRef.current)
+          return {
+            ok: false,
+            error: 'Rasm yuklanishi tugamaguncha kuting, keyin tasdiqlayman.',
+          };
+        try {
+          return await api<{ ok: boolean; error?: string; result?: Record<string, unknown> }>(
+            '/api/ai/tools',
+            {
+              method: 'POST',
+              body: JSON.stringify({
+                callId: call.id ?? `${call.name}-${crypto.randomUUID()}`,
+                name: call.name,
+                args: call.args && typeof call.args === 'object' ? call.args : {},
+                draft: getDraftRef.current(),
+              }),
+            },
+          );
+        } catch (caught) {
+          return { ok: false, error: errorMessage(caught) };
+        }
+      }, []),
+      onToolResult: useCallback((call: LiveToolCall, response: LiveToolResponse) => {
+        if (response.event) onToolEventRef.current(response.event as VoiceToolEvent);
+        if (response.result?.requiresConfirmation === true) {
+          setReviewing(true);
+          setExpanded(true);
+        } else if (call.name === 'confirm_and_submit' && !response.ok && response.error)
+          setVoiceErrorRef.current(response.error);
+      }, []),
+    });
   setVoiceErrorRef.current = setError;
 
   useEffect(() => {
@@ -169,13 +170,15 @@ export function EquipmentVoiceAssistant({
   };
 
   const statusText =
-    status === 'connecting'
-      ? t('voiceConnecting')
-      : status === 'listening'
-        ? t('voiceListening')
-        : status === 'speaking'
-          ? t('voiceSpeaking')
-          : t('voiceAssistantHint');
+    muted && active
+      ? t('voiceMuted')
+      : status === 'connecting'
+        ? t('voiceConnecting')
+        : status === 'listening'
+          ? t('voiceListening')
+          : status === 'speaking'
+            ? t('voiceSpeaking')
+            : t('voiceAssistantHint');
   const Indicator =
     status === 'listening'
       ? Radio
@@ -190,6 +193,18 @@ export function EquipmentVoiceAssistant({
         <span key={index} ref={waveRef(index)} />
       ))}
     </span>
+  );
+  const muteButton = (
+    <button
+      type="button"
+      className={`voice-assistant-icon-button${muted ? ' is-muted' : ''}`}
+      onClick={toggleMute}
+      aria-label={muted ? t('voiceUnmute') : t('voiceMute')}
+      title={muted ? t('voiceUnmute') : t('voiceMute')}
+      aria-pressed={muted}
+    >
+      {muted ? <MicOff size={16} aria-hidden="true" /> : <Mic size={16} aria-hidden="true" />}
+    </button>
   );
   const transcript = (heard || reply) && (
     <div className="voice-assistant-transcript" aria-live="polite">
@@ -236,6 +251,7 @@ export function EquipmentVoiceAssistant({
               <span aria-live="polite">{statusText}</span>
             </div>
             {wave}
+            {muteButton}
             <button
               type="button"
               className="voice-assistant-icon-button"
@@ -333,6 +349,7 @@ export function EquipmentVoiceAssistant({
                 <Indicator size={16} aria-hidden="true" />
               </span>
               {wave}
+              {muteButton}
               <span className="voice-assistant-pill-status" aria-live="polite">
                 {statusText}
               </span>

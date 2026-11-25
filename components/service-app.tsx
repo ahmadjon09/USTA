@@ -651,7 +651,7 @@ export default function ServiceApp({
             onNavigate={navigate}
             onAdd={openAdd}
           />
-          {data.workspace.voiceAssistantEnabled && <WorkspaceAiAssistant />}
+          <WorkspaceAiAssistant enabled={data.workspace.voiceAssistantEnabled} />
         </>
       )}
       {modalRouter.modal && modalRouter.modal !== 'menu' && (

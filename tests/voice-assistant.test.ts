@@ -81,6 +81,9 @@ describe('Gemini Live setup', () => {
     expect(setup.setup.generationConfig.responseModalities).toEqual(['AUDIO']);
     expect(setup.setup.systemInstruction.parts[0].text).toContain('Faqat o‘zbek tilida');
     expect(setup.setup.systemInstruction.parts[0].text).toContain('Namangan shahri');
+    expect(setup.setup.systemInstruction.parts[0].text).toContain(
+      'Bir gapni yoki tool natijasini ikki marta takrorlamang',
+    );
     expect(setup.setup.systemInstruction.parts[0].text).toContain('Ahmadjon Maxmudov Maksudovich');
     expect(setup.setup.systemInstruction.parts[0].text).toContain(
       'Foydalanuvchi “Qabul qilish” tugmasini bosmaguncha',
@@ -376,6 +379,7 @@ describe('backend voice tools', () => {
       },
     });
     expect(success).not.toHaveProperty('record');
+    expect(success.result).not.toHaveProperty('xabar');
     // The model may only prepare a review; the form's explicit accept button
     // is the sole path that calls the repository.
     expect(repo.createEquipment).not.toHaveBeenCalled();

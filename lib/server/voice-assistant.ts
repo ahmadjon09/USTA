@@ -511,8 +511,6 @@ export async function executeGeminiVoiceTool(
         requiresConfirmation: true,
         saved: false,
         qurilma: parsed.data.name,
-        xabar:
-          'Ma’lumotlar tekshirildi, lekin hali saqlanmadi. Foydalanuvchi “Qabul qilish” tugmasini bosgachgina qurilma yaratiladi.',
       },
     };
   }

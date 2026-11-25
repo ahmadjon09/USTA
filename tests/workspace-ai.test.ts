@@ -127,6 +127,9 @@ describe('workshop AI setup', () => {
     expect(setup.setup.systemInstruction.parts[0].text).toContain(
       "Faqat tool'lardan kelgan ma’lumotga asoslaning",
     );
+    expect(setup.setup.systemInstruction.parts[0].text).toContain(
+      'Bir gapni yoki tool natijasini ikki marta takrorlamang',
+    );
   });
 });
 
