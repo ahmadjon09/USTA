@@ -39,6 +39,7 @@ export interface Repository {
       name: string;
       city: string;
       requireHandoverPhoto: boolean;
+      voiceAssistantEnabled?: boolean;
       logoId?: string | null;
       qrSettings?: import('@/lib/types').QrPageSettings;
     },

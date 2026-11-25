@@ -128,6 +128,7 @@ export function EquipmentVoiceAssistant({
   const captureStartedRef = useRef(false);
   const sessionVersionRef = useRef(0);
   const startingRef = useRef(false);
+  const diagnosingSocketFailureRef = useRef(false);
   const getDraftRef = useRef(getDraft);
   const onToolEventRef = useRef(onToolEvent);
   const onSavedRef = useRef(onSaved);
@@ -231,6 +232,26 @@ export function EquipmentVoiceAssistant({
       setError(message);
     }
     finishPendingSave();
+  };
+
+  const diagnoseSocketFailure = async (version: number, config: LiveSessionConfiguration) => {
+    if (diagnosingSocketFailureRef.current || version !== sessionVersionRef.current) return;
+    diagnosingSocketFailureRef.current = true;
+    let message = t('voiceConnectionError');
+    try {
+      if (config.transport === 'proxy') {
+        const result = await api<{ ok: boolean }>('/api/ai/live/diagnostics', {
+          method: 'POST',
+          body: JSON.stringify({}),
+        });
+        if (result.ok) message = t('voiceRelayReadyButSocketFailed');
+      }
+    } catch (caught) {
+      message = errorMessage(caught);
+    } finally {
+      diagnosingSocketFailureRef.current = false;
+    }
+    if (version === sessionVersionRef.current && !closingByUserRef.current) failSession(message);
   };
 
   const scheduleSaveAfterSpeech = () => {
@@ -389,6 +410,10 @@ export function EquipmentVoiceAssistant({
     message: Record<string, any>,
     version: number,
   ) => {
+    if (message.error) {
+      failSession(t('voiceProviderRejected'));
+      return;
+    }
     if (message.setupComplete) {
       if (setupTimeoutRef.current !== null) window.clearTimeout(setupTimeoutRef.current);
       setupTimeoutRef.current = null;
@@ -514,8 +539,9 @@ export function EquipmentVoiceAssistant({
       const socket = new WebSocket(socketUrl(config));
       socketRef.current = socket;
       setupTimeoutRef.current = window.setTimeout(() => {
-        if (version === sessionVersionRef.current && !captureStartedRef.current)
-          failSession(t('voiceSessionFailed'));
+        if (version !== sessionVersionRef.current || captureStartedRef.current) return;
+        if (config.transport === 'proxy') void diagnoseSocketFailure(version, config);
+        else failSession(t('voiceSessionFailed'));
       }, 20_000);
 
       socket.onopen = () => {
@@ -540,13 +566,14 @@ export function EquipmentVoiceAssistant({
         });
       };
       socket.onerror = () => {
-        if (version === sessionVersionRef.current && !closingByUserRef.current)
-          failSession(t('voiceConnectionError'));
+        if (version !== sessionVersionRef.current || closingByUserRef.current) return;
+        if (pendingRecordRef.current) finishPendingSave();
+        else void diagnoseSocketFailure(version, config);
       };
       socket.onclose = () => {
         if (version !== sessionVersionRef.current || closingByUserRef.current) return;
         if (pendingRecordRef.current) finishPendingSave();
-        else failSession(t('voiceConnectionError'));
+        else void diagnoseSocketFailure(version, config);
       };
     } catch (caught) {
       if (version === sessionVersionRef.current)

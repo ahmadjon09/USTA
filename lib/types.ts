@@ -75,6 +75,8 @@ export interface Workspace {
   name: string;
   city: string;
   requireHandoverPhoto: boolean;
+  /** Workspace-wide, admin-controlled Gemini Live intake assistant. Off by default. */
+  voiceAssistantEnabled: boolean;
   logoId?: string | null;
   logoUrl?: string | null;
   qrSettings?: QrPageSettings;

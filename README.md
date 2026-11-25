@@ -23,15 +23,18 @@ The demo mirrors the seeded dictionary.
 
 ## Voice-assisted equipment intake
 
-**Qurilma qo‘shish** includes an optional real-time Uzbek voice assistant. It streams
-mono 16 kHz PCM microphone audio, receives Gemini Live's 24 kHz speech audio,
-uses Uzbek transcription plus workspace-specific place-name vocabulary, updates
-fields as tools run, and labels them as empty, AI-filled, or manually changed. It
-uses the workspace's actual district/institution directory; changing a district
-clears the dependent institution, and the backend checks required fields
-and district consistency before the assistant can save. A valid device name and
-phone are required; an institution is additionally required when a district is
-selected.
+**Qurilma qo‘shish** supports an optional real-time Uzbek voice assistant. It is
+**off by default** and only an administrator can enable or disable it in
+**Sozlamalar → Servis markazi**. When enabled, it streams mono 16 kHz PCM
+microphone audio to Gemini Live and receives 24 kHz speech audio; it uses Uzbek
+transcription plus workspace-specific place-name vocabulary, updates fields as
+tools run, and labels them as empty, AI-filled, or manually changed. It uses the
+workspace's actual district/institution directory; changing a district clears
+the dependent institution, and the backend checks required fields and district
+consistency before the assistant can save. A valid device name and phone are
+required; an institution is additionally required when a district is selected.
+The setting is workspace-wide and is enforced by the session and tool APIs, not
+only by hiding the voice controls in the browser.
 
 The default model is **`gemini-3.8-live`**, checked against Google's current
 [Live API capabilities](https://ai.google.dev/gemini-api/docs/live-api/capabilities),
@@ -48,13 +51,14 @@ npm run wr -- secret put GEMINI_API_KEY
 ```
 
 `wrangler.toml` sets `GEMINI_LIVE_TRANSPORT = "proxy"` and the current model/URL.
+Apply `0017_voice_assistant_enabled.sql` with `npm run d1:migrate` before
+production deployment; existing workspaces stay disabled until an administrator
+opts in. The API key is only required when the feature is enabled.
 When running `next dev` locally, the server provisions a one-use, short-lived
 [ephemeral Live token](https://ai.google.dev/gemini-api/docs/live-api/ephemeral-tokens)
 for the browser instead of exposing the API key; the REST constraint follows the
 [AuthToken API reference](https://ai.google.dev/api/generate-content#CreateAuthTokenConfig).
-Local voice use still requires `GEMINI_API_KEY`. Microphone access requires HTTPS (or localhost) and browser
-permission. If the key is missing, the form remains usable and the voice panel
-shows a setup error.
+Local voice use still requires `GEMINI_API_KEY`. Microphone access requires HTTPS (or localhost) and browser permission. If the key is missing, ordinary manual intake remains usable; an enabled voice panel reports the setup error. In production, a failed WebSocket triggers a same-origin relay check so the UI can distinguish Gemini/configuration errors from a browser-to-Worker socket failure instead of showing only the browser's generic WebSocket message.
 
 ## Customer status preview and Excel reports
 
