@@ -22,6 +22,10 @@ export interface DisplayPreferences {
   motion: 'auto' | 'reduced';
   /** Locally persisted list pagination; bounded again by the API. */
   pageSize: 8 | 16 | 32;
+  /** Device-only: hide the intake form's floating AI panel. */
+  hideIntakeAi: boolean;
+  /** Device-only: hide the workspace AI page and its navigation entry. */
+  hideWorkspaceAi: boolean;
 }
 export const DEFAULT_PREFERENCES: DisplayPreferences = {
   locale: 'latn',
@@ -35,6 +39,8 @@ export const DEFAULT_PREFERENCES: DisplayPreferences = {
   relativeTime: true,
   motion: 'auto',
   pageSize: 8,
+  hideIntakeAi: false,
+  hideWorkspaceAi: false,
 };
 export const PREFERENCES_KEY = 'xolt.preferences.v1';
 
@@ -68,6 +74,10 @@ export function normalizePreferences(
     pageSize: ([8, 16, 32] as unknown[]).includes(input.pageSize)
       ? (input.pageSize as 8 | 16 | 32)
       : fallback.pageSize,
+    hideIntakeAi:
+      typeof input.hideIntakeAi === 'boolean' ? input.hideIntakeAi : fallback.hideIntakeAi,
+    hideWorkspaceAi:
+      typeof input.hideWorkspaceAi === 'boolean' ? input.hideWorkspaceAi : fallback.hideWorkspaceAi,
   };
 }
 

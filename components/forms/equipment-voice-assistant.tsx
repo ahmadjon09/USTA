@@ -1,7 +1,7 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ChevronDown, ChevronUp, Mic, MicOff, Radio, Volume2 } from 'lucide-react';
+import { ChevronUp, Mic, MicOff, Radio, Sparkles, Volume2, X } from 'lucide-react';
 import type { EquipmentInput } from '@/lib/types';
 import { api, errorMessage } from '@/lib/client/api';
 import { useI18n } from '../providers';
@@ -186,7 +186,7 @@ export function EquipmentVoiceAssistant({
         ? Volume2
         : status === 'connecting'
           ? Radio
-          : Mic;
+          : Sparkles;
   const wave = (
     <span className="voice-wave" aria-hidden="true">
       {VOICE_WAVE_BARS.map((_, index) => (
@@ -255,11 +255,11 @@ export function EquipmentVoiceAssistant({
             <button
               type="button"
               className="voice-assistant-icon-button"
-              onClick={() => setExpanded(false)}
-              aria-label={t('voiceMinimize')}
-              title={t('voiceMinimize')}
+              onClick={endSession}
+              aria-label={t('close')}
+              title={t('close')}
             >
-              <ChevronDown size={17} aria-hidden="true" />
+              <X size={17} aria-hidden="true" />
             </button>
             {stopButton}
           </div>
@@ -371,7 +371,7 @@ export function EquipmentVoiceAssistant({
               onClick={toggle}
               disabled={disabled}
             >
-              <Mic size={16} aria-hidden="true" />
+              <Sparkles size={16} aria-hidden="true" />
               {t('voiceStart')}
             </button>
           )}
