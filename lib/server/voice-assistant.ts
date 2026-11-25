@@ -1,6 +1,6 @@
 import 'server-only';
 import { z } from 'zod';
-import type { Equipment, EquipmentInput, OrganizationDirectory, User } from '@/lib/types';
+import type { EquipmentInput, OrganizationDirectory, User } from '@/lib/types';
 import {
   buildGeminiLiveSetup,
   buildGeminiLiveTokenConstraints,
@@ -57,7 +57,6 @@ export type VoiceToolResult = {
   error?: string;
   result?: Record<string, unknown>;
   event?: Record<string, unknown>;
-  record?: Equipment;
 };
 
 async function requireVoiceAssistantEnabled(repo: Repository, workspaceId: string) {
@@ -497,15 +496,19 @@ export async function executeGeminiVoiceTool(
         missingFields: [{ field: 'organizationName', label: 'tashkilot yoki muassasa' }],
       });
 
-    const record = await repo.createEquipment(user, parsed.data);
+    // The model may only validate and stage the intake. Writing to the
+    // repository happens in the normal form submit path after the technician
+    // explicitly taps "Qabul qilish" in the assistant's review card.
     return {
       ok: true,
       result: {
-        saved: true,
-        qurilma: record.name,
-        buyurtma_raqami: record.orderNumber,
+        ready: true,
+        requiresConfirmation: true,
+        saved: false,
+        qurilma: parsed.data.name,
+        xabar:
+          'Ma’lumotlar tekshirildi, lekin hali saqlanmadi. Foydalanuvchi “Qabul qilish” tugmasini bosgachgina qurilma yaratiladi.',
       },
-      record,
     };
   }
 

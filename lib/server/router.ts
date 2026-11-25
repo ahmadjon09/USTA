@@ -164,11 +164,9 @@ async function dispatch(request: Request, repo: Repository): Promise<Response> {
   if (path === '/api/ai/tools' && method === 'POST') {
     await rateLimit(request, 'PUBLIC_LIMITER', 'ai-tools:' + user.id);
     const result = await executeGeminiVoiceTool(repo, user, await readJson(request));
-    if (result.record)
-      notifyTelegramOfIntake(wid, {
-        name: result.record.name,
-        orderNumber: result.record.orderNumber,
-      });
+    // Voice tools only validate and stage a review; the normal equipment
+    // endpoint handles the write and its Telegram notification after the user
+    // explicitly accepts the review in the UI.
     // Tool failures are normal model feedback (e.g. a missing phone), not an
     // HTTP failure. Returning the structured result lets Gemini ask clearly.
     return NextResponse.json(result);

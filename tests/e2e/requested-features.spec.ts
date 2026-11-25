@@ -399,7 +399,10 @@ test('voice AI is off by default, is admin-toggleable, and is blocked server-sid
   );
 
   await page.goto('/?modal=add');
-  await expect(page.locator('.voice-assistant')).toBeVisible();
+  const assistant = page.locator('.voice-assistant');
+  await expect(assistant).toBeVisible();
+  // The idle widget is a small sticky pill, not a block inside the form body.
+  expect(await assistant.evaluate((node) => getComputedStyle(node).position)).toBe('fixed');
 
   await page.goto('/?view=settings&tab=workspace');
   const enabledToggle = page.getByTestId('voice-assistant-setting');

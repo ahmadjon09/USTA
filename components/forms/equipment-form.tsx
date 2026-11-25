@@ -79,6 +79,7 @@ export function EquipmentForm({
   const [fieldOrigins, setFieldOrigins] = useState<Partial<Record<TrackedField, FieldOrigin>>>({});
   const valuesRef = useRef(values);
   valuesRef.current = values;
+  const busyRef = useRef(false);
   const districtRef = useRef(district);
   districtRef.current = district;
   const photosRef = useRef(photos);
@@ -203,37 +204,41 @@ export function EquipmentForm({
       clearTimeout(timer);
     };
   }, [values.phone]);
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
-    if (uploading) return;
-    if (!isValidPhoneNumber(values.phone)) {
+  /** Single save path for the footer button and the AI review's accept button. */
+  const saveForm = async (): Promise<boolean> => {
+    if (busyRef.current || uploading) return false;
+    const draft = valuesRef.current;
+    const currentDistrictId =
+      districtRef.current && districtRef.current !== OTHER_DISTRICT ? districtRef.current : null;
+    if (!isValidPhoneNumber(draft.phone)) {
       setError(t('invalidPhone'));
       setFields({ phone: t('invalidPhone') });
-      return;
+      return false;
     }
-    const typedOrganization = values.organizationName.trim();
-    if (districtId && !typedOrganization) {
+    const typedOrganization = draft.organizationName.trim();
+    if (currentDistrictId && !typedOrganization) {
       setFields({ organizationName: t('institutionNameRequired') });
-      return;
+      return false;
     }
+    busyRef.current = true;
     setBusy(true);
     setError('');
     setFields({});
     try {
-      const normalizedAccessories = normalizeAccessoryList(accessories);
+      const normalizedAccessories = normalizeAccessoryList(accessoriesRef.current);
       const searchName = normalizeOrganizationName(typedOrganization);
       const canonical =
-        districtId && organizationChoices.find((item) => item.searchName === searchName);
+        currentDistrictId && organizationChoices.find((item) => item.searchName === searchName);
       const organizationName = canonical ? canonical.name : typedOrganization;
       const body = {
-        ...values,
+        ...draft,
         organizationName,
-        organizationDistrictId: districtId,
+        organizationDistrictId: currentDistrictId,
         // Serial and owner name are optional: store the printable fallbacks.
-        serialNumber: fallbackSerialNumber(values.serialNumber),
-        ownerName: fallbackOwnerName(values.ownerName),
-        photoId: photos[0]?.id ?? null,
-        photoIds: photos.map((photo) => photo.id),
+        serialNumber: fallbackSerialNumber(draft.serialNumber),
+        ownerName: fallbackOwnerName(draft.ownerName),
+        photoId: photosRef.current[0]?.id ?? null,
+        photoIds: photosRef.current.map((photo) => photo.id),
         accessories: normalizedAccessories,
         ...(record ? { version: record.version } : {}),
       };
@@ -243,13 +248,20 @@ export function EquipmentForm({
       );
       // The same local cache updates run for voice and button saves.
       finalizeSavedRecord(saved);
+      return true;
     } catch (error) {
       setError(errorMessage(error));
       if (error instanceof ApiError)
         setFields(Object.fromEntries((error.fields ?? []).map((f) => [f.path, f.message])));
+      return false;
     } finally {
+      busyRef.current = false;
       setBusy(false);
     }
+  };
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    void saveForm();
   };
   const accessoryStatus = displayFieldStatus('accessories', accessories);
   const photoStatus = record ? undefined : photos.length ? 'manual' : 'empty';
@@ -261,8 +273,11 @@ export function EquipmentForm({
             disabled={busy || uploading}
             isUploading={uploading}
             getDraft={getVoiceDraft}
+            districtName={(id) =>
+              id ? (districts.find((item) => item.id === id)?.name ?? id) : ''
+            }
             onToolEvent={applyVoiceEvent}
-            onSaved={finalizeSavedRecord}
+            onConfirm={saveForm}
           />
         )}
         <div className="form-section-label">
