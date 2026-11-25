@@ -2245,6 +2245,7 @@ textarea::placeholder {
     left: 12px;
     right: 12px;
     bottom: calc(78px + env(safe-area-inset-bottom, 0px));
+    width: auto;
     max-width: none;
   }
   .voice-assistant:not(.is-active) {
@@ -2253,8 +2254,9 @@ textarea::placeholder {
   }
   .voice-assistant-sheet {
     width: 100%;
-    max-height: min(62dvh, 520px);
+    max-height: min(64dvh, 520px);
     padding: 12px;
+    border-radius: 18px 18px 0 0;
   }
   .voice-assistant-pill {
     min-height: 44px;
@@ -2271,12 +2273,90 @@ textarea::placeholder {
     flex-wrap: wrap;
   }
 }
+/* Workshop-wide analytics assistant: same engine, calmer blue accent. */
+.workspace-ai .voice-assistant-icon {
+  border-color: #dbe3f7;
+  background: #f1f5ff;
+  color: #4b63a5;
+}
+.workspace-ai .voice-assistant-sheet,
+.workspace-ai .voice-assistant-pill {
+  border-color: #d9e2f5;
+  background: linear-gradient(120deg, #fbfcff, #f2f6ff);
+}
+.workspace-ai .voice-wave > span {
+  background: linear-gradient(180deg, #8fa9e6, #4f6ba8);
+}
+.workspace-ai-questions {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid #e1e8f6;
+}
+.workspace-ai-questions-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #6b7ba4;
+  font-size: calc(10px * var(--text-scale, 1));
+}
+.workspace-ai-question-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+.workspace-ai-question {
+  border: 1px solid #d8e3f5;
+  border-radius: 999px;
+  background: #fff;
+  color: #4a5f92;
+  padding: 7px 11px;
+  font: inherit;
+  font-size: calc(10px * var(--text-scale, 1));
+  text-align: left;
+  cursor: pointer;
+}
+.workspace-ai-question:hover:not(:disabled) {
+  background: #eef3ff;
+}
+.workspace-ai-question:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
 @media (max-width: 420px) {
   .voice-assistant-review-grid {
     grid-template-columns: 1fr;
   }
   .voice-assistant-review-grid > .span-2 {
     grid-column: auto;
+  }
+  /* Keep the stop button and waveform inside a 360px phone viewport. */
+  .voice-assistant-head {
+    gap: 7px;
+  }
+  .voice-assistant-head .voice-assistant-icon {
+    width: 32px;
+    height: 32px;
+    flex-basis: 32px;
+  }
+  .voice-assistant-copy > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .voice-assistant-head .voice-wave {
+    width: 34px;
+    flex-basis: 34px;
+    gap: 2px;
+  }
+  .voice-assistant-head .voice-wave > span {
+    width: 2px;
+  }
+  .voice-assistant-icon-button {
+    width: 28px;
+    height: 28px;
+    flex-basis: 28px;
   }
 }
 .form-grid {

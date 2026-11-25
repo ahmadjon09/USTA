@@ -68,6 +68,10 @@ const StatisticsView = dynamic(
 );
 const adminItems = [{ key: 'statistics', Icon: BarChart3 }] as const;
 const AppModals = dynamic(() => import('./app-modals'), { ssr: false });
+const WorkspaceAiAssistant = dynamic(
+  () => import('./workspace-ai-assistant').then((mod) => mod.WorkspaceAiAssistant),
+  { ssr: false },
+);
 export default function ServiceApp({
   initialData,
   equipmentCatalog,
@@ -640,12 +644,15 @@ export default function ServiceApp({
       {/* A full-screen dialog owns the phone; the bar would otherwise peek
           through its translucent overlay. */}
       {!modalRouter.modal && (
-        <MobileTabBar
-          view={view}
-          repairing={data.summary.repairing}
-          onNavigate={navigate}
-          onAdd={openAdd}
-        />
+        <>
+          <MobileTabBar
+            view={view}
+            repairing={data.summary.repairing}
+            onNavigate={navigate}
+            onAdd={openAdd}
+          />
+          {data.workspace.voiceAssistantEnabled && <WorkspaceAiAssistant />}
+        </>
       )}
       {modalRouter.modal && modalRouter.modal !== 'menu' && (
         <AppModals data={data} equipmentCatalog={equipmentCatalog} refresh={refresh} />

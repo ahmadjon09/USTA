@@ -90,9 +90,14 @@ function clientMessageAllowed(data) {
     const message = JSON.parse(data);
     if (!message || typeof message !== 'object' || Array.isArray(message)) return false;
     const keys = Object.keys(message);
-    // The setup is server-controlled. Only microphone input and function
-    // responses are accepted from the browser after it joins the proxy.
-    return keys.length === 1 && (keys[0] === 'realtimeInput' || keys[0] === 'toolResponse');
+    // The setup is server-controlled. Only microphone input, short typed
+    // questions and function responses are accepted from the browser.
+    return (
+      keys.length === 1 &&
+      (keys[0] === 'realtimeInput' ||
+        keys[0] === 'toolResponse' ||
+        keys[0] === 'clientContent')
+    );
   } catch {
     return false;
   }
@@ -124,7 +129,7 @@ export function createLiveProxy({
     // Run through the same Next API authentication, origin checks, rate limit,
     // and workspace lookup as an ordinary signed-in request.
     return appWorker.fetch(
-      new Request(new URL('/api/ai/live/session', request.url), {
+      new Request(new URL('/api/ai/live/session' + publicUrl.search, request.url), {
         method: 'POST',
         headers,
         body: '{}',

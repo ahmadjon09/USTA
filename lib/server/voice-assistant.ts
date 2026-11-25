@@ -10,6 +10,7 @@ import {
   GEMINI_LIVE_FUNCTIONS,
   type GeminiLiveFunctionName,
 } from '@/lib/voice-assistant';
+import { buildWorkspaceAiSetup } from '@/lib/workspace-ai';
 import { normalizeAccessoryList } from '@/lib/accessories';
 import { normalizeOrganizationName, OTHER_DISTRICT } from '@/lib/organization-directory';
 import { normalizePhone } from '@/lib/utils';
@@ -59,7 +60,7 @@ export type VoiceToolResult = {
   event?: Record<string, unknown>;
 };
 
-async function requireVoiceAssistantEnabled(repo: Repository, workspaceId: string) {
+export async function requireVoiceAssistantEnabled(repo: Repository, workspaceId: string) {
   const workspace = await repo.getWorkspace(workspaceId);
   assert(
     workspace.voiceAssistantEnabled,
@@ -107,6 +108,7 @@ function safeLiveEndpoint(value: unknown) {
 export async function createGeminiLiveSession(
   repo: Repository,
   workspaceId: string,
+  mode: 'intake' | 'workspace' = 'intake',
 ): Promise<{
   transport: 'proxy' | 'token';
   model: string;
@@ -138,7 +140,10 @@ export async function createGeminiLiveSession(
       ? 'proxy'
       : 'token';
   const directory = await repo.organizationDirectory(workspaceId);
-  const setup = buildGeminiLiveSetup(model, directory);
+  const setup =
+    mode === 'workspace'
+      ? buildWorkspaceAiSetup(model, directory)
+      : buildGeminiLiveSetup(model, directory);
 
   if (transport === 'proxy') return { transport, model, endpoint, setup };
 

@@ -39,6 +39,14 @@ required; an institution is additionally required when a district is selected.
 The setting is workspace-wide and is enforced by the session and tool APIs, not
 only by hiding the voice controls in the browser.
 
+When the same setting is on, a second **Ustaxona AI yordamchisi** pill is
+available on the main workspace screens. It uses the same Live audio engine but
+a separate read-only persona and tool set: it can report today's intake with
+staff names, recent workshop activity, summary statistics and a breakdown of
+which districts, institutions, device types and problem categories fail most.
+Its review-free tools never modify records. Both personas identify their creator
+as Ahmadjon Maxmudov Maksudovich in the system instruction.
+
 The default model is **`gemini-3.8-live`**, checked against Google's current
 [Live API capabilities](https://ai.google.dev/gemini-api/docs/live-api/capabilities),
 [raw WebSocket guide](https://ai.google.dev/gemini-api/docs/live-api/get-started-websocket),

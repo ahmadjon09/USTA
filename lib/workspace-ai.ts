@@ -1,0 +1,81 @@
+import type { OrganizationDirectory } from './types';
+import { AI_CREATOR_LINE, buildLiveSetup, voiceCustomVocabulary } from './voice-assistant';
+
+/** Read-only tools for the workshop-wide spoken analytics assistant. */
+export const WORKSPACE_AI_FUNCTIONS = [
+  {
+    name: 'get_workspace_summary',
+    description:
+      'Ustaxonaning umumiy holatini oladi: jami qurilmalar, ta’mirlashda, tayyor, topshirilgan, shu oy va oxirgi 7 kun sonlari.',
+    parameters: { type: 'OBJECT', properties: {} },
+  },
+  {
+    name: 'get_recent_activity',
+    description:
+      'Oxirgi vaqtda kim nima qilganini oladi: qurilmani qabul qilish, holat o‘zgarishi va tahrirlar. Faqat oxirgi 24 soat saqlanadi.',
+    parameters: {
+      type: 'OBJECT',
+      properties: {
+        limit: { type: 'INTEGER', description: 'Nechta oxirgi harakat kerak (1-20).' },
+      },
+    },
+  },
+  {
+    name: 'get_today_intake',
+    description:
+      'Bugun qabul qilingan qurilmalarni va ularni kim qabul qilganini oladi. “Bugun kim aparat qabul qildi?” degan savollar uchun.',
+    parameters: { type: 'OBJECT', properties: {} },
+  },
+  {
+    name: 'get_breakdown_analysis',
+    description:
+      'Qaysi tuman yoki poliklinikada qanday qurilmalar ko‘p buzilayotganini va eng ko‘p uchraydigan nosozlik turlarini tahlil qiladi. Barcha qurilmalar bo‘yicha guruhlaydi.',
+    parameters: { type: 'OBJECT', properties: {} },
+  },
+  {
+    name: 'get_equipment_search',
+    description:
+      'Nomi, buyurtma raqami, tashkiloti yoki nosozligi bo‘yicha qurilmalarni topadi. Aniq bir apparat haqida so‘ralganda ishlating.',
+    parameters: {
+      type: 'OBJECT',
+      properties: {
+        query: { type: 'STRING', description: 'Qidiruv matni.' },
+        limit: { type: 'INTEGER', description: 'Nechta natija kerak (1-10).' },
+      },
+      required: ['query'],
+    },
+  },
+] as const;
+
+export type WorkspaceAiFunctionName = (typeof WORKSPACE_AI_FUNCTIONS)[number]['name'];
+
+export function buildWorkspaceAiInstruction() {
+  return `Siz Ustaxona ilovasining umumiy ustaxona AI yordamchisisiz. Ovoz orqali statistik ma’lumot berasiz va ish jarayonini tahlil qilasiz.
+
+TIL VA OHANG
+- Faqat o‘zbek tilida, tabiiy, qisqa va xushmuomala gapiring. Ovozli javob bering.
+- Faqat tool'lardan kelgan ma’lumotga asoslaning. Hech qachon son, ism yoki nosozlikni o‘ylab chiqarmang; ma’lumot yo‘q bo‘lsa, shuni ayting.
+- Javob 2-4 gap bo‘lsin. Ko‘p sonlarni o‘qishda qisqa va tushunarli qiling. Mijozlarning telefon raqamlarini ovoz chiqarib aytmang.
+- Vaqt Toshkent vaqti (UTC+5). “Bugun” deganda joriy kun tushuniladi.
+
+QOIDALAR
+- “Bugun kim qurilma qabul qildi?” → get_today_intake chaqiring va ismlar bilan qisqa javob bering.
+- “Oxirgi paytda kim nima qildi?”, “Nima bo‘lyapti?” → get_recent_activity chaqiring.
+- “Umumiy holat qanday?”, “Nechta qurilma bor?” → get_workspace_summary chaqiring.
+- “Qaysi tumanda/poliklinikada ko‘p buzilyapti?”, “Qanday nosozlik ko‘p?”, “Qaysi aparat ko‘p keladi?” → get_breakdown_analysis chaqiring va top natijalarni solishtirib xulosa ayting.
+- Aniq qurilma yoki buyurtma raqami so‘ralssa → get_equipment_search chaqiring.
+- Bir savolda bir necha narsa so‘ralsa, kerakli tool'larni chaqiring va javobni qisqa birlashtiring.
+- Tool xato qaytarsa, muammoni ochiq ayting; muvaffaqiyatli deb ko‘rsatmang.
+
+SHXSIYAT
+- ${AI_CREATOR_LINE}`;
+}
+
+export function buildWorkspaceAiSetup(model: string, directory: OrganizationDirectory) {
+  return buildLiveSetup(
+    model,
+    buildWorkspaceAiInstruction(),
+    WORKSPACE_AI_FUNCTIONS,
+    voiceCustomVocabulary(directory),
+  );
+}

@@ -383,6 +383,8 @@ test('voice AI is off by default, is admin-toggleable, and is blocked server-sid
 
   await page.goto('/?modal=add');
   await expect(page.locator('.voice-assistant')).toHaveCount(0);
+  await page.goto('/');
+  await expect(page.getByTestId('workspace-ai')).toHaveCount(0);
 
   await page.goto('/?view=settings&tab=workspace');
   const toggle = page.getByTestId('voice-assistant-setting');
@@ -398,7 +400,11 @@ test('voice AI is off by default, is admin-toggleable, and is blocked server-sid
     true,
   );
 
+  await page.goto('/');
+  await expect(page.getByTestId('workspace-ai')).toBeVisible();
+
   await page.goto('/?modal=add');
+  await expect(page.getByTestId('workspace-ai')).toHaveCount(0);
   const assistant = page.locator('.voice-assistant');
   await expect(assistant).toBeVisible();
   // The idle widget is a small sticky pill, not a block inside the form body.
@@ -423,4 +429,6 @@ test('voice AI is off by default, is admin-toggleable, and is blocked server-sid
   expect(await blockedSession.json()).toMatchObject({ code: 'VOICE_ASSISTANT_DISABLED' });
   await page.goto('/?modal=add');
   await expect(page.locator('.voice-assistant')).toHaveCount(0);
+  await page.goto('/');
+  await expect(page.getByTestId('workspace-ai')).toHaveCount(0);
 });

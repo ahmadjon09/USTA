@@ -33,6 +33,7 @@ import { TOPICS_CONTEXT_HEADER, TOPICS_ORIGIN, topicViewerKey } from '@/lib/topi
 import { handleTopicsRequest } from './topics';
 import { notifyTelegramOfIntake } from './telegram';
 import { createGeminiLiveSession, executeGeminiVoiceTool } from './voice-assistant';
+import { executeWorkspaceAiTool } from './workspace-ai';
 import { isPublicApi, normalizePath } from '@/lib/security-policy';
 const uuid = z.string().uuid();
 function admin(user: User) {
@@ -159,7 +160,15 @@ async function dispatch(request: Request, repo: Repository): Promise<Response> {
       .strict()
       .parse(await readJson(request));
     await rateLimit(request, 'PUBLIC_LIMITER', 'ai-live-session:' + user.id);
-    return NextResponse.json(await createGeminiLiveSession(repo, wid));
+    const mode = z.enum(['intake', 'workspace']).safeParse(url.searchParams.get('mode'));
+    return NextResponse.json(
+      await createGeminiLiveSession(repo, wid, mode.success ? mode.data : 'intake'),
+    );
+  }
+  if (path === '/api/ai/workspace-tools' && method === 'POST') {
+    await rateLimit(request, 'PUBLIC_LIMITER', 'ai-workspace-tools:' + user.id);
+    const result = await executeWorkspaceAiTool(repo, user, await readJson(request));
+    return NextResponse.json(result);
   }
   if (path === '/api/ai/tools' && method === 'POST') {
     await rateLimit(request, 'PUBLIC_LIMITER', 'ai-tools:' + user.id);

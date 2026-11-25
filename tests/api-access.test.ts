@@ -104,6 +104,7 @@ describe('API authentication independent of middleware', () => {
     '/api/suggestions/phones',
     '/api/ai/live/session',
     '/api/ai/tools',
+    '/api/ai/workspace-tools',
     '/api/images/11111111-1111-4111-8111-111111111111',
     '/api/unknown',
   ])('blocks anonymous access to %s before touching the database', async (path) => {
