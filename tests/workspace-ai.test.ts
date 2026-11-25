@@ -1,0 +1,196 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type {
+  Equipment,
+  OrganizationDirectory,
+  RepairLog,
+  Summary,
+  User,
+  Workspace,
+} from '@/lib/types';
+import type { Repository } from '@/lib/server/repository';
+import { buildWorkspaceAiSetup, WORKSPACE_AI_FUNCTIONS } from '@/lib/workspace-ai';
+import { executeWorkspaceAiTool } from '@/lib/server/workspace-ai';
+import { analyzeBreakdowns } from '@/lib/workspace-analytics';
+
+const directory: OrganizationDirectory = {
+  districts: [
+    { id: 'namangan-shahri', name: 'Namangan shahri' },
+    { id: 'chust-tumani', name: 'Chust tumani' },
+  ],
+  institutions: [
+    { id: 'n1', districtId: 'namangan-shahri', name: '1-son poliklinika' },
+    { id: 'c1', districtId: 'chust-tumani', name: 'Chust tibbiyot birlashmasi' },
+  ],
+  saved: [],
+};
+const user = { id: 'admin', workspaceId: 'workspace-a', role: 'admin' } as User;
+const summary = {
+  total: 7,
+  repairing: 2,
+  ready: 1,
+  unrepaired: 0,
+  returned: 4,
+  thisMonth: 5,
+  weekReceived: 3,
+  weekReturned: 1,
+  daily: [],
+} as Summary;
+const equipment = [
+  {
+    id: '1',
+    name: 'Mindray UZI',
+    issue: 'Ekran ishlamayapti',
+    kind: 'other',
+    status: 'repairing',
+    organizationDistrictId: 'namangan-shahri',
+    organizationName: '1-son poliklinika',
+    createdByName: 'Ahmadjon',
+    createdAt: '2026-11-25T08:00:00.000Z',
+  },
+  {
+    id: '2',
+    name: 'EKG apparati',
+    issue: 'Ekran qora',
+    kind: 'other',
+    status: 'returned',
+    organizationDistrictId: 'namangan-shahri',
+    organizationName: '1-son poliklinika',
+    createdByName: 'Ahmadjon',
+    createdAt: '2026-11-25T09:00:00.000Z',
+  },
+  {
+    id: '3',
+    name: 'Printer',
+    issue: 'Qog‘oz tiqilib qoldi',
+    kind: 'printer',
+    status: 'ready',
+    organizationDistrictId: 'chust-tumani',
+    organizationName: 'Chust tibbiyot birlashmasi',
+    createdByName: 'Dilshod',
+    createdAt: '2026-11-24T09:00:00.000Z',
+  },
+] as Equipment[];
+const logs = [
+  {
+    id: 'l1',
+    actorName: 'Ahmadjon',
+    action: 'created',
+    toStatus: 'repairing',
+    equipmentName: 'Mindray UZI',
+    orderNumber: '000012',
+    createdAt: '2026-11-25T08:00:00.000Z',
+  },
+  {
+    id: 'l2',
+    actorName: 'Dilshod',
+    action: 'status_changed',
+    toStatus: 'returned',
+    equipmentName: 'EKG apparati',
+    orderNumber: '000011',
+    createdAt: '2026-11-25T10:00:00.000Z',
+  },
+] as RepairLog[];
+
+function makeRepository(enabled = true) {
+  return {
+    getWorkspace: vi.fn(async () => ({ voiceAssistantEnabled: enabled }) as Workspace),
+    organizationDirectory: vi.fn(async () => directory),
+    summary: vi.fn(async () => summary),
+    activity: vi.fn(async () => logs),
+    listEquipment: vi.fn(async () => ({
+      items: equipment,
+      total: equipment.length,
+      page: 1,
+      pageSize: 100,
+    })),
+  } as unknown as Repository;
+}
+
+function request(name: string, args: Record<string, unknown> = {}) {
+  return { callId: 'call-1', name, args };
+}
+
+afterEach(() => vi.restoreAllMocks());
+
+describe('workshop AI setup', () => {
+  it('exposes read-only analytics tools and the shared creator identity', () => {
+    const setup = buildWorkspaceAiSetup('gemini-test-live', directory);
+    expect(WORKSPACE_AI_FUNCTIONS.map((tool) => tool.name)).toEqual([
+      'get_workspace_summary',
+      'get_recent_activity',
+      'get_today_intake',
+      'get_breakdown_analysis',
+      'get_equipment_search',
+    ]);
+    expect(setup.setup.tools[0].functionDeclarations).toHaveLength(5);
+    expect(setup.setup.systemInstruction.parts[0].text).toContain('Ahmadjon Maxmudov Maksudovich');
+    expect(setup.setup.systemInstruction.parts[0].text).toContain(
+      "Faqat tool'lardan kelgan ma’lumotga asoslaning",
+    );
+  });
+});
+
+describe('breakdown analysis', () => {
+  it('groups failures by district, organization, device and spoken problem', () => {
+    const analysis = analyzeBreakdowns(equipment, directory);
+    expect(analysis.total).toBe(3);
+    expect(analysis.topDistricts[0]).toMatchObject({ name: 'Namangan shahri', count: 2 });
+    expect(analysis.topOrganizations[0]).toMatchObject({ name: '1-son poliklinika', count: 2 });
+    expect(analysis.topIssues).toEqual([
+      expect.objectContaining({ name: 'Ekran / displey', count: 2 }),
+      expect.objectContaining({ name: 'Bosma / qog‘oz mexanizmi', count: 1 }),
+    ]);
+    expect(analysis.topKinds[0]).toMatchObject({ name: 'Boshqa qurilma', count: 2 });
+  });
+});
+
+describe('workshop AI tools', () => {
+  it('is blocked when the workspace disables voice AI', async () => {
+    await expect(
+      executeWorkspaceAiTool(makeRepository(false), user, request('get_workspace_summary')),
+    ).rejects.toMatchObject({ status: 403, code: 'VOICE_ASSISTANT_DISABLED' });
+  });
+
+  it('reports summary, today intake with names and recent actor actions', async () => {
+    const repo = makeRepository();
+    const stats = await executeWorkspaceAiTool(repo, user, request('get_workspace_summary'));
+    expect(stats.result).toMatchObject({ jami: 7, tuzatilayotgan: 2, topshirildi: 4 });
+
+    const intake = await executeWorkspaceAiTool(repo, user, request('get_today_intake'));
+    expect(repo.listEquipment).toHaveBeenCalledWith(
+      user.workspaceId,
+      expect.objectContaining({ created: 'today' }),
+    );
+    expect(intake.result?.qurilmalar).toEqual([
+      expect.objectContaining({ kimQabulQildi: 'Ahmadjon', qurilma: 'Mindray UZI' }),
+      expect.any(Object),
+      expect.any(Object),
+    ]);
+
+    const activity = await executeWorkspaceAiTool(
+      repo,
+      user,
+      request('get_recent_activity', { limit: 1 }),
+    );
+    expect(activity.result?.harakatlar).toEqual([
+      expect.objectContaining({ kim: 'Ahmadjon', nimaQildi: 'qurilmani qabul qildi' }),
+    ]);
+  });
+
+  it('returns the aggregated breakdown and rejects empty searches', async () => {
+    const repo = makeRepository();
+    const breakdown = await executeWorkspaceAiTool(repo, user, request('get_breakdown_analysis'));
+    expect(breakdown.result).toMatchObject({
+      jami: 3,
+      tumanlar: expect.arrayContaining([
+        expect.objectContaining({ name: 'Namangan shahri', count: 2 }),
+      ]),
+      nosozlikTurlari: expect.arrayContaining([
+        expect.objectContaining({ name: 'Ekran / displey', count: 2 }),
+      ]),
+    });
+
+    const invalid = await executeWorkspaceAiTool(repo, user, request('get_equipment_search'));
+    expect(invalid.ok).toBe(false);
+  });
+});

@@ -199,7 +199,7 @@ export const words: Record<string, string> = {
   voiceAssistantHint: 'Ma’lumotlarni istalgan tartibda ayting. Forma o‘zi to‘ldiriladi.',
   voiceAssistantSetting: 'Ovozli AI yordamchini yoqish',
   voiceAssistantSettingHint:
-    'Standart holatda o‘chiq. Yoqilganda, yangi qurilma qabul formasida mikrofon ovozi Gemini Live xizmatiga yuboriladi.',
+    'Standart holatda o‘chiq. Yoqilganda, qabul formasi va umumiy ustaxona AI yordamchisi mikrofon ovozini Gemini Live xizmatiga yuboradi.',
   voiceRelayReadyButSocketFailed:
     'Gemini Live serveri javob berdi, lekin brauzer ovozli WebSocket ulanishini yakunlay olmadi. Sahifani yangilang; muammo davom etsa, administratorga xabar bering.',
   voiceProviderRejected:
@@ -227,6 +227,13 @@ export const words: Record<string, string> = {
   voiceAccept: 'Qabul qilish',
   voiceKeepEditing: 'Tahrirni davom ettirish',
   voiceConfirmFailed: 'Saqlanmadi. Formani tekshirib, qaytadan tasdiqlang.',
+  workspaceAiTitle: 'Ustaxona AI yordamchisi',
+  workspaceAiStart: 'AI yordamchi',
+  workspaceAiHint: 'Statistika va tahlil haqida so‘rang.',
+  workspaceAiExample1: 'Bugun kim qurilma qabul qildi?',
+  workspaceAiExample2: 'Oxirgi paytda kim nima qildi?',
+  workspaceAiExample3: 'Qaysi tumanda ko‘p buzilyapti?',
+  workspaceAiExample4: 'Qanday nosozliklar ko‘proq?',
   equipmentName: 'Qurilma nomi',
   equipmentPlaceholder: 'Masalan, Mindray DP-10 UTT apparati',
   serialNumber: 'Seriya raqami',

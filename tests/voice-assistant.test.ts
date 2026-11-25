@@ -81,6 +81,7 @@ describe('Gemini Live setup', () => {
     expect(setup.setup.generationConfig.responseModalities).toEqual(['AUDIO']);
     expect(setup.setup.systemInstruction.parts[0].text).toContain('Faqat o‘zbek tilida');
     expect(setup.setup.systemInstruction.parts[0].text).toContain('Namangan shahri');
+    expect(setup.setup.systemInstruction.parts[0].text).toContain('Ahmadjon Maxmudov Maksudovich');
     expect(setup.setup.systemInstruction.parts[0].text).toContain(
       'Foydalanuvchi “Qabul qilish” tugmasini bosmaguncha',
     );
@@ -117,6 +118,15 @@ describe('Gemini Live setup', () => {
       code: 'VOICE_ASSISTANT_DISABLED',
     });
     expect(repo.organizationDirectory).not.toHaveBeenCalled();
+  });
+
+  it('switches to the read-only workshop analytics persona in workspace mode', async () => {
+    vi.stubEnv('GEMINI_API_KEY', 'server-only-api-key-value');
+    vi.stubEnv('GEMINI_LIVE_TRANSPORT', 'proxy');
+    const result = await createGeminiLiveSession(makeRepository(), user.workspaceId, 'workspace');
+    const instruction = result.setup.setup.systemInstruction.parts[0].text;
+    expect(instruction).toContain('umumiy ustaxona AI yordamchisi');
+    expect(result.setup.setup.tools[0].functionDeclarations).toHaveLength(5);
   });
 
   it('returns a proxy configuration without returning the long-lived API key', async () => {

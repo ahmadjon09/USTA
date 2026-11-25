@@ -97,6 +97,38 @@ export const GEMINI_LIVE_FUNCTIONS = [
 
 export type GeminiLiveFunctionName = (typeof GEMINI_LIVE_FUNCTIONS)[number]['name'];
 
+/** Shared identity line for every Ustaxona voice persona. */
+export const AI_CREATOR_LINE =
+  'Sizni Ahmadjon Maxmudov Maksudovich yaratgan. Bu haqida so‘ralsa, hurmat bilan va qisqa ayting.';
+
+export function voiceCustomVocabulary(directory: OrganizationDirectory) {
+  const districtVocabulary = directory.districts.flatMap(({ name }) => {
+    const shortName = name.replace(/\s+(tumani|shahri)$/i, '').trim();
+    return [name, shortName, toCyrillic(name), toCyrillic(shortName)];
+  });
+  const organizationVocabulary = [...directory.saved, ...directory.institutions].flatMap(
+    ({ name }) => [name, toCyrillic(name)],
+  );
+  return [
+    ...new Set([
+      ...districtVocabulary,
+      ...organizationVocabulary,
+      'Ustaxona',
+      'UZI',
+      'UTT',
+      'rentgen',
+      'EKG',
+      'TTB',
+      'oilaviy poliklinika',
+      'oilaviy shifokor punkti',
+      'tibbiyot birlashmasi',
+      'markaziy poliklinika',
+    ]),
+  ]
+    .filter(Boolean)
+    .slice(0, 1000);
+}
+
 export interface GeminiLiveSetup {
   setup: {
     model: string;
@@ -107,7 +139,7 @@ export interface GeminiLiveSetup {
       };
     };
     systemInstruction: { parts: [{ text: string }] };
-    tools: [{ functionDeclarations: typeof GEMINI_LIVE_FUNCTIONS }];
+    tools: [{ functionDeclarations: readonly unknown[] }];
     inputAudioTranscription: { languageCodes: string[]; customVocabulary: string[] };
     outputAudioTranscription: Record<string, never>;
     realtimeInputConfig: {
@@ -154,39 +186,19 @@ AMAL TARTIBI
 - Barcha majburiy qiymatlar to‘liq bo‘lsa, confirm_and_submit ni chaqiring. U tuman/tashkilot mosligi va formani backendda tekshiradi, so‘ng ekranda tasdiqlash kartochkasini chiqaradi. Bu tool hech narsa saqlamaydi: “saqladim” demang, balki “Ma’lumotlar tayyor, ‘Qabul qilish’ tugmasini bosing” deb ayting.
 - Foydalanuvchi “Qabul qilish” tugmasini bosmaguncha hech qanday qurilma yaratilmaydi. U tasdiqlamasa, qo‘shimcha ma’lumot so‘rang yoki maydonlarni tuzating.
 - Tekshiruvda xato chiqsa, muvaffaqiyatli bo‘ldi demang; muammoni qisqa tushuntiring.
-- Tushunarsiz yoki ikki xil talqin qilinadigan ma’lumotni kiritmang, savol bering.`;
+- Tushunarsiz yoki ikki xil talqin qilinadigan ma’lumotni kiritmang, savol bering.
+
+SHXSIYAT
+- ${AI_CREATOR_LINE}`;
 }
 
-export function buildGeminiLiveSetup(
+/** Shared Live setup builder so the intake and workshop personas stay consistent. */
+export function buildLiveSetup(
   model: string,
-  directory: OrganizationDirectory,
+  instruction: string,
+  tools: readonly unknown[],
+  customVocabulary: string[] = [],
 ): GeminiLiveSetup {
-  const instruction = buildGeminiLiveInstruction(directory);
-  const districtVocabulary = directory.districts.flatMap(({ name }) => {
-    const shortName = name.replace(/\s+(tumani|shahri)$/i, '').trim();
-    return [name, shortName, toCyrillic(name), toCyrillic(shortName)];
-  });
-  const organizationVocabulary = [...directory.saved, ...directory.institutions].flatMap(
-    ({ name }) => [name, toCyrillic(name)],
-  );
-  const customVocabulary = [
-    ...new Set([
-      ...districtVocabulary,
-      ...organizationVocabulary,
-      'UZI',
-      'UTT',
-      'rentgen',
-      'EKG',
-      'TTB',
-      'oilaviy poliklinika',
-      'oilaviy shifokor punkti',
-      'tibbiyot birlashmasi',
-      'markaziy poliklinika',
-    ]),
-  ]
-    .filter(Boolean)
-    .slice(0, 1000);
-
   return {
     setup: {
       model: `models/${model}`,
@@ -195,13 +207,25 @@ export function buildGeminiLiveSetup(
         speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Aoede' } } },
       },
       systemInstruction: { parts: [{ text: instruction }] },
-      tools: [{ functionDeclarations: GEMINI_LIVE_FUNCTIONS }],
+      tools: [{ functionDeclarations: tools }],
       inputAudioTranscription: { languageCodes: ['uz-UZ'], customVocabulary },
       outputAudioTranscription: {},
       // 800 ms preserves natural pauses without making each turn feel delayed.
       realtimeInputConfig: { automaticActivityDetection: { silenceDurationMs: 800 } },
     },
   };
+}
+
+export function buildGeminiLiveSetup(
+  model: string,
+  directory: OrganizationDirectory,
+): GeminiLiveSetup {
+  return buildLiveSetup(
+    model,
+    buildGeminiLiveInstruction(directory),
+    GEMINI_LIVE_FUNCTIONS,
+    voiceCustomVocabulary(directory),
+  );
 }
 
 /** REST AuthToken constraint pins the exact WebSocket setup. */
