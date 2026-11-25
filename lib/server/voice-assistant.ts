@@ -127,7 +127,17 @@ export async function createGeminiLiveSession(
 
   const model = safeModelName(env.GEMINI_LIVE_MODEL ?? DEFAULT_GEMINI_LIVE_MODEL);
   const endpoint = safeLiveEndpoint(env.GEMINI_LIVE_ENDPOINT ?? DEFAULT_GEMINI_LIVE_ENDPOINT);
-  const transport = env.GEMINI_LIVE_TRANSPORT === 'proxy' ? 'proxy' : 'token';
+  // Production and Cloudflare Worker runtimes must always use the same-origin
+  // relay: the long-lived key stays out of browser config and the Worker can
+  // enforce the authenticated session before opening Google Live. Token
+  // transport is retained only for local development.
+  const cloudflareWorker = env.ASSETS !== undefined || env.WORKER_SELF_REFERENCE !== undefined;
+  const transport =
+    process.env.NODE_ENV === 'production' ||
+    cloudflareWorker ||
+    env.GEMINI_LIVE_TRANSPORT === 'proxy'
+      ? 'proxy'
+      : 'token';
   const directory = await repo.organizationDirectory(workspaceId);
   const setup = buildGeminiLiveSetup(model, directory);
 

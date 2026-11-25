@@ -129,6 +129,19 @@ describe('Gemini Live setup', () => {
     expect(repo.organizationDirectory).toHaveBeenCalledWith(user.workspaceId);
   });
 
+  it('forces the secret-preserving proxy in production even if token transport is configured', async () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    vi.stubEnv('GEMINI_API_KEY', 'server-only-api-key-value');
+    vi.stubEnv('GEMINI_LIVE_MODEL', 'gemini-test-live');
+    vi.stubEnv('GEMINI_LIVE_TRANSPORT', 'token');
+
+    const result = await createGeminiLiveSession(makeRepository(), user.workspaceId);
+
+    expect(result).toMatchObject({ transport: 'proxy', model: 'gemini-test-live' });
+    expect(result).not.toHaveProperty('token');
+    expect(JSON.stringify(result)).not.toContain('server-only-api-key-value');
+  });
+
   it('provisions a single-use token constrained to the configured Live tools for local dev', async () => {
     vi.stubEnv('GEMINI_API_KEY', 'server-only-api-key-value');
     vi.stubEnv('GEMINI_LIVE_MODEL', 'gemini-test-live');
