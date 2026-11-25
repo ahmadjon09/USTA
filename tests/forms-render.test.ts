@@ -116,6 +116,9 @@ describe('new device form', () => {
     expect(html).toContain('Aksessuar nomi');
     expect(html).toContain('Qurilma nomi');
     expect(html).toContain('Tashkilotni qidiring yoki yangi nom kiriting');
+    expect(html).toContain('Ovozli AI yordamchi');
+    expect(html).toContain('AI bilan to‘ldirish');
+    expect(html).toContain('Bo‘sh');
     // Device types are not part of intake: the form stays as simple as before.
     expect(html).not.toContain('Qurilma turi');
     expect(html).not.toContain('Yangi tur');

@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { Building2, Plus, ChevronDown, Zap } from 'lucide-react';
+import { Building2, Check, CircleDashed, Plus, ChevronDown, Pencil, Zap } from 'lucide-react';
 import {
   normalizeOrganizationName,
   searchOrganizations,
@@ -18,6 +18,7 @@ export function OrganizationInput({
   required = false,
   mode = 'intake',
   error,
+  status,
 }: {
   value: string;
   onChange: (value: string) => void;
@@ -27,6 +28,7 @@ export function OrganizationInput({
   required?: boolean;
   mode?: 'intake' | 'edit-organization';
   error?: string;
+  status?: 'empty' | 'ai' | 'manual';
 }) {
   const { t } = useI18n();
   const id = useId(),
@@ -68,7 +70,7 @@ export function OrganizationInput({
   }, [visible, active]);
 
   return (
-    <div className="field span-2">
+    <div className={`field span-2${status ? ` voice-field-${status}` : ''}`}>
       <label className="field-label" htmlFor={id}>
         {t(editingOrganization ? 'companyName' : institution ? 'institution' : 'organization')}
         {required ? (
@@ -79,6 +81,24 @@ export function OrganizationInput({
         ) : (
           <span className="optional" aria-hidden="true">
             {t('optional')}
+          </span>
+        )}
+        {status && (
+          <span className={`field-origin field-origin-${status}`}>
+            {status === 'ai' ? (
+              <Check size={12} aria-hidden="true" />
+            ) : status === 'manual' ? (
+              <Pencil size={11} aria-hidden="true" />
+            ) : (
+              <CircleDashed size={11} aria-hidden="true" />
+            )}
+            {t(
+              status === 'ai'
+                ? 'voiceAiFilled'
+                : status === 'manual'
+                  ? 'voiceManualChanged'
+                  : 'voiceEmpty',
+            )}
           </span>
         )}
       </label>

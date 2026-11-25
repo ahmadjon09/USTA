@@ -58,7 +58,7 @@ export function middleware(request: NextRequest) {
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: blob: https://i.ibb.co",
     "font-src 'self' data:",
-    `connect-src 'self'${dev ? ' ws: wss:' : ''}`,
+    `connect-src 'self'${dev ? ' ws: wss:' : ' wss://xolt.uz wss://www.xolt.uz'}`,
     "worker-src 'self' blob:",
     "object-src 'none'",
     "base-uri 'self'",

@@ -2,6 +2,9 @@
 import type { ButtonHTMLAttributes, ReactNode } from 'react';
 import {
   LoaderCircle,
+  Check,
+  CircleDashed,
+  Pencil,
   PackageSearch,
   Smartphone,
   Laptop,
@@ -114,6 +117,7 @@ export function Field({
   children,
   hint,
   className,
+  status,
 }: {
   label: string;
   required?: boolean;
@@ -122,13 +126,33 @@ export function Field({
   children: ReactNode;
   hint?: string;
   className?: string;
+  status?: 'empty' | 'ai' | 'manual';
 }) {
+  const { t } = useI18n();
   return (
-    <label className={cn('field', className)}>
+    <label className={cn('field', status && `voice-field-${status}`, className)}>
       <span className="field-label">
         {label}
         {required && <span className="required"> *</span>}
         {optional && <span className="optional">{optional}</span>}
+        {status && (
+          <span className={`field-origin field-origin-${status}`}>
+            {status === 'ai' ? (
+              <Check size={12} aria-hidden="true" />
+            ) : status === 'manual' ? (
+              <Pencil size={11} aria-hidden="true" />
+            ) : (
+              <CircleDashed size={11} aria-hidden="true" />
+            )}
+            {t(
+              status === 'ai'
+                ? 'voiceAiFilled'
+                : status === 'manual'
+                  ? 'voiceManualChanged'
+                  : 'voiceEmpty',
+            )}
+          </span>
+        )}
       </span>
       {children}
       {error ? (

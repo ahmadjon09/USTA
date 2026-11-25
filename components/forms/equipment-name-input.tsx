@@ -1,6 +1,6 @@
 'use client';
 import { useId, useMemo, useState } from 'react';
-import { Package, Zap } from 'lucide-react';
+import { Check, CircleDashed, Package, Pencil, Zap } from 'lucide-react';
 import type { EquipmentCatalog } from '@/lib/equipment-catalog';
 import { useI18n } from '../providers';
 
@@ -10,11 +10,13 @@ export function EquipmentNameInput({
   onChange,
   catalog,
   error,
+  status,
 }: {
   value: string;
   onChange: (name: string) => void;
   catalog?: EquipmentCatalog;
   error?: string;
+  status?: 'empty' | 'ai' | 'manual';
 }) {
   const { t } = useI18n();
   const id = useId(),
@@ -30,12 +32,30 @@ export function EquipmentNameInput({
   };
 
   return (
-    <div className="field span-2">
+    <div className={`field span-2${status ? ` voice-field-${status}` : ''}`}>
       <label className="field-label" htmlFor={id}>
         {t('equipmentName')}{' '}
         <span className="required" aria-hidden="true">
           *
         </span>
+        {status && (
+          <span className={`field-origin field-origin-${status}`}>
+            {status === 'ai' ? (
+              <Check size={12} aria-hidden="true" />
+            ) : status === 'manual' ? (
+              <Pencil size={11} aria-hidden="true" />
+            ) : (
+              <CircleDashed size={11} aria-hidden="true" />
+            )}
+            {t(
+              status === 'ai'
+                ? 'voiceAiFilled'
+                : status === 'manual'
+                  ? 'voiceManualChanged'
+                  : 'voiceEmpty',
+            )}
+          </span>
+        )}
       </label>
       <div className="autocomplete">
         <input

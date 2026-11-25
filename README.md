@@ -21,6 +21,41 @@ for local D1 use `npm run d1:migrate:local`. If code deploys first, the app stil
 but the catalog is empty until the migration is applied and the app is reloaded.
 The demo mirrors the seeded dictionary.
 
+## Voice-assisted equipment intake
+
+**Qurilma qo‘shish** includes an optional real-time Uzbek voice assistant. It streams
+mono 16 kHz PCM microphone audio, receives Gemini Live's 24 kHz speech audio,
+uses Uzbek transcription plus workspace-specific place-name vocabulary, updates
+fields as tools run, and labels them as empty, AI-filled, or manually changed. It
+uses the workspace's actual district/institution directory; changing a district
+clears the dependent institution, and the backend checks required fields
+and district consistency before the assistant can save. A valid device name and
+phone are required; an institution is additionally required when a district is
+selected.
+
+The default model is **`gemini-3.8-live`**, checked against Google's current
+[Live API capabilities](https://ai.google.dev/gemini-api/docs/live-api/capabilities),
+[raw WebSocket guide](https://ai.google.dev/gemini-api/docs/live-api/get-started-websocket),
+and [live transcription vocabulary](https://ai.google.dev/gemini-api/docs/live-api/live-transcribe).
+The model ID and WebSocket URL can be changed with `GEMINI_LIVE_MODEL` and
+`GEMINI_LIVE_ENDPOINT`. Production uses the `worker.mjs` same-origin WebSocket
+relay: the persistent `GEMINI_API_KEY` stays in Cloudflare, and the relay forwards
+the server-built tool configuration. Set it as a Worker secret, never a public
+`[vars]` entry:
+
+```sh
+npm run wr -- secret put GEMINI_API_KEY
+```
+
+`wrangler.toml` sets `GEMINI_LIVE_TRANSPORT = "proxy"` and the current model/URL.
+When running `next dev` locally, the server provisions a one-use, short-lived
+[ephemeral Live token](https://ai.google.dev/gemini-api/docs/live-api/ephemeral-tokens)
+for the browser instead of exposing the API key; the REST constraint follows the
+[AuthToken API reference](https://ai.google.dev/api/generate-content#CreateAuthTokenConfig).
+Local voice use still requires `GEMINI_API_KEY`. Microphone access requires HTTPS (or localhost) and browser
+permission. If the key is missing, the form remains usable and the voice panel
+shows a setup error.
+
 ## Customer status preview and Excel reports
 
 Under **Sozlamalar → Servis markazi → QR holat sahifasi**, admins see a compact
@@ -234,7 +269,7 @@ column (18th) - the photo columns keep their indexes.
 request per keystroke. `/api/organizations` remains available for workspace management.
 
 **Accessories on intake.** New devices record which cables/parts arrived with
-them. Suggestions follow the device name (*EKG* → `EKG kabeli`, `EKG qog'ozi`,
+them. Suggestions follow the device name (_EKG_ → `EKG kabeli`, `EKG qog'ozi`,
 …), `220V kabel` is always offered, and any custom accessory can be typed in.
 Matching is alphabet-insensitive: `ЭКГ` and `EKG` produce the same suggestions.
 Accessories are searchable, shown in the device drawer and exported to Excel.

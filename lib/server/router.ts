@@ -32,6 +32,7 @@ import {
 import { TOPICS_CONTEXT_HEADER, TOPICS_ORIGIN, topicViewerKey } from '@/lib/topics';
 import { handleTopicsRequest } from './topics';
 import { notifyTelegramOfIntake } from './telegram';
+import { createGeminiLiveSession, executeGeminiVoiceTool } from './voice-assistant';
 import { isPublicApi, normalizePath } from '@/lib/security-policy';
 const uuid = z.string().uuid();
 function admin(user: User) {
@@ -153,6 +154,25 @@ async function dispatch(request: Request, repo: Repository): Promise<Response> {
   }
   if (path === '/api/bootstrap' && method === 'GET')
     return NextResponse.json(await bootstrap(repo, user));
+  if (path === '/api/ai/live/session' && method === 'POST') {
+    z.object({})
+      .strict()
+      .parse(await readJson(request));
+    await rateLimit(request, 'PUBLIC_LIMITER', 'ai-live-session:' + user.id);
+    return NextResponse.json(await createGeminiLiveSession(repo, wid));
+  }
+  if (path === '/api/ai/tools' && method === 'POST') {
+    await rateLimit(request, 'PUBLIC_LIMITER', 'ai-tools:' + user.id);
+    const result = await executeGeminiVoiceTool(repo, user, await readJson(request));
+    if (result.record)
+      notifyTelegramOfIntake(wid, {
+        name: result.record.name,
+        orderNumber: result.record.orderNumber,
+      });
+    // Tool failures are normal model feedback (e.g. a missing phone), not an
+    // HTTP failure. Returning the structured result lets Gemini ask clearly.
+    return NextResponse.json(result);
+  }
   if (path === '/api/me' && method === 'GET') return NextResponse.json(user);
   if (path === '/api/me' && method === 'PATCH')
     return NextResponse.json(

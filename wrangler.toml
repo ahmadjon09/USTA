@@ -1,5 +1,6 @@
 name = "xolt"
-main = ".open-next/worker.js"
+# Keep the Gemini Live WebSocket relay in front of the generated OpenNext app.
+main = "worker.mjs"
 compatibility_date = "2026-10-01"
 compatibility_flags = ["nodejs_compat", "global_fetch_strictly_public"]
 # The public workers.dev URL is closed. The API Worker uses the apex domain;
@@ -22,6 +23,10 @@ binding = "ASSETS"
 [vars]
 APP_ORIGIN = "https://xolt.uz,https://www.xolt.uz"
 DEMO_MODE = "false"
+# Model IDs and the Google Live endpoint stay deployment-configurable.
+GEMINI_LIVE_TRANSPORT = "proxy"
+GEMINI_LIVE_MODEL = "gemini-3.8-live"
+GEMINI_LIVE_ENDPOINT = "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent"
 
 PASSWORD_ITERATIONS = "100000"
 
