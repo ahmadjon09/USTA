@@ -384,9 +384,11 @@ test('voice AI is off by default, is admin-toggleable, and is blocked server-sid
   await page.goto('/?modal=add');
   await expect(page.locator('.voice-assistant')).toHaveCount(0);
   await page.goto('/');
-  const workspaceAi = page.getByTestId('workspace-ai');
-  await expect(workspaceAi).toBeVisible();
-  await expect(workspaceAi.getByRole('button', { name: 'AI yordamchi' })).toBeDisabled();
+  await expect(
+    page.locator('.sidebar-nav').getByRole('button', { name: 'AI yordamchi' }),
+  ).toHaveCount(0);
+  await page.goto('/?view=ai');
+  await expect(page.getByRole('heading', { name: 'AI yordamchi' })).toHaveCount(0);
 
   await page.goto('/?view=settings&tab=workspace');
   const toggle = page.getByTestId('voice-assistant-setting');
@@ -403,11 +405,15 @@ test('voice AI is off by default, is admin-toggleable, and is blocked server-sid
   );
 
   await page.goto('/');
-  await expect(workspaceAi).toBeVisible();
-  await expect(workspaceAi.getByRole('button', { name: 'AI yordamchi' })).toBeEnabled();
+  await expect(
+    page.locator('.sidebar-nav').getByRole('button', { name: 'AI yordamchi' }),
+  ).toBeVisible();
+  await page.goto('/?view=ai');
+  await expect(page.getByTestId('workspace-ai-page')).toBeVisible();
+  await expect(page.getByPlaceholder('Savol yozing…')).toBeDisabled();
 
   await page.goto('/?modal=add');
-  await expect(page.getByTestId('workspace-ai')).toHaveCount(0);
+  await expect(page.getByTestId('workspace-ai-page')).toHaveCount(0);
   const assistant = page.locator('.voice-assistant');
   await expect(assistant).toBeVisible();
   // The idle widget is a small sticky pill, not a block inside the form body.
@@ -433,6 +439,9 @@ test('voice AI is off by default, is admin-toggleable, and is blocked server-sid
   await page.goto('/?modal=add');
   await expect(page.locator('.voice-assistant')).toHaveCount(0);
   await page.goto('/');
-  await expect(workspaceAi).toBeVisible();
-  await expect(workspaceAi.getByRole('button', { name: 'AI yordamchi' })).toBeDisabled();
+  await expect(
+    page.locator('.sidebar-nav').getByRole('button', { name: 'AI yordamchi' }),
+  ).toHaveCount(0);
+  await page.goto('/?view=ai');
+  await expect(page.getByTestId('workspace-ai-page')).toHaveCount(0);
 });

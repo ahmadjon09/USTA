@@ -92,12 +92,16 @@ export function useLiveVoice({
   mode,
   disabled = false,
   onToolCall,
+  onToolStart,
   onToolResult,
+  onFinalReply,
 }: {
   mode: 'intake' | 'workspace';
   disabled?: boolean;
   onToolCall: (call: LiveToolCall) => Promise<LiveToolResponse>;
+  onToolStart?: (call: LiveToolCall) => void;
   onToolResult?: (call: LiveToolCall, response: LiveToolResponse) => void;
+  onFinalReply?: (text: string) => void;
 }) {
   const { t } = useI18n();
   const [status, setStatus] = useState<LiveStatus>('idle');
@@ -105,6 +109,7 @@ export function useLiveVoice({
   const [heard, setHeard] = useState('');
   const [reply, setReply] = useState('');
   const [muted, setMuted] = useState(false);
+  const replyBufferRef = useRef('');
   const streamRef = useRef<MediaStream | null>(null);
   const contextRef = useRef<AudioContext | null>(null);
   const inputSourceRef = useRef<MediaStreamAudioSourceNode | null>(null);
@@ -131,11 +136,15 @@ export function useLiveVoice({
   const statusRef = useRef(status);
   const disabledRef = useRef(disabled);
   const onToolCallRef = useRef(onToolCall);
+  const onToolStartRef = useRef(onToolStart);
   const onToolResultRef = useRef(onToolResult);
+  const onFinalReplyRef = useRef(onFinalReply);
   statusRef.current = status;
   disabledRef.current = disabled;
   onToolCallRef.current = onToolCall;
+  onToolStartRef.current = onToolStart;
   onToolResultRef.current = onToolResult;
+  onFinalReplyRef.current = onFinalReply;
 
   const clearTimeouts = useCallback(() => {
     if (setupTimeoutRef.current !== null) window.clearTimeout(setupTimeoutRef.current);
@@ -349,6 +358,7 @@ export function useLiveVoice({
       const callKey = liveToolCallKey(normalized);
       if (handledCallsRef.current.has(callKey)) return;
       handledCallsRef.current.add(callKey);
+      onToolStartRef.current?.(normalized);
       setStatus('speaking');
       let response: LiveToolResponse;
       try {
@@ -442,8 +452,11 @@ export function useLiveVoice({
         if (typeof heardText === 'string' && heardText.trim())
           setHeard(heardText.trim().slice(-320));
         const responseText = content.outputTranscription?.text;
-        if (typeof responseText === 'string' && responseText.trim())
-          setReply(responseText.trim().slice(-320));
+        if (typeof responseText === 'string' && responseText.trim()) {
+          const chunk = responseText.trim();
+          replyBufferRef.current = `${replyBufferRef.current} ${chunk}`.trim().slice(-2000);
+          setReply(replyBufferRef.current);
+        }
         if (content.interrupted) {
           stopPlayback();
           setStatus('listening');
@@ -454,6 +467,9 @@ export function useLiveVoice({
             if (part?.inlineData?.data) playPcm(part.inlineData.data, part.inlineData.mimeType);
           }
         if (content.turnComplete && content.interactionStatus !== 'IN_PROGRESS') {
+          const finalReply = replyBufferRef.current.trim();
+          if (finalReply) onFinalReplyRef.current?.(finalReply);
+          replyBufferRef.current = '';
           const context = contextRef.current;
           const wait = context
             ? Math.max(0, playbackCursorRef.current - context.currentTime) * 1000 + 100
@@ -493,6 +509,7 @@ export function useLiveVoice({
     setError('');
     setHeard('');
     setReply('');
+    replyBufferRef.current = '';
     setStatus('connecting');
     const version = ++sessionVersionRef.current;
 
@@ -620,6 +637,7 @@ export function useLiveVoice({
     const clean = text.trim().slice(0, 400);
     if (!socket || socket.readyState !== WebSocket.OPEN || !clean) return;
     setHeard(clean);
+    replyBufferRef.current = '';
     setReply('');
     try {
       socket.send(

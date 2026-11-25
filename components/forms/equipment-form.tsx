@@ -7,7 +7,7 @@ import { fallbackOwnerName, fallbackSerialNumber } from '@/lib/utils';
 import { normalizeAccessoryList } from '@/lib/accessories';
 import { newSpareParts } from '@/lib/spare-parts';
 import { api, ApiError, errorMessage } from '@/lib/client/api';
-import { useI18n, useSpareParts, useToast } from '../providers';
+import { useI18n, usePreferences, useSpareParts, useToast } from '../providers';
 import { useOrganizationDirectory } from '../organization-directory-provider';
 import { normalizeOrganizationName, OTHER_DISTRICT } from '@/lib/organization-directory';
 import { toCyrillic } from '@/lib/i18n';
@@ -44,6 +44,7 @@ export function EquipmentForm({
   onCancel: () => void;
 }) {
   const { t, locale } = useI18n();
+  const { preferences } = usePreferences();
   const toast = useToast();
   const { districts, groups, remember: rememberOrganization } = useOrganizationDirectory();
   const [district, setDistrict] = useState(
@@ -268,7 +269,7 @@ export function EquipmentForm({
   return (
     <form onSubmit={submit} className="modal-form">
       <div className="modal-body">
-        {!record && voiceAssistantEnabled && (
+        {!record && voiceAssistantEnabled && !preferences.hideIntakeAi && (
           <EquipmentVoiceAssistant
             disabled={busy || uploading}
             isUploading={uploading}

@@ -39,13 +39,15 @@ required; an institution is additionally required when a district is selected.
 The setting is workspace-wide and is enforced by the session and tool APIs, not
 only by hiding the voice controls in the browser.
 
-When the same setting is on, a second **Ustaxona AI yordamchisi** pill is
-available on the main workspace screens. It uses the same Live audio engine but
-a separate read-only persona and tool set: it can report today's intake with
-staff names, recent workshop activity, summary statistics and a breakdown of
-which districts, institutions, device types and problem categories fail most.
-Its review-free tools never modify records. Both personas identify their creator
-as Ahmadjon Maxmudov Maksudovich in the system instruction.
+When the same setting is on, **Ustaxona AI yordamchisi** is a full chat page
+(`?view=ai`) linked from the sidebar and top bar. It uses the same Live audio
+engine but a separate read-only persona and tool set: questions and tool calls
+appear inline in the conversation. It can report today's intake with staff
+names, recent workshop activity, summary statistics and a breakdown of which
+districts, institutions, device types and problem categories fail most. Its
+review-free tools never modify records. Both personas identify their creator as
+Ahmadjon Maxmudov Maksudovich in the system instruction. Each assistant can be
+hidden independently on the current device under **Sozlamalar → Ko‘rinish**.
 
 The default model is **`gemini-3.8-live`**, checked against Google's current
 [Live API capabilities](https://ai.google.dev/gemini-api/docs/live-api/capabilities),

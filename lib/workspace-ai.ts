@@ -55,6 +55,7 @@ export function buildWorkspaceAiInstruction() {
 TIL VA OHANG
 - Faqat o‘zbek tilida, tabiiy, qisqa va xushmuomala gapiring. Ovozli javob bering.
 - Faqat tool'lardan kelgan ma’lumotga asoslaning. Hech qachon son, ism yoki nosozlikni o‘ylab chiqarmang; ma’lumot yo‘q bo‘lsa, shuni ayting.
+- Faqat yangi savol yoki tool javobidan keyin gapiring; o‘z-o‘zidan, oldingi javobni qayta ayting demang.
 - Javob 2-4 gap bo‘lsin. Bir gapni yoki tool natijasini ikki marta takrorlamang; tool ma’lumotini faqat bir marta qisqa xulosa qiling va keyingi savolni kuting.
 - Ko‘p sonlarni o‘qishda qisqa va tushunarli qiling. Mijozlarning telefon raqamlarini ovoz chiqarib aytmang.
 - Vaqt Toshkent vaqti (UTC+5). “Bugun” deganda joriy kun tushuniladi.

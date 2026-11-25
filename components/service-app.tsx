@@ -42,7 +42,7 @@ import { TOPICS_PATH } from '@/lib/topics';
 import { api, errorMessage } from '@/lib/client/api';
 import { announceSessionChange } from '@/lib/client/session-sync';
 import { formatPhone } from '@/lib/utils';
-import { useI18n, useRefresh, useSpareParts, useToast } from './providers';
+import { useI18n, usePreferences, useRefresh, useSpareParts, useToast } from './providers';
 import { useOrganizationDirectory } from './organization-directory-provider';
 import { toCyrillic } from '@/lib/i18n';
 import { Avatar, Brand, Button, SectionHeading, EmptyState, ArrowLink } from './ui/primitives';
@@ -68,8 +68,8 @@ const StatisticsView = dynamic(
 );
 const adminItems = [{ key: 'statistics', Icon: BarChart3 }] as const;
 const AppModals = dynamic(() => import('./app-modals'), { ssr: false });
-const WorkspaceAiAssistant = dynamic(
-  () => import('./workspace-ai-assistant').then((mod) => mod.WorkspaceAiAssistant),
+const WorkspaceAiPage = dynamic(
+  () => import('./workspace-ai-assistant').then((mod) => mod.WorkspaceAiPage),
   { ssr: false },
 );
 export default function ServiceApp({
@@ -85,15 +85,18 @@ export default function ServiceApp({
     modalRouter = useModalRouter(),
     { register: registerRefresh } = useRefresh(),
     { districtNames } = useOrganizationDirectory(),
-    { hydrate: hydrateSpareParts } = useSpareParts();
+    { hydrate: hydrateSpareParts } = useSpareParts(),
+    { preferences } = usePreferences();
   const [data, setData] = useState(initialData),
     [refreshKey, setRefreshKey] = useState(0),
     [online, setOnline] = useState(true);
   const rawView = params.get('view') ?? 'overview';
   const adminView = adminItems.some(({ key }) => rawView === key);
   const isAdmin = data.user.role === 'admin';
+  const aiAvailable = data.workspace.voiceAssistantEnabled && !preferences.hideWorkspaceAi;
   const view =
     adminView ||
+    (rawView === 'ai' && aiAvailable) ||
     ['overview', 'equipment', 'organizations', 'team', 'reports', 'settings'].includes(rawView)
       ? rawView
       : 'overview';
@@ -190,6 +193,7 @@ export default function ServiceApp({
     reports: 'reportSubtitle',
     statistics: 'statisticsSubtitle',
     settings: 'settingsSubtitle',
+    ai: 'aiSubtitle',
   };
   return (
     <div className="app-shell">
@@ -239,6 +243,17 @@ export default function ServiceApp({
         </nav>
         <div className="nav-group-label nav-tools-label">{t('tools')}</div>
         <nav className="sidebar-nav" aria-label={t('tools')}>
+          {aiAvailable && (
+            <button
+              type="button"
+              onClick={() => navigate('ai')}
+              className={`nav-item ${view === 'ai' ? 'active' : ''}`}
+              aria-current={view === 'ai' ? 'page' : undefined}
+            >
+              <Sparkles size={18} aria-hidden="true" />
+              <span>{t('ai')}</span>
+            </button>
+          )}
           {isAdmin && (
             <a href={TOPICS_PATH} className="nav-item">
               <MessagesSquare size={18} aria-hidden="true" />
@@ -334,6 +349,17 @@ export default function ServiceApp({
               <ChevronDown size={11} />
             </button>
             <span className="header-divider" />
+            {aiAvailable && (
+              <button
+                type="button"
+                className={`icon-button topbar-ai ${view === 'ai' ? 'is-active' : ''}`}
+                aria-label={t('ai')}
+                title={t('ai')}
+                onClick={() => navigate('ai')}
+              >
+                <Sparkles size={18} />
+              </button>
+            )}
             <button
               type="button"
               className={`icon-button topbar-settings ${view === 'settings' ? 'is-active' : ''}`}
@@ -379,6 +405,7 @@ export default function ServiceApp({
                 {(!adminView || isAdmin) && <RefreshButton />}
                 {!adminView &&
                   view !== 'settings' &&
+                  view !== 'ai' &&
                   (view === 'team' ? (
                     data.user.role === 'admin' ? (
                       <Button onClick={() => modalRouter.open('worker')}>
@@ -603,6 +630,9 @@ export default function ServiceApp({
               </section>
             </>
           )}
+          {view === 'ai' && aiAvailable && (
+            <WorkspaceAiPage enabled onClose={() => navigate('overview')} />
+          )}
           {isAdmin && view === 'statistics' && <StatisticsView />}
           {adminView && !isAdmin && (
             <section className="panel">
@@ -651,7 +681,6 @@ export default function ServiceApp({
             onNavigate={navigate}
             onAdd={openAdd}
           />
-          <WorkspaceAiAssistant enabled={data.workspace.voiceAssistantEnabled} />
         </>
       )}
       {modalRouter.modal && modalRouter.modal !== 'menu' && (

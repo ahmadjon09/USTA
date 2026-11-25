@@ -348,6 +348,20 @@ export function SettingsView({
                   hint={t('reduceMotionHint')}
                   testId="reduce-motion"
                 />
+                <Toggle
+                  checked={preferences.hideIntakeAi}
+                  onChange={() => updatePreferences({ hideIntakeAi: !preferences.hideIntakeAi })}
+                  title={t('hideIntakeAi')}
+                  testId="hide-intake-ai"
+                />
+                <Toggle
+                  checked={preferences.hideWorkspaceAi}
+                  onChange={() =>
+                    updatePreferences({ hideWorkspaceAi: !preferences.hideWorkspaceAi })
+                  }
+                  title={t('hideWorkspaceAi')}
+                  testId="hide-workspace-ai"
+                />
               </div>
             </div>
             <div className="preferences-section">
