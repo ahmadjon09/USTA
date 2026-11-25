@@ -1,6 +1,6 @@
 'use client';
-import { useEffect, useState, type FormEvent } from 'react';
-import { ChevronRight, Info } from 'lucide-react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { Check, ChevronRight, CircleDashed, Info, Pencil } from 'lucide-react';
 import type { Equipment, EquipmentImage, EquipmentInput } from '@/lib/types';
 import type { EquipmentCatalog } from '@/lib/equipment-catalog';
 import { fallbackOwnerName, fallbackSerialNumber } from '@/lib/utils';
@@ -17,6 +17,19 @@ import { EquipmentNameInput } from './equipment-name-input';
 import { OrganizationInput } from './organization-input';
 import { UploadField } from './upload-field';
 import { isValidPhoneNumber, PhoneField } from './phone-field';
+import { EquipmentVoiceAssistant, type VoiceToolEvent } from './equipment-voice-assistant';
+
+type TrackedField =
+  | 'name'
+  | 'serialNumber'
+  | 'ownerName'
+  | 'phone'
+  | 'district'
+  | 'organizationName'
+  | 'issue'
+  | 'accessories';
+type FieldOrigin = 'ai' | 'manual';
+
 export function EquipmentForm({
   record,
   catalog,
@@ -61,6 +74,113 @@ export function EquipmentForm({
     [phones, setPhones] = useState<string[]>([]),
     // Suggested per device name; the technician can always add custom ones.
     [accessories, setAccessories] = useState<string[]>(normalizeAccessoryList(record?.accessories));
+  const [fieldOrigins, setFieldOrigins] = useState<Partial<Record<TrackedField, FieldOrigin>>>({});
+  const valuesRef = useRef(values);
+  valuesRef.current = values;
+  const districtRef = useRef(district);
+  districtRef.current = district;
+  const photosRef = useRef(photos);
+  photosRef.current = photos;
+  const accessoriesRef = useRef(accessories);
+  accessoriesRef.current = accessories;
+
+  const displayFieldStatus = (
+    field: TrackedField,
+    value: string | readonly string[] = '',
+  ): FieldOrigin | 'empty' | undefined => {
+    if (record) return undefined;
+    const present = typeof value === 'string' ? value.trim().length > 0 : value.length > 0;
+    return present ? (fieldOrigins[field] ?? 'manual') : 'empty';
+  };
+  const markOrigin = (field: TrackedField, origin?: FieldOrigin) =>
+    setFieldOrigins((current) => {
+      if (!origin) {
+        if (!current[field]) return current;
+        const next = { ...current };
+        delete next[field];
+        return next;
+      }
+      return current[field] === origin ? current : { ...current, [field]: origin };
+    });
+  const set = (key: keyof EquipmentInput, value: string, origin: FieldOrigin = 'manual') => {
+    const next = { ...valuesRef.current, [key]: value };
+    valuesRef.current = next;
+    setValues(next);
+    if (
+      key === 'name' ||
+      key === 'serialNumber' ||
+      key === 'ownerName' ||
+      key === 'phone' ||
+      key === 'organizationName' ||
+      key === 'issue'
+    )
+      markOrigin(key, origin === 'ai' && !value.trim() ? undefined : origin);
+  };
+  const setDistrictOption = (value: string, origin: FieldOrigin) => {
+    districtRef.current = value;
+    setDistrict(value);
+    markOrigin('district', value ? origin : undefined);
+  };
+  const setAccessoryValues = (next: string[], origin: FieldOrigin = 'manual') => {
+    const normalized = normalizeAccessoryList(next);
+    accessoriesRef.current = normalized;
+    setAccessories(normalized);
+    markOrigin('accessories', origin === 'ai' && normalized.length === 0 ? undefined : origin);
+  };
+  const getVoiceDraft = (): EquipmentInput => ({
+    ...valuesRef.current,
+    organizationDistrictId:
+      districtRef.current && districtRef.current !== OTHER_DISTRICT ? districtRef.current : null,
+    photoId: photosRef.current[0]?.id ?? null,
+    photoIds: photosRef.current.map((photo) => photo.id),
+    accessories: accessoriesRef.current,
+  });
+  const applyVoiceEvent = (event: VoiceToolEvent) => {
+    if (event.field === 'tuman') {
+      setDistrictOption(event.optionId ?? '', 'ai');
+      if (event.resetOrganization) {
+        const next = { ...valuesRef.current, organizationName: '' };
+        valuesRef.current = next;
+        setValues(next);
+        markOrigin('organizationName');
+      }
+      setFields(({ organizationDistrictId: _district, organizationName: _name, ...rest }) => rest);
+      return;
+    }
+    if (event.field === 'accessories') {
+      setAccessoryValues(Array.isArray(event.value) ? event.value : [event.value], 'ai');
+      return;
+    }
+    if (
+      event.field === 'name' ||
+      event.field === 'serialNumber' ||
+      event.field === 'ownerName' ||
+      event.field === 'phone' ||
+      event.field === 'organizationName' ||
+      event.field === 'issue'
+    ) {
+      set(event.field, String(event.value ?? ''), 'ai');
+      setFields((current) => {
+        if (!current[event.field]) return current;
+        const next = { ...current };
+        delete next[event.field];
+        return next;
+      });
+    }
+  };
+  const finalizeSavedRecord = (saved: Equipment) => {
+    if (saved.organizationId)
+      rememberOrganization({
+        id: saved.organizationId,
+        name: saved.organizationName,
+        districtId: saved.organizationDistrictId ?? null,
+      });
+    const fresh = newSpareParts(normalizeAccessoryList(accessoriesRef.current), parts);
+    if (fresh.length) void rememberParts(fresh);
+    toast(t(record ? 'updated' : 'equipmentSaved'));
+    onSaved(saved);
+  };
+
   useEffect(() => {
     if (values.phone.replace(/\D/g, '').length < 3) {
       setPhones([]);
@@ -81,8 +201,6 @@ export function EquipmentForm({
       clearTimeout(timer);
     };
   }, [values.phone]);
-  const set = (key: keyof EquipmentInput, value: string) =>
-    setValues((v) => ({ ...v, [key]: value }));
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (uploading) return;
@@ -121,19 +239,8 @@ export function EquipmentForm({
         record ? '/api/equipment/' + record.id : '/api/equipment',
         { method: record ? 'PATCH' : 'POST', body: JSON.stringify(body) },
       );
-      if (saved.organizationId)
-        rememberOrganization({
-          id: saved.organizationId,
-          name: saved.organizationName,
-          districtId: saved.organizationDistrictId ?? null,
-        });
-      // Parts typed for this device join the workspace suggestions with one
-      // batched request. Known names are skipped, so a normal save sends
-      // nothing extra.
-      const fresh = newSpareParts(normalizedAccessories, parts);
-      if (fresh.length) void rememberParts(fresh);
-      toast(t(record ? 'updated' : 'equipmentSaved'));
-      onSaved(saved);
+      // The same local cache updates run for voice and button saves.
+      finalizeSavedRecord(saved);
     } catch (error) {
       setError(errorMessage(error));
       if (error instanceof ApiError)
@@ -142,9 +249,20 @@ export function EquipmentForm({
       setBusy(false);
     }
   };
+  const accessoryStatus = displayFieldStatus('accessories', accessories);
+  const photoStatus = record ? undefined : photos.length ? 'manual' : 'empty';
   return (
     <form onSubmit={submit} className="modal-form">
       <div className="modal-body">
+        {!record && (
+          <EquipmentVoiceAssistant
+            disabled={busy || uploading}
+            isUploading={uploading}
+            getDraft={getVoiceDraft}
+            onToolEvent={applyVoiceEvent}
+            onSaved={finalizeSavedRecord}
+          />
+        )}
         <div className="form-section-label">
           <span>01</span>
           {t('information')}
@@ -155,11 +273,13 @@ export function EquipmentForm({
             onChange={(name) => set('name', name)}
             catalog={catalog}
             error={fields.name}
+            status={displayFieldStatus('name', values.name)}
           />
           <Field
             label={t('serialNumber')}
             optional={t('optional')}
             error={fields.serialNumber}
+            status={displayFieldStatus('serialNumber', values.serialNumber)}
             className="span-2"
           >
             <input
@@ -174,7 +294,12 @@ export function EquipmentForm({
               className="mono-input"
             />
           </Field>
-          <Field label={t('ownerName')} optional={t('optional')} error={fields.ownerName}>
+          <Field
+            label={t('ownerName')}
+            optional={t('optional')}
+            error={fields.ownerName}
+            status={displayFieldStatus('ownerName', values.ownerName)}
+          >
             <input
               maxLength={120}
               placeholder={t('ownerPlaceholder')}
@@ -185,7 +310,12 @@ export function EquipmentForm({
               enterKeyHint="next"
             />
           </Field>
-          <Field label={t('phone')} required error={fields.phone}>
+          <Field
+            label={t('phone')}
+            required
+            error={fields.phone}
+            status={displayFieldStatus('phone', values.phone)}
+          >
             <PhoneField
               value={values.phone}
               onChange={(phone) => set('phone', phone)}
@@ -198,6 +328,7 @@ export function EquipmentForm({
               label={t('district')}
               optional={t('optional')}
               error={fields.organizationDistrictId}
+              status={displayFieldStatus('district', district)}
               className="span-2"
             >
               <select
@@ -205,8 +336,11 @@ export function EquipmentForm({
                 aria-invalid={fields.organizationDistrictId ? true : undefined}
                 value={district}
                 onChange={(event) => {
-                  setDistrict(event.target.value);
-                  set('organizationName', '');
+                  setDistrictOption(event.target.value, 'manual');
+                  const next = { ...valuesRef.current, organizationName: '' };
+                  valuesRef.current = next;
+                  setValues(next);
+                  markOrigin('organizationName');
                   setFields(
                     ({ organizationName: _name, organizationDistrictId: _district, ...rest }) =>
                       rest,
@@ -232,6 +366,7 @@ export function EquipmentForm({
             required={!!districtId}
             disabled={chooseDistrictFirst}
             error={fields.organizationName}
+            status={displayFieldStatus('organizationName', values.organizationName)}
           />
         </div>
         <div className="form-divider" />
@@ -239,7 +374,11 @@ export function EquipmentForm({
           <span>02</span>
           {t('issue')}
         </div>
-        <Field label={t('issue')} optional={t('optional')}>
+        <Field
+          label={t('issue')}
+          optional={t('optional')}
+          status={displayFieldStatus('issue', values.issue)}
+        >
           <textarea
             rows={3}
             maxLength={2000}
@@ -259,16 +398,41 @@ export function EquipmentForm({
           <span className="field-label">
             {t('accessories')}
             <span className="optional">{t('optional')}</span>
+            {accessoryStatus && (
+              <span className={`field-origin field-origin-${accessoryStatus}`}>
+                {accessoryStatus === 'ai' ? (
+                  <Check size={12} aria-hidden="true" />
+                ) : accessoryStatus === 'manual' ? (
+                  <Pencil size={11} aria-hidden="true" />
+                ) : (
+                  <CircleDashed size={11} aria-hidden="true" />
+                )}
+                {t(
+                  accessoryStatus === 'ai'
+                    ? 'voiceAiFilled'
+                    : accessoryStatus === 'manual'
+                      ? 'voiceManualChanged'
+                      : 'voiceEmpty',
+                )}
+              </span>
+            )}
           </span>
           <AccessoriesInput
             value={accessories}
-            onChange={setAccessories}
+            onChange={setAccessoryValues}
             deviceName={values.name}
             disabled={busy}
           />
         </div>
-        <Field label={t('devicePhoto')} optional={t('optional')}>
-          <UploadField value={photos} onChange={setPhotos} onBusy={setUploading} />
+        <Field label={t('devicePhoto')} optional={t('optional')} status={photoStatus}>
+          <UploadField
+            value={photos}
+            onChange={(next) => {
+              photosRef.current = next;
+              setPhotos(next);
+            }}
+            onBusy={setUploading}
+          />
         </Field>
         {error && (
           <p className="form-error" role="alert">
