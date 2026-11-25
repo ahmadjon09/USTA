@@ -384,7 +384,9 @@ test('voice AI is off by default, is admin-toggleable, and is blocked server-sid
   await page.goto('/?modal=add');
   await expect(page.locator('.voice-assistant')).toHaveCount(0);
   await page.goto('/');
-  await expect(page.getByTestId('workspace-ai')).toHaveCount(0);
+  const workspaceAi = page.getByTestId('workspace-ai');
+  await expect(workspaceAi).toBeVisible();
+  await expect(workspaceAi.getByRole('button', { name: 'AI yordamchi' })).toBeDisabled();
 
   await page.goto('/?view=settings&tab=workspace');
   const toggle = page.getByTestId('voice-assistant-setting');
@@ -401,7 +403,8 @@ test('voice AI is off by default, is admin-toggleable, and is blocked server-sid
   );
 
   await page.goto('/');
-  await expect(page.getByTestId('workspace-ai')).toBeVisible();
+  await expect(workspaceAi).toBeVisible();
+  await expect(workspaceAi.getByRole('button', { name: 'AI yordamchi' })).toBeEnabled();
 
   await page.goto('/?modal=add');
   await expect(page.getByTestId('workspace-ai')).toHaveCount(0);
@@ -430,5 +433,6 @@ test('voice AI is off by default, is admin-toggleable, and is blocked server-sid
   await page.goto('/?modal=add');
   await expect(page.locator('.voice-assistant')).toHaveCount(0);
   await page.goto('/');
-  await expect(page.getByTestId('workspace-ai')).toHaveCount(0);
+  await expect(workspaceAi).toBeVisible();
+  await expect(workspaceAi.getByRole('button', { name: 'AI yordamchi' })).toBeDisabled();
 });

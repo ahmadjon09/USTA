@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { GEMINI_LIVE_PROXY_PATH } from '@/lib/voice-assistant';
 import { websocketMessageText } from '@/lib/live-socket-message';
+import { liveToolCallKey } from '@/lib/live-tool-key';
 import { api, errorMessage } from '@/lib/client/api';
 import { useI18n } from '../providers';
 
@@ -103,6 +104,7 @@ export function useLiveVoice({
   const [error, setError] = useState('');
   const [heard, setHeard] = useState('');
   const [reply, setReply] = useState('');
+  const [muted, setMuted] = useState(false);
   const streamRef = useRef<MediaStream | null>(null);
   const contextRef = useRef<AudioContext | null>(null);
   const inputSourceRef = useRef<MediaStreamAudioSourceNode | null>(null);
@@ -124,6 +126,8 @@ export function useLiveVoice({
   const sessionVersionRef = useRef(0);
   const startingRef = useRef(false);
   const diagnosingRef = useRef(false);
+  const mutedRef = useRef(false);
+  const handledCallsRef = useRef(new Set<string>());
   const statusRef = useRef(status);
   const disabledRef = useRef(disabled);
   const onToolCallRef = useRef(onToolCall);
@@ -340,6 +344,11 @@ export function useLiveVoice({
         id: call.id ?? `${name || 'tool'}-${crypto.randomUUID()}`,
         name,
       };
+      // Gemini can stream the same tool call more than once. Answering twice
+      // makes the model repeat its spoken reply, so execute each call once.
+      const callKey = liveToolCallKey(normalized);
+      if (handledCallsRef.current.has(callKey)) return;
+      handledCallsRef.current.add(callKey);
       setStatus('speaking');
       let response: LiveToolResponse;
       try {
@@ -373,7 +382,10 @@ export function useLiveVoice({
           const input = event.inputBuffer.getChannelData(0);
           let sum = 0;
           for (let index = 0; index < input.length; index++) sum += (input[index] ?? 0) ** 2;
-          inputLevelRef.current = Math.min(1, Math.sqrt(sum / input.length) * 5);
+          inputLevelRef.current = mutedRef.current
+            ? 0
+            : Math.min(1, Math.sqrt(sum / input.length) * 5);
+          if (mutedRef.current) return;
           try {
             socket.send(
               JSON.stringify({
@@ -475,6 +487,9 @@ export function useLiveVoice({
     if (startingRef.current || disabledRef.current) return;
     startingRef.current = true;
     closingByUserRef.current = false;
+    handledCallsRef.current.clear();
+    mutedRef.current = false;
+    setMuted(false);
     setError('');
     setHeard('');
     setReply('');
@@ -625,6 +640,13 @@ export function useLiveVoice({
     else void start();
   }, [start, status, stop]);
 
+  const toggleMute = useCallback(() => {
+    setMuted((current) => {
+      mutedRef.current = !current;
+      return !current;
+    });
+  }, []);
+
   const cleanupRef = useRef(() => {});
   cleanupRef.current = () => {
     sessionVersionRef.current++;
@@ -666,10 +688,12 @@ export function useLiveVoice({
     error,
     heard,
     reply,
+    muted,
     active: status !== 'idle' || startingRef.current,
     start,
     stop,
     toggle,
+    toggleMute,
     setError,
     waveRef,
     ask,

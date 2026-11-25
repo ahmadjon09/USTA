@@ -16,32 +16,34 @@ import { useI18n } from './providers';
 import { useLiveVoice, VOICE_WAVE_BARS } from './voice/use-live-voice';
 
 /** Workshop-wide spoken statistics assistant, separate from intake filling. */
-export function WorkspaceAiAssistant() {
+export function WorkspaceAiAssistant({ enabled = true }: { enabled?: boolean }) {
   const { t } = useI18n();
   const [expanded, setExpanded] = useState(false);
   const [mounted, setMounted] = useState(false);
 
-  const { status, error, heard, reply, active, start, stop, waveRef, ask } = useLiveVoice({
-    mode: 'workspace',
-    onToolCall: async (call) => {
-      if (!call.name) return { ok: false, error: 'Tool nomi topilmadi.' };
-      try {
-        return await api<{ ok: boolean; error?: string; result?: Record<string, unknown> }>(
-          '/api/ai/workspace-tools',
-          {
-            method: 'POST',
-            body: JSON.stringify({
-              callId: call.id ?? `${call.name}-${crypto.randomUUID()}`,
-              name: call.name,
-              args: call.args && typeof call.args === 'object' ? call.args : {},
-            }),
-          },
-        );
-      } catch (caught) {
-        return { ok: false, error: errorMessage(caught) };
-      }
-    },
-  });
+  const { status, error, heard, reply, muted, active, start, stop, toggleMute, waveRef, ask } =
+    useLiveVoice({
+      mode: 'workspace',
+      disabled: !enabled,
+      onToolCall: async (call) => {
+        if (!call.name) return { ok: false, error: 'Tool nomi topilmadi.' };
+        try {
+          return await api<{ ok: boolean; error?: string; result?: Record<string, unknown> }>(
+            '/api/ai/workspace-tools',
+            {
+              method: 'POST',
+              body: JSON.stringify({
+                callId: call.id ?? `${call.name}-${crypto.randomUUID()}`,
+                name: call.name,
+                args: call.args && typeof call.args === 'object' ? call.args : {},
+              }),
+            },
+          );
+        } catch (caught) {
+          return { ok: false, error: errorMessage(caught) };
+        }
+      },
+    });
 
   useEffect(() => setMounted(true), []);
 
@@ -55,13 +57,15 @@ export function WorkspaceAiAssistant() {
   };
 
   const statusText =
-    status === 'connecting'
-      ? t('voiceConnecting')
-      : status === 'listening'
-        ? t('voiceListening')
-        : status === 'speaking'
-          ? t('voiceSpeaking')
-          : t('workspaceAiHint');
+    muted && active
+      ? t('voiceMuted')
+      : status === 'connecting'
+        ? t('voiceConnecting')
+        : status === 'listening'
+          ? t('voiceListening')
+          : status === 'speaking'
+            ? t('voiceSpeaking')
+            : t('workspaceAiHint');
   const Indicator =
     status === 'listening'
       ? Radio
@@ -76,6 +80,18 @@ export function WorkspaceAiAssistant() {
         <span key={index} ref={waveRef(index)} />
       ))}
     </span>
+  );
+  const muteButton = (
+    <button
+      type="button"
+      className={`voice-assistant-icon-button${muted ? ' is-muted' : ''}`}
+      onClick={toggleMute}
+      aria-label={muted ? t('voiceUnmute') : t('voiceMute')}
+      title={muted ? t('voiceUnmute') : t('voiceMute')}
+      aria-pressed={muted}
+    >
+      {muted ? <MicOff size={16} aria-hidden="true" /> : <Mic size={16} aria-hidden="true" />}
+    </button>
   );
   const transcript = (heard || reply) && (
     <div className="voice-assistant-transcript" aria-live="polite">
@@ -115,6 +131,7 @@ export function WorkspaceAiAssistant() {
               <span aria-live="polite">{statusText}</span>
             </div>
             {wave}
+            {muteButton}
             <button
               type="button"
               className="voice-assistant-icon-button"
@@ -172,6 +189,7 @@ export function WorkspaceAiAssistant() {
                 <Indicator size={16} aria-hidden="true" />
               </span>
               {wave}
+              {muteButton}
               <span className="voice-assistant-pill-status" aria-live="polite">
                 {statusText}
               </span>
@@ -194,6 +212,14 @@ export function WorkspaceAiAssistant() {
                 <span>{t('voiceStop')}</span>
               </button>
             </>
+          ) : !enabled ? (
+            <div className="voice-assistant-disabled" title={t('workspaceAiDisabledHint')}>
+              <button type="button" className="voice-assistant-start" disabled>
+                <MicOff size={16} aria-hidden="true" />
+                {t('workspaceAiStart')}
+              </button>
+              <span className="voice-assistant-pill-status">{t('workspaceAiDisabledHint')}</span>
+            </div>
           ) : (
             <button type="button" className="voice-assistant-start" onClick={open}>
               <Mic size={16} aria-hidden="true" />

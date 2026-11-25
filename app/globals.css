@@ -2125,6 +2125,21 @@ textarea::placeholder {
   background: #e6f0df;
   color: #47653e;
 }
+.voice-assistant-icon-button.is-muted {
+  background: #fff0eb;
+  color: #a05a48;
+}
+.voice-assistant-disabled {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.voice-assistant-disabled .voice-assistant-pill-status {
+  max-width: 230px;
+  white-space: normal;
+  line-height: 1.35;
+}
 .voice-assistant-stop {
   display: inline-flex;
   align-items: center;

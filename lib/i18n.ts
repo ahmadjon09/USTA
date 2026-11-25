@@ -197,7 +197,7 @@ export const words: Record<string, string> = {
   addSubtitle: 'Ma’lumotlarni kiriting. Buyurtma raqami va QR kod avtomatik yaratiladi.',
   voiceAssistantTitle: 'Ovozli AI yordamchi',
   voiceAssistantHint: 'Ma’lumotlarni istalgan tartibda ayting. Forma o‘zi to‘ldiriladi.',
-  voiceAssistantSetting: 'Ovozli AI yordamchini yoqish',
+  voiceAssistantSetting: 'AI yordamchilarni yoqish',
   voiceAssistantSettingHint:
     'Standart holatda o‘chiq. Yoqilganda, qabul formasi va umumiy ustaxona AI yordamchisi mikrofon ovozini Gemini Live xizmatiga yuboradi.',
   voiceRelayReadyButSocketFailed:
@@ -206,6 +206,9 @@ export const words: Record<string, string> = {
     'Gemini Live sessiyani qabul qilmadi. Administrator model va API kalitini tekshirsin.',
   voiceStart: 'AI bilan to‘ldirish',
   voiceStop: 'To‘xtatish',
+  voiceMute: 'Mikrofoni o‘chirish',
+  voiceUnmute: 'Mikrofoni yoqish',
+  voiceMuted: 'Mikrofon o‘chirilgan',
   voiceConnecting: 'Ovozli sessiyaga ulanmoqda…',
   voiceListening: 'Tinglayapti. Gapiring.',
   voiceSpeaking: 'AI javob beryapti…',
@@ -230,6 +233,7 @@ export const words: Record<string, string> = {
   workspaceAiTitle: 'Ustaxona AI yordamchisi',
   workspaceAiStart: 'AI yordamchi',
   workspaceAiHint: 'Statistika va tahlil haqida so‘rang.',
+  workspaceAiDisabledHint: 'AI yordamchisi o‘chiq. Administrator sozlamalarda yoqishi kerak.',
   workspaceAiExample1: 'Bugun kim qurilma qabul qildi?',
   workspaceAiExample2: 'Oxirgi paytda kim nima qildi?',
   workspaceAiExample3: 'Qaysi tumanda ko‘p buzilyapti?',
