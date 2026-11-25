@@ -22,8 +22,13 @@ function requestHasSameOrigin(request) {
 }
 
 async function sessionConfiguration(request, env, ctx) {
+  const publicUrl = new URL(request.url);
   const headers = new Headers({
     'content-type': 'application/json',
+    // Keep the public custom-domain host on this in-process subrequest. An
+    // implicit Worker/service host can otherwise trip the production API host
+    // allowlist (FORBIDDEN_HOST) before the session route is reached.
+    host: publicUrl.host,
     origin: request.headers.get('origin') ?? '',
     'sec-fetch-site': 'same-origin',
   });
