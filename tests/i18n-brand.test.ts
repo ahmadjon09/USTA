@@ -19,7 +19,7 @@ describe('Uzbek translations', () => {
   it('keeps product names, abbreviations, model numbers, units and shortcuts legible', () => {
     expect(translate('cyrl', 'qrLabel')).toBe('Буюртма QR коди');
     expect(translate('cyrl', 'exportSubtitle')).toContain('Excel файлда');
-    expect(translate('cyrl', 'photoHint')).toBe('JPEG, PNG, WebP ёки HEIC · 20 MB гача');
+    expect(translate('cyrl', 'photoHint')).toBe('JPEG, PNG, HEIC ва бошқа расмлар · 20 MB гача');
     expect(translate('cyrl', 'equipmentPlaceholder')).toBe('Масалан, Mindray DP-10 UTT аппарати');
     expect(translate('cyrl', 'clock12')).toBe('12 соат (02:45 PM)');
     expect(translate('cyrl', 'printSetup3')).toContain('Ctrl+Shift+P');

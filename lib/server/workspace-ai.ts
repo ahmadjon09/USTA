@@ -93,9 +93,12 @@ export async function executeWorkspaceAiTool(
 
     if (name === 'get_today_intake') {
       const [page, directory] = await Promise.all([
+        // Every tool result stays in the live session context and is billed as
+        // input on later turns, so only a short list is returned. The total
+        // (`soni`) is still exact.
         repo.listEquipment(user.workspaceId, {
           created: 'today',
-          limit: 100,
+          limit: 25,
           sort: 'newest',
         }),
         repo.organizationDirectory(user.workspaceId),
@@ -105,6 +108,7 @@ export async function executeWorkspaceAiTool(
         ok: true,
         result: {
           soni: page.total,
+          korsatilgan: page.items.length,
           qurilmalar: page.items.map((item) => ({
             buyurtma: item.orderNumber,
             qurilma: item.name,
