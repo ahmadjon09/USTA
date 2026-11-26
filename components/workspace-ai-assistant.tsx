@@ -1,9 +1,24 @@
 'use client';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { ArrowLeft, Mic, MicOff, Radio, Send, Sparkles, Volume2, Wrench, X } from 'lucide-react';
+import {
+  ArrowLeft,
+  Check,
+  Mic,
+  MicOff,
+  Radio,
+  Send,
+  Sparkles,
+  Volume2,
+  Wrench,
+  X,
+} from 'lucide-react';
 import { api, errorMessage } from '@/lib/client/api';
 import { formatAiText } from '@/lib/ai-text';
-import { useI18n } from './providers';
+import type { AiPrintPayload } from '@/lib/ai-print';
+import type { EquipmentInput } from '@/lib/types';
+import { printAiLabel } from '@/lib/client/ai-print';
+import { useI18n, useRefresh, useToast } from './providers';
+import { AiMarkdown } from './voice/ai-markdown';
 import { useLiveVoice, type LiveToolCall, type LiveToolResponse } from './voice/use-live-voice';
 
 type ChatMessage =
@@ -31,12 +46,16 @@ export function WorkspaceAiPage({
   onOpenEquipment: (id: string) => void;
 }) {
   const { t } = useI18n();
+  const toast = useToast();
+  const { refresh } = useRefresh();
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState('');
   const [localError, setLocalError] = useState('');
+  const [pendingDraft, setPendingDraft] = useState<EquipmentInput | null>(null);
+  const [accepting, setAccepting] = useState(false);
   const listRef = useRef<HTMLDivElement>(null);
 
-  const { status, error, muted, active, start, stop, toggleMute, ask } = useLiveVoice({
+  const { status, error, muted, reply, active, start, stop, toggleMute, ask } = useLiveVoice({
     mode: 'workspace',
     disabled: !enabled,
     onToolCall: async (call: LiveToolCall): Promise<LiveToolResponse> => {
@@ -72,6 +91,14 @@ export function WorkspaceAiPage({
     onToolResult: (call: LiveToolCall, response: LiveToolResponse) => {
       const equipmentId = response.result?.equipment_id;
       if (typeof equipmentId === 'string') onOpenEquipment(equipmentId);
+      const print = response.result?.print;
+      if (print && typeof print === 'object')
+        void printAiLabel(print as AiPrintPayload).catch((caught) =>
+          toast(errorMessage(caught), true),
+        );
+      const draft = response.result?.draft;
+      if (response.result?.requiresConfirmation === true && draft && typeof draft === 'object')
+        setPendingDraft(draft as EquipmentInput);
       const id = `tool-${call.id ?? ''}`;
       setMessages((current) =>
         current.map((message) =>
@@ -116,6 +143,31 @@ export function WorkspaceAiPage({
     }
     send(input);
   };
+  const acceptDraft = async () => {
+    if (!pendingDraft || accepting) return;
+    setAccepting(true);
+    try {
+      const saved = await api<{ orderNumber?: string }>('/api/equipment', {
+        method: 'POST',
+        body: JSON.stringify(pendingDraft),
+      });
+      setMessages((current) => [
+        ...current,
+        {
+          id: uid(),
+          role: 'assistant',
+          text: `Qurilma qabul qilindi. Buyurtma raqami: ${saved.orderNumber ?? '—'}.`,
+          at: new Date().toISOString(),
+        },
+      ]);
+      setPendingDraft(null);
+      void refresh();
+    } catch (caught) {
+      setLocalError(errorMessage(caught));
+    } finally {
+      setAccepting(false);
+    }
+  };
   const close = () => {
     stop();
     onClose();
@@ -130,6 +182,10 @@ export function WorkspaceAiPage({
           : muted
             ? t('voiceMuted')
             : t('workspaceAiHint');
+  const streamingText = formatAiText(reply);
+  const lastMessage = messages.at(-1);
+  const showStreaming =
+    !!streamingText && !(lastMessage?.role === 'assistant' && lastMessage.text === streamingText);
   const questions = [
     'workspaceAiExample1',
     'workspaceAiExample2',
@@ -175,7 +231,7 @@ export function WorkspaceAiPage({
               <Sparkles size={26} aria-hidden="true" />
               <p>{t('workspaceAiDisabledHint')}</p>
             </div>
-          ) : messages.length === 0 ? (
+          ) : messages.length === 0 && !showStreaming ? (
             <div className="ai-empty-state">
               <Sparkles size={26} aria-hidden="true" />
               <p>{t('aiEmptyChat')}</p>
@@ -222,10 +278,62 @@ export function WorkspaceAiPage({
                   {message.role === 'assistant' && (
                     <Volume2 size={13} aria-hidden="true" className="ai-message-icon" />
                   )}
-                  <span>{message.text}</span>
+                  <AiMarkdown text={message.text} />
                 </div>
               ),
             )
+          )}
+          {showStreaming && (
+            <div className="ai-message ai-message-assistant" aria-live="polite">
+              <Volume2 size={13} aria-hidden="true" className="ai-message-icon" />
+              <AiMarkdown text={streamingText} streaming />
+            </div>
+          )}
+          {pendingDraft && (
+            <div className="ai-review-card" data-testid="workspace-ai-review">
+              <strong>{t('voiceReadyTitle')}</strong>
+              <dl>
+                <div>
+                  <dt>{t('equipmentName')}</dt>
+                  <dd>{pendingDraft.name}</dd>
+                </div>
+                <div>
+                  <dt>{t('phone')}</dt>
+                  <dd>{pendingDraft.phone}</dd>
+                </div>
+                {pendingDraft.organizationName && (
+                  <div>
+                    <dt>{t('organization')}</dt>
+                    <dd>{pendingDraft.organizationName}</dd>
+                  </div>
+                )}
+                {pendingDraft.issue && (
+                  <div>
+                    <dt>{t('issue')}</dt>
+                    <dd>{pendingDraft.issue}</dd>
+                  </div>
+                )}
+              </dl>
+              <div className="ai-review-actions">
+                <button
+                  type="button"
+                  className="button button-primary"
+                  onClick={() => void acceptDraft()}
+                  disabled={accepting}
+                >
+                  <Check size={15} aria-hidden="true" />
+                  {t('voiceAccept')}
+                </button>
+                <button
+                  type="button"
+                  className="button button-secondary"
+                  onClick={() => setPendingDraft(null)}
+                  disabled={accepting}
+                >
+                  {t('cancel')}
+                </button>
+              </div>
+            </div>
           )}
           {(error || localError) && (
             <p className="voice-assistant-error" role="alert">

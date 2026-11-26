@@ -72,6 +72,10 @@ const WorkspaceAiPage = dynamic(
   () => import('./workspace-ai-assistant').then((mod) => mod.WorkspaceAiPage),
   { ssr: false },
 );
+const AlwaysOnAssistant = dynamic(
+  () => import('./voice/always-on-assistant').then((mod) => mod.AlwaysOnAssistant),
+  { ssr: false },
+);
 export default function ServiceApp({
   initialData,
   equipmentCatalog,
@@ -638,6 +642,9 @@ export default function ServiceApp({
               onClose={() => navigate('overview')}
               onOpenEquipment={openEquipment}
             />
+          )}
+          {aiAvailable && view !== 'ai' && (
+            <AlwaysOnAssistant enabled={preferences.alwaysOnAi} onOpenEquipment={openEquipment} />
           )}
           {isAdmin && view === 'statistics' && <StatisticsView />}
           {adminView && !isAdmin && (

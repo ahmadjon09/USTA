@@ -91,6 +91,7 @@ function socketUrl(mode: 'intake' | 'workspace', config: LiveSessionConfiguratio
 export function useLiveVoice({
   mode,
   disabled = false,
+  textOnly = false,
   onToolCall,
   onToolStart,
   onToolResult,
@@ -98,6 +99,8 @@ export function useLiveVoice({
 }: {
   mode: 'intake' | 'workspace';
   disabled?: boolean;
+  /** Keep the session open for typed/wake-word questions without streaming mic audio. */
+  textOnly?: boolean;
   onToolCall: (call: LiveToolCall) => Promise<LiveToolResponse>;
   onToolStart?: (call: LiveToolCall) => void;
   onToolResult?: (call: LiveToolCall, response: LiveToolResponse) => void;
@@ -137,12 +140,14 @@ export function useLiveVoice({
   const handledCallsRef = useRef(new Set<string>());
   const statusRef = useRef(status);
   const disabledRef = useRef(disabled);
+  const textOnlyRef = useRef(textOnly);
   const onToolCallRef = useRef(onToolCall);
   const onToolStartRef = useRef(onToolStart);
   const onToolResultRef = useRef(onToolResult);
   const onFinalReplyRef = useRef(onFinalReply);
   statusRef.current = status;
   disabledRef.current = disabled;
+  textOnlyRef.current = textOnly;
   onToolCallRef.current = onToolCall;
   onToolStartRef.current = onToolStart;
   onToolResultRef.current = onToolResult;
@@ -452,7 +457,13 @@ export function useLiveVoice({
       if (message.setupComplete) {
         if (setupTimeoutRef.current !== null) window.clearTimeout(setupTimeoutRef.current);
         setupTimeoutRef.current = null;
-        if (version === sessionVersionRef.current) beginCapture(socket, version);
+        if (version !== sessionVersionRef.current) return;
+        if (textOnlyRef.current) {
+          startingRef.current = false;
+          setStatus('listening');
+        } else {
+          beginCapture(socket, version);
+        }
         return;
       }
       const content = message.serverContent;
@@ -527,7 +538,7 @@ export function useLiveVoice({
     setStatus('connecting');
     const version = ++sessionVersionRef.current;
 
-    if (!navigator.mediaDevices?.getUserMedia) {
+    if (!textOnlyRef.current && !navigator.mediaDevices?.getUserMedia) {
       failSession(t('voiceUnsupported'));
       return;
     }
@@ -553,30 +564,31 @@ export function useLiveVoice({
       return;
     }
 
-    let stream: MediaStream;
-    try {
-      stream = await navigator.mediaDevices.getUserMedia({
-        audio: {
-          channelCount: 1,
-          echoCancellation: true,
-          noiseSuppression: true,
-          autoGainControl: true,
-        },
-      });
-    } catch (caught) {
-      if (version !== sessionVersionRef.current || !mountedRef.current) return;
-      const name = (caught as { name?: string })?.name;
-      failSession(
-        name === 'NotAllowedError' || name === 'SecurityError'
-          ? t('voicePermissionDenied')
-          : name === 'NotFoundError' || name === 'DevicesNotFoundError'
-            ? t('voiceNoMicrophone')
-            : errorMessage(caught),
-      );
-      return;
-    }
+    let stream: MediaStream | null = null;
+    if (!textOnlyRef.current)
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          audio: {
+            channelCount: 1,
+            echoCancellation: true,
+            noiseSuppression: true,
+            autoGainControl: true,
+          },
+        });
+      } catch (caught) {
+        if (version !== sessionVersionRef.current || !mountedRef.current) return;
+        const name = (caught as { name?: string })?.name;
+        failSession(
+          name === 'NotAllowedError' || name === 'SecurityError'
+            ? t('voicePermissionDenied')
+            : name === 'NotFoundError' || name === 'DevicesNotFoundError'
+              ? t('voiceNoMicrophone')
+              : errorMessage(caught),
+        );
+        return;
+      }
     if (version !== sessionVersionRef.current || !mountedRef.current) {
-      for (const track of stream.getTracks()) track.stop();
+      for (const track of stream?.getTracks() ?? []) track.stop();
       startingRef.current = false;
       return;
     }

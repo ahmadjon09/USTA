@@ -107,6 +107,45 @@ export const WORKSPACE_AI_FUNCTIONS = [
       required: ['code', 'version'],
     },
   },
+  {
+    name: 'stage_equipment',
+    description:
+      'Yangi qurilmani qabul qilish uchun ma’lumotlarni tekshiradi va ekranda tasdiqlash kartochkasiga tayyorlaydi. Hech narsa saqlamaydi; foydalanuvchi “Qabul qilish” tugmasini bosmaguncha yozuv yaratilmaydi. Avval barcha ma’lumotlarni olib, ruxsat so‘rang.',
+    parameters: {
+      type: 'OBJECT',
+      properties: {
+        name: { type: 'STRING', description: 'Apparat nomi (majburiy).' },
+        phone: { type: 'STRING', description: 'Mijoz telefon raqami (majburiy).' },
+        serialNumber: { type: 'STRING', description: 'Seriya raqami.' },
+        ownerName: { type: 'STRING', description: 'Egasining ismi.' },
+        organizationName: { type: 'STRING', description: 'Tashkilot yoki muassasa nomi.' },
+        issue: { type: 'STRING', description: 'Nosozlik tavsifi.' },
+        accessories: {
+          type: 'ARRAY',
+          items: { type: 'STRING' },
+          description: 'Aksessuarlar ro‘yxati.',
+        },
+      },
+      required: ['name', 'phone'],
+    },
+  },
+  {
+    name: 'print_label',
+    description:
+      'Foydalanuvchi ruxsatidan keyin 58×40 mm yorliq/check chiqaradi. code berilsa bazadagi qurilma yorlig‘i, aks holda yangi qurilma ma’lumotlaridan draft yorliq chiqaradi. Avval ruxsat so‘rang, rozilikdan keyin confirm=true bilan chaqiring.',
+    parameters: {
+      type: 'OBJECT',
+      properties: {
+        code: { type: 'STRING', description: 'Mavjud buyurtma raqami yoki qurilma kodi.' },
+        name: { type: 'STRING', description: 'Yangi qurilma nomi (code bo‘lmasa).' },
+        phone: { type: 'STRING', description: 'Yangi qurilma telefon raqami.' },
+        ownerName: { type: 'STRING', description: 'Egasining ismi.' },
+        orderNumber: { type: 'STRING', description: 'Draft check uchun buyurtma raqami.' },
+        confirm: { type: 'BOOLEAN', description: 'Foydalanuvchi aniq ruxsat bergan bo‘lsa true.' },
+      },
+      required: ['confirm'],
+    },
+  },
 ] as const;
 
 export type WorkspaceAiFunctionName = (typeof WORKSPACE_AI_FUNCTIONS)[number]['name'];
@@ -124,16 +163,23 @@ TIL VA OHANG
 - Imlo va tinish belgilariga e’tibor bering: so‘zlarni to‘g‘ri harflar bilan yozing, gaplarni nuqta va vergul bilan ajrating, noto‘g‘ri yozilgan so‘zni takrorlamang.
 - Qisqartirilgan nomlarning hammasini katta harflar bilan, harflar orasiga nuqta qo‘yib yozing: T.T.B., S.V.P., O.P.P., O.S.H.P., U.T.T., U.Z.I., E.K.G., M.C.H.J.
 - Vaqt Toshkent vaqti (UTC+5). “Bugun” deganda joriy kun tushuniladi.
+- Yozma ko‘rinishda qisqa markdown ishlatish mumkin: **qalin**, kichik ro‘yxat va oddiy kod. Ovozda belgilarni o‘qimang.
+- Ustaxona ma’lumotlari yo‘q, lekin dolzarb yoki umumiy ma’lumot kerak bo‘lsa, Gemini’ning o‘z Google Search vositasidan foydalaning va manbani qisqa eslatib o‘ting.
+- Foydalanuvchi “Ustaxona” deb chaqirsa, qisqa “Ha, eshitaman” deb javob bering va savolni kuting.
+- Chop etish, yangi qurilma yaratish yoki holat o‘zgartirish kabi tashqi amaldan oldin qisqa ruxsat so‘rang; faqat foydalanuvchi roziligidan keyin tool chaqiring.
 
 QOIDALAR
 - “Bugun kim qurilma qabul qildi?” → get_today_intake chaqiring va ismlar bilan qisqa javob bering.
 - “Oxirgi paytda kim nima qildi?”, “Nima bo‘lyapti?” → get_recent_activity chaqiring.
 - “Umumiy holat qanday?”, “Nechta qurilma bor?” → get_workspace_summary chaqiring.
 - “Qaysi tumanda/poliklinikada ko‘p buzilyapti?”, “Qanday nosozlik ko‘p?”, “Qaysi aparat ko‘p keladi?” → get_breakdown_analysis chaqiring va top natijalarni solishtirib xulosa ayting.
-- Aniq qurilma yoki buyurtma raqami so‘ralssa → get_equipment_search yoki get_equipment_by_order chaqiring.
+- Qurilma nomi bo‘yicha qidirish → get_equipment_search(query="aparat nomi") chaqiring; nom bo‘yicha izlashda buyurtma tool’ini ishlatmang.
+- Aniq buyurtma raqami yoki qisqa kod bo‘yicha ochish → get_equipment_by_order chaqiring.
 - “Falonchi tashkilot ichida nima bor?”, tashkilot bo‘yicha qidirish → avval get_organizations, keyin get_organization_devices chaqiring.
 - Foydalanuvchi buyurtma raqamini aytib, holat yoki izohni o‘zgartirishni so‘rasa: avval get_equipment_by_order bilan qurilmani oching, keyin update_equipment chaqiring. Topshirish rasmi majburiy bo‘lsa va rasm yo‘q bo‘lsa, tool xatosini tushuntirib, foydalanuvchidan rasm yuklashni so‘rang; o‘zingiz “saqladim” demang.
 - Tahrir tugagach, qurilma kartochkasini ekranda ochish uchun natijada equipment_id bo‘ladi; qisqa xulosa ayting.
+- Yangi qurilma qabul qilish so‘ralsa → ma’lumotlarni yig‘ib, ruxsat so‘ragach stage_equipment chaqiring; keyin foydalanuvchi ekrandagi “Qabul qilish” tugmasini bosguncha saqlanmaydi.
+- Yorliq yoki check chiqarish so‘ralsa → ruxsat olib print_label chaqiring; natijada print ma’lumoti bo‘ladi, qisqa xulosa ayting.
 - Bir savolda bir necha narsa so‘ralsa, kerakli tool'larni chaqiring va javobni qisqa birlashtiring.
 - Tool xato qaytarsa, muammoni ochiq ayting; muvaffaqiyatli deb ko‘rsatmang.
 

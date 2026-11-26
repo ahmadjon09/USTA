@@ -362,6 +362,13 @@ export function SettingsView({
                   title={t('hideWorkspaceAi')}
                   testId="hide-workspace-ai"
                 />
+                <Toggle
+                  checked={preferences.alwaysOnAi}
+                  onChange={() => updatePreferences({ alwaysOnAi: !preferences.alwaysOnAi })}
+                  title={t('alwaysOnAi')}
+                  hint={t('alwaysOnAiHint')}
+                  testId="always-on-ai"
+                />
               </div>
             </div>
             <div className="preferences-section">
@@ -830,6 +837,9 @@ export function SettingsView({
                 </select>
               </Field>
               <p className="settings-panel-description">{t('labelPrintSize')}</p>
+              <p className="settings-panel-description" data-testid="ai-auto-print-hint">
+                {t('aiAutoPrintHint')}
+              </p>
               <div className="print-setup-hint" data-testid="print-setup-hint">
                 <h3>
                   <Info size={15} />
