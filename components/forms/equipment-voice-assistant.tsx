@@ -1,15 +1,29 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ChevronDown, ChevronUp, Mic, MicOff, Radio, Volume2 } from 'lucide-react';
+import { ChevronDown, ChevronUp, LoaderCircle, Mic, MicOff, Radio, Volume2 } from 'lucide-react';
 import type { EquipmentInput } from '@/lib/types';
 import { GEMINI_LIVE_PROXY_PATH } from '@/lib/voice-assistant';
+import {
+  VOICE_SOUND_FILES,
+  VOICE_SOUND_LABELS,
+  promptSoundKeys,
+  soundKeyForField,
+  voiceSoundUrl,
+  type VoiceSoundKey,
+} from '@/lib/voice-sounds';
 import { websocketMessageText } from '@/lib/live-socket-message';
 import { api, errorMessage } from '@/lib/client/api';
 import { useI18n } from '../providers';
 import { Button } from '../ui/primitives';
+import {
+  useVoiceAssistantBridge,
+  type HandoverVoiceDraft,
+  type VoiceFlow,
+  type VoiceToolEvent,
+} from '../voice-assistant-provider';
 
-type AssistantStatus = 'idle' | 'connecting' | 'listening' | 'speaking';
+type AssistantStatus = 'idle' | 'connecting' | 'listening' | 'speaking' | 'processing';
 type LiveSessionConfiguration = {
   transport: 'proxy' | 'token';
   model: string;
@@ -22,22 +36,15 @@ type LiveSessionConfiguration = {
   };
   token?: string;
 };
-export type VoiceToolEvent = {
-  type: 'field_filled';
-  field: string;
-  value: string | string[];
-  optionId?: string;
-  districtId?: string | null;
-  resetOrganization?: boolean;
-};
 type VoiceToolResponse = {
   ok: boolean;
   error?: string;
   result?: Record<string, unknown>;
-  event?: VoiceToolEvent;
+  event?: VoiceToolEvent | { type: 'order_opened'; id: string; orderNumber: string; name: string };
 };
 type ToolCall = { id?: string; name?: string; args?: Record<string, unknown> };
-type ReviewSummary = {
+type IntakeReview = {
+  kind: 'intake';
   name: string;
   phone: string;
   district: string;
@@ -47,10 +54,29 @@ type ReviewSummary = {
   issue: string;
   accessories: string[];
 };
+type HandoverReview = {
+  kind: 'handover';
+  orderNumber: string;
+  name: string;
+  condition: 'tuzatildi' | 'tuzatilmadi' | '';
+  repairNote: string;
+  returned: boolean | null;
+  photoCount: number;
+};
+type ReviewSummary = IntakeReview | HandoverReview;
 
 const TARGET_SAMPLE_RATE = 16_000;
-const OUTPUT_SAMPLE_RATE = 24_000;
 const WAVE_BARS = [0.55, 0.92, 0.7, 1, 0.78, 0.64, 0.88];
+// Shovqin filtri: kuchli bir kadr yoki ketma-ket ikki o'rtacha kadr bo'lmasa
+// audio modelga yuborilmaydi. Qisqa shovqin va begona tovushlar o'tmaydi.
+const SPEECH_RMS_STRONG = 0.06;
+const SPEECH_RMS_WEAK = 0.02;
+// Gap boshini yo'qotmaslik uchun oxirgi kadrlar zaxirada saqlanadi.
+const PREROLL_FRAMES = 2;
+// ~1.8s sukunat — server VAD (1.2s) dan uzun, gap bo'linib ketmaydi.
+const SILENCE_FRAMES = 7;
+const AWAIT_MODEL_TIMEOUT_MS = 8_000;
+const ORDER_OPEN_TIMEOUT_MS = 8_000;
 
 function resampleToPcm16(input: Float32Array, sampleRate: number) {
   const ratio = sampleRate / TARGET_SAMPLE_RATE;
@@ -72,13 +98,6 @@ function toBase64(bytes: Uint8Array) {
   let binary = '';
   for (let index = 0; index < bytes.length; index++) binary += String.fromCharCode(bytes[index]);
   return btoa(binary);
-}
-
-function fromBase64(value: string) {
-  const binary = atob(value);
-  const bytes = new Uint8Array(binary.length);
-  for (let index = 0; index < binary.length; index++) bytes[index] = binary.charCodeAt(index);
-  return bytes;
 }
 
 function makeAudioContext() {
@@ -105,23 +124,15 @@ function socketUrl(config: LiveSessionConfiguration) {
 }
 
 export function EquipmentVoiceAssistant({
-  disabled = false,
-  isUploading = false,
-  getDraft,
-  districtName,
-  onToolEvent,
-  onConfirm,
+  onOpenModal,
 }: {
-  disabled?: boolean;
-  isUploading?: boolean;
-  getDraft: () => EquipmentInput;
-  districtName: (id: string | null) => string;
-  onToolEvent: (event: VoiceToolEvent) => void;
-  /** Saves via the ordinary form submit path; resolves true only after a real save. */
-  onConfirm: () => Promise<boolean>;
+  /** Modal router: assistant oqimga qarab kerakli oynani ochadi. */
+  onOpenModal: (modal: 'add' | 'equipment', id?: string) => void;
 }) {
   const { t } = useI18n();
+  const bridge = useVoiceAssistantBridge();
   const [status, setStatus] = useState<AssistantStatus>('idle');
+  const [flow, setFlow] = useState<VoiceFlow>('activation');
   const [error, setError] = useState('');
   const [heard, setHeard] = useState('');
   const [reply, setReply] = useState('');
@@ -140,7 +151,7 @@ export function EquipmentVoiceAssistant({
   const playbackSourcesRef = useRef(new Set<AudioBufferSourceNode>());
   const playbackCursorRef = useRef(0);
   const setupTimeoutRef = useRef<number | null>(null);
-  const statusTimeoutRef = useRef<number | null>(null);
+  const awaitModelTimerRef = useRef<number | null>(null);
   const frameRef = useRef<number | null>(null);
   const barsRef = useRef<(HTMLSpanElement | null)[]>([]);
   const inputLevelRef = useRef(0);
@@ -151,24 +162,35 @@ export function EquipmentVoiceAssistant({
   const startingRef = useRef(false);
   const confirmingRef = useRef(false);
   const diagnosingSocketFailureRef = useRef(false);
-  const getDraftRef = useRef(getDraft);
-  const districtNameRef = useRef(districtName);
-  const onToolEventRef = useRef(onToolEvent);
-  const onConfirmRef = useRef(onConfirm);
   const statusRef = useRef(status);
-  const isUploadingRef = useRef(isUploading);
-  getDraftRef.current = getDraft;
-  districtNameRef.current = districtName;
-  onToolEventRef.current = onToolEvent;
-  onConfirmRef.current = onConfirm;
+  const flowRef = useRef<VoiceFlow>('activation');
+  const onOpenModalRef = useRef(onOpenModal);
+  const orderInfoRef = useRef<{ orderNumber: string; name: string } | null>(null);
+  // Audio navbati va mikrofon darvozasi — holat shu ref'lardan yasaladi.
+  const soundCacheRef = useRef(new Map<VoiceSoundKey, AudioBuffer>());
+  const promptQueueRef = useRef<Promise<void>>(Promise.resolve());
+  const pendingSoundsRef = useRef(0);
+  const playingPromptRef = useRef(false);
+  const promptCountRef = useRef(0);
+  const modelTurnActiveRef = useRef(false);
+  const pendingWorkRef = useRef(0);
+  const awaitingModelRef = useRef(false);
+  const micGateOpenRef = useRef(false);
+  const speechLatchRef = useRef({
+    inSpeech: false,
+    weakRun: 0,
+    silenceRun: 0,
+    preroll: [] as Uint8Array[],
+  });
+  onOpenModalRef.current = onOpenModal;
   statusRef.current = status;
-  isUploadingRef.current = isUploading;
+  flowRef.current = flow;
 
   const clearTimeouts = () => {
     if (setupTimeoutRef.current !== null) window.clearTimeout(setupTimeoutRef.current);
-    if (statusTimeoutRef.current !== null) window.clearTimeout(statusTimeoutRef.current);
+    if (awaitModelTimerRef.current !== null) window.clearTimeout(awaitModelTimerRef.current);
     setupTimeoutRef.current = null;
-    statusTimeoutRef.current = null;
+    awaitModelTimerRef.current = null;
   };
 
   const stopCapture = () => {
@@ -215,6 +237,7 @@ export function EquipmentVoiceAssistant({
     playbackSilenceRef.current = null;
     const context = contextRef.current;
     contextRef.current = null;
+    soundCacheRef.current.clear();
     if (context && context.state !== 'closed') void context.close().catch(() => {});
   };
 
@@ -228,14 +251,29 @@ export function EquipmentVoiceAssistant({
     }
   };
 
+  const resetInteraction = () => {
+    modelTurnActiveRef.current = false;
+    pendingWorkRef.current = 0;
+    awaitingModelRef.current = false;
+    playingPromptRef.current = false;
+    pendingSoundsRef.current = 0;
+    promptQueueRef.current = Promise.resolve();
+    micGateOpenRef.current = false;
+    speechLatchRef.current = { inSpeech: false, weakRun: 0, silenceRun: 0, preroll: [] };
+  };
+
   const stopSession = () => {
     sessionVersionRef.current++;
     startingRef.current = false;
     closingByUserRef.current = true;
     clearTimeouts();
+    resetInteraction();
     closeMedia();
     closeSocket();
     setStatus('idle');
+    statusRef.current = 'idle';
+    setFlow('activation');
+    flowRef.current = 'activation';
     setError('');
     setReview(null);
     setConfirming(false);
@@ -248,13 +286,38 @@ export function EquipmentVoiceAssistant({
     startingRef.current = false;
     closingByUserRef.current = true;
     clearTimeouts();
+    resetInteraction();
     closeMedia();
     closeSocket();
     if (mountedRef.current) {
       setStatus('idle');
+      statusRef.current = 'idle';
       setError(message);
       setConfirming(false);
       confirmingRef.current = false;
+    }
+  };
+
+  // Mikrofon va UI bitta joydan boshqariladi: savol o'qilayotganda yoki AI
+  // ishlayotganda mikrofon o'chadi, ish tugagach qayta ochiladi.
+  const refreshInteraction = () => {
+    if (!mountedRef.current || closingByUserRef.current) return;
+    const busy =
+      modelTurnActiveRef.current || pendingWorkRef.current > 0 || awaitingModelRef.current;
+    const next: AssistantStatus = playingPromptRef.current
+      ? 'speaking'
+      : busy
+        ? 'processing'
+        : captureStartedRef.current
+          ? 'listening'
+          : 'connecting';
+    const open = next === 'listening';
+    micGateOpenRef.current = open;
+    for (const track of streamRef.current?.getAudioTracks() ?? []) track.enabled = open;
+    if (!open) speechLatchRef.current = { inSpeech: false, weakRun: 0, silenceRun: 0, preroll: [] };
+    if (statusRef.current !== next) {
+      statusRef.current = next;
+      setStatus(next);
     }
   };
 
@@ -292,7 +355,7 @@ export function EquipmentVoiceAssistant({
       failSession(message);
   };
 
-  // Drive the small waveform from real PCM levels (microphone + AI playback).
+  // Drive the small waveform from real PCM levels (microphone + prompt audio).
   const animateWaveRef = useRef(() => {});
   animateWaveRef.current = () => {
     let outputLevel = 0;
@@ -318,29 +381,97 @@ export function EquipmentVoiceAssistant({
     frameRef.current = window.requestAnimationFrame(animateWaveRef.current);
   };
 
-  const playPcm = (encoded: string, mimeType?: string) => {
+  const loadSound = async (key: VoiceSoundKey): Promise<AudioBuffer> => {
+    const cached = soundCacheRef.current.get(key);
+    if (cached) return cached;
     const context = contextRef.current;
-    if (!context || !encoded) return;
-    const bytes = fromBase64(encoded);
-    if (bytes.byteLength < 2) return;
-    const sampleRate = Number(mimeType?.match(/rate=(\d+)/i)?.[1] ?? OUTPUT_SAMPLE_RATE);
-    const count = Math.floor(bytes.byteLength / 2);
-    const samples = new Float32Array(count);
-    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-    for (let index = 0; index < count; index++)
-      samples[index] = view.getInt16(index * 2, true) / 32768;
-    const buffer = context.createBuffer(1, count, sampleRate || OUTPUT_SAMPLE_RATE);
-    buffer.copyToChannel(samples, 0);
-    const source = context.createBufferSource();
-    source.buffer = buffer;
-    source.connect(context.destination);
-    if (playbackAnalyserRef.current) source.connect(playbackAnalyserRef.current);
-    const startAt = Math.max(context.currentTime + 0.025, playbackCursorRef.current);
-    source.start(startAt);
-    playbackCursorRef.current = startAt + buffer.duration;
-    playbackSourcesRef.current.add(source);
-    source.onended = () => playbackSourcesRef.current.delete(source);
-    setStatus('speaking');
+    if (!context) throw new Error('AUDIO_CONTEXT_UNAVAILABLE');
+    const response = await fetch(voiceSoundUrl(key), { cache: 'force-cache' });
+    if (!response.ok) throw new Error('SOUND_FETCH_FAILED');
+    const bytes = await response.arrayBuffer();
+    const buffer = await context.decodeAudioData(bytes);
+    soundCacheRef.current.set(key, buffer);
+    return buffer;
+  };
+
+  // Sessiya boshida barcha savollar oldindan yuklanadi — har bir savol
+  // kechikishsiz o'qiladi, fayllar brauzer keshida qoladi.
+  const prefetchSounds = () => {
+    for (const key of Object.keys(VOICE_SOUND_FILES) as VoiceSoundKey[])
+      void loadSound(key).catch(() => {});
+  };
+
+  const playBuffer = (buffer: AudioBuffer, version: number, gap = 0) =>
+    new Promise<void>((resolve) => {
+      const context = contextRef.current;
+      if (!context || version !== sessionVersionRef.current) {
+        resolve();
+        return;
+      }
+      const source = context.createBufferSource();
+      source.buffer = buffer;
+      source.connect(context.destination);
+      if (playbackAnalyserRef.current) source.connect(playbackAnalyserRef.current);
+      const startAt = Math.max(context.currentTime + 0.03, playbackCursorRef.current + gap);
+      source.start(startAt);
+      playbackCursorRef.current = startAt + buffer.duration;
+      playbackSourcesRef.current.add(source);
+      let done = false;
+      const finish = () => {
+        if (done) return;
+        done = true;
+        playbackSourcesRef.current.delete(source);
+        resolve();
+      };
+      source.onended = finish;
+      // Konteks yopilsa onended kelmasligi mumkin — zaxira taymer.
+      window.setTimeout(finish, (startAt - context.currentTime + buffer.duration) * 1000 + 300);
+    });
+
+  // Savollar ketma-ket o'qiladi; bir vaqtning o'zida ikkita audio chalinmaydi.
+  const enqueueSounds = (keys: VoiceSoundKey[], version: number) => {
+    if (!keys.length) return;
+    pendingSoundsRef.current += keys.length;
+    playingPromptRef.current = true;
+    refreshInteraction();
+    promptQueueRef.current = promptQueueRef.current
+      .then(async () => {
+        for (let index = 0; index < keys.length; index++) {
+          const key = keys[index];
+          if (version !== sessionVersionRef.current || closingByUserRef.current) {
+            pendingSoundsRef.current = Math.max(
+              0,
+              pendingSoundsRef.current - (keys.length - index),
+            );
+            break;
+          }
+          try {
+            const buffer = await loadSound(key);
+            await playBuffer(buffer, version, index > 0 ? 0.14 : 0);
+          } catch {
+            // Audio o'qilmasa, savol matni ekranga chiqadi — oqim to'xtamaydi.
+            if (version === sessionVersionRef.current && !closingByUserRef.current)
+              setReply(VOICE_SOUND_LABELS[key]);
+          } finally {
+            pendingSoundsRef.current = Math.max(0, pendingSoundsRef.current - 1);
+          }
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (pendingSoundsRef.current === 0 && playingPromptRef.current) {
+          playingPromptRef.current = false;
+          refreshInteraction();
+        }
+      });
+  };
+
+  // Maydon savoli: birinchi savoldan keyin oldiga "endi" qo'shib o'qiladi.
+  const askPrompt = (key: VoiceSoundKey, version: number) => {
+    const withNext = promptCountRef.current > 0;
+    promptCountRef.current += 1;
+    setReply(VOICE_SOUND_LABELS[key]);
+    enqueueSounds(promptSoundKeys(key, withNext), version);
   };
 
   const sendToolResponse = (socket: WebSocket, call: ToolCall, response: VoiceToolResponse) => {
@@ -359,6 +490,69 @@ export function EquipmentVoiceAssistant({
     }
   };
 
+  // Buyurtma oynasi to'liq ochilguncha kutiladi — keyingi savol allaqachon
+  // tayyor turgan formaga tushadi.
+  const waitForTarget = (
+    targetFlow: 'intake' | 'handover',
+    equipmentId: string | undefined,
+    version: number,
+  ) =>
+    new Promise<boolean>((resolve) => {
+      const startedAt = Date.now();
+      const check = () => {
+        if (version !== sessionVersionRef.current || closingByUserRef.current) {
+          resolve(false);
+          return;
+        }
+        const target = bridge?.targetRef.current;
+        if (
+          target &&
+          target.flow === targetFlow &&
+          (targetFlow !== 'handover' || target.equipmentId === equipmentId)
+        ) {
+          resolve(true);
+          return;
+        }
+        if (Date.now() - startedAt >= ORDER_OPEN_TIMEOUT_MS) {
+          resolve(false);
+          return;
+        }
+        window.setTimeout(check, 120);
+      };
+      check();
+    });
+
+  const buildReview = () => {
+    const target = bridge?.targetRef.current;
+    if (!target) return;
+    if (target.flow === 'handover') {
+      const draft = target.getDraft() as HandoverVoiceDraft;
+      setReview({
+        kind: 'handover',
+        orderNumber: orderInfoRef.current?.orderNumber ?? '',
+        name: orderInfoRef.current?.name ?? '',
+        condition: draft.repaired ? 'tuzatildi' : draft.unrepaired ? 'tuzatilmadi' : '',
+        repairNote: draft.repairNote.trim(),
+        returned: draft.returnedAnswered ? draft.returned : null,
+        photoCount: draft.receiptIds.length,
+      });
+    } else {
+      const draft = target.getDraft() as EquipmentInput;
+      setReview({
+        kind: 'intake',
+        name: draft.name.trim(),
+        phone: draft.phone.trim(),
+        district: target.districtName(draft.organizationDistrictId ?? null),
+        organization: draft.organizationName.trim(),
+        serialNumber: draft.serialNumber?.trim() ?? '',
+        ownerName: draft.ownerName?.trim() ?? '',
+        issue: draft.issue.trim(),
+        accessories: draft.accessories ?? [],
+      });
+    }
+    setExpanded(true);
+  };
+
   const runTool = async (socket: WebSocket, call: ToolCall, version: number) => {
     const name = typeof call.name === 'string' ? call.name : '';
     if (!name) {
@@ -370,14 +564,79 @@ export function EquipmentVoiceAssistant({
       id: call.id ?? `${name}-${crypto.randomUUID()}`,
       name,
     };
-    if (name === 'confirm_and_submit' && isUploadingRef.current) {
+    const args = call.args && typeof call.args === 'object' ? call.args : {};
+
+    // Sof UI amallari serverga bormaydi — javob darhol qaytadi, xarajat yo'q.
+    if (name === 'choose_flow') {
+      const choice =
+        args.flow === 'yangi_qurilma'
+          ? 'yangi_qurilma'
+          : args.flow === 'topshirish'
+            ? 'topshirish'
+            : null;
+      if (!choice) {
+        sendToolResponse(socket, normalizedCall, {
+          ok: false,
+          error: 'flow: yangi_qurilma yoki topshirish bo‘lishi kerak.',
+        });
+        return;
+      }
+      if (choice === 'yangi_qurilma') {
+        flowRef.current = 'intake';
+        setFlow('intake');
+        onOpenModalRef.current('add');
+        // Forma ro'yxatdan o'tguncha modelga javob bermaymiz — birinchi
+        // savol allaqachon tayyor turgan maydonga tushadi.
+        const ready = await waitForTarget('intake', undefined, version);
+        if (version !== sessionVersionRef.current || !mountedRef.current) return;
+        if (!ready) {
+          sendToolResponse(socket, normalizedCall, {
+            ok: false,
+            error: 'Qabul formasi ochilmadi. Qayta urinib ko‘ring.',
+          });
+          return;
+        }
+      } else {
+        flowRef.current = 'handover';
+        setFlow('handover');
+      }
+      sendToolResponse(socket, normalizedCall, { ok: true, result: { flow: choice } });
+      return;
+    }
+    if (name === 'ask_field') {
+      const key = typeof args.field_name === 'string' ? soundKeyForField(args.field_name) : null;
+      if (!key) {
+        sendToolResponse(socket, normalizedCall, {
+          ok: false,
+          error: 'Noma’lum maydon nomi. Mavjud nomlardan foydalaning.',
+        });
+        return;
+      }
+      askPrompt(key, version);
+      sendToolResponse(socket, normalizedCall, { ok: true, result: { field: args.field_name } });
+      return;
+    }
+
+    const target = bridge?.targetRef.current ?? null;
+    const currentFlow = flowRef.current === 'handover' ? 'handover' : 'intake';
+    if (name !== 'open_order' && (!target || target.flow !== currentFlow)) {
+      sendToolResponse(socket, normalizedCall, {
+        ok: false,
+        error:
+          currentFlow === 'handover'
+            ? 'Buyurtma oynasi hali ochilmadi. open_order natijasini kuting.'
+            : 'Forma ochilmagan. Avval choose_flow bilan oqimni tanlang.',
+      });
+      return;
+    }
+    if (name === 'confirm_and_submit' && target?.isUploading()) {
       sendToolResponse(socket, normalizedCall, {
         ok: false,
         error: 'Rasm yuklanishi tugamaguncha kuting, keyin tasdiqlayman.',
       });
       return;
     }
-    setStatus('speaking');
+
     let response: VoiceToolResponse;
     try {
       response = await api<VoiceToolResponse>('/api/ai/tools', {
@@ -385,8 +644,9 @@ export function EquipmentVoiceAssistant({
         body: JSON.stringify({
           callId: normalizedCall.id,
           name,
-          args: call.args && typeof call.args === 'object' ? call.args : {},
-          draft: getDraftRef.current(),
+          args,
+          flow: currentFlow,
+          draft: target ? target.getDraft() : {},
         }),
       });
     } catch (caught) {
@@ -394,20 +654,44 @@ export function EquipmentVoiceAssistant({
     }
 
     if (version !== sessionVersionRef.current || !mountedRef.current) return;
-    if (response.event) onToolEventRef.current(response.event);
+
+    if (name === 'open_order') {
+      const event = response.event;
+      if (response.ok && event && event.type === 'order_opened') {
+        orderInfoRef.current = { orderNumber: event.orderNumber, name: event.name };
+        flowRef.current = 'handover';
+        setFlow('handover');
+        onOpenModalRef.current('equipment', event.id);
+        const ready = await waitForTarget('handover', event.id, version);
+        if (version !== sessionVersionRef.current || !mountedRef.current) return;
+        if (!ready) {
+          sendToolResponse(socket, normalizedCall, {
+            ok: false,
+            error: 'Buyurtma oynasi ochilmadi. Raqamni qayta so‘rab ko‘ring.',
+          });
+          return;
+        }
+      }
+      sendToolResponse(socket, normalizedCall, response);
+      return;
+    }
+
+    if (response.event && response.event.type === 'field_filled')
+      target?.applyEvent(response.event);
+    // Muassasa ro'yxati bo'sh yoki tanlov muvaffaqiyatsiz — tayyor audio xabari.
+    const organizations = response.result?.tashkilotlar;
+    if (
+      (name === 'get_tashkilotlar' &&
+        response.ok &&
+        Array.isArray(organizations) &&
+        organizations.length === 0) ||
+      (name === 'select_option' && args.field_name === 'tashkilot' && !response.ok)
+    )
+      enqueueSounds(['organizationMissing'], version);
+
     if (response.result?.requiresConfirmation === true) {
-      const draft = getDraftRef.current();
-      setReview({
-        name: draft.name.trim(),
-        phone: draft.phone.trim(),
-        district: districtNameRef.current(draft.organizationDistrictId ?? null),
-        organization: draft.organizationName.trim(),
-        serialNumber: draft.serialNumber?.trim() ?? '',
-        ownerName: draft.ownerName?.trim() ?? '',
-        issue: draft.issue.trim(),
-        accessories: draft.accessories ?? [],
-      });
-      setExpanded(true);
+      buildReview();
+      enqueueSounds(['done'], version);
     } else if (name === 'confirm_and_submit' && !response.ok && response.error)
       setError(response.error);
     sendToolResponse(socket, normalizedCall, response);
@@ -431,18 +715,59 @@ export function EquipmentVoiceAssistant({
         const input = event.inputBuffer.getChannelData(0);
         let sum = 0;
         for (let index = 0; index < input.length; index++) sum += (input[index] ?? 0) ** 2;
-        inputLevelRef.current = Math.min(1, Math.sqrt(sum / input.length) * 5);
-        try {
-          const pcm = resampleToPcm16(input, context.sampleRate);
-          socket.send(
-            JSON.stringify({
-              realtimeInput: {
-                audio: { data: toBase64(pcm), mimeType: `audio/pcm;rate=${TARGET_SAMPLE_RATE}` },
-              },
-            }),
-          );
-        } catch {
-          failSession(t('voiceConnectionError'));
+        const rms = Math.sqrt(sum / input.length);
+        inputLevelRef.current = Math.min(1, rms * 5);
+        // Darvoza yopiq: AI ishlayapti yoki savol o'qilyapti — hech narsa yuborilmaydi.
+        if (!micGateOpenRef.current) return;
+        const latch = speechLatchRef.current;
+        const pcm = resampleToPcm16(input, context.sampleRate);
+        const sendFrame = (frame: Uint8Array) => {
+          try {
+            socket.send(
+              JSON.stringify({
+                realtimeInput: {
+                  audio: {
+                    data: toBase64(frame),
+                    mimeType: `audio/pcm;rate=${TARGET_SAMPLE_RATE}`,
+                  },
+                },
+              }),
+            );
+          } catch {
+            failSession(t('voiceConnectionError'));
+          }
+        };
+        if (!latch.inSpeech) {
+          // Qisqa shovqin o'tib ketmasligi uchun: kuchli bir kadr yoki
+          // ketma-ket ikki o'rtacha kadr kerak. Zaxira gap boshini saqlaydi.
+          const strong = rms >= SPEECH_RMS_STRONG;
+          latch.weakRun = rms >= SPEECH_RMS_WEAK ? latch.weakRun + 1 : 0;
+          latch.preroll.push(pcm);
+          if (latch.preroll.length > PREROLL_FRAMES) latch.preroll.shift();
+          if (strong || latch.weakRun >= 2) {
+            latch.inSpeech = true;
+            for (const frame of latch.preroll) sendFrame(frame);
+            latch.preroll = [];
+          }
+          return;
+        }
+        sendFrame(pcm);
+        latch.silenceRun = rms < SPEECH_RMS_WEAK ? latch.silenceRun + 1 : 0;
+        if (latch.silenceRun >= SILENCE_FRAMES) {
+          // Foydalanuvchi gapini tugatdi: javob kutilmoqda, mikrofon o'chadi.
+          latch.inSpeech = false;
+          latch.silenceRun = 0;
+          latch.weakRun = 0;
+          awaitingModelRef.current = true;
+          refreshInteraction();
+          if (awaitModelTimerRef.current !== null) window.clearTimeout(awaitModelTimerRef.current);
+          awaitModelTimerRef.current = window.setTimeout(() => {
+            awaitModelTimerRef.current = null;
+            if (version !== sessionVersionRef.current) return;
+            // Model javob bermasa (shovqin rad etilgan) mikrofon qayta ochiladi.
+            awaitingModelRef.current = false;
+            refreshInteraction();
+          }, AWAIT_MODEL_TIMEOUT_MS);
         }
       };
       source.connect(processor);
@@ -453,7 +778,7 @@ export function EquipmentVoiceAssistant({
       muteRef.current = mute;
       captureStartedRef.current = true;
       startingRef.current = false;
-      setStatus('listening');
+      refreshInteraction();
     } catch {
       failSession(t('voiceUnsupported'));
     }
@@ -473,7 +798,11 @@ export function EquipmentVoiceAssistant({
     if (message.setupComplete) {
       if (setupTimeoutRef.current !== null) window.clearTimeout(setupTimeoutRef.current);
       setupTimeoutRef.current = null;
-      if (version === sessionVersionRef.current) beginCapture(socket, version);
+      if (version === sessionVersionRef.current) {
+        // Faollashtirish savoli modelni ishga tushirmaydi — tayyor audio.
+        askPrompt('activation', version);
+        beginCapture(socket, version);
+      }
       return;
     }
 
@@ -481,49 +810,62 @@ export function EquipmentVoiceAssistant({
     if (content && typeof content === 'object') {
       const heardText = content.interimInputTranscription?.text ?? content.inputTranscription?.text;
       if (typeof heardText === 'string' && heardText.trim()) setHeard(heardText.trim().slice(-320));
-      const responseText = content.outputTranscription?.text;
-      if (typeof responseText === 'string' && responseText.trim())
-        setReply(responseText.trim().slice(-320));
-      if (content.interrupted) {
-        stopPlayback();
-        setStatus('listening');
-      }
-      const parts = content.modelTurn?.parts;
-      if (Array.isArray(parts))
-        for (const part of parts) {
-          if (part?.inlineData?.data) playPcm(part.inlineData.data, part.inlineData.mimeType);
+      if (content.modelTurn) {
+        modelTurnActiveRef.current = true;
+        awaitingModelRef.current = false;
+        if (awaitModelTimerRef.current !== null) {
+          window.clearTimeout(awaitModelTimerRef.current);
+          awaitModelTimerRef.current = null;
         }
-      if (content.turnComplete && content.interactionStatus !== 'IN_PROGRESS') {
-        const contextAudio = contextRef.current;
-        const wait = contextAudio
-          ? Math.max(0, playbackCursorRef.current - contextAudio.currentTime) * 1000 + 100
-          : 100;
-        if (statusTimeoutRef.current !== null) window.clearTimeout(statusTimeoutRef.current);
-        statusTimeoutRef.current = window.setTimeout(
-          () => {
-            statusTimeoutRef.current = null;
-            if (
-              mountedRef.current &&
-              version === sessionVersionRef.current &&
-              statusRef.current === 'speaking'
-            )
-              setStatus('listening');
-          },
-          Math.min(wait, 7000),
-        );
+        refreshInteraction();
+        // Model faqat matn qaytaradi; audio qismlar endi kelmaydi.
+        const parts = content.modelTurn.parts;
+        if (Array.isArray(parts)) {
+          const text = parts
+            .map((part) => (typeof part?.text === 'string' ? part.text : ''))
+            .join(' ')
+            .trim();
+          if (text) setReply(text.slice(-320));
+        }
+      }
+      if (content.turnComplete) {
+        modelTurnActiveRef.current = false;
+        awaitingModelRef.current = false;
+        if (awaitModelTimerRef.current !== null) {
+          window.clearTimeout(awaitModelTimerRef.current);
+          awaitModelTimerRef.current = null;
+        }
+        refreshInteraction();
       }
     }
 
     const calls = message.toolCall?.functionCalls;
-    if (Array.isArray(calls))
+    if (Array.isArray(calls)) {
+      // Tool sikli ham model turnining bir qismi: javob yuborilgach model
+      // davom etadi, shuning uchun turnComplete gacha mikrofon yopiq turadi.
+      modelTurnActiveRef.current = true;
+      awaitingModelRef.current = false;
+      if (awaitModelTimerRef.current !== null) {
+        window.clearTimeout(awaitModelTimerRef.current);
+        awaitModelTimerRef.current = null;
+      }
+      refreshInteraction();
       for (const call of calls as ToolCall[]) {
         if (version !== sessionVersionRef.current || socket.readyState !== WebSocket.OPEN) return;
-        await runTool(socket, call, version);
+        pendingWorkRef.current += 1;
+        refreshInteraction();
+        try {
+          await runTool(socket, call, version);
+        } finally {
+          pendingWorkRef.current = Math.max(0, pendingWorkRef.current - 1);
+          refreshInteraction();
+        }
       }
+    }
   };
 
   const startSession = async () => {
-    if (startingRef.current || disabled) return;
+    if (startingRef.current) return;
     startingRef.current = true;
     closingByUserRef.current = false;
     setError('');
@@ -534,6 +876,12 @@ export function EquipmentVoiceAssistant({
     confirmingRef.current = false;
     setExpanded(true);
     setStatus('connecting');
+    statusRef.current = 'connecting';
+    setFlow('activation');
+    flowRef.current = 'activation';
+    orderInfoRef.current = null;
+    promptCountRef.current = 0;
+    resetInteraction();
     const version = ++sessionVersionRef.current;
 
     if (!navigator.mediaDevices?.getUserMedia) {
@@ -541,7 +889,7 @@ export function EquipmentVoiceAssistant({
       return;
     }
 
-    // Create/resume audio during the click gesture so mobile Safari can play replies.
+    // Create/resume audio during the click gesture so mobile Safari can play prompts.
     try {
       const context = makeAudioContext();
       contextRef.current = context;
@@ -554,6 +902,7 @@ export function EquipmentVoiceAssistant({
       silence.connect(context.destination);
       playbackAnalyserRef.current = analyser;
       playbackSilenceRef.current = silence;
+      prefetchSounds();
     } catch {
       failSession(t('voiceUnsupported'));
       return;
@@ -592,6 +941,9 @@ export function EquipmentVoiceAssistant({
       return;
     }
     streamRef.current = stream;
+    // Sessiya ochilishi bilan mikrofon o'chiq turadi — faollashtirish
+    // savoli o'qilib bo'lgachgina ochiladi.
+    for (const track of stream.getAudioTracks()) track.enabled = false;
 
     try {
       const config = await api<LiveSessionConfiguration>('/api/ai/live/session', {
@@ -664,12 +1016,13 @@ export function EquipmentVoiceAssistant({
   };
 
   const acceptReview = async () => {
-    if (!review || confirmingRef.current || disabled) return;
+    const target = bridge?.targetRef.current;
+    if (!review || !target || confirmingRef.current) return;
     confirmingRef.current = true;
     setConfirming(true);
     let saved = false;
     try {
-      saved = await onConfirmRef.current();
+      saved = await target.confirm();
     } catch {
       saved = false;
     }
@@ -685,6 +1038,7 @@ export function EquipmentVoiceAssistant({
     sessionVersionRef.current++;
     closingByUserRef.current = true;
     clearTimeouts();
+    resetInteraction();
     closeMedia();
     closeSocket();
     if (frameRef.current !== null) {
@@ -726,15 +1080,20 @@ export function EquipmentVoiceAssistant({
         ? t('voiceListening')
         : status === 'speaking'
           ? t('voiceSpeaking')
-          : t('voiceAssistantHint');
+          : status === 'processing'
+            ? t('voiceProcessing')
+            : t('voiceAssistantHint');
   const Indicator =
     status === 'listening'
       ? Radio
       : status === 'speaking'
         ? Volume2
-        : status === 'connecting'
-          ? Radio
-          : Mic;
+        : status === 'processing'
+          ? LoaderCircle
+          : status === 'connecting'
+            ? Radio
+            : Mic;
+  const micOpen = status === 'listening';
   const wave = (
     <span className="voice-wave" aria-hidden="true">
       {WAVE_BARS.map((_, index) => (
@@ -772,6 +1131,133 @@ export function EquipmentVoiceAssistant({
       <span>{t('voiceStop')}</span>
     </button>
   );
+  const micBadge = active && (
+    <span
+      className={`voice-assistant-mic${micOpen ? ' is-on' : ' is-off'}`}
+      title={t(micOpen ? 'voiceMicOn' : 'voiceMicOff')}
+      aria-label={t(micOpen ? 'voiceMicOn' : 'voiceMicOff')}
+      role="img"
+    >
+      {micOpen ? <Mic size={13} aria-hidden="true" /> : <MicOff size={13} aria-hidden="true" />}
+    </span>
+  );
+  const flowChip = active && flow !== 'activation' && (
+    <span className="voice-assistant-flow">
+      {t(flow === 'intake' ? 'voiceFlowIntake' : 'voiceFlowHandover')}
+    </span>
+  );
+  const reviewCard = review && (
+    <div className="voice-assistant-review">
+      <div className="voice-assistant-review-heading">
+        <strong>
+          {t(review.kind === 'intake' ? 'voiceReadyTitle' : 'voiceHandoverReadyTitle')}
+        </strong>
+        <span>{t(review.kind === 'intake' ? 'voiceReadyHint' : 'voiceHandoverReadyHint')}</span>
+      </div>
+      {review.kind === 'intake' ? (
+        <dl className="voice-assistant-review-grid">
+          <div>
+            <dt>{t('equipmentName')}</dt>
+            <dd>{review.name || '—'}</dd>
+          </div>
+          <div>
+            <dt>{t('phone')}</dt>
+            <dd>{review.phone || '—'}</dd>
+          </div>
+          {review.district && (
+            <div>
+              <dt>{t('district')}</dt>
+              <dd>{review.district}</dd>
+            </div>
+          )}
+          {review.organization && (
+            <div>
+              <dt>{t('institution')}</dt>
+              <dd>{review.organization}</dd>
+            </div>
+          )}
+          {review.serialNumber && (
+            <div>
+              <dt>{t('serialNumber')}</dt>
+              <dd>{review.serialNumber}</dd>
+            </div>
+          )}
+          {review.ownerName && (
+            <div>
+              <dt>{t('ownerName')}</dt>
+              <dd>{review.ownerName}</dd>
+            </div>
+          )}
+          {review.issue && (
+            <div className="span-2">
+              <dt>{t('issue')}</dt>
+              <dd>{review.issue}</dd>
+            </div>
+          )}
+          {review.accessories.length > 0 && (
+            <div className="span-2">
+              <dt>{t('accessories')}</dt>
+              <dd>{review.accessories.join(', ')}</dd>
+            </div>
+          )}
+        </dl>
+      ) : (
+        <dl className="voice-assistant-review-grid">
+          <div>
+            <dt>{t('voiceOrderNumber')}</dt>
+            <dd>#{review.orderNumber || '—'}</dd>
+          </div>
+          <div>
+            <dt>{t('equipmentName')}</dt>
+            <dd>{review.name || '—'}</dd>
+          </div>
+          <div>
+            <dt>{t('voiceCondition')}</dt>
+            <dd>
+              {review.condition
+                ? t(
+                    review.condition === 'tuzatildi'
+                      ? 'voiceConditionFixed'
+                      : 'voiceConditionUnfixed',
+                  )
+                : '—'}
+            </dd>
+          </div>
+          <div>
+            <dt>{t('voiceReturnedLabel')}</dt>
+            <dd>
+              {review.returned === null
+                ? t('voiceNotAnswered')
+                : t(review.returned ? 'voiceYes' : 'voiceNo')}
+            </dd>
+          </div>
+          {review.repairNote && (
+            <div className="span-2">
+              <dt>{t('repairNote')}</dt>
+              <dd>{review.repairNote}</dd>
+            </div>
+          )}
+          <div className="span-2">
+            <dt>{t('handoverPhoto')}</dt>
+            <dd>{review.photoCount > 0 ? `${review.photoCount} ${t('voicePhotos')}` : '—'}</dd>
+          </div>
+        </dl>
+      )}
+      <div className="voice-assistant-review-actions">
+        <Button
+          type="button"
+          variant="secondary"
+          onClick={() => setReview(null)}
+          disabled={confirming}
+        >
+          {t('voiceKeepEditing')}
+        </Button>
+        <Button type="button" onClick={acceptReview} loading={confirming}>
+          {t('voiceAccept')}
+        </Button>
+      </div>
+    </div>
+  );
 
   // Render once in place for SSR/first paint, then move to <body> so the
   // widget stays above the drawer and is never clipped by its scroll area.
@@ -785,13 +1271,19 @@ export function EquipmentVoiceAssistant({
         <div className="voice-assistant-sheet" role="dialog" aria-label={t('voiceAssistantTitle')}>
           <div className="voice-assistant-head">
             <span className={`voice-assistant-icon${status === 'listening' ? ' is-pulsing' : ''}`}>
-              <Indicator size={18} aria-hidden="true" />
+              <Indicator
+                size={18}
+                aria-hidden="true"
+                className={status === 'processing' ? 'spin' : undefined}
+              />
             </span>
             <div className="voice-assistant-copy">
               <strong>{t('voiceAssistantTitle')}</strong>
               <span aria-live="polite">{statusText}</span>
+              {flowChip}
             </div>
             {wave}
+            {micBadge}
             <button
               type="button"
               className="voice-assistant-icon-button"
@@ -805,73 +1297,7 @@ export function EquipmentVoiceAssistant({
           </div>
           <div className="voice-assistant-sheet-body">
             {transcript}
-            {review && (
-              <div className="voice-assistant-review">
-                <div className="voice-assistant-review-heading">
-                  <strong>{t('voiceReadyTitle')}</strong>
-                  <span>{t('voiceReadyHint')}</span>
-                </div>
-                <dl className="voice-assistant-review-grid">
-                  <div>
-                    <dt>{t('equipmentName')}</dt>
-                    <dd>{review.name || '—'}</dd>
-                  </div>
-                  <div>
-                    <dt>{t('phone')}</dt>
-                    <dd>{review.phone || '—'}</dd>
-                  </div>
-                  {review.district && (
-                    <div>
-                      <dt>{t('district')}</dt>
-                      <dd>{review.district}</dd>
-                    </div>
-                  )}
-                  {review.organization && (
-                    <div>
-                      <dt>{t('institution')}</dt>
-                      <dd>{review.organization}</dd>
-                    </div>
-                  )}
-                  {review.serialNumber && (
-                    <div>
-                      <dt>{t('serialNumber')}</dt>
-                      <dd>{review.serialNumber}</dd>
-                    </div>
-                  )}
-                  {review.ownerName && (
-                    <div>
-                      <dt>{t('ownerName')}</dt>
-                      <dd>{review.ownerName}</dd>
-                    </div>
-                  )}
-                  {review.issue && (
-                    <div className="span-2">
-                      <dt>{t('issue')}</dt>
-                      <dd>{review.issue}</dd>
-                    </div>
-                  )}
-                  {review.accessories.length > 0 && (
-                    <div className="span-2">
-                      <dt>{t('accessories')}</dt>
-                      <dd>{review.accessories.join(', ')}</dd>
-                    </div>
-                  )}
-                </dl>
-                <div className="voice-assistant-review-actions">
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    onClick={() => setReview(null)}
-                    disabled={confirming}
-                  >
-                    {t('voiceKeepEditing')}
-                  </Button>
-                  <Button type="button" onClick={acceptReview} loading={confirming}>
-                    {t('voiceAccept')}
-                  </Button>
-                </div>
-              </div>
-            )}
+            {reviewCard}
             {error && (
               <p className="voice-assistant-error" role="alert">
                 {error}
@@ -886,12 +1312,17 @@ export function EquipmentVoiceAssistant({
               <span
                 className={`voice-assistant-icon${status === 'listening' ? ' is-pulsing' : ''}`}
               >
-                <Indicator size={16} aria-hidden="true" />
+                <Indicator
+                  size={16}
+                  aria-hidden="true"
+                  className={status === 'processing' ? 'spin' : undefined}
+                />
               </span>
               {wave}
               <span className="voice-assistant-pill-status" aria-live="polite">
                 {statusText}
               </span>
+              {micBadge}
               <button
                 type="button"
                 className="voice-assistant-icon-button"
@@ -904,12 +1335,7 @@ export function EquipmentVoiceAssistant({
               {stopButton}
             </>
           ) : (
-            <button
-              type="button"
-              className="voice-assistant-start"
-              onClick={toggle}
-              disabled={disabled}
-            >
+            <button type="button" className="voice-assistant-start" onClick={toggle}>
               <Mic size={16} aria-hidden="true" />
               {t('voiceStart')}
             </button>

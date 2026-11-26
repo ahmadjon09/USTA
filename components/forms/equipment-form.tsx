@@ -17,7 +17,7 @@ import { EquipmentNameInput } from './equipment-name-input';
 import { OrganizationInput } from './organization-input';
 import { UploadField } from './upload-field';
 import { isValidPhoneNumber, PhoneField } from './phone-field';
-import { EquipmentVoiceAssistant, type VoiceToolEvent } from './equipment-voice-assistant';
+import { useVoiceTarget, type VoiceToolEvent } from '../voice-assistant-provider';
 
 type TrackedField =
   | 'name'
@@ -151,7 +151,7 @@ export function EquipmentForm({
       return;
     }
     if (event.field === 'accessories') {
-      setAccessoryValues(Array.isArray(event.value) ? event.value : [event.value], 'ai');
+      setAccessoryValues(Array.isArray(event.value) ? event.value : [String(event.value)], 'ai');
       return;
     }
     if (
@@ -259,6 +259,15 @@ export function EquipmentForm({
       setBusy(false);
     }
   };
+  // Ovozli yordamchi app darajasida yashaydi; forma o'zini "voice target"
+  // sifatida ulaydi — modal almashsa ham sessiya uzilmaydi.
+  useVoiceTarget(!record && voiceAssistantEnabled, 'intake', undefined, () => ({
+    getDraft: getVoiceDraft,
+    applyEvent: applyVoiceEvent,
+    confirm: saveForm,
+    isUploading: () => uploading,
+    districtName: (id) => (id ? (districts.find((item) => item.id === id)?.name ?? id) : ''),
+  }));
   const submit = (e: FormEvent) => {
     e.preventDefault();
     void saveForm();
@@ -268,18 +277,6 @@ export function EquipmentForm({
   return (
     <form onSubmit={submit} className="modal-form">
       <div className="modal-body">
-        {!record && voiceAssistantEnabled && (
-          <EquipmentVoiceAssistant
-            disabled={busy || uploading}
-            isUploading={uploading}
-            getDraft={getVoiceDraft}
-            districtName={(id) =>
-              id ? (districts.find((item) => item.id === id)?.name ?? id) : ''
-            }
-            onToolEvent={applyVoiceEvent}
-            onConfirm={saveForm}
-          />
-        )}
         <div className="form-section-label">
           <span>01</span>
           {t('information')}

@@ -68,6 +68,12 @@ const StatisticsView = dynamic(
 );
 const adminItems = [{ key: 'statistics', Icon: BarChart3 }] as const;
 const AppModals = dynamic(() => import('./app-modals'), { ssr: false });
+// Ovozli yordamchi butun ilova bo'ylab yashaydi: faollashtirish savoli modal
+// ochilmasdan ham beriladi, tanlangan oqim kerakli oynani o'zi ochadi.
+const EquipmentVoiceAssistant = dynamic(
+  () => import('./forms/equipment-voice-assistant').then((mod) => mod.EquipmentVoiceAssistant),
+  { ssr: false },
+);
 export default function ServiceApp({
   initialData,
   equipmentCatalog,
@@ -649,6 +655,9 @@ export default function ServiceApp({
       )}
       {modalRouter.modal && modalRouter.modal !== 'menu' && (
         <AppModals data={data} equipmentCatalog={equipmentCatalog} refresh={refresh} />
+      )}
+      {data.workspace.voiceAssistantEnabled && (
+        <EquipmentVoiceAssistant onOpenModal={(modal, id) => modalRouter.open(modal, id)} />
       )}
     </div>
   );

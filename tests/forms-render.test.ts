@@ -5,6 +5,8 @@ import { Providers } from '@/components/providers';
 import { AccessoriesInput } from '@/components/forms/accessories-input';
 import { ExportForm } from '@/components/forms/export-form';
 import { EquipmentForm } from '@/components/forms/equipment-form';
+import { EquipmentVoiceAssistant } from '@/components/forms/equipment-voice-assistant';
+import { VoiceAssistantProvider } from '@/components/voice-assistant-provider';
 import { SettingsSpareParts } from '@/components/settings-spare-parts';
 import { MobileTabBar } from '@/components/mobile-tabbar';
 
@@ -125,12 +127,26 @@ describe('new device form', () => {
         onCancel: () => {},
       }),
     );
-    expect(enabledHtml).toContain('Ovozli AI yordamchi');
-    expect(enabledHtml).toContain('AI bilan to‘ldirish');
+    // Ovozli yordamchi app darajasiga ko'chgan: forma ichida widget chiqmaydi,
+    // forma faqat o'zini "voice target" sifatida ulaydi.
+    expect(enabledHtml).not.toContain('Ovozli AI yordamchi');
+    expect(enabledHtml).not.toContain('AI bilan to‘ldirish');
     expect(enabledHtml).toContain('Bo‘sh');
     // Device types are not part of intake: the form stays as simple as before.
     expect(html).not.toContain('Qurilma turi');
     expect(html).not.toContain('Yangi tur');
+  });
+});
+
+describe('voice assistant widget', () => {
+  it('app darajasidagi widget faollashtirish tugmasini ko‘rsatadi', () => {
+    const html = render(
+      createElement(VoiceAssistantProvider, {
+        children: createElement(EquipmentVoiceAssistant, { onOpenModal: () => {} }),
+      }),
+    );
+    expect(html).toContain('Ovozli AI yordamchi');
+    expect(html).toContain('AI bilan to‘ldirish');
   });
 });
 

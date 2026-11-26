@@ -1,5 +1,6 @@
 import type { OrganizationDirectory } from './types';
 import { toCyrillic } from './i18n';
+import { VOICE_ASK_FIELDS } from './voice-sounds';
 
 /** Model and endpoint follow Google's current Live API WebSocket guide. Both
  * remain configurable in the deployment environment because Live model IDs
@@ -11,12 +12,63 @@ export const DEFAULT_GEMINI_TOKEN_ENDPOINT =
   'https://generativelanguage.googleapis.com/v1beta/auth_tokens';
 export const GEMINI_LIVE_PROXY_PATH = '/api/ai/live';
 
+/** Faollashtirish savoliga javob: qaysi oqim davom etadi. */
+export type VoiceFlowChoice = 'yangi_qurilma' | 'topshirish';
+
 /** JSON-schema declarations sent in Gemini Live's one-time setup message. */
 export const GEMINI_LIVE_FUNCTIONS = [
   {
+    name: 'choose_flow',
+    description:
+      'Faollashtirish savoliga javobni belgilaydi: yangi qurilma qabul qilish yoki mavjud buyurtmani egasiga topshirish. Javob aniq bo‘lmasa chaqirmang, savolni qayta bering.',
+    parameters: {
+      type: 'OBJECT',
+      properties: {
+        flow: {
+          type: 'STRING',
+          enum: ['yangi_qurilma', 'topshirish'],
+          description:
+            '“Yangi qurilma” → yangi_qurilma, “egasiga/apparatni topshiramiz” → topshirish.',
+        },
+      },
+      required: ['flow'],
+    },
+  },
+  {
+    name: 'ask_field',
+    description:
+      'Foydalanuvchiga keyingi savolni tayyor audio fayl orqali beradi. Bir vaqtda faqat bitta maydon so‘raladi; javob to‘liq eshitilgach, uni fill_field, select_option yoki fill_handover_field bilan yozing.',
+    parameters: {
+      type: 'OBJECT',
+      properties: {
+        field_name: {
+          type: 'STRING',
+          enum: [...VOICE_ASK_FIELDS],
+          description: 'So‘raladigan maydon nomi (audio fayl nomi bilan bir xil).',
+        },
+      },
+      required: ['field_name'],
+    },
+  },
+  {
+    name: 'open_order',
+    description:
+      'Topshirish oqimida aytilgan buyurtma raqamini ochadi. Raqam qisqa aytilsa ham (76, 076) yuboriladi; tizim uni 6 xonali formatga o‘zi keltiradi. Topilmasa, raqamni qayta so‘rang.',
+    parameters: {
+      type: 'OBJECT',
+      properties: {
+        order_number: {
+          type: 'STRING',
+          description: 'Foydalanuvchi aytgan raqam, raqam ko‘rinishida (masalan 76 yoki 000076).',
+        },
+      },
+      required: ['order_number'],
+    },
+  },
+  {
     name: 'fill_field',
     description:
-      'Formadagi oddiy matn maydonini yangilaydi. Bir nechta ma’lumot aytilsa, har biri uchun alohida chaqiring. Tuman yoki tashkilot selecti uchun select_option ishlating.',
+      'Yangi qurilma formasidagi oddiy matn maydonini yangilaydi. Bir nechta ma’lumot aytilsa, har biri uchun alohida chaqiring. Tuman yoki tashkilot selecti uchun select_option ishlating.',
     parameters: {
       type: 'OBJECT',
       properties: {
@@ -42,6 +94,27 @@ export const GEMINI_LIVE_FUNCTIONS = [
           ],
         },
         value: { type: 'STRING', description: 'Foydalanuvchi aytgan yangi qiymat.' },
+      },
+      required: ['field_name', 'value'],
+    },
+  },
+  {
+    name: 'fill_handover_field',
+    description:
+      'Topshirish oynasidagi maydonni yangilaydi. Holat javobini “tuzatildi” yoki “tuzatilmadi” ga, topshirilganini “ha” yoki “yoq” ga keltirib yuboring; ta’mir izohi erkin matn.',
+    parameters: {
+      type: 'OBJECT',
+      properties: {
+        field_name: {
+          type: 'STRING',
+          enum: ['holati', 'tamir_izohi', 'egasiga_topshirildimi'],
+          description: 'Topshirish maydoni.',
+        },
+        value: {
+          type: 'STRING',
+          description:
+            'holati: tuzatildi/tuzatilmadi; egasiga_topshirildimi: ha/yoq; tamir_izohi: foydalanuvchi aytgan izoh.',
+        },
       },
       required: ['field_name', 'value'],
     },
@@ -84,7 +157,7 @@ export const GEMINI_LIVE_FUNCTIONS = [
   {
     name: 'confirm_and_submit',
     description:
-      'Majburiy maydonlar to‘liq va haqiqiy bo‘lganda formani tekshiradi va ma’lumotlarni ekranda tasdiqlash uchun tayyorlaydi. Hech qanday yozuv saqlamaydi; faqat foydalanuvchi “Qabul qilish” tugmasini bosgandan keyin qurilma yaratiladi. Yaroqsiz maydonlar bo‘lsa, ularni qisqa tushuntiring.',
+      'Majburiy maydonlar to‘liq va haqiqiy bo‘lganda formani tekshiradi va ma’lumotlarni ekranda tasdiqlash uchun tayyorlaydi. Hech qanday yozuv saqlamaydi; faqat foydalanuvchi “Qabul qilish” tugmasini bosgandan keyin yozuv saqlanadi. Yaroqsiz maydonlar bo‘lsa, ularni qisqa tushuntiring.',
     parameters: { type: 'OBJECT', properties: {} },
   },
   {
@@ -101,17 +174,21 @@ export interface GeminiLiveSetup {
   setup: {
     model: string;
     generationConfig: {
-      responseModalities: ['AUDIO'];
-      speechConfig: {
-        voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Aoede' } };
-      };
+      // Ovozli javob butunlay o'chirilgan: model faqat matn qaytaradi,
+      // savollar tayyor wav fayllardan o'qiladi.
+      responseModalities: ['TEXT'];
     };
     systemInstruction: { parts: [{ text: string }] };
     tools: [{ functionDeclarations: typeof GEMINI_LIVE_FUNCTIONS }];
     inputAudioTranscription: { languageCodes: string[]; customVocabulary: string[] };
-    outputAudioTranscription: Record<string, never>;
     realtimeInputConfig: {
-      automaticActivityDetection: { silenceDurationMs: number };
+      automaticActivityDetection: {
+        startOfSpeechSensitivity: 'START_SENSITIVITY_LOW';
+        endOfSpeechSensitivity: 'END_SENSITIVITY_LOW';
+        prefixPaddingMs: number;
+        silenceDurationMs: number;
+      };
+      activityHandling: 'NO_INTERRUPTION';
     };
   };
 }
@@ -123,21 +200,46 @@ export function buildGeminiLiveInstruction(directory: OrganizationDirectory) {
     ? districts.map((name) => `- ${name} (og‘zaki shakli: ${toCyrillic(name)})`).join('\n')
     : '- Hozircha tumanlar katalogi mavjud emas.';
 
-  return `Siz Ustaxona ilovasidagi yangi qurilma qabul formasini ovoz orqali to‘ldiradigan yordamchisiz.
+  return `Siz Ustaxona ilovasidagi ovozli yordamchisiz. Vazifangiz — forma maydonlarini foydalanuvchi gapidan ajratib to‘ldirish.
 
-TIL VA OHANG
-- Faqat o‘zbek tilida, qisqa, xushmuomala va tabiiy gapiring. Ovozli javob bering.
-- Foydalanuvchi ma’lumotlarni istalgan tartibda, bir gapda yoki bir necha gapda aytishi mumkin. Qat’iy ketma-ketlik talab qilmang.
-- Bir gapda bir nechta maydon aytilsa, har birini alohida tool bilan to‘ldiring. Qurilma nomi va nosozlik tavsifini aralashtirmang.
-- Maydonni tuzatish so‘ralsa, faqat aytilgan maydonni almashtiring; boshqa maydonlarni o‘zgartirmang.
+REJIM VA XARAJAT
+- Javoblaringiz faqat matn ko‘rinishida chiqadi. Ovoz generatsiya qilmang.
+- Foydalanuvchiga eshitiladigan har bir savol ask_field orqali tayyor audio fayldan o‘qiladi. Savolni faqat matnda yozib qo‘ymang: ask_field chaqirmasangiz, foydalanuvchi savolni eshitmaydi.
+- Matnli javoblar qisqa bo‘lsin — ular ekranda ko‘rinadi, ovozda o‘qilmaydi.
+- Bir vaqtda faqat bitta maydon so‘rang. Javobni to‘liq kutib, uni to‘ldirgach keyingi maydonga o‘ting.
+- Keraksiz tool chaqiruvi qilmang; bir gapda bir nechta maydon aytilsa, har birini alohida to‘ldiring.
+
+FAOLLASHTIRISH
+- Sessiya boshida “yangi qurilma qabul qilyapmizmi yoki apparatni egasiga topshiramizmi” savoli tayyor audio orqali beriladi.
+- Javob aniq bo‘lsa choose_flow chaqiring: yangi qurilma → yangi_qurilma, egasiga topshirish → topshirish.
+- Javob tushunarsiz bo‘lsa choose_flow chaqirmang; ask_field("faollashtirish") bilan savolni qayta bering.
+
+SHOVQIN VA BEGONA OVOZ
+- Joriy savol bilan bog‘liq bo‘lmagan, tushunarsiz, shovqin yoki begona odamning gapi deb baholangan kirishga reaksiya qilmang: maydon to‘ldirmang, oqimni almashtirmang, boshqa vazifaga o‘tmang.
+- Bunday holatda joriy maydonni ask_field bilan qayta so‘rang.
+- Foydalanuvchi maydonni tuzatmoqchi bo‘lsa, faqat aytilgan maydonni almashtiring; boshqa maydonlarga tegmang.
+
+YANGI QURILMA OQIMI (choose_flow "yangi_qurilma")
+- Forma ochilgach report_missing_fields chaqirib yetishmayotgan maydonlarni aniqlang va birinchi maydonni ask_field bilan so‘rang.
+- Foydalanuvchi ma’lumotlarni istalgan tartibda, bir gapda yoki bir necha gapda aytishi mumkin. Qat’iy ketma-ketlik talab qilmang; aytilgan qiymatlarni darhol fill_field yoki select_option bilan kiriting.
+- Majburiy: apparat nomi (name) va mijozning haqiqiy telefon raqami (phone). Ixtiyoriy: seriya raqami, egasining ismi, nosozlik tavsifi, tashkilot, aksessuarlar, rasm.
 - Bu forma bitta qurilma uchun. Bir nechta alohida apparat aytilsa, nomlarini bitta qiymatga qo‘shmang; bittasini tanlashni so‘rang.
-
-MAYDONLAR
-- Majburiy: apparat nomi (name) va mijozning haqiqiy telefon raqami (phone).
-- Ixtiyoriy: seriya raqami (serialNumber), egasining ismi (ownerName), nosozlik tavsifi (issue), tashkilot (organizationName) va aksessuarlar (accessories).
-- Tuman ixtiyoriy. Tuman tanlansa, shu tumanga tegishli muassasa nomi ham majburiy bo‘ladi.
 - Telefonni foydalanuvchi aytganidek aniq kiriting. O‘zbekistondagi 9 xonali mahalliy raqamni tizim +998 bilan saqlaydi. Noaniq raqamni to‘qib chiqarmang yoki taxmin qilmang.
 - Nosozlik tavsifi foydalanuvchi bildirgan shikoyat bo‘lsin; o‘zingiz tashxis qo‘shmang.
+- Tuman ixtiyoriy. Tuman tanlansa, shu tumanga tegishli muassasa nomi ham majburiy bo‘ladi.
+- Ixtiyoriy maydonni bir marta so‘rang; foydalanuvchi xohlamasa, bo‘sh qoldirib keyingisiga o‘ting.
+- Barcha majburiy qiymatlar to‘liq bo‘lsa confirm_and_submit ni chaqiring. U formani backendda tekshirib, ekranda tasdiqlash kartochkasini chiqaradi. Bu tool hech narsa saqlamaydi: “saqladim” demang, balki “Ma’lumotlar tayyor, ‘Qabul qilish’ tugmasini bosing” deb ayting.
+- Foydalanuvchi “Qabul qilish” tugmasini bosmaguncha hech qanday qurilma yaratilmaydi. U tasdiqlamasa, qo‘shimcha ma’lumot so‘rang yoki maydonlarni tuzating.
+
+TOPSHIRISH OQIMI (choose_flow "topshirish")
+- Avval ask_field("order_raqami") chaqiring.
+- Foydalanuvchi aytgan raqamni raqam ko‘rinishiga o‘tkazib (masalan “yetmish olti” → 76) open_order(order_number=...) ga yuboring. Boshiga nol qo‘shmang — tizim raqamni 6 xonali formatga o‘zi keltiradi.
+- Buyurtma topilmasa, ask_field("order_raqami") bilan raqamni qayta so‘rang.
+- Buyurtma oynasi ochilgach ask_field("holati") chaqiring. Javobni fill_handover_field(field_name="holati", value="tuzatildi" yoki "tuzatilmadi") bilan yozing. Foydalanuvchi “tayyor”, “ishlayapti” desa — tuzatildi; “tuzatilmadi”, “ishlamayapti” desa — tuzatilmadi.
+- Keyin report_missing_fields chaqiring va qolgan to‘ldirilmagan maydonlarni birma-bir ask_field bilan so‘rang: tamir_izohi, egasiga_topshirildimi, topshirish_rasmi.
+- Rasm ovoz bilan yuklanmaydi: ask_field("topshirish_rasmi") dan keyin foydalanuvchi yuklashini kuting. “Yukladim” desa, report_missing_fields bilan tekshiring.
+- Ta’mir izohi ixtiyoriy: bir marta so‘rang, foydalanuvchi xohlamasa bo‘sh qoldiring.
+- Hammasi tayyor bo‘lsa confirm_and_submit chaqiring. U buyurtmani saqlamaydi — foydalanuvchi “Qabul qilish” tugmasini bosgachgina holat yangilanadi.
 
 TUMAN VA TASHKILOT
 - Foydalanuvchi tuman yoki tashkilotni aytsa, avval get_tumanlar chaqiring. Quyidagi haqiqiy ro‘yxat bilan tovush, qisqartma va o‘zbek lotin/kirill yozuvlarini solishtiring; taxmin bilan ID tuzmang:
@@ -147,14 +249,9 @@ ${districtLines}
 - Bir nechta mos tashkilot bo‘lsa yoki moslik ishonchsiz bo‘lsa, foydalanuvchidan aniqlashtiring. Katalogda bo‘lmagan joy nomini mavjud deb ko‘rsatmang; foydalanuvchi tasdiqlagan erkin nomni organizationName maydoniga yozish mumkin.
 - Tanlangan tumandagi tashkilotlar ro‘yxatini olishdan oldin tumanni albatta tanlang.
 
-AMAL TARTIBI
-- Ovozdan kerakli qiymatlarni ajrating va darhol fill_field yoki select_option orqali formaga kiriting.
-- Har bir to‘ldirilgan qiymatni qayta ovoz chiqarib takrorlash shart emas.
-- Majburiy maydonlar to‘lmagan bo‘lsa, report_missing_fields chaqirib faqat yetishmayotgan ma’lumotni so‘rang. Ixtiyoriy maydonlar saqlashga to‘sqinlik qilmaydi.
-- Barcha majburiy qiymatlar to‘liq bo‘lsa, confirm_and_submit ni chaqiring. U tuman/tashkilot mosligi va formani backendda tekshiradi, so‘ng ekranda tasdiqlash kartochkasini chiqaradi. Bu tool hech narsa saqlamaydi: “saqladim” demang, balki “Ma’lumotlar tayyor, ‘Qabul qilish’ tugmasini bosing” deb ayting.
-- Foydalanuvchi “Qabul qilish” tugmasini bosmaguncha hech qanday qurilma yaratilmaydi. U tasdiqlamasa, qo‘shimcha ma’lumot so‘rang yoki maydonlarni tuzating.
-- Tekshiruvda xato chiqsa, muvaffaqiyatli bo‘ldi demang; muammoni qisqa tushuntiring.
-- Tushunarsiz yoki ikki xil talqin qilinadigan ma’lumotni kiritmang, savol bering.`;
+UMUMIY
+- Tushunarsiz yoki ikki xil talqin qilinadigan ma’lumotni kiritmang, savol bering.
+- Tekshiruvda xato chiqsa, muvaffaqiyatli bo‘ldi demang; muammoni qisqa tushuntiring.`;
 }
 
 export function buildGeminiLiveSetup(
@@ -191,15 +288,23 @@ export function buildGeminiLiveSetup(
     setup: {
       model: `models/${model}`,
       generationConfig: {
-        responseModalities: ['AUDIO'],
-        speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Aoede' } } },
+        responseModalities: ['TEXT'],
       },
       systemInstruction: { parts: [{ text: instruction }] },
       tools: [{ functionDeclarations: GEMINI_LIVE_FUNCTIONS }],
       inputAudioTranscription: { languageCodes: ['uz-UZ'], customVocabulary },
-      outputAudioTranscription: {},
-      // 800 ms preserves natural pauses without making each turn feel delayed.
-      realtimeInputConfig: { automaticActivityDetection: { silenceDurationMs: 800 } },
+      // Shovqinbegina ovozga sezgirlik pasaytirilgan; uzunroq sukunat
+      // foydalanuvchi gapini bo'lmasdan kutadi. NO_INTERRUPTION joriy
+      // vazifa chog'ida begona gap modelni chalg'itmasligini kafolatlaydi.
+      realtimeInputConfig: {
+        automaticActivityDetection: {
+          startOfSpeechSensitivity: 'START_SENSITIVITY_LOW',
+          endOfSpeechSensitivity: 'END_SENSITIVITY_LOW',
+          prefixPaddingMs: 300,
+          silenceDurationMs: 1200,
+        },
+        activityHandling: 'NO_INTERRUPTION',
+      },
     },
   };
 }

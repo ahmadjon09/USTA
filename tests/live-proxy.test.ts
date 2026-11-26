@@ -8,7 +8,7 @@ const session = {
   endpoint:
     'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent',
   setup: {
-    setup: { model: 'models/gemini-3.8-live', generationConfig: { responseModalities: ['AUDIO'] } },
+    setup: { model: 'models/gemini-3.8-live', generationConfig: { responseModalities: ['TEXT'] } },
   },
 };
 

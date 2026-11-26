@@ -43,12 +43,27 @@ const voiceDraftSchema = z
     accessories: z.array(z.string().max(80)).max(20).default([]),
   })
   .strict();
+/** Topshirish oynasining ovozli holati; qabul draftidan alohida tekshiriladi. */
+const handoverDraftSchema = z
+  .object({
+    equipmentId: z.string().uuid(),
+    repaired: z.boolean().default(false),
+    unrepaired: z.boolean().default(false),
+    returned: z.boolean().default(false),
+    returnedAnswered: z.boolean().default(false),
+    repairNote: z.string().max(2000).default(''),
+    receiptIds: imageIds.optional().default([]),
+    requireHandoverPhoto: z.boolean().default(false),
+  })
+  .strict();
+type HandoverDraft = z.infer<typeof handoverDraftSchema>;
 const toolRequestSchema = z
   .object({
     callId: z.string().min(1).max(160),
     name: z.enum(GEMINI_LIVE_FUNCTIONS.map((item) => item.name) as [string, ...string[]]),
     args: z.record(z.string(), z.unknown()).default({}),
-    draft: voiceDraftSchema,
+    flow: z.enum(['intake', 'handover']).optional().default('intake'),
+    draft: z.unknown(),
   })
   .strict();
 
@@ -294,6 +309,45 @@ function missingFields(draft: z.infer<typeof voiceDraftSchema>, directory: Organ
   return missing;
 }
 
+/** Aytilgan raqamni 6 xonali order formatiga keltiradi: 76 -> 000076. */
+export function normalizeVoiceOrderNumber(raw: string): string | null {
+  const digits = raw.replace(/\D/g, '');
+  if (!digits || digits.length > 6) return null;
+  return digits.padStart(6, '0');
+}
+
+// Ovozli javobdagi apostrof turlari bir xil ko'rinishga keltiriladi.
+function spokenKey(value: string) {
+  return value
+    .trim()
+    .toLowerCase()
+    .replace(/[‘’`ʻ]/g, "'");
+}
+
+function handoverMissingFields(draft: HandoverDraft) {
+  const missing: { field: string; label: string; reason?: string; optional?: boolean }[] = [];
+  if (!draft.repaired && !draft.unrepaired)
+    missing.push({
+      field: 'holati',
+      label: 'qurilmaning holati',
+      reason: 'Tuzatildi yoki tuzatilmadi.',
+    });
+  if (!draft.repairNote.trim())
+    missing.push({ field: 'tamir_izohi', label: 'ta’mir izohi', optional: true });
+  if (!draft.returnedAnswered)
+    missing.push({ field: 'egasiga_topshirildimi', label: 'egasiga topshirildimi' });
+  if (draft.returned && !draft.receiptIds.length)
+    missing.push({
+      field: 'topshirish_rasmi',
+      label: 'topshirish rasmi',
+      reason: draft.requireHandoverPhoto
+        ? 'Qurilmani egasi bilan birga bo‘lgan rasm majburiy.'
+        : 'Rasm ixtiyoriy.',
+      optional: !draft.requireHandoverPhoto,
+    });
+  return missing;
+}
+
 function toolFailure(error: string, extra: Record<string, unknown> = {}): VoiceToolResult {
   return { ok: false, error, result: { ok: false, error, ...extra } };
 }
@@ -313,6 +367,142 @@ function draftAsEquipmentInput(draft: z.infer<typeof voiceDraftSchema>): Equipme
   };
 }
 
+/** Buyurtma raqamini ochadi; draft hali kerak emas (oyna endi ochiladi). */
+async function openOrderTool(
+  repo: Repository,
+  workspaceId: string,
+  args: Record<string, unknown>,
+): Promise<VoiceToolResult> {
+  const parsed = z.object({ order_number: z.string().min(1).max(40) }).safeParse(args);
+  if (!parsed.success) return toolFailure('Buyurtma raqamini matn ko‘rinishida yuboring.');
+  const orderNumber = normalizeVoiceOrderNumber(parsed.data.order_number);
+  if (!orderNumber)
+    return toolFailure('Raqam 6 xonadan oshmasligi kerak. Foydalanuvchidan qayta so‘rang.', {
+      orderNumber: parsed.data.order_number,
+    });
+  const item = await repo.findByCode(workspaceId, orderNumber);
+  if (!item)
+    return toolFailure(`#${orderNumber} buyurtma topilmadi. Raqamni qayta so‘rang.`, {
+      orderNumber,
+    });
+  const condition =
+    item.status === 'unrepaired' || item.unrepairedAt
+      ? 'tuzatilmadi'
+      : item.status === 'repairing'
+        ? null
+        : 'tuzatildi';
+  return {
+    ok: true,
+    event: { type: 'order_opened', id: item.id, orderNumber: item.orderNumber, name: item.name },
+    result: {
+      id: item.id,
+      orderNumber: item.orderNumber,
+      name: item.name,
+      status: item.status,
+      ownerName: item.ownerName,
+      holati: condition,
+      repairNote: item.repairNote,
+      returned: item.status === 'returned',
+      hasHandoverPhoto: (item.receipts?.length ?? 0) > 0 || Boolean(item.receiptId),
+    },
+  };
+}
+
+/** Topshirish oqimi toolari: holat, izoh, topshirilganlik va tekshiruv. */
+function runHandoverTool(
+  name: string,
+  args: Record<string, unknown>,
+  draft: HandoverDraft,
+): VoiceToolResult {
+  if (name === 'fill_handover_field') {
+    const parsed = z
+      .object({
+        field_name: z.enum(['holati', 'tamir_izohi', 'egasiga_topshirildimi']),
+        value: z.string().max(2000),
+      })
+      .safeParse(args);
+    if (!parsed.success)
+      return toolFailure(
+        'Maydon nomi va qiymatini yuboring: holati, tamir_izohi yoki egasiga_topshirildimi.',
+      );
+    const { field_name: field, value } = parsed.data;
+
+    if (field === 'holati') {
+      const key = spokenKey(value);
+      const fixed = ['tuzatildi', 'tayyor', 'tuzatilgan', 'ishlayapti', 'soz', 'ready'].includes(
+        key,
+      );
+      const unfixed = [
+        'tuzatilmadi',
+        'tuzatilmagan',
+        'nosoz',
+        'ishlamayapti',
+        'buzulgan',
+        'unrepaired',
+      ].includes(key);
+      if (!fixed && !unfixed)
+        return toolFailure('Holat “tuzatildi” yoki “tuzatilmadi” bo‘lishi kerak.', { field });
+      const outcome = fixed ? 'tuzatildi' : 'tuzatilmadi';
+      return {
+        ok: true,
+        event: { type: 'field_filled', field: 'holati', value: outcome },
+        result: { field: 'holati', value: outcome },
+      };
+    }
+
+    if (field === 'egasiga_topshirildimi') {
+      const key = spokenKey(value);
+      const yes = ['ha', 'yes', 'topshirildi', 'topshirilyapti', 'berildi', 'true'].includes(key);
+      const no = ["yo'q", 'yoq', 'no', 'hali', 'topshirilmadi', 'false'].includes(key);
+      if (!yes && !no) return toolFailure('Javob “ha” yoki “yo‘q” bo‘lishi kerak.', { field });
+      return {
+        ok: true,
+        event: { type: 'field_filled', field: 'returned', value: yes },
+        result: { field: 'returned', value: yes },
+      };
+    }
+
+    const note = cleanFieldValue(value, 2000);
+    return {
+      ok: true,
+      event: { type: 'field_filled', field: 'repairNote', value: note },
+      result: { field: 'repairNote', value: note },
+    };
+  }
+
+  if (name === 'report_missing_fields') {
+    const missing = handoverMissingFields(draft);
+    // Ixtiyoriy maydonlar "tayyor" holatiga to'sqinlik qilmaydi.
+    return {
+      ok: true,
+      result: { ready: missing.every((item) => item.optional), missingFields: missing },
+    };
+  }
+
+  if (name === 'confirm_and_submit') {
+    if (draft.repaired && draft.unrepaired)
+      return toolFailure('Holat ikki xil belgilangan. Faqat bittasini qoldiring.');
+    // Ixtiyoriy maydonlar (izoh, ixtiyoriy rasm) saqlashga to'sqinlik qilmaydi.
+    const missing = handoverMissingFields(draft).filter((item) => !item.optional);
+    if (missing.length)
+      return toolFailure('Topshirish hali tayyor emas. Yetishmayotgan maydonlarni to‘ldiring.', {
+        missingFields: missing,
+      });
+    return {
+      ok: true,
+      result: {
+        ready: true,
+        requiresConfirmation: true,
+        saved: false,
+        xabar:
+          'Ma’lumotlar tekshirildi, lekin hali saqlanmadi. Foydalanuvchi “Qabul qilish” tugmasini bosgachgina buyurtma holati yangilanadi.',
+      },
+    };
+  }
+
+  return toolFailure('Bu amal topshirish oqimida qo‘llab-quvvatlanmaydi.');
+}
+
 /** Execute one model-requested tool against the authenticated user's workspace. */
 export async function executeGeminiVoiceTool(
   repo: Repository,
@@ -321,8 +511,27 @@ export async function executeGeminiVoiceTool(
 ): Promise<VoiceToolResult> {
   await requireVoiceAssistantEnabled(repo, user.workspaceId);
   const request = toolRequestSchema.parse(rawRequest);
-  const { name, args, draft } = request;
+  const { name, args, flow } = request;
+
+  // Bu ikki amal brauzerda bajariladi (modal ochish, audio o'qish);
+  // serverga yetib kelsa, modelga tushunarli xato qaytadi.
+  if (name === 'choose_flow' || name === 'ask_field')
+    return toolFailure('Bu amal brauzer tomonida bajariladi.');
+
+  if (name === 'open_order') return openOrderTool(repo, user.workspaceId, args);
+
+  if (flow === 'handover') {
+    const draft = handoverDraftSchema.parse(request.draft);
+    return runHandoverTool(name, args, draft);
+  }
+
+  const draft = voiceDraftSchema.parse(request.draft);
   const directory = await repo.organizationDirectory(user.workspaceId);
+
+  if (name === 'fill_handover_field')
+    return toolFailure(
+      'Bu amal topshirish oqimiga tegishli. Avval choose_flow bilan oqimni tanlang.',
+    );
 
   if (name === 'get_tumanlar') {
     return {
