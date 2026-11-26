@@ -15,6 +15,7 @@ import {
   requestVoiceAnswer,
   resetVoicePromptCache,
   resolveSpokenOrder,
+  warmVoicePromptCache,
 } from '@/lib/server/voice-assistant';
 
 const directory: OrganizationDirectory = {
@@ -112,7 +113,9 @@ describe('push-to-talk prompt and normalization', () => {
     expect(VOICE_MODEL).toBe('gemini-3.1-flash-lite');
     expect(instruction).toContain('000076');
     expect(instruction).toContain('76-chi buyurtma');
-    expect(instruction).toContain('bosh harfi katta');
+    expect(instruction).toContain('INTENT DECISION');
+    expect(instruction).toContain('capital letter');
+    expect(instruction).toContain('Partial dictation must still open the intake form');
     expect(instruction).toContain('Namangan shahri');
     expect(VOICE_RESPONSE_SCHEMA.required).toContain('intent');
     expect(VOICE_RESPONSE_SCHEMA.properties.intent.enum).toContain('update_status');
@@ -147,18 +150,22 @@ describe('Gemini generateContent transport', () => {
       equipment: [device],
     };
     const first = await requestVoiceAnswer(input);
+    // Cache creation is backgrounded so the utterance never waits for it.
+    expect(first.cached).toBe(false);
+    await warmVoicePromptCache();
     const second = await requestVoiceAnswer(input);
 
     expect(first.answer.intent).toBe('add_equipment');
-    expect(first.cached).toBe(true);
     expect(second.cached).toBe(true);
     expect(calls[0].url).toContain('/cachedContents');
-    expect(calls[0].body.systemInstruction.parts[0].text).toContain('Namangan shahri');
+    expect(calls[0].url).toContain('/cachedContents');
+    expect(calls[1].body.systemInstruction.parts[0].text).toContain('Namangan shahri');
     expect(calls).toHaveLength(3);
-    expect(calls[1].body.cachedContent).toBe('cachedContents/abc');
-    expect(calls[1].body.contents[0].parts.at(-1).inline_data.mime_type).toBe('audio/webm');
-    expect(calls[1].body.generationConfig.responseJsonSchema).toEqual(VOICE_RESPONSE_SCHEMA);
-    expect(calls[1].body.generationConfig.thinkingConfig.thinkingLevel).toBe('minimal');
+    expect(calls[2].body.cachedContent).toBe('cachedContents/abc');
+    expect(calls[2].body.contents[0].parts.at(-1).inline_data.mime_type).toBe('audio/webm');
+    expect(calls[2].body.generationConfig.responseJsonSchema).toEqual(VOICE_RESPONSE_SCHEMA);
+    expect(calls[2].body.generationConfig.thinkingConfig.thinkingLevel).toBe('minimal');
+    expect(calls[2].body.generationConfig.maxOutputTokens).toBe(512);
     expect(JSON.stringify(calls)).not.toContain('server-only-key');
   });
 
@@ -175,7 +182,7 @@ describe('Gemini generateContent transport', () => {
     expect(result.cached).toBe(false);
     const generate = calls.find((call) => call.url.includes(':generateContent'));
     expect(generate?.body.systemInstruction.parts[0].text).toContain('Namangan shahri');
-    expect(generate?.body.contents[0].parts[0].text).toContain('ISH MAYDONI KATALOGI');
+    expect(generate?.body.contents[0].parts[0].text).toContain('WORKSPACE DIRECTORY');
   });
 });
 
@@ -221,6 +228,24 @@ describe('voice commands', () => {
     expect(result.formDraft?.accessories).toEqual(['UZI Datchigi']);
     expect(result.missing).toEqual([]);
     expect(repo.updateEquipment).not.toHaveBeenCalled();
+  });
+
+  it('opens the intake form even when the model labels a partial dictation as need_info', async () => {
+    vi.stubEnv('GEMINI_API_KEY', 'server-only-key');
+    stubGemini(
+      modelAnswer({
+        intent: 'need_info',
+        fields: { name: 'mindray uzi', phone: '901234567' },
+        missing: ['issue'],
+      }),
+    );
+    const result = await executeVoiceCommand(makeRepository(), user, command());
+    expect(result.type).toBe('form');
+    expect(result.formDraft).toMatchObject({
+      name: 'Mindray UZI',
+      phone: '+998901234567',
+    });
+    expect(result.missing).toContain('issue');
   });
 
   it('updates status from a short spoken order number with a clean note', async () => {

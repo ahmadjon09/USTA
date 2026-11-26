@@ -204,8 +204,6 @@ export const words: Record<string, string> = {
   voiceBubbleRelease: 'Tinglayapti. Qo‘yib yuboring.',
   voiceThinking: 'AI o‘ylayapti…',
   voiceTooLarge: 'Yozuv juda uzun. Qisqaroq gapirib qayta urining.',
-  voiceSoundOn: 'Ovozli javob yoqilgan',
-  voiceSoundOff: 'Ovozli javob o‘chiq',
   voiceAiFilled: 'AI to‘ldirdi',
   voiceManualChanged: 'Qo‘lda o‘zgartirildi',
   voiceEmpty: 'Bo‘sh',

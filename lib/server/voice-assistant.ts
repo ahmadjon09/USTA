@@ -110,33 +110,29 @@ interface GeminiCache {
   expiresAt: number;
 }
 const promptCaches = new Map<string, GeminiCache>();
+const pendingCaches = new Map<string, Promise<string | null>>();
 
 /** Test-only isolation for the in-process cache registry. */
 export function resetVoicePromptCache() {
   promptCaches.clear();
+  pendingCaches.clear();
 }
 
-/**
- * Gemini 3.1 Flash-Lite supports explicit cachedContent for generateContent and
- * implicit caching for repeated prefixes. Cache only the workspace-owned prefix
- * (instructions + directory); audio and current form state stay per-request.
- * A cache that Google refuses (small prefix, quota, beta change) is optional:
- * the same prefix is still sent as normal input and implicit caching applies.
- */
-export async function ensurePromptCache(input: {
+/** Wait for background cache creation (tests / warm-up only). */
+export async function warmVoicePromptCache() {
+  await Promise.all([...pendingCaches.values()]);
+}
+
+async function createPromptCache(input: {
+  key: string;
   model: string;
   apiKey: string;
   instruction: string;
   staticContext: string;
-  fetchImpl?: typeof fetch;
+  fetchImpl: typeof fetch;
 }) {
-  const { model, apiKey, instruction, staticContext } = input;
-  const fetchImpl = input.fetchImpl ?? fetch;
-  const key = fingerprint(`${model}:${instruction}:${staticContext}`);
+  const { key, model, apiKey, instruction, staticContext, fetchImpl } = input;
   const now = Date.now();
-  const existing = promptCaches.get(key);
-  if (existing && existing.expiresAt > now + 30_000) return existing.name;
-
   try {
     const response = await fetchImpl(`${GEMINI_V1BETA}/cachedContents`, {
       method: 'POST',
@@ -161,6 +157,41 @@ export async function ensurePromptCache(input: {
   } catch {
     return null;
   }
+}
+
+/**
+ * Gemini 3.1 Flash-Lite supports explicit cachedContent for generateContent and
+ * implicit caching for repeated prefixes. Cache only the workspace-owned prefix
+ * (instructions + directory); audio and current form state stay per-request.
+ *
+ * Cache creation must never sit in front of the user's utterance: the first
+ * request sends the full prefix immediately and primes the cache in the
+ * background, later requests reuse it. A refused cache is optional because the
+ * same prefix is still eligible for implicit caching.
+ */
+export async function ensurePromptCache(input: {
+  model: string;
+  apiKey: string;
+  instruction: string;
+  staticContext: string;
+  fetchImpl?: typeof fetch;
+}) {
+  const { model, instruction, staticContext } = input;
+  const key = fingerprint(`${model}:${instruction}:${staticContext}`);
+  const existing = promptCaches.get(key);
+  if (existing && existing.expiresAt > Date.now() + 30_000) return existing.name;
+  if (!pendingCaches.has(key)) {
+    const pending = createPromptCache({
+      key,
+      model,
+      apiKey: input.apiKey,
+      instruction,
+      staticContext,
+      fetchImpl: input.fetchImpl ?? fetch,
+    }).finally(() => pendingCaches.delete(key));
+    pendingCaches.set(key, pending);
+  }
+  return null;
 }
 
 function parseModelAnswer(text: string): ModelAnswer {
@@ -228,7 +259,7 @@ export async function requestVoiceAnswer(input: {
     generationConfig: {
       responseMimeType: 'application/json',
       responseJsonSchema: VOICE_RESPONSE_SCHEMA,
-      maxOutputTokens: 1024,
+      maxOutputTokens: 512,
       // Minimal thinking keeps push-to-talk responses fast and cheap.
       thinkingConfig: { thinkingLevel: 'minimal' },
     },
@@ -356,8 +387,27 @@ export async function executeVoiceCommand(
     draft: input.draft ?? null,
   });
   const common = { transcript: answer.transcript, cached, model };
+  // A weak model answer must not prevent the intake form from opening when the
+  // user actually dictated device details. Any recognized field is enough.
+  const hasIntakeData = Object.values(answer.fields).some((value) =>
+    Array.isArray(value) ? value.length > 0 : typeof value === 'string' && value.trim().length > 0,
+  );
+  const intent =
+    hasIntakeData &&
+    answer.intent !== 'update_status' &&
+    answer.intent !== 'status_query'
+      ? 'add_equipment'
+      : answer.intent;
 
-  if (answer.intent === 'add_equipment') {
+  if (intent === 'add_equipment') {
+    if (!hasIntakeData) {
+      return {
+        ok: true,
+        type: 'message',
+        reply: 'Qurilma ma’lumotlarini ayting: nomi va telefon raqami kerak.',
+        ...common,
+      };
+    }
     const { draft, missing } = normalizeFormFields(answer.fields, directory, answer.missing);
     const reply =
       missing.length > 0
@@ -373,7 +423,7 @@ export async function executeVoiceCommand(
     };
   }
 
-  if (answer.intent === 'update_status' || answer.intent === 'status_query') {
+  if (intent === 'update_status' || intent === 'status_query') {
     const equipment = await resolveSpokenOrder(repo, user.workspaceId, recent.items, answer.orderNumber);
     if (!equipment) {
       return {
@@ -386,7 +436,7 @@ export async function executeVoiceCommand(
       };
     }
     const current: EquipmentStatus = equipment.status;
-    if (answer.intent === 'status_query') {
+    if (intent === 'status_query') {
       return {
         ok: true,
         type: 'query',

@@ -82,48 +82,62 @@ export function voiceAudioMime(mimeType: string) {
 
 /**
  * Static prompt. Kept identical across requests of a workspace so implicit
- * caching (and the explicit cache below) can reuse the prefix.
+ * caching (and the explicit cache below) can reuse the prefix. The instructions
+ * are in English on purpose: the model classifies more reliably, while the
+ * user-facing text stays Uzbek.
  */
 export function buildVoiceInstruction(directory: OrganizationDirectory) {
-  const districts = directory.districts.map((district) => district.name);
-  const districtLines = districts.length
-    ? districts.map((name) => `- ${name} (aytilishi: ${toCyrillic(name)})`).join('\n')
-    : '- Hozircha tumanlar katalogi mavjud emas.';
+  const districtLines = directory.districts.length
+    ? directory.districts
+        .map((item) => `- ${item.name} (also pronounced ${toCyrillic(item.name)})`)
+        .join('\n')
+    : '- No districts are configured yet.';
 
-  return `Siz Ustaxona servis markazi ilovasining ovozli yordamchisisiz. Foydalanuvchi mikrofon tugmasini bosib turib gapiradi; siz yozuvni tushunib, FAQAT JSON ko‘rinishida javob berasiz. Hech qanday izoh yoki markdown yozmang.
+  return `You are the voice-command parser for Ustaxona, a repair-shop management app in Uzbekistan. The user holds a microphone button, speaks Uzbek, then releases it. You receive the recording. Reply with ONE JSON object that matches the supplied schema: no markdown, no commentary, no extra keys. Reason in English, but write "transcript" and "reply" in Uzbek.
 
-UMUMIY QOIDALAR
-- Ovozdagi uzbekcha gaplarni aniq transkripsiya qiling. "UZI, UTT, EKG, TTB" kabi qisqartmalar va "o‘, g‘, sh, ch" harflarini to‘g‘ri yozing.
-- Hech qachon qiymat o‘ylab chiqarmang yoki eshitilmagan narsani kiritmang. Aniq bo‘lmaganda missing ga so‘raladigan maydonni yozing.
-- Shaxs nomlari, muassasa va qurilma nomlari har bir so‘zining bosh harfi katta bo‘lsin. Izoh va tavsiflar to‘g‘ri imlo bilan, jumla boshlari bosh harf bilan yozilsin. TeXnika qisqartmalari katta harfda qolsin: UZI, UTT, EKG, TTB.
-- reply maydoni 1-2 qisqa jumladan iborat, xushmuomala o‘zbek tilida bo‘lsin. "Saqladim" demang: saqlashni server va foydalanuvchi bajaradi.
+HARD RULES
+1. Transcribe the audio verbatim in "transcript". Keep spoken digits and names. Use correct Uzbek letters: o‘, g‘, sh, ch, and acronyms UZI, UTT, EKG, TTB.
+2. Never invent a value. If a detail is unclear, leave that field empty and name it in "missing".
+3. CAPITALIZATION AND SPELLING: device, person and organization names use Title Case on every word; technical acronyms stay uppercase. Notes, issue descriptions and repair notes start each sentence with a capital letter and use correct Uzbek spelling. Example: "Ekran almashtirildi. Plata kuygan."
+4. "reply" is one short, polite Uzbek sentence. Never say anything was saved: the app saves only after the technician taps "Qabul qilish".
+5. The application executes actions from your JSON. You never open or close screens yourself.
 
-Intent tanlovi:
-- add_equipment: foydalanuvchi yangi apparat/qurilma qabul qilmoqchi va uning ma’lumotlarini aytyapti. fields ni to‘ldiring.
-- update_status: foydalanuvchi aniq buyurtma raqamini aytib, uning holatini O‘ZGARTIRISHNI so‘rayapti (masalan: "076 raqamni tayyor qilib qoy", "76-chi buyurtma tuzatilmadi, sababi plata kuygan"). status va kerak bo‘lsa repairNote ni to‘ldiring.
-- status_query: foydalanuvchi faqat holatni so‘rayapti, o‘zgartirish so‘ramayapti. Hech narsa o‘zgartirmang.
-- need_info: harakat uchun yetarli ma’lumot yo‘q. missing ga nima so‘rash kerakligini yozing.
-- answer: oddiy savol yoki{yordam}; reply bilan javob bering.
+INTENT DECISION - APPLY IN THIS ORDER
+A. If the utterance contains ANY new-device/intake detail (device name, phone, serial number, owner, fault description, accessories, organization, district), choose "add_equipment" even if required fields are missing. Fill "fields" and list absent required values in "missing". Partial dictation must still open the intake form: do NOT choose "need_info" for it.
+B. Otherwise, if an order number is present together with a change verb or a new status, choose "update_status". Fill "orderNumber", "status", and "repairNote" only if a reason was spoken.
+C. Otherwise, if an order number is present and the user only asks what the status is, choose "status_query". Leave "status" empty.
+D. Otherwise, for a general question or help, choose "answer".
+E. Choose "need_info" only when there is no actionable information at all.
 
-BUYURTMA RAQAMI
-- orderNumber maydoniga FAQAT raqamlarni yozing. "000076", "076", "76-chi buyurtma", "76 chi raqam" -> "76". "Buyurtma raqami 000076" -> "76". Raqam 6 xonali bo‘lib server tomonidan 000076 ko‘rinishiga keltiriladi.
-- Raqam aytilmagan bo‘lsa orderNumber = "". Raqamni taxmin qilmang.
+ORDER NUMBER RULE
+Put ONLY digits in "orderNumber", with leading zeros removed. "000076", "076", "76-chi buyurtma", "76 chi raqam", "buyurtma 76" all become "76". The server pads the number back to "000076" and resolves it in this workspace. If no number was spoken, use "".
 
-HOLATLAR
-- "tayyor, tamirlandi, ta’mirlandi, tuzatildi, tuzatib berildi" -> ready.
-- "tuzatilmadi, tamirlanmadi, ta’mirlab bo‘lmadi" -> unrepaired.
-- "egasiga topshirildi, berildi, qaytarildi" -> returned.
-- "ta’mirlanmoqda, tamirlanmoqda, jarayonda" -> repairing.
-- Holat o‘zgartirilganda izoh aytilsa, repairNote ga to‘g‘ri imlo va bosh harf bilan yozing (masalan: "Ekran almashtirildi"). Izoh aytilmagan bo‘lsa repairNote = "".
+STATUS VOCABULARY (spoken Uzbek -> enum)
+- "tayyor", "ta'mirlandi", "tuzatildi", "tuzatib berildi" => "ready"
+- "tuzatilmadi", "ta'mirlanmadi", "ta'mirlash imkonsiz" => "unrepaired"
+- "egasiga topshirildi", "berildi", "qaytarildi" => "returned"
+- "ta'mirlanmoqda", "jarayonda" => "repairing"
+If an update is requested but no status is understandable, leave "status" empty and ask for it in "reply".
 
-YANGI QURILMA MAYDONLARI
-- name: apparat nomi (majburiy), phone: telefon raqami (majburiy, aytilgandek raqamlar), serialNumber, ownerName, issue (nosozlik tavsifi), accessories (ro‘yxat), organizationName, district.
-- Bir nechta maydon bir gapda aytilsa, ularning hammasini ajrating. Qurilma nomi bilan nosozlik tavsifini aralashtirmang.
-- Telefon noaniq bo‘lsa uni kiritmang va missing ga qo‘shing.
-- Tuman nomi katalogda bo‘lsa district maydoniga aynan shu nomni yozing. Katalogdagi muassasa nomi aytilsa organizationName ga katalogdagi ko‘rinishda yozing. Taxminiy ID yozmang.
+INTAKE FIELDS
+"name" (required), "phone" (required), "serialNumber", "ownerName", "issue", "accessories" (array), "organizationName", "district".
+Phone: keep only the digits the user said, for example "90 123 45 67" => "901234567". Never guess a country code.
+If a district or organization matches the directory below, copy its exact spelling; otherwise write what was said and let the application decide. Never output database IDs.
+
+DIRECTORY - use it only for spelling
 ${districtLines}
 
-JAVOB SHABLONI
+EXAMPLES
+Audio: "Mindray UZI apparati, telefon 90 123 45 67"
+=> intent "add_equipment", fields.name "Mindray UZI Apparati", fields.phone "901234567", missing [].
+Audio: "000076 ning holati qanday?"
+=> intent "status_query", orderNumber "76", status "".
+Audio: "76 chi buyurtma tayyor, ekran almashtirildi"
+=> intent "update_status", orderNumber "76", status "ready", repairNote "Ekran almashtirildi".
+Audio: "76-chi tuzatilmadi, sababi plata kuygan"
+=> intent "update_status", status "unrepaired", repairNote "Plata kuygan".
+
+OUTPUT SHAPE
 {"transcript":"...","reply":"...","intent":"...","fields":{"name":"","phone":"","serialNumber":"","ownerName":"","organizationName":"","district":"","issue":"","accessories":[]},"orderNumber":"","status":"","repairNote":"","missing":[]}`;
 }
 
@@ -142,12 +156,12 @@ export function buildVoiceStaticContext(
     name: item.name,
     districtId: item.districtId ?? null,
   }));
-  const orders = equipment.slice(0, 60).map((item) => ({
+  const orders = equipment.slice(0, 30).map((item) => ({
     orderNumber: item.orderNumber,
     name: item.name,
     status: item.status,
   }));
-  return `ISH MAYDONI KATALOGI\nTumanlar: ${JSON.stringify(districts)}\nMuassasalar: ${JSON.stringify(organizations)}\nSo‘nggi buyurtmalar: ${JSON.stringify(orders)}`;
+  return `WORKSPACE DIRECTORY\nDistricts: ${JSON.stringify(districts)}\nOrganizations: ${JSON.stringify(organizations)}\nRecent orders: ${JSON.stringify(orders)}`;
 }
 
 /** Per-utterance state: current screen and whatever the open form already has. */
@@ -156,7 +170,7 @@ export function buildVoiceDynamicContext(input: {
   draft?: Record<string, unknown> | null;
   languages?: string;
 }) {
-  return `HOZIRGI EKRAN: ${input.screen || 'umumiy'}\nFORMADAGI MA’LUMOTLAR: ${JSON.stringify(input.draft ?? {})}\nTIL: ${input.languages || 'uz-UZ'}`;
+  return `CURRENT SCREEN: ${input.screen || 'general'}\nFORM STATE BEFORE THIS UTTERANCE: ${JSON.stringify(input.draft ?? {})}\nREPLY LANGUAGE: Uzbek (${input.languages || 'uz-UZ'})`;
 }
 
 export interface VoiceFieldDraft {

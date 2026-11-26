@@ -28,13 +28,20 @@ one small round bubble. It is **off by default**; only an administrator can enab
 it in **Sozlamalar → Servis markazi**. Hold the bubble (mouse, touch, pen, Space
 or Enter) to record, release to send. Drag it anywhere on the screen; its position
 is remembered locally. The reply appears in a compact card above the bubble,
-never in a blocking modal, and can be read aloud with the browser speech engine.
+never in a blocking modal; text is shown only (no text-to-speech). When a
+dictated device is recognized, the bubble docks to a tiny dot and asks the app
+shell to open the **Yangi qurilma** modal automatically, so the dialog is never
+covered by the floating control.
 
 The model is **`gemini-3.1-flash-lite`** ([model page](https://ai.google.dev/gemini-api/docs/models/gemini-3.1-flash-lite)).
 There is **no Live API / WebSocket / ephemeral token**: the browser records
 WebM/Opus audio with `MediaRecorder`, the server sends it as one inline
 `generateContent` request and asks for a [structured JSON answer](https://ai.google.dev/gemini-api/docs/structured-output).
-`minimal` thinking and a capped 1024 output tokens keep latency and cost low.
+`minimal` thinking and a capped 512 output tokens keep latency and cost low.
+The classification prompt is written in English for reliable intent detection
+while all user-facing replies remain Uzbek; even a partial dictation with a
+recognized field opens the intake form, and the server applies a deterministic
+fallback if the model mislabels the intent.
 
 Two things can be done by voice without opening a form:
 
@@ -52,9 +59,9 @@ Two things can be done by voice without opening a form:
 The static prompt (instructions, real district/institution catalogue and recent
 orders) is identical across requests so Gemini's [implicit caching](https://ai.google.dev/gemini-api/docs/caching)
 can hit; where the API accepts an explicit `cachedContents` object, the server
-creates and reuses a 15-minute cache per workspace. Only the current screen,
-form state and audio vary per request. A refused cache is optional: the same
-request is retried without it. Text input is billed at a fraction of the normal
+primes a 15-minute cache per workspace in the **background**, so no utterance
+waits for cache creation. Only the current screen, form state and audio vary
+per request. A refused cache is optional: the same request is sent without it. Text input is billed at a fraction of the normal
 rate on a cache hit; audio is still billed at the audio rate.
 
 Set the key as a Worker secret, never a public `[vars]` entry:
