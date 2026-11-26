@@ -84,6 +84,13 @@ describe('Gemini Live setup', () => {
     expect(setup.setup.systemInstruction.parts[0].text).toContain(
       'Bir gapni yoki tool natijasini ikki marta takrorlamang',
     );
+    expect(setup.setup.systemInstruction.parts[0].text).toContain(
+      'Ixtiyoriy, lekin albatta so‘raladi',
+    );
+    expect(setup.setup.systemInstruction.parts[0].text).toContain(
+      'Imlo va tinish belgilariga e’tibor bering',
+    );
+    expect(setup.setup.systemInstruction.parts[0].text).toContain('T.T.B., S.V.P., O.P.P.');
     expect(setup.setup.systemInstruction.parts[0].text).toContain('Ahmadjon Maxmudov Maksudovich');
     expect(setup.setup.systemInstruction.parts[0].text).toContain(
       'Foydalanuvchi “Qabul qilish” tugmasini bosmaguncha',
@@ -129,7 +136,7 @@ describe('Gemini Live setup', () => {
     const result = await createGeminiLiveSession(makeRepository(), user.workspaceId, 'workspace');
     const instruction = result.setup.setup.systemInstruction.parts[0].text;
     expect(instruction).toContain('umumiy ustaxona AI yordamchisi');
-    expect(result.setup.setup.tools[0].functionDeclarations).toHaveLength(5);
+    expect(result.setup.setup.tools[0].functionDeclarations).toHaveLength(9);
   });
 
   it('returns a proxy configuration without returning the long-lived API key', async () => {

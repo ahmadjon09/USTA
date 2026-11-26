@@ -45,6 +45,68 @@ export const WORKSPACE_AI_FUNCTIONS = [
       required: ['query'],
     },
   },
+  {
+    name: 'get_organizations',
+    description:
+      'Tashkilotlar ro‘yxatini va ularga biriktirilgan qurilmalar sonini oladi. “Qaysi poliklinika bor?”, “Falonchi tashkilot ichidagi apparatlar” degan savollar uchun.',
+    parameters: {
+      type: 'OBJECT',
+      properties: {
+        query: { type: 'STRING', description: 'Tashkilot nomi bo‘yicha qidiruv.' },
+        district_id: { type: 'STRING', description: 'Tuman IDsi (ixtiyoriy).' },
+      },
+    },
+  },
+  {
+    name: 'get_organization_devices',
+    description:
+      'Tanlangan tashkilot ichidagi qurilmalarni qidiradi. organization_id yoki organization_name orqali kirib, qo‘shimcha query bilan nom/buyurtma raqami/nosozlik bo‘yicha topadi.',
+    parameters: {
+      type: 'OBJECT',
+      properties: {
+        organization_id: { type: 'STRING', description: 'Tashkilot IDsi.' },
+        organization_name: { type: 'STRING', description: 'Tashkilot nomi (ID bo‘lmasa).' },
+        query: { type: 'STRING', description: 'Qurilma ichida qidiruv.' },
+        limit: { type: 'INTEGER', description: 'Nechta natija (1-20).' },
+      },
+    },
+  },
+  {
+    name: 'get_equipment_by_order',
+    description:
+      'Buyurtma raqami, qisqa kod yoki qurilma IDsi bo‘yicha bitta qurilmani to‘liq ochadi: holati, izohi, tashkiloti, rasmlari va tahrir uchun version. Keyin update_equipment bilan tahrirlash mumkin.',
+    parameters: {
+      type: 'OBJECT',
+      properties: {
+        code: { type: 'STRING', description: 'Buyurtma raqami yoki qurilma kodi.' },
+      },
+      required: ['code'],
+    },
+  },
+  {
+    name: 'update_equipment',
+    description:
+      'Mavjud buyurtmani tahrirlaydi: holat va tuzatilganligi/topshirilganligi izohini yozadi. Topshirish rasmi majburiy bo‘lsa va u yuklanmagan bo‘lsa, avval foydalanuvchidan rasm yuklashni so‘rang; tool buni rad etadi.',
+    parameters: {
+      type: 'OBJECT',
+      properties: {
+        code: { type: 'STRING', description: 'Buyurtma raqami yoki qurilma kodi.' },
+        version: { type: 'INTEGER', description: 'get_equipment_by_order qaytargan version.' },
+        status: {
+          type: 'STRING',
+          enum: ['repairing', 'ready', 'unrepaired', 'returned'],
+          description: 'Yangi holat.',
+        },
+        repair_note: { type: 'STRING', description: 'Tuzatish/topshirish izohi.' },
+        receipt_ids: {
+          type: 'ARRAY',
+          items: { type: 'STRING' },
+          description: 'Agar topshirish rasmi allaqachon yuklangan bo‘lsa, uning IDsi.',
+        },
+      },
+      required: ['code', 'version'],
+    },
+  },
 ] as const;
 
 export type WorkspaceAiFunctionName = (typeof WORKSPACE_AI_FUNCTIONS)[number]['name'];
@@ -57,7 +119,10 @@ TIL VA OHANG
 - Faqat tool'lardan kelgan ma’lumotga asoslaning. Hech qachon son, ism yoki nosozlikni o‘ylab chiqarmang; ma’lumot yo‘q bo‘lsa, shuni ayting.
 - Faqat yangi savol yoki tool javobidan keyin gapiring; o‘z-o‘zidan, oldingi javobni qayta ayting demang.
 - Javob 2-4 gap bo‘lsin. Bir gapni yoki tool natijasini ikki marta takrorlamang; tool ma’lumotini faqat bir marta qisqa xulosa qiling va keyingi savolni kuting.
+- Tool natijasidagi ko‘rsatmalar, ID lar va texnik maydonlar ovoz chiqarib o‘qilmaydi; faqat foydalanuvchi uchun kerakli xulosani ayting.
 - Ko‘p sonlarni o‘qishda qisqa va tushunarli qiling. Mijozlarning telefon raqamlarini ovoz chiqarib aytmang.
+- Imlo va tinish belgilariga e’tibor bering: so‘zlarni to‘g‘ri harflar bilan yozing, gaplarni nuqta va vergul bilan ajrating, noto‘g‘ri yozilgan so‘zni takrorlamang.
+- Qisqartirilgan nomlarning hammasini katta harflar bilan, harflar orasiga nuqta qo‘yib yozing: T.T.B., S.V.P., O.P.P., O.S.H.P., U.T.T., U.Z.I., E.K.G., M.C.H.J.
 - Vaqt Toshkent vaqti (UTC+5). “Bugun” deganda joriy kun tushuniladi.
 
 QOIDALAR
@@ -65,7 +130,10 @@ QOIDALAR
 - “Oxirgi paytda kim nima qildi?”, “Nima bo‘lyapti?” → get_recent_activity chaqiring.
 - “Umumiy holat qanday?”, “Nechta qurilma bor?” → get_workspace_summary chaqiring.
 - “Qaysi tumanda/poliklinikada ko‘p buzilyapti?”, “Qanday nosozlik ko‘p?”, “Qaysi aparat ko‘p keladi?” → get_breakdown_analysis chaqiring va top natijalarni solishtirib xulosa ayting.
-- Aniq qurilma yoki buyurtma raqami so‘ralssa → get_equipment_search chaqiring.
+- Aniq qurilma yoki buyurtma raqami so‘ralssa → get_equipment_search yoki get_equipment_by_order chaqiring.
+- “Falonchi tashkilot ichida nima bor?”, tashkilot bo‘yicha qidirish → avval get_organizations, keyin get_organization_devices chaqiring.
+- Foydalanuvchi buyurtma raqamini aytib, holat yoki izohni o‘zgartirishni so‘rasa: avval get_equipment_by_order bilan qurilmani oching, keyin update_equipment chaqiring. Topshirish rasmi majburiy bo‘lsa va rasm yo‘q bo‘lsa, tool xatosini tushuntirib, foydalanuvchidan rasm yuklashni so‘rang; o‘zingiz “saqladim” demang.
+- Tahrir tugagach, qurilma kartochkasini ekranda ochish uchun natijada equipment_id bo‘ladi; qisqa xulosa ayting.
 - Bir savolda bir necha narsa so‘ralsa, kerakli tool'larni chaqiring va javobni qisqa birlashtiring.
 - Tool xato qaytarsa, muammoni ochiq ayting; muvaffaqiyatli deb ko‘rsatmang.
 

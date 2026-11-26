@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ArrowLeft, Mic, MicOff, Radio, Send, Sparkles, Volume2, Wrench, X } from 'lucide-react';
 import { api, errorMessage } from '@/lib/client/api';
+import { formatAiText } from '@/lib/ai-text';
 import { useI18n } from './providers';
 import { useLiveVoice, type LiveToolCall, type LiveToolResponse } from './voice/use-live-voice';
 
@@ -20,7 +21,15 @@ type ChatMessage =
 const uid = () => (typeof crypto !== 'undefined' ? crypto.randomUUID() : String(Date.now()));
 
 /** Full workspace AI chat page: spoken and typed questions with visible tools. */
-export function WorkspaceAiPage({ enabled, onClose }: { enabled: boolean; onClose: () => void }) {
+export function WorkspaceAiPage({
+  enabled,
+  onClose,
+  onOpenEquipment,
+}: {
+  enabled: boolean;
+  onClose: () => void;
+  onOpenEquipment: (id: string) => void;
+}) {
   const { t } = useI18n();
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState('');
@@ -61,6 +70,8 @@ export function WorkspaceAiPage({ enabled, onClose }: { enabled: boolean; onClos
       ]);
     },
     onToolResult: (call: LiveToolCall, response: LiveToolResponse) => {
+      const equipmentId = response.result?.equipment_id;
+      if (typeof equipmentId === 'string') onOpenEquipment(equipmentId);
       const id = `tool-${call.id ?? ''}`;
       setMessages((current) =>
         current.map((message) =>
@@ -77,7 +88,7 @@ export function WorkspaceAiPage({ enabled, onClose }: { enabled: boolean; onClos
     onFinalReply: (text: string) => {
       setMessages((current) => [
         ...current,
-        { id: uid(), role: 'assistant', text, at: new Date().toISOString() },
+        { id: uid(), role: 'assistant', text: formatAiText(text), at: new Date().toISOString() },
       ]);
     },
   });

@@ -410,6 +410,8 @@ test('voice AI is off by default, is admin-toggleable, and is blocked server-sid
   ).toBeVisible();
   await page.goto('/?view=ai');
   await expect(page.getByTestId('workspace-ai-page')).toBeVisible();
+  const chatBox = await page.locator('.ai-chat-panel').boundingBox();
+  expect(chatBox?.height).toBeGreaterThan(700);
   await expect(page.getByPlaceholder('Savol yozing…')).toBeDisabled();
 
   await page.goto('/?modal=add');

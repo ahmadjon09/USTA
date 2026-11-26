@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronUp, Mic, MicOff, Radio, Sparkles, Volume2, X } from 'lucide-react';
 import type { EquipmentInput } from '@/lib/types';
+import { formatAiText } from '@/lib/ai-text';
 import { api, errorMessage } from '@/lib/client/api';
 import { useI18n } from '../providers';
 import { Button } from '../ui/primitives';
@@ -215,7 +216,7 @@ export function EquipmentVoiceAssistant({
       )}
       {reply && (
         <p>
-          <b>AI:</b> {reply}
+          <b>AI:</b> {formatAiText(reply)}
         </p>
       )}
     </div>

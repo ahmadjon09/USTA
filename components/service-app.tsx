@@ -396,52 +396,54 @@ export default function ServiceApp({
           </div>
         )}
         <main className="main-content">
-          <SectionHeading
-            title={t(view === 'overview' ? 'greeting' : view)}
-            subtitle={t(subTitles[view])}
-            action={
-              <>
-                {/* Every main page offers an in-place refresh (no page reload). */}
-                {(!adminView || isAdmin) && <RefreshButton />}
-                {!adminView &&
-                  view !== 'settings' &&
-                  view !== 'ai' &&
-                  (view === 'team' ? (
-                    data.user.role === 'admin' ? (
-                      <Button onClick={() => modalRouter.open('worker')}>
+          {view !== 'ai' && (
+            <SectionHeading
+              title={t(view === 'overview' ? 'greeting' : view)}
+              subtitle={t(subTitles[view])}
+              action={
+                <>
+                  {/* Every main page offers an in-place refresh (no page reload). */}
+                  {(!adminView || isAdmin) && <RefreshButton />}
+                  {!adminView &&
+                    view !== 'settings' &&
+                    view !== 'ai' &&
+                    (view === 'team' ? (
+                      data.user.role === 'admin' ? (
+                        <Button onClick={() => modalRouter.open('worker')}>
+                          <Plus size={16} />
+                          {t('addWorker')}
+                        </Button>
+                      ) : null
+                    ) : view === 'organizations' ? (
+                      <Button variant="secondary" onClick={openAdd}>
                         <Plus size={16} />
-                        {t('addWorker')}
-                      </Button>
-                    ) : null
-                  ) : view === 'organizations' ? (
-                    <Button variant="secondary" onClick={openAdd}>
-                      <Plus size={16} />
-                      {t('addEquipment')}
-                    </Button>
-                  ) : view === 'reports' ? (
-                    <Button variant="secondary" onClick={openExport}>
-                      <Download size={15} />
-                      {t('exportExcel')}
-                    </Button>
-                  ) : (
-                    <>
-                      <Button
-                        className="scan-button"
-                        variant="secondary"
-                        onClick={() => modalRouter.open('scan')}
-                      >
-                        <QrCode size={16} />
-                        <span>{t('scanQR')}</span>
-                      </Button>
-                      <Button onClick={openAdd}>
-                        <Plus size={17} />
                         {t('addEquipment')}
                       </Button>
-                    </>
-                  ))}
-              </>
-            }
-          />
+                    ) : view === 'reports' ? (
+                      <Button variant="secondary" onClick={openExport}>
+                        <Download size={15} />
+                        {t('exportExcel')}
+                      </Button>
+                    ) : (
+                      <>
+                        <Button
+                          className="scan-button"
+                          variant="secondary"
+                          onClick={() => modalRouter.open('scan')}
+                        >
+                          <QrCode size={16} />
+                          <span>{t('scanQR')}</span>
+                        </Button>
+                        <Button onClick={openAdd}>
+                          <Plus size={17} />
+                          {t('addEquipment')}
+                        </Button>
+                      </>
+                    ))}
+                </>
+              }
+            />
+          )}
           {view === 'overview' && (
             <>
               <StatCards
@@ -631,7 +633,11 @@ export default function ServiceApp({
             </>
           )}
           {view === 'ai' && aiAvailable && (
-            <WorkspaceAiPage enabled onClose={() => navigate('overview')} />
+            <WorkspaceAiPage
+              enabled
+              onClose={() => navigate('overview')}
+              onOpenEquipment={openEquipment}
+            />
           )}
           {isAdmin && view === 'statistics' && <StatisticsView />}
           {adminView && !isAdmin && (

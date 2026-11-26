@@ -132,6 +132,8 @@ export function useLiveVoice({
   const startingRef = useRef(false);
   const diagnosingRef = useRef(false);
   const mutedRef = useRef(false);
+  /** An explicit mic choice wins over automatic muting during playback. */
+  const micChoiceRef = useRef<'auto' | 'muted' | 'unmuted'>('auto');
   const handledCallsRef = useRef(new Set<string>());
   const statusRef = useRef(status);
   const disabledRef = useRef(disabled);
@@ -145,6 +147,13 @@ export function useLiveVoice({
   onToolStartRef.current = onToolStart;
   onToolResultRef.current = onToolResult;
   onFinalReplyRef.current = onFinalReply;
+
+  /** Auto-mute only when the user has not explicitly chosen a mic state. */
+  const setAutoMute = (value: boolean) => {
+    if (micChoiceRef.current !== 'auto') return;
+    mutedRef.current = value;
+    setMuted(value);
+  };
 
   const clearTimeouts = useCallback(() => {
     if (setupTimeoutRef.current !== null) window.clearTimeout(setupTimeoutRef.current);
@@ -323,6 +332,7 @@ export function useLiveVoice({
     playbackCursorRef.current = startAt + buffer.duration;
     playbackSourcesRef.current.add(source);
     source.onended = () => playbackSourcesRef.current.delete(source);
+    setAutoMute(true);
     setStatus('speaking');
   }, []);
 
@@ -459,6 +469,7 @@ export function useLiveVoice({
         }
         if (content.interrupted) {
           stopPlayback();
+          setAutoMute(false);
           setStatus('listening');
         }
         const parts = content.modelTurn?.parts;
@@ -482,8 +493,10 @@ export function useLiveVoice({
                 mountedRef.current &&
                 version === sessionVersionRef.current &&
                 statusRef.current === 'speaking'
-              )
+              ) {
+                setAutoMute(false);
                 setStatus('listening');
+              }
             },
             Math.min(wait, 7000),
           );
@@ -504,6 +517,7 @@ export function useLiveVoice({
     startingRef.current = true;
     closingByUserRef.current = false;
     handledCallsRef.current.clear();
+    micChoiceRef.current = 'auto';
     mutedRef.current = false;
     setMuted(false);
     setError('');
@@ -660,8 +674,10 @@ export function useLiveVoice({
 
   const toggleMute = useCallback(() => {
     setMuted((current) => {
-      mutedRef.current = !current;
-      return !current;
+      const next = !current;
+      mutedRef.current = next;
+      micChoiceRef.current = next ? 'muted' : 'unmuted';
+      return next;
     });
   }, []);
 
