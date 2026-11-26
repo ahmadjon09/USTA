@@ -77,6 +77,13 @@ const PREROLL_FRAMES = 2;
 const SILENCE_FRAMES = 7;
 const AWAIT_MODEL_TIMEOUT_MS = 8_000;
 const ORDER_OPEN_TIMEOUT_MS = 8_000;
+// Mikrofon kadrlari shu worklet'da qayta ishlanadi — asosiy oqim band
+// bo'lganda ham ovoz yo'qolmaydi.
+const CAPTURE_WORKLET_URL = '/voice-capture-worklet.js';
+// Google bitta ulanishni ~10 daqiqada yopadi. Sessiya belgisi bilan
+// qayta ulanib, oqim joyidan davom etadi.
+const MAX_RECONNECT_ATTEMPTS = 4;
+const RECONNECT_BASE_DELAY_MS = 700;
 
 function resampleToPcm16(input: Float32Array, sampleRate: number) {
   const ratio = sampleRate / TARGET_SAMPLE_RATE;
@@ -111,10 +118,11 @@ function makeAudioContext() {
   }
 }
 
-function socketUrl(config: LiveSessionConfiguration) {
+function socketUrl(config: LiveSessionConfiguration, resumeHandle = '') {
   if (config.transport === 'proxy') {
     const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    return `${protocol}//${window.location.host}${GEMINI_LIVE_PROXY_PATH}`;
+    const base = `${protocol}//${window.location.host}${GEMINI_LIVE_PROXY_PATH}`;
+    return resumeHandle ? `${base}?resume=${encodeURIComponent(resumeHandle)}` : base;
   }
   if (!config.token) throw new Error('LIVE_TOKEN_MISSING');
   const url = new URL(config.endpoint);
@@ -143,6 +151,8 @@ export function EquipmentVoiceAssistant({
   const streamRef = useRef<MediaStream | null>(null);
   const contextRef = useRef<AudioContext | null>(null);
   const inputSourceRef = useRef<MediaStreamAudioSourceNode | null>(null);
+  const workletRef = useRef<AudioWorkletNode | null>(null);
+  // AudioWorklet ishlamagan eski brauzerlar uchun zaxira yo'l.
   const processorRef = useRef<ScriptProcessorNode | null>(null);
   const muteRef = useRef<GainNode | null>(null);
   const playbackAnalyserRef = useRef<AnalyserNode | null>(null);
@@ -152,6 +162,12 @@ export function EquipmentVoiceAssistant({
   const playbackCursorRef = useRef(0);
   const setupTimeoutRef = useRef<number | null>(null);
   const awaitModelTimerRef = useRef<number | null>(null);
+  const reconnectTimerRef = useRef<number | null>(null);
+  // Sessiya uzilsa, shu belgi bilan kontekstni yo'qotmay qayta ulanadi.
+  const resumeHandleRef = useRef('');
+  const reconnectAttemptsRef = useRef(0);
+  const reconnectingRef = useRef(false);
+  const configRef = useRef<LiveSessionConfiguration | null>(null);
   const frameRef = useRef<number | null>(null);
   const barsRef = useRef<(HTMLSpanElement | null)[]>([]);
   const inputLevelRef = useRef(0);
@@ -189,13 +205,24 @@ export function EquipmentVoiceAssistant({
   const clearTimeouts = () => {
     if (setupTimeoutRef.current !== null) window.clearTimeout(setupTimeoutRef.current);
     if (awaitModelTimerRef.current !== null) window.clearTimeout(awaitModelTimerRef.current);
+    if (reconnectTimerRef.current !== null) window.clearTimeout(reconnectTimerRef.current);
     setupTimeoutRef.current = null;
     awaitModelTimerRef.current = null;
+    reconnectTimerRef.current = null;
   };
 
   const stopCapture = () => {
     captureStartedRef.current = false;
     inputLevelRef.current = 0;
+    const worklet = workletRef.current;
+    if (worklet) {
+      worklet.port.onmessage = null;
+      try {
+        worklet.port.postMessage('stop');
+        worklet.disconnect();
+      } catch {}
+    }
+    workletRef.current = null;
     const processor = processorRef.current;
     if (processor) {
       processor.onaudioprocess = null;
@@ -252,6 +279,7 @@ export function EquipmentVoiceAssistant({
   };
 
   const resetInteraction = () => {
+    reconnectingRef.current = false;
     modelTurnActiveRef.current = false;
     pendingWorkRef.current = 0;
     awaitingModelRef.current = false;
@@ -266,6 +294,7 @@ export function EquipmentVoiceAssistant({
     sessionVersionRef.current++;
     startingRef.current = false;
     closingByUserRef.current = true;
+    configRef.current = null;
     clearTimeouts();
     resetInteraction();
     closeMedia();
@@ -285,6 +314,7 @@ export function EquipmentVoiceAssistant({
     sessionVersionRef.current++;
     startingRef.current = false;
     closingByUserRef.current = true;
+    configRef.current = null;
     clearTimeouts();
     resetInteraction();
     closeMedia();
@@ -304,13 +334,15 @@ export function EquipmentVoiceAssistant({
     if (!mountedRef.current || closingByUserRef.current) return;
     const busy =
       modelTurnActiveRef.current || pendingWorkRef.current > 0 || awaitingModelRef.current;
-    const next: AssistantStatus = playingPromptRef.current
-      ? 'speaking'
-      : busy
-        ? 'processing'
-        : captureStartedRef.current
-          ? 'listening'
-          : 'connecting';
+    const next: AssistantStatus = reconnectingRef.current
+      ? 'connecting'
+      : playingPromptRef.current
+        ? 'speaking'
+        : busy
+          ? 'processing'
+          : captureStartedRef.current
+            ? 'listening'
+            : 'connecting';
     const open = next === 'listening';
     micGateOpenRef.current = open;
     for (const track of streamRef.current?.getAudioTracks() ?? []) track.enabled = open;
@@ -319,6 +351,49 @@ export function EquipmentVoiceAssistant({
       statusRef.current = next;
       setStatus(next);
     }
+  };
+
+  // Ulanish uzilganda sessiyani o'ldirmasdan qayta ulanadi. Mikrofon va
+  // forma holati joyida qoladi, Google'ga sessiya belgisi beriladi.
+  const scheduleReconnect = (version: number, graceful = false) => {
+    if (
+      version !== sessionVersionRef.current ||
+      closingByUserRef.current ||
+      reconnectingRef.current ||
+      !configRef.current
+    )
+      return;
+    if (reconnectAttemptsRef.current >= MAX_RECONNECT_ATTEMPTS) {
+      const config = configRef.current;
+      void diagnoseSocketFailure(version, config);
+      return;
+    }
+    reconnectingRef.current = true;
+    reconnectAttemptsRef.current += 1;
+    // Yarim qolgan model javobi endi kelmaydi — mikrofon qayta ochilishi kerak.
+    modelTurnActiveRef.current = false;
+    awaitingModelRef.current = false;
+    if (awaitModelTimerRef.current !== null) window.clearTimeout(awaitModelTimerRef.current);
+    awaitModelTimerRef.current = null;
+    if (setupTimeoutRef.current !== null) window.clearTimeout(setupTimeoutRef.current);
+    setupTimeoutRef.current = null;
+    // goAway ogohlantirishida eskisini darhol yopmaymiz: javob yuborilayotgan
+    // tool uzilmasin. Yangi ulanish ochilganda eskisi o'zi almashtiriladi.
+    if (!graceful) closeSocket();
+    refreshInteraction();
+    const delay = graceful
+      ? RECONNECT_BASE_DELAY_MS
+      : RECONNECT_BASE_DELAY_MS * reconnectAttemptsRef.current;
+    if (reconnectTimerRef.current !== null) window.clearTimeout(reconnectTimerRef.current);
+    reconnectTimerRef.current = window.setTimeout(() => {
+      reconnectTimerRef.current = null;
+      if (version !== sessionVersionRef.current || closingByUserRef.current) return;
+      const config = configRef.current;
+      if (!config) return;
+      reconnectingRef.current = false;
+      closeSocket();
+      openSocket(config, version, resumeHandleRef.current);
+    }, delay);
   };
 
   const diagnoseSocketFailure = async (version: number, config: LiveSessionConfiguration) => {
@@ -475,7 +550,10 @@ export function EquipmentVoiceAssistant({
   };
 
   const sendToolResponse = (socket: WebSocket, call: ToolCall, response: VoiceToolResponse) => {
-    if (socket.readyState !== WebSocket.OPEN) return;
+    // Tool bajarilayotganda ulanish yangilangan bo'lsa, javob yangi soketga
+    // yuboriladi — sessiya belgisi kontekstni saqlab qolgan.
+    const live = socket.readyState === WebSocket.OPEN ? socket : socketRef.current;
+    if (!live || live.readyState !== WebSocket.OPEN) return;
     const functionResponse = {
       id: call.id ?? `${call.name ?? 'tool'}-${Date.now()}`,
       name: call.name ?? 'unknown_tool',
@@ -484,9 +562,10 @@ export function EquipmentVoiceAssistant({
         : { error: response.error ?? 'Amal bajarilmadi.', ...(response.result ?? {}) },
     };
     try {
-      socket.send(JSON.stringify({ toolResponse: { functionResponses: [functionResponse] } }));
+      live.send(JSON.stringify({ toolResponse: { functionResponses: [functionResponse] } }));
     } catch {
-      failSession(t('voiceConnectionError'));
+      // Ulanish yopilgan — forma qiymatlari joyida, qayta ulanamiz.
+      scheduleReconnect(sessionVersionRef.current);
     }
   };
 
@@ -697,85 +776,123 @@ export function EquipmentVoiceAssistant({
     sendToolResponse(socket, normalizedCall, response);
   };
 
-  const beginCapture = (socket: WebSocket, version: number) => {
+  // Bitta kadr: shovqin filtri va gap chegarasi. Worklet ham, zaxira
+  // ScriptProcessor ham shu funksiyani chaqiradi — xatti-harakat bir xil.
+  const consumeFrame = (rms: number, pcm: Uint8Array, version: number) => {
+    const socket = socketRef.current;
+    if (
+      version !== sessionVersionRef.current ||
+      !socket ||
+      socket.readyState !== WebSocket.OPEN ||
+      socket.bufferedAmount > 1_000_000
+    )
+      return;
+    inputLevelRef.current = Math.min(1, rms * 5);
+    // Darvoza yopiq: AI ishlayapti yoki savol o'qilyapti — hech narsa yuborilmaydi.
+    if (!micGateOpenRef.current) return;
+    const latch = speechLatchRef.current;
+    const sendFrame = (frame: Uint8Array) => {
+      try {
+        socket.send(
+          JSON.stringify({
+            realtimeInput: {
+              audio: {
+                data: toBase64(frame),
+                mimeType: `audio/pcm;rate=${TARGET_SAMPLE_RATE}`,
+              },
+            },
+          }),
+        );
+      } catch {
+        // Ulanish yopildi — qayta ulanish o'zi hal qiladi, sessiya o'lmaydi.
+        scheduleReconnect(version);
+      }
+    };
+    if (!latch.inSpeech) {
+      // Qisqa shovqin o'tib ketmasligi uchun: kuchli bir kadr yoki
+      // ketma-ket ikki o'rtacha kadr kerak. Zaxira gap boshini saqlaydi.
+      const strong = rms >= SPEECH_RMS_STRONG;
+      latch.weakRun = rms >= SPEECH_RMS_WEAK ? latch.weakRun + 1 : 0;
+      latch.preroll.push(pcm);
+      if (latch.preroll.length > PREROLL_FRAMES) latch.preroll.shift();
+      if (strong || latch.weakRun >= 2) {
+        latch.inSpeech = true;
+        for (const frame of latch.preroll) sendFrame(frame);
+        latch.preroll = [];
+      }
+      return;
+    }
+    sendFrame(pcm);
+    latch.silenceRun = rms < SPEECH_RMS_WEAK ? latch.silenceRun + 1 : 0;
+    if (latch.silenceRun >= SILENCE_FRAMES) {
+      // Foydalanuvchi gapini tugatdi: javob kutilmoqda, mikrofon o'chadi.
+      latch.inSpeech = false;
+      latch.silenceRun = 0;
+      latch.weakRun = 0;
+      awaitingModelRef.current = true;
+      refreshInteraction();
+      if (awaitModelTimerRef.current !== null) window.clearTimeout(awaitModelTimerRef.current);
+      awaitModelTimerRef.current = window.setTimeout(() => {
+        awaitModelTimerRef.current = null;
+        if (version !== sessionVersionRef.current) return;
+        // Model javob bermasa (shovqin rad etilgan) mikrofon qayta ochiladi.
+        awaitingModelRef.current = false;
+        refreshInteraction();
+      }, AWAIT_MODEL_TIMEOUT_MS);
+    }
+  };
+
+  const beginCapture = async (version: number) => {
     if (captureStartedRef.current || !streamRef.current || !contextRef.current) return;
+    const context = contextRef.current;
     try {
-      const context = contextRef.current;
       const source = context.createMediaStreamSource(streamRef.current);
-      const processor = context.createScriptProcessor(4096, 1, 1);
       const mute = context.createGain();
       mute.gain.value = 0;
-      processor.onaudioprocess = (event) => {
-        if (
-          version !== sessionVersionRef.current ||
-          socket.readyState !== WebSocket.OPEN ||
-          socket.bufferedAmount > 1_000_000
-        )
-          return;
-        const input = event.inputBuffer.getChannelData(0);
-        let sum = 0;
-        for (let index = 0; index < input.length; index++) sum += (input[index] ?? 0) ** 2;
-        const rms = Math.sqrt(sum / input.length);
-        inputLevelRef.current = Math.min(1, rms * 5);
-        // Darvoza yopiq: AI ishlayapti yoki savol o'qilyapti — hech narsa yuborilmaydi.
-        if (!micGateOpenRef.current) return;
-        const latch = speechLatchRef.current;
-        const pcm = resampleToPcm16(input, context.sampleRate);
-        const sendFrame = (frame: Uint8Array) => {
-          try {
-            socket.send(
-              JSON.stringify({
-                realtimeInput: {
-                  audio: {
-                    data: toBase64(frame),
-                    mimeType: `audio/pcm;rate=${TARGET_SAMPLE_RATE}`,
-                  },
-                },
-              }),
-            );
-          } catch {
-            failSession(t('voiceConnectionError'));
-          }
-        };
-        if (!latch.inSpeech) {
-          // Qisqa shovqin o'tib ketmasligi uchun: kuchli bir kadr yoki
-          // ketma-ket ikki o'rtacha kadr kerak. Zaxira gap boshini saqlaydi.
-          const strong = rms >= SPEECH_RMS_STRONG;
-          latch.weakRun = rms >= SPEECH_RMS_WEAK ? latch.weakRun + 1 : 0;
-          latch.preroll.push(pcm);
-          if (latch.preroll.length > PREROLL_FRAMES) latch.preroll.shift();
-          if (strong || latch.weakRun >= 2) {
-            latch.inSpeech = true;
-            for (const frame of latch.preroll) sendFrame(frame);
-            latch.preroll = [];
-          }
-          return;
-        }
-        sendFrame(pcm);
-        latch.silenceRun = rms < SPEECH_RMS_WEAK ? latch.silenceRun + 1 : 0;
-        if (latch.silenceRun >= SILENCE_FRAMES) {
-          // Foydalanuvchi gapini tugatdi: javob kutilmoqda, mikrofon o'chadi.
-          latch.inSpeech = false;
-          latch.silenceRun = 0;
-          latch.weakRun = 0;
-          awaitingModelRef.current = true;
-          refreshInteraction();
-          if (awaitModelTimerRef.current !== null) window.clearTimeout(awaitModelTimerRef.current);
-          awaitModelTimerRef.current = window.setTimeout(() => {
-            awaitModelTimerRef.current = null;
-            if (version !== sessionVersionRef.current) return;
-            // Model javob bermasa (shovqin rad etilgan) mikrofon qayta ochiladi.
-            awaitingModelRef.current = false;
-            refreshInteraction();
-          }, AWAIT_MODEL_TIMEOUT_MS);
-        }
-      };
-      source.connect(processor);
-      processor.connect(mute);
-      mute.connect(context.destination);
       inputSourceRef.current = source;
-      processorRef.current = processor;
       muteRef.current = mute;
+
+      // Asosiy yo'l: kadr hisobi audio oqimida, asosiy oqim band bo'lsa ham
+      // ovoz uzilmaydi. Modul oddiy fayl — CSP nonce talab qilmaydi.
+      let attached = false;
+      if (typeof context.audioWorklet?.addModule === 'function') {
+        try {
+          await context.audioWorklet.addModule(CAPTURE_WORKLET_URL);
+          if (version !== sessionVersionRef.current || contextRef.current !== context) {
+            source.disconnect();
+            return;
+          }
+          const worklet = new AudioWorkletNode(context, 'voice-capture', {
+            numberOfInputs: 1,
+            numberOfOutputs: 1,
+            outputChannelCount: [1],
+          });
+          worklet.port.onmessage = (event: MessageEvent<{ rms: number; pcm: ArrayBuffer }>) => {
+            consumeFrame(event.data.rms, new Uint8Array(event.data.pcm), version);
+          };
+          source.connect(worklet);
+          worklet.connect(mute);
+          workletRef.current = worklet;
+          attached = true;
+        } catch {
+          // Worklet yuklanmasa eski usulga o'tamiz — ovoz baribir ishlaydi.
+        }
+      }
+      if (!attached) {
+        const processor = context.createScriptProcessor(4096, 1, 1);
+        processor.onaudioprocess = (event) => {
+          const input = event.inputBuffer.getChannelData(0);
+          let sum = 0;
+          for (let index = 0; index < input.length; index++) sum += (input[index] ?? 0) ** 2;
+          const rms = Math.sqrt(sum / input.length);
+          consumeFrame(rms, resampleToPcm16(input, context.sampleRate), version);
+        };
+        source.connect(processor);
+        processor.connect(mute);
+        processorRef.current = processor;
+      }
+      mute.connect(context.destination);
+      if (version !== sessionVersionRef.current) return;
       captureStartedRef.current = true;
       startingRef.current = false;
       refreshInteraction();
@@ -795,13 +912,32 @@ export function EquipmentVoiceAssistant({
       else failSession(t('voiceProviderRejected'));
       return;
     }
+    // Google yangi belgi berganida saqlab qo'yiladi — uzilishda shu bilan
+    // qayta ulanadi. Faqat resumable belgi ishonchli.
+    const resumption = message.sessionResumptionUpdate;
+    if (resumption?.resumable && typeof resumption.newHandle === 'string' && resumption.newHandle)
+      resumeHandleRef.current = resumption.newHandle;
+
+    // Server ulanishni yopishidan oldin ogohlantiradi. Kutmasdan, o'zimiz
+    // qayta ulanamiz — foydalanuvchi uzilishni sezmaydi.
+    if (message.goAway) {
+      scheduleReconnect(version, true);
+      return;
+    }
+
     if (message.setupComplete) {
       if (setupTimeoutRef.current !== null) window.clearTimeout(setupTimeoutRef.current);
       setupTimeoutRef.current = null;
       if (version === sessionVersionRef.current) {
-        // Faollashtirish savoli modelni ishga tushirmaydi — tayyor audio.
-        askPrompt('activation', version);
-        beginCapture(socket, version);
+        reconnectAttemptsRef.current = 0;
+        reconnectingRef.current = false;
+        // Faollashtirish savoli faqat birinchi ulanishda beriladi; qayta
+        // ulanishda oqim joyidan davom etadi.
+        if (!captureStartedRef.current) askPrompt('activation', version);
+        void beginCapture(version);
+        // Mikrofon grafigi qayta ulanishda saqlanadi — holatni yangilab,
+        // darvozani ochamiz, aks holda status 'connecting' da qolib ketadi.
+        refreshInteraction();
       }
       return;
     }
@@ -864,6 +1000,68 @@ export function EquipmentVoiceAssistant({
     }
   };
 
+  // Ulanishni ochish va kuzatish. Birinchi ulanish ham, qayta ulanish ham
+  // shu yerdan o'tadi.
+  const openSocket = (config: LiveSessionConfiguration, version: number, resumeHandle = '') => {
+    const socket = new WebSocket(socketUrl(config, resumeHandle));
+    socket.binaryType = 'arraybuffer';
+    socketRef.current = socket;
+    setupTimeoutRef.current = window.setTimeout(() => {
+      setupTimeoutRef.current = null;
+      if (version !== sessionVersionRef.current || closingByUserRef.current) return;
+      // Setup kelmadi: bir necha marta qayta urinib, keyin xato ko'rsatiladi.
+      scheduleReconnect(version);
+    }, 20_000);
+
+    socket.onopen = () => {
+      if (version !== sessionVersionRef.current) return;
+      try {
+        if (config.transport === 'token') {
+          const setup = resumeHandle
+            ? {
+                setup: {
+                  ...config.setup.setup,
+                  sessionResumption: { handle: resumeHandle },
+                },
+              }
+            : config.setup;
+          socket.send(JSON.stringify(setup));
+        }
+      } catch {
+        scheduleReconnect(version);
+      }
+    };
+    let incomingMessages = Promise.resolve();
+    socket.onmessage = (event) => {
+      incomingMessages = incomingMessages
+        .then(async () => {
+          if (version !== sessionVersionRef.current || socketRef.current !== socket) return;
+          const text = await websocketMessageText(event.data);
+          if (text === null) return;
+          let message: Record<string, any>;
+          try {
+            message = JSON.parse(text);
+          } catch {
+            return;
+          }
+          await handleServerMessage(socket, message, version, config);
+        })
+        .catch(() => {
+          if (version !== sessionVersionRef.current || closingByUserRef.current) return;
+          scheduleReconnect(version);
+        });
+    };
+    socket.onerror = () => {
+      if (version !== sessionVersionRef.current || closingByUserRef.current) return;
+      scheduleReconnect(version);
+    };
+    socket.onclose = () => {
+      if (version !== sessionVersionRef.current || closingByUserRef.current) return;
+      if (socketRef.current !== socket) return;
+      scheduleReconnect(version);
+    };
+  };
+
   const startSession = async () => {
     if (startingRef.current) return;
     startingRef.current = true;
@@ -881,6 +1079,9 @@ export function EquipmentVoiceAssistant({
     flowRef.current = 'activation';
     orderInfoRef.current = null;
     promptCountRef.current = 0;
+    resumeHandleRef.current = '';
+    reconnectAttemptsRef.current = 0;
+    configRef.current = null;
     resetInteraction();
     const version = ++sessionVersionRef.current;
 
@@ -951,55 +1152,8 @@ export function EquipmentVoiceAssistant({
         body: JSON.stringify({}),
       });
       if (version !== sessionVersionRef.current || !mountedRef.current) return;
-      const socket = new WebSocket(socketUrl(config));
-      socket.binaryType = 'arraybuffer';
-      socketRef.current = socket;
-      setupTimeoutRef.current = window.setTimeout(() => {
-        if (version !== sessionVersionRef.current || captureStartedRef.current) return;
-        void diagnoseSocketFailure(version, config);
-      }, 20_000);
-
-      socket.onopen = () => {
-        if (version !== sessionVersionRef.current) return;
-        try {
-          if (config.transport === 'token') socket.send(JSON.stringify(config.setup));
-        } catch {
-          failSession(t('voiceConnectionError'));
-        }
-      };
-      let incomingMessages = Promise.resolve();
-      socket.onmessage = (event) => {
-        incomingMessages = incomingMessages
-          .then(async () => {
-            if (version !== sessionVersionRef.current) return;
-            const text = await websocketMessageText(event.data);
-            if (text === null) {
-              void diagnoseSocketFailure(version, config);
-              return;
-            }
-            let message: Record<string, any>;
-            try {
-              message = JSON.parse(text);
-            } catch {
-              void diagnoseSocketFailure(version, config);
-              return;
-            }
-            await handleServerMessage(socket, message, version, config);
-          })
-          .catch(() => {
-            if (version !== sessionVersionRef.current) return;
-            if (config.transport === 'proxy') void diagnoseSocketFailure(version, config);
-            else failSession(t('voiceSessionFailed'));
-          });
-      };
-      socket.onerror = () => {
-        if (version !== sessionVersionRef.current || closingByUserRef.current) return;
-        void diagnoseSocketFailure(version, config);
-      };
-      socket.onclose = () => {
-        if (version !== sessionVersionRef.current || closingByUserRef.current) return;
-        void diagnoseSocketFailure(version, config);
-      };
+      configRef.current = config;
+      openSocket(config, version);
     } catch (caught) {
       if (version === sessionVersionRef.current)
         failSession(
@@ -1037,6 +1191,7 @@ export function EquipmentVoiceAssistant({
   cleanupRef.current = () => {
     sessionVersionRef.current++;
     closingByUserRef.current = true;
+    configRef.current = null;
     clearTimeouts();
     resetInteraction();
     closeMedia();

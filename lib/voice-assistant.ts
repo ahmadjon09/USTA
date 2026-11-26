@@ -190,6 +190,10 @@ export interface GeminiLiveSetup {
       };
       activityHandling: 'NO_INTERRUPTION';
     };
+    // Ulanish ~10 daqiqada yangilanadi. Shu belgi bilan sessiya uzilganda
+    // qayta ulanib, suhbat joyidan davom etadi.
+    sessionResumption: { handle?: string };
+    contextWindowCompression: { slidingWindow: Record<string, never> };
   };
 }
 
@@ -305,6 +309,11 @@ export function buildGeminiLiveSetup(
         },
         activityHandling: 'NO_INTERRUPTION',
       },
+      // Google bitta WebSocket'ni ~10 daqiqada yopadi. Qayta ulanish belgisi
+      // va siqilgan kontekst uzun formani oxirigacha ovoz bilan to'ldirishga
+      // imkon beradi; eski tokenlar tashlab ketilgani uchun narx ham oshmaydi.
+      sessionResumption: {},
+      contextWindowCompression: { slidingWindow: {} },
     },
   };
 }
