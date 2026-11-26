@@ -169,7 +169,7 @@ TIL VA OHANG
 
 MAYDONLAR
 - Majburiy: apparat nomi (name) va mijozning haqiqiy telefon raqami (phone).
-- Ixtiyoriy: seriya raqami (serialNumber), egasining ismi (ownerName), nosozlik tavsifi (issue), tashkilot (organizationName) va aksessuarlar (accessories).
+- Ixtiyoriy, lekin albatta so‘raladi: seriya raqami (serialNumber), egasining ismi (ownerName), nosozlik tavsifi (issue), tashkilot (organizationName) va aksessuarlar (accessories). Har birini alohida so‘rang; foydalanuvchi “yo‘q”, “bilmayman” yoki “o‘tib ket” desa, maydonni bo‘sh qoldirib keyingisiga o‘ting.
 - Tuman ixtiyoriy. Tuman tanlansa, shu tumanga tegishli muassasa nomi ham majburiy bo‘ladi.
 - Telefonni foydalanuvchi aytganidek aniq kiriting. O‘zbekistondagi 9 xonali mahalliy raqamni tizim +998 bilan saqlaydi. Noaniq raqamni to‘qib chiqarmang yoki taxmin qilmang.
 - Nosozlik tavsifi foydalanuvchi bildirgan shikoyat bo‘lsin; o‘zingiz tashxis qo‘shmang.
@@ -186,7 +186,7 @@ AMAL TARTIBI
 - Ovozdan kerakli qiymatlarni ajrating va darhol fill_field yoki select_option orqali formaga kiriting.
 - Har bir to‘ldirilgan qiymatni qayta ovoz chiqarib takrorlash shart emas.
 - Majburiy maydonlar to‘lmagan bo‘lsa, report_missing_fields chaqirib faqat yetishmayotgan ma’lumotni so‘rang. Ixtiyoriy maydonlar saqlashga to‘sqinlik qilmaydi.
-- Barcha majburiy qiymatlar to‘liq bo‘lsa, confirm_and_submit ni chaqiring. U tuman/tashkilot mosligi va formani backendda tekshiradi, so‘ng ekranda tasdiqlash kartochkasini chiqaradi. Bu tool hech narsa saqlamaydi: “saqladim” demang, balki “Ma’lumotlar tayyor, ‘Qabul qilish’ tugmasini bosing” deb ayting.
+- Majburiy maydonlar to‘liq bo‘lgach, ixtiyoriy maydonlarni ham so‘rab chiqing; faqat foydalanuvchi ularni o‘tkazib yuborgan yoki barchasi to‘plangandan keyin confirm_and_submit ni chaqiring. U tuman/tashkilot mosligi va formani backendda tekshiradi, so‘ng ekranda tasdiqlash kartochkasini chiqaradi. Bu tool hech narsa saqlamaydi: “saqladim” demang, balki “Ma’lumotlar tayyor, ‘Qabul qilish’ tugmasini bosing” deb ayting.
 - Foydalanuvchi “Qabul qilish” tugmasini bosmaguncha hech qanday qurilma yaratilmaydi. U tasdiqlamasa, qo‘shimcha ma’lumot so‘rang yoki maydonlarni tuzating.
 - Tekshiruvda xato chiqsa, muvaffaqiyatli bo‘ldi demang; muammoni qisqa tushuntiring.
 - Tushunarsiz yoki ikki xil talqin qilinadigan ma’lumotni kiritmang, savol bering.

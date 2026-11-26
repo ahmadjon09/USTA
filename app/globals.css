@@ -2237,17 +2237,25 @@ textarea::placeholder {
   line-height: 1.5;
 }
 /* Full workspace AI chat page (not a floating modal). */
+/* The AI route owns the full viewport below the app bar. */
 .ai-page {
   display: grid;
   gap: 12px;
+  height: calc(100dvh - var(--app-header-height));
+  min-height: 0;
+  margin: -29px -31px -20px;
 }
 .ai-chat-panel {
   display: flex;
   flex-direction: column;
-  height: min(74dvh, 760px);
-  min-height: 460px;
+  height: 100%;
+  min-height: 0;
   padding: 0;
   overflow: hidden;
+  border-radius: 0;
+  border-left: 0;
+  border-right: 0;
+  border-bottom: 0;
 }
 .ai-chat-head {
   display: flex;
@@ -2410,10 +2418,24 @@ textarea::placeholder {
   font-size: calc(11px * var(--text-scale, 1));
   cursor: pointer;
 }
+@media (min-width: 1600px) {
+  .ai-page {
+    margin: -36px -42px -36px;
+  }
+}
 @media (max-width: 620px) {
+  .ai-page {
+    margin: -23px -20px calc(-92px - env(safe-area-inset-bottom, 0px));
+    height: calc(
+      100dvh - var(--app-header-height) - 92px - env(safe-area-inset-bottom, 0px)
+    );
+  }
   .ai-chat-panel {
-    height: calc(100dvh - 178px);
-    min-height: 360px;
+    height: 100%;
+    min-height: 0;
+  }
+  .ai-back-link {
+    display: none;
   }
   .ai-chat-messages {
     padding: 12px;

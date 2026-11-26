@@ -46,6 +46,11 @@ const equipment = [
     organizationName: '1-son poliklinika',
     createdByName: 'Ahmadjon',
     createdAt: '2026-11-25T08:00:00.000Z',
+    orderNumber: '000012',
+    version: 3,
+    repairNote: '',
+    photos: [],
+    receipts: [],
   },
   {
     id: '2',
@@ -57,6 +62,11 @@ const equipment = [
     organizationName: '1-son poliklinika',
     createdByName: 'Ahmadjon',
     createdAt: '2026-11-25T09:00:00.000Z',
+    orderNumber: '000011',
+    version: 1,
+    repairNote: '',
+    photos: [],
+    receipts: [],
   },
   {
     id: '3',
@@ -68,8 +78,13 @@ const equipment = [
     organizationName: 'Chust tibbiyot birlashmasi',
     createdByName: 'Dilshod',
     createdAt: '2026-11-24T09:00:00.000Z',
+    orderNumber: '000010',
+    version: 2,
+    repairNote: '',
+    photos: [],
+    receipts: [],
   },
-] as Equipment[];
+] as unknown as Equipment[];
 const logs = [
   {
     id: 'l1',
@@ -93,8 +108,28 @@ const logs = [
 
 function makeRepository(enabled = true) {
   return {
-    getWorkspace: vi.fn(async () => ({ voiceAssistantEnabled: enabled }) as Workspace),
+    getWorkspace: vi.fn(
+      async () => ({ voiceAssistantEnabled: enabled, requireHandoverPhoto: false }) as Workspace,
+    ),
     organizationDirectory: vi.fn(async () => directory),
+    organizations: vi.fn(async () => [
+      {
+        id: 'org-1',
+        name: '1-son poliklinika',
+        districtId: 'namangan-shahri',
+        equipmentCount: 2,
+      },
+    ]),
+    findByCode: vi.fn(
+      async (_workspaceId: string, code: string) =>
+        equipment.find((item) => item.orderNumber === code) ?? null,
+    ),
+    updateEquipment: vi.fn(async (_user: User, _id: string, input: Record<string, unknown>) => ({
+      ...equipment[0],
+      ...input,
+      id: '1',
+      orderNumber: '000012',
+    })),
     summary: vi.fn(async () => summary),
     activity: vi.fn(async () => logs),
     listEquipment: vi.fn(async () => ({
@@ -121,8 +156,12 @@ describe('workshop AI setup', () => {
       'get_today_intake',
       'get_breakdown_analysis',
       'get_equipment_search',
+      'get_organizations',
+      'get_organization_devices',
+      'get_equipment_by_order',
+      'update_equipment',
     ]);
-    expect(setup.setup.tools[0].functionDeclarations).toHaveLength(5);
+    expect(setup.setup.tools[0].functionDeclarations).toHaveLength(9);
     expect(setup.setup.systemInstruction.parts[0].text).toContain('Ahmadjon Maxmudov Maksudovich');
     expect(setup.setup.systemInstruction.parts[0].text).toContain(
       "Faqat tool'lardan kelgan ma’lumotga asoslaning",
@@ -195,5 +234,90 @@ describe('workshop AI tools', () => {
 
     const invalid = await executeWorkspaceAiTool(repo, user, request('get_equipment_search'));
     expect(invalid.ok).toBe(false);
+  });
+
+  it('lists organizations and lets the model search devices inside one', async () => {
+    const repo = makeRepository();
+    const organizations = await executeWorkspaceAiTool(
+      repo,
+      user,
+      request('get_organizations', { query: 'poliklinika' }),
+    );
+    expect(organizations.result?.tashkilotlar).toEqual([
+      expect.objectContaining({ name: '1-son poliklinika', qurilmaSoni: 2, manba: 'saved' }),
+    ]);
+
+    const devices = await executeWorkspaceAiTool(
+      repo,
+      user,
+      request('get_organization_devices', {
+        organization_name: '1-son poliklinika',
+        query: 'EKG',
+      }),
+    );
+    expect(devices.result).toMatchObject({
+      tashkilot: '1-son poliklinika',
+      soni: 1,
+      qurilmalar: [expect.objectContaining({ buyurtma: '000011', qurilma: 'EKG apparati' })],
+    });
+  });
+
+  it('opens an order by number and edits status/note with a version check', async () => {
+    const repo = makeRepository();
+    const opened = await executeWorkspaceAiTool(
+      repo,
+      user,
+      request('get_equipment_by_order', { code: '000012' }),
+    );
+    expect(opened.result).toMatchObject({
+      equipment_id: '1',
+      buyurtma: '000012',
+      version: 3,
+      holat: 'repairing',
+    });
+
+    const updated = await executeWorkspaceAiTool(
+      repo,
+      user,
+      request('update_equipment', {
+        code: '000012',
+        version: 3,
+        status: 'ready',
+        repair_note: 'Ekran almashtirildi',
+      }),
+    );
+    expect(updated).toMatchObject({
+      ok: true,
+      result: expect.objectContaining({ saved: true, equipment_id: '1', holat: 'ready' }),
+    });
+    expect(repo.updateEquipment).toHaveBeenCalledWith(
+      user,
+      '1',
+      expect.objectContaining({ version: 3, status: 'ready', repairNote: 'Ekran almashtirildi' }),
+    );
+
+    const stale = await executeWorkspaceAiTool(
+      repo,
+      user,
+      request('update_equipment', { code: '000012', version: 1, status: 'ready' }),
+    );
+    expect(stale.ok).toBe(false);
+  });
+
+  it('refuses to hand over without the required photo', async () => {
+    const repo = makeRepository();
+    vi.mocked(repo.getWorkspace).mockResolvedValue({
+      voiceAssistantEnabled: true,
+      requireHandoverPhoto: true,
+    } as Workspace);
+    const result = await executeWorkspaceAiTool(
+      repo,
+      user,
+      request('update_equipment', { code: '000012', version: 3, status: 'returned' }),
+    );
+    expect(result.ok).toBe(false);
+    expect(result.error).toContain('Topshirish rasmi majburiy');
+    expect(result.result).toMatchObject({ equipment_id: '1', talab: 'topshirish_rasmi' });
+    expect(repo.updateEquipment).not.toHaveBeenCalled();
   });
 });
