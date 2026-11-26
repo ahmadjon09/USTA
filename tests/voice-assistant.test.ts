@@ -87,6 +87,10 @@ describe('Gemini Live setup', () => {
     expect(setup.setup.systemInstruction.parts[0].text).toContain(
       'Ixtiyoriy, lekin albatta so‘raladi',
     );
+    expect(setup.setup.systemInstruction.parts[0].text).toContain(
+      'Imlo va tinish belgilariga e’tibor bering',
+    );
+    expect(setup.setup.systemInstruction.parts[0].text).toContain('T.T.B., S.V.P., O.P.P.');
     expect(setup.setup.systemInstruction.parts[0].text).toContain('Ahmadjon Maxmudov Maksudovich');
     expect(setup.setup.systemInstruction.parts[0].text).toContain(
       'Foydalanuvchi “Qabul qilish” tugmasini bosmaguncha',

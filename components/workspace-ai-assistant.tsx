@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ArrowLeft, Mic, MicOff, Radio, Send, Sparkles, Volume2, Wrench, X } from 'lucide-react';
 import { api, errorMessage } from '@/lib/client/api';
+import { formatAiText } from '@/lib/ai-text';
 import { useI18n } from './providers';
 import { useLiveVoice, type LiveToolCall, type LiveToolResponse } from './voice/use-live-voice';
 
@@ -87,7 +88,7 @@ export function WorkspaceAiPage({
     onFinalReply: (text: string) => {
       setMessages((current) => [
         ...current,
-        { id: uid(), role: 'assistant', text, at: new Date().toISOString() },
+        { id: uid(), role: 'assistant', text: formatAiText(text), at: new Date().toISOString() },
       ]);
     },
   });
