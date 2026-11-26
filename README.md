@@ -21,86 +21,54 @@ for local D1 use `npm run d1:migrate:local`. If code deploys first, the app stil
 but the catalog is empty until the migration is applied and the app is reloaded.
 The demo mirrors the seeded dictionary.
 
-## Voice-assisted equipment intake
+## Push-to-talk AI assistant
 
-The optional real-time Uzbek voice assistant is **off by default** and only an
-administrator can enable or disable it in **Sozlamalar → Servis markazi**. When
-enabled, a sticky bottom widget (live waveform, mic-state badge, stop button)
-lives at the app level, so the session survives modal changes. The model runs in
-**text-only mode** (`responseModalities: ['TEXT']`): Gemini never generates
-speech audio. Every question the user hears is a pre-recorded WAV from
-`public/sounds/`, played locally; file names match the field names
-(`qurilma_nomi.wav`, `telefon_raqami.wav`, …), and `endi.wav` is prepended when
-moving from one field to the next. If a file cannot be played, the question text
-is shown in the transcript instead, so the flow never stalls.
+An optional Uzbek voice assistant is available on **every authenticated screen** as
+one small round bubble. It is **off by default**; only an administrator can enable
+it in **Sozlamalar → Servis markazi**. Hold the bubble (mouse, touch, pen, Space
+or Enter) to record, release to send. Drag it anywhere on the screen; its position
+is remembered locally. The reply appears in a compact card above the bubble,
+never in a blocking modal, and can be read aloud with the browser speech engine.
 
-On activation the assistant plays `yangi_qruma_yoki_topshiramizmi.wav` ("new
-device or hand back to the owner?") without spending a model turn. The answer
-selects one of two flows:
+The model is **`gemini-3.1-flash-lite`** ([model page](https://ai.google.dev/gemini-api/docs/models/gemini-3.1-flash-lite)).
+There is **no Live API / WebSocket / ephemeral token**: the browser records
+WebM/Opus audio with `MediaRecorder`, the server sends it as one inline
+`generateContent` request and asks for a [structured JSON answer](https://ai.google.dev/gemini-api/docs/structured-output).
+`minimal` thinking and a capped 1024 output tokens keep latency and cost low.
 
-- **Yangi qurilma** opens the intake form and fills it field by field. The model
-  asks one field at a time through `ask_field`, writes values with
-  `fill_field`/`select_option`, and uses the workspace's real district/institution
-  directory. A valid device name and phone are required; an institution is
-  additionally required when a district is selected.
-- **Egasiga topshirish** plays `order_raqamini ayting.wav`, normalizes the spoken
-  order number to the 6-digit format (`76` → `000076`), opens that order's details
-  modal, then asks the device condition (`qrulmaning_holatini_ayting.wav`) and any
-  remaining unfilled fields (repair note, handed-over flag, handover photo) one by
-  one until the modal is complete.
+Two things can be done by voice without opening a form:
 
-Microphone frames are resampled to 16 kHz PCM inside an `AudioWorkletNode`
-(`public/voice-capture-worklet.js`), so capture keeps running on the audio thread
-even when the page is busy. The module is a real same-origin file rather than a
-Blob URL, which keeps it loadable under the production `strict-dynamic` CSP;
-browsers without worklet support fall back to the old `ScriptProcessorNode` path
-with identical filtering.
+- **New device:** dictate the device name, phone, serial, owner, issue,
+  accessories, district and institution. The assistant opens the ordinary
+  **Yangi qurilma** form with AI-labelled values. Nothing is saved until the
+  technician taps **Qabul qilish** in that form.
+- **Order status:** say a full, short or spoken number — `000076`, `076`,
+  `76-chi buyurtma` — and either ask for the current status or change it
+  (`tayyor`, `tuzatilmadi`, `egasiga topshirildi`, …). The server resolves the
+  number against this workspace, applies the status change with an optimistic
+  version check, and capitalizes the dictated repair note. A status question
+  never writes anything.
 
-A single Gemini Live WebSocket only lives about ten minutes, so the session is
-built to outlive it: setup enables `sessionResumption` and
-`contextWindowCompression`, the client keeps the newest resumable handle, and a
-`goAway` notice or an unexpected close triggers a silent reconnect (up to four
-tries with growing delay) instead of ending the session. The relay accepts that
-handle only as a validated `?resume=` parameter — setup itself stays
-server-built. The microphone graph, the form values, and the current flow all
-survive the reconnect, and the activation question is not replayed.
+The static prompt (instructions, real district/institution catalogue and recent
+orders) is identical across requests so Gemini's [implicit caching](https://ai.google.dev/gemini-api/docs/caching)
+can hit; where the API accepts an explicit `cachedContents` object, the server
+creates and reuses a 15-minute cache per workspace. Only the current screen,
+form state and audio vary per request. A refused cache is optional: the same
+request is retried without it. Text input is billed at a fraction of the normal
+rate on a cache hit; audio is still billed at the audio rate.
 
-The microphone is gated automatically: it is muted while a prompt plays, while
-the model/tool turn is processing (the UI shows an "AI ishlayapti…" spinner), and
-after the user finishes speaking until the model responds. A client-side speech
-latch (sustained-energy threshold plus a short pre-roll) keeps short noise and
-background chatter from reaching the model, and the server VAD uses low
-start/end sensitivity, a 1200 ms silence window, and `NO_INTERRUPTION` so a
-running task is never abandoned mid-turn. Corrections still work after a field
-is filled: saying a new value rewrites only that field. The assistant never
-writes a record on its own — only tapping **Qabul qilish** in its review card
-saves through the normal form/status submit path. The setting is workspace-wide
-and is enforced by the session and tool APIs, not only by hiding the voice
-controls in the browser.
-
-The default model is **`gemini-3.8-live`**, checked against Google's current
-[Live API capabilities](https://ai.google.dev/gemini-api/docs/live-api/capabilities),
-[raw WebSocket guide](https://ai.google.dev/gemini-api/docs/live-api/get-started-websocket),
-and [live transcription vocabulary](https://ai.google.dev/gemini-api/docs/live-api/live-transcribe).
-The model ID and WebSocket URL can be changed with `GEMINI_LIVE_MODEL` and
-`GEMINI_LIVE_ENDPOINT`. Production uses the `worker.mjs` same-origin WebSocket
-relay: the persistent `GEMINI_API_KEY` stays in Cloudflare, and the relay forwards
-the server-built tool configuration. Set it as a Worker secret, never a public
-`[vars]` entry:
+Set the key as a Worker secret, never a public `[vars]` entry:
 
 ```sh
 npm run wr -- secret put GEMINI_API_KEY
 ```
 
-`wrangler.toml` sets `GEMINI_LIVE_TRANSPORT = "proxy"` and the current model/URL.
-Apply `0017_voice_assistant_enabled.sql` with `npm run d1:migrate` before
-production deployment; existing workspaces stay disabled until an administrator
-opts in. The API key is only required when the feature is enabled.
-When running `next dev` locally, the server provisions a one-use, short-lived
-[ephemeral Live token](https://ai.google.dev/gemini-api/docs/live-api/ephemeral-tokens)
-for the browser instead of exposing the API key; the REST constraint follows the
-[AuthToken API reference](https://ai.google.dev/api/generate-content#CreateAuthTokenConfig).
-Local voice use still requires `GEMINI_API_KEY`. Microphone access requires HTTPS (or localhost) and browser permission. If the key is missing, ordinary manual intake remains usable; an enabled voice panel reports the setup error. In production, a failed WebSocket triggers a same-origin relay check so the UI can distinguish Gemini/configuration errors from a browser-to-Worker socket failure instead of showing only the browser's generic WebSocket message.
+`wrangler.toml` optionally overrides the model with `GEMINI_MODEL`. Apply
+`0017_voice_assistant_enabled.sql` with `npm run d1:migrate` before production
+deployment; existing workspaces stay disabled until an administrator opts in.
+The API key is only required when the feature is enabled. Microphone access
+requires HTTPS (or localhost) and browser permission. Without a key, manual
+intake remains usable and a voice request reports a setup error.
 
 ## Customer status preview and Excel reports
 

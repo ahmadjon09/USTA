@@ -3,7 +3,6 @@ import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import ServiceApp from '@/components/service-app';
 import { OrganizationDirectoryProvider } from '@/components/organization-directory-provider';
-import { VoiceAssistantProvider } from '@/components/voice-assistant-provider';
 import { withRepository } from '@/lib/server/repository';
 import { authenticatedUser } from '@/lib/server/auth';
 import { initializeApp } from '@/lib/server/bootstrap';
@@ -22,9 +21,7 @@ export default async function HomePage() {
         key={initial.data.workspace.id}
         initial={initial.organizationDirectory}
       >
-        <VoiceAssistantProvider>
-          <ServiceApp initialData={initial.data} equipmentCatalog={initial.catalog} />
-        </VoiceAssistantProvider>
+        <ServiceApp initialData={initial.data} equipmentCatalog={initial.catalog} />
       </OrganizationDirectoryProvider>
     </Suspense>
   );

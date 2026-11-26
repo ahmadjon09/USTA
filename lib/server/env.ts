@@ -50,10 +50,7 @@ export interface RuntimeEnv {
   AUTH_SECRET?: string;
   IMGBB_API_KEY?: string;
   GEMINI_API_KEY?: string;
-  GEMINI_LIVE_MODEL?: string;
-  GEMINI_LIVE_ENDPOINT?: string;
-  GEMINI_LIVE_TOKEN_ENDPOINT?: string;
-  GEMINI_LIVE_TRANSPORT?: string;
+  GEMINI_MODEL?: string;
   TELEGRAM_WORKSPACE_ID?: string;
   TELEGRAM_BOT_TOKEN?: string;
   TELEGRAM_CHAT_ID?: string;

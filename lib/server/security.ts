@@ -83,14 +83,14 @@ export async function readBounded(request: Request | Response, limit: number) {
   }
   return bytes;
 }
-export async function readJson(request: Request): Promise<unknown> {
+export async function readJson(request: Request, limit = 16384): Promise<unknown> {
   assert(
     request.headers.get('content-type')?.includes('application/json'),
     415,
     'JSON format kerak',
   );
   try {
-    return JSON.parse(new TextDecoder().decode(await readBounded(request, 16384)));
+    return JSON.parse(new TextDecoder().decode(await readBounded(request, limit)));
   } catch (e) {
     if (e instanceof AppError) throw e;
     throw new AppError(400, 'JSON noto‘g‘ri');
