@@ -2076,6 +2076,39 @@ textarea::placeholder {
   background: #e8f3e4;
   color: #426c3f;
 }
+/* AI ishlayotganda mikrofon o'chgan holat — issiq rang bilan ko'rinadi. */
+.voice-assistant-processing .voice-assistant-icon {
+  background: #fdf6e4;
+  border-color: #efe3c2;
+  color: #9a7b2f;
+}
+.voice-assistant-mic {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  flex: 0 0 28px;
+  border: 1px solid #dce8d2;
+  border-radius: 9px;
+  background: #fff;
+  color: #63834e;
+}
+.voice-assistant-mic.is-off {
+  border-color: #ecd9c9;
+  background: #fdf6f0;
+  color: #b07a52;
+}
+.voice-assistant-flow {
+  justify-self: start;
+  padding: 1px 8px;
+  border: 1px solid #d7e6c8;
+  border-radius: 999px;
+  background: #eef6e6;
+  color: #4c6b3c;
+  font-size: calc(9px * var(--text-scale, 1));
+  font-weight: 600;
+  white-space: nowrap;
+}
 .voice-assistant-copy {
   display: grid;
   gap: 2px;

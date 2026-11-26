@@ -27,6 +27,7 @@ import { useDistrictName } from './organization-directory-provider';
 import { Avatar, Button, DeviceArtwork, Field, StatusBadge } from './ui/primitives';
 import { UploadField } from './forms/upload-field';
 import { QRLabel } from './qr-label';
+import { useVoiceTarget, type VoiceToolEvent } from './voice-assistant-provider';
 
 /** The repair note recorded in a status-change log entry, if any. */
 function repairNoteFromLog(log: RepairLog) {
@@ -91,12 +92,15 @@ export function EquipmentDetails({
     [repaired, setRepaired] = useState(() => (fetched ? isFixed(fetched) : false)),
     [unrepaired, setUnrepaired] = useState(() => (fetched ? isUnfixable(fetched) : false)),
     [returned, setReturned] = useState(() => (fetched ? fetched.status === 'returned' : false)),
+    // "Egasiga topshirildimi?" savoliga javob berilganini bildiradi (ha/yo'q farqi).
+    [returnedAnswered, setReturnedAnswered] = useState(() => fetched?.status === 'returned'),
     [repairNote, setRepairNote] = useState(() => fetched?.repairNote ?? ''),
     [receipts, setReceipts] = useState<EquipmentImage[]>(() => extractReceipts(fetched)),
     [confirmDelete, setConfirmDelete] = useState(false),
     [deleteBusy, setDeleteBusy] = useState(false),
     [deleteError, setDeleteError] = useState('');
   const districtName = useDistrictName(record?.organizationDistrictId);
+  const busyRef = useRef(false);
   const hydratedFor = useRef(
     fetched ? `${fetched.id}:${fetched.version}:${fetched.updatedAt}` : '',
   );
@@ -105,6 +109,7 @@ export function EquipmentDetails({
     setRepaired(isFixed(e));
     setUnrepaired(isUnfixable(e));
     setReturned(e.status === 'returned');
+    setReturnedAnswered(e.status === 'returned');
     setRepairNote(e.repairNote ?? '');
     setReceipts(extractReceipts(e));
   };
@@ -134,8 +139,12 @@ export function EquipmentDetails({
     (nextStatus !== record.status ||
       repairNote.trim() !== (record.repairNote ?? '') ||
       JSON.stringify(receiptIds) !== JSON.stringify(currentReceiptIds));
-  const update = async () => {
-    if (!record) return;
+  const update = async (): Promise<boolean> => {
+    if (!record || busyRef.current) return false;
+    // Ovozli tasdiqlash ham tugma bilan bir xil cheklovlarga bo'ysunadi.
+    if (returned && workspace.requireHandoverPhoto && !receipts.length) return false;
+    if (!dirty) return true;
+    busyRef.current = true;
     setBusy(true);
     setError('');
     try {
@@ -154,12 +163,51 @@ export function EquipmentDetails({
       await mutate(updated, { revalidate: false });
       toast(t('statusUpdated'));
       onUpdated();
+      return true;
     } catch (e) {
       setError(errorMessage(e));
+      return false;
     } finally {
+      busyRef.current = false;
       setBusy(false);
     }
   };
+  // Ovozli yordamchi topshirish maydonlarini shu yerda yangilaydi.
+  const applyVoiceEvent = (event: VoiceToolEvent) => {
+    if (event.field === 'holati') {
+      const fixed = event.value === 'tuzatildi';
+      setRepaired(fixed);
+      setUnrepaired(!fixed);
+      return;
+    }
+    if (event.field === 'repairNote') {
+      setRepairNote(String(event.value ?? ''));
+      return;
+    }
+    if (event.field === 'returned') {
+      const handedOver = event.value === true;
+      setReturned(handedOver);
+      setReturnedAnswered(true);
+      // Tugma mantiqi bilan bir xil: topshirishda holat belgilangan bo'ladi.
+      if (handedOver && !unrepaired) setRepaired(true);
+    }
+  };
+  useVoiceTarget(workspace.voiceAssistantEnabled && !!record, 'handover', record?.id, () => ({
+    getDraft: () => ({
+      equipmentId: record?.id ?? '',
+      repaired,
+      unrepaired,
+      returned,
+      returnedAnswered,
+      repairNote,
+      receiptIds: receipts.map((receipt) => receipt.id),
+      requireHandoverPhoto: workspace.requireHandoverPhoto,
+    }),
+    applyEvent: applyVoiceEvent,
+    confirm: update,
+    isUploading: () => uploading,
+    districtName: () => '',
+  }));
   const remove = async () => {
     if (!record || deleteBusy) return;
     setDeleteBusy(true);
@@ -517,6 +565,7 @@ export function EquipmentDetails({
                 checked={returned}
                 onChange={(e) => {
                   setReturned(e.target.checked);
+                  setReturnedAnswered(true);
                   // Handing the device over without closing the repair stage is
                   // not a real case: assume the device was fixed, as before.
                   if (e.target.checked && !unrepaired) setRepaired(true);

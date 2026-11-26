@@ -23,21 +23,44 @@ The demo mirrors the seeded dictionary.
 
 ## Voice-assisted equipment intake
 
-**Qurilma qo‘shish** supports an optional real-time Uzbek voice assistant. It is
-**off by default** and only an administrator can enable or disable it in
-**Sozlamalar → Servis markazi**. When enabled, it streams mono 16 kHz PCM
-microphone audio to Gemini Live and receives 24 kHz speech audio; it uses Uzbek
-transcription plus workspace-specific place-name vocabulary, updates fields as
-tools run, and labels them as empty, AI-filled, or manually changed. It uses the
-workspace's actual district/institution directory; changing a district clears
-the dependent institution, and the backend checks required fields and district
-consistency before offering a review. The assistant never writes a record on its
-own: a sticky bottom widget (with a live waveform and a stop button) expands into
-a bottom sheet, and only tapping **Qabul qilish** in its review card saves the
-device through the normal form submit path. A valid device name and phone are
-required; an institution is additionally required when a district is selected.
-The setting is workspace-wide and is enforced by the session and tool APIs, not
-only by hiding the voice controls in the browser.
+The optional real-time Uzbek voice assistant is **off by default** and only an
+administrator can enable or disable it in **Sozlamalar → Servis markazi**. When
+enabled, a sticky bottom widget (live waveform, mic-state badge, stop button)
+lives at the app level, so the session survives modal changes. The model runs in
+**text-only mode** (`responseModalities: ['TEXT']`): Gemini never generates
+speech audio. Every question the user hears is a pre-recorded WAV from
+`public/sounds/`, played locally; file names match the field names
+(`qurilma_nomi.wav`, `telefon_raqami.wav`, …), and `endi.wav` is prepended when
+moving from one field to the next. If a file cannot be played, the question text
+is shown in the transcript instead, so the flow never stalls.
+
+On activation the assistant plays `yangi_qruma_yoki_topshiramizmi.wav` ("new
+device or hand back to the owner?") without spending a model turn. The answer
+selects one of two flows:
+
+- **Yangi qurilma** opens the intake form and fills it field by field. The model
+  asks one field at a time through `ask_field`, writes values with
+  `fill_field`/`select_option`, and uses the workspace's real district/institution
+  directory. A valid device name and phone are required; an institution is
+  additionally required when a district is selected.
+- **Egasiga topshirish** plays `order_raqamini ayting.wav`, normalizes the spoken
+  order number to the 6-digit format (`76` → `000076`), opens that order's details
+  modal, then asks the device condition (`qrulmaning_holatini_ayting.wav`) and any
+  remaining unfilled fields (repair note, handed-over flag, handover photo) one by
+  one until the modal is complete.
+
+The microphone is gated automatically: it is muted while a prompt plays, while
+the model/tool turn is processing (the UI shows an "AI ishlayapti…" spinner), and
+after the user finishes speaking until the model responds. A client-side speech
+latch (sustained-energy threshold plus a short pre-roll) keeps short noise and
+background chatter from reaching the model, and the server VAD uses low
+start/end sensitivity, a 1200 ms silence window, and `NO_INTERRUPTION` so a
+running task is never abandoned mid-turn. Corrections still work after a field
+is filled: saying a new value rewrites only that field. The assistant never
+writes a record on its own — only tapping **Qabul qilish** in its review card
+saves through the normal form/status submit path. The setting is workspace-wide
+and is enforced by the session and tool APIs, not only by hiding the voice
+controls in the browser.
 
 The default model is **`gemini-3.8-live`**, checked against Google's current
 [Live API capabilities](https://ai.google.dev/gemini-api/docs/live-api/capabilities),
