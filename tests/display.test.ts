@@ -73,15 +73,7 @@ describe('global date/time preferences', () => {
     ).toEqual(DEFAULT_PREFERENCES);
     expect(normalizePreferences(null)).toEqual(DEFAULT_PREFERENCES);
     expect(
-      normalizePreferences({
-        dateFormat: DATE_FORMATS[2],
-        textSize: 'large',
-        showSeconds: true,
-        // Retired device-local AI toggles are dropped from saved preferences.
-        hideIntakeAi: true,
-        hideWorkspaceAi: 'yes',
-        alwaysOnAi: true,
-      }),
+      normalizePreferences({ dateFormat: DATE_FORMATS[2], textSize: 'large', showSeconds: true }),
     ).toEqual({
       ...DEFAULT_PREFERENCES,
       dateFormat: 'yyyy-MM-dd',

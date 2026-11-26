@@ -2,7 +2,6 @@
 import { useRef, useState, type MouseEvent } from 'react';
 import { ImagePlus, LoaderCircle, X, Upload, AlertCircle } from 'lucide-react';
 import { uploadImage } from '@/lib/client/images';
-import { IMAGE_ACCEPT } from '@/lib/client/image-prepare';
 import { errorMessage } from '@/lib/client/api';
 import type { EquipmentImage } from '@/lib/types';
 import { useI18n, useImageViewer, useToast } from '../providers';
@@ -86,7 +85,7 @@ export function UploadField({
           ref={input}
           type="file"
           className="sr-only"
-          accept={IMAGE_ACCEPT}
+          accept="image/*,.heic,.heif"
           multiple
           onClick={(event) => event.stopPropagation()}
           onChange={(event) => upload(Array.from(event.target.files ?? []))}

@@ -374,7 +374,7 @@ test('closes a device as "Tuzatilmadi", filters it, shows it to the customer and
   );
 });
 
-test('one order-scoped voice assistant is admin-toggleable and server-gated', async ({
+test('voice AI is off by default, is admin-toggleable, and is blocked server-side when off', async ({
   page,
   request,
 }) => {
@@ -383,12 +383,6 @@ test('one order-scoped voice assistant is admin-toggleable and server-gated', as
 
   await page.goto('/?modal=add');
   await expect(page.locator('.voice-assistant')).toHaveCount(0);
-  await page.goto('/');
-  await expect(
-    page.locator('.sidebar-nav').getByRole('button', { name: 'AI yordamchi' }),
-  ).toHaveCount(0);
-  await page.goto('/?view=ai');
-  await expect(page.getByTestId('workspace-ai-page')).toHaveCount(0);
 
   await page.goto('/?view=settings&tab=workspace');
   const toggle = page.getByTestId('voice-assistant-setting');
@@ -404,15 +398,11 @@ test('one order-scoped voice assistant is admin-toggleable and server-gated', as
     true,
   );
 
-  await page.goto('/');
+  await page.goto('/?modal=add');
   const assistant = page.locator('.voice-assistant');
   await expect(assistant).toBeVisible();
-  await expect(assistant.getByRole('button', { name: 'Ovozli yordamchini yoqish' })).toBeVisible();
+  // The idle widget is a small sticky pill, not a block inside the form body.
   expect(await assistant.evaluate((node) => getComputedStyle(node).position)).toBe('fixed');
-  await page.goto('/?modal=add');
-  await expect(assistant).toBeVisible();
-  await expect(page.getByRole('dialog')).toBeVisible();
-  await expect(page.getByTestId('workspace-ai-page')).toHaveCount(0);
 
   await page.goto('/?view=settings&tab=workspace');
   const enabledToggle = page.getByTestId('voice-assistant-setting');

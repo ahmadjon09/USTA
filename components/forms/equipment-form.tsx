@@ -17,7 +17,7 @@ import { EquipmentNameInput } from './equipment-name-input';
 import { OrganizationInput } from './organization-input';
 import { UploadField } from './upload-field';
 import { isValidPhoneNumber, PhoneField } from './phone-field';
-import type { VoiceDeviceDraft } from '@/lib/voice-assistant';
+import { EquipmentVoiceAssistant, type VoiceToolEvent } from './equipment-voice-assistant';
 
 type TrackedField =
   | 'name'
@@ -33,15 +33,13 @@ type FieldOrigin = 'ai' | 'manual';
 export function EquipmentForm({
   record,
   catalog,
-  initialVoiceDevice = null,
-  onVoiceDeviceApplied,
+  voiceAssistantEnabled = false,
   onSaved,
   onCancel,
 }: {
   record?: Equipment;
   catalog?: EquipmentCatalog;
-  initialVoiceDevice?: { eventId: string; device: VoiceDeviceDraft } | null;
-  onVoiceDeviceApplied?: (eventId: string) => void;
+  voiceAssistantEnabled?: boolean;
   onSaved: (record: Equipment) => void;
   onCancel: () => void;
 }) {
@@ -132,31 +130,47 @@ export function EquipmentForm({
     setAccessories(normalized);
     markOrigin('accessories', origin === 'ai' && normalized.length === 0 ? undefined : origin);
   };
-  const appliedVoiceEventRef = useRef('');
-  const applyVoiceDevice = (eventId: string, device: VoiceDeviceDraft) => {
-    if (!eventId || appliedVoiceEventRef.current === eventId) return;
-    appliedVoiceEventRef.current = eventId;
-    set('name', device.name, 'ai');
-    set('phone', device.phone, 'ai');
-    set('serialNumber', device.serialNumber ?? '', 'ai');
-    set('ownerName', device.ownerName ?? '', 'ai');
-    set('organizationName', device.organizationName ?? '', 'ai');
-    set('issue', device.issue ?? '', 'ai');
-    const districtId = device.organizationDistrictId;
-    const selectedDistrict =
-      districtId && districts.some((item) => item.id === districtId) ? districtId : '';
-    setDistrictOption(
-      selectedDistrict || (device.organizationName.trim() ? OTHER_DISTRICT : ''),
-      'ai',
-    );
-    setAccessoryValues(device.accessories ?? [], 'ai');
-    setFields({});
-    onVoiceDeviceApplied?.(eventId);
+  const getVoiceDraft = (): EquipmentInput => ({
+    ...valuesRef.current,
+    organizationDistrictId:
+      districtRef.current && districtRef.current !== OTHER_DISTRICT ? districtRef.current : null,
+    photoId: photosRef.current[0]?.id ?? null,
+    photoIds: photosRef.current.map((photo) => photo.id),
+    accessories: accessoriesRef.current,
+  });
+  const applyVoiceEvent = (event: VoiceToolEvent) => {
+    if (event.field === 'tuman') {
+      setDistrictOption(event.optionId ?? '', 'ai');
+      if (event.resetOrganization) {
+        const next = { ...valuesRef.current, organizationName: '' };
+        valuesRef.current = next;
+        setValues(next);
+        markOrigin('organizationName');
+      }
+      setFields(({ organizationDistrictId: _district, organizationName: _name, ...rest }) => rest);
+      return;
+    }
+    if (event.field === 'accessories') {
+      setAccessoryValues(Array.isArray(event.value) ? event.value : [event.value], 'ai');
+      return;
+    }
+    if (
+      event.field === 'name' ||
+      event.field === 'serialNumber' ||
+      event.field === 'ownerName' ||
+      event.field === 'phone' ||
+      event.field === 'organizationName' ||
+      event.field === 'issue'
+    ) {
+      set(event.field, String(event.value ?? ''), 'ai');
+      setFields((current) => {
+        if (!current[event.field]) return current;
+        const next = { ...current };
+        delete next[event.field];
+        return next;
+      });
+    }
   };
-  useEffect(() => {
-    if (!record && initialVoiceDevice)
-      applyVoiceDevice(initialVoiceDevice.eventId, initialVoiceDevice.device);
-  }, [initialVoiceDevice, record]);
   const finalizeSavedRecord = (saved: Equipment) => {
     if (saved.organizationId)
       rememberOrganization({
@@ -190,7 +204,7 @@ export function EquipmentForm({
       clearTimeout(timer);
     };
   }, [values.phone]);
-  /** Normal user-confirmed save path for the intake form. */
+  /** Single save path for the footer button and the AI review's accept button. */
   const saveForm = async (): Promise<boolean> => {
     if (busyRef.current || uploading) return false;
     const draft = valuesRef.current;
@@ -254,6 +268,18 @@ export function EquipmentForm({
   return (
     <form onSubmit={submit} className="modal-form">
       <div className="modal-body">
+        {!record && voiceAssistantEnabled && (
+          <EquipmentVoiceAssistant
+            disabled={busy || uploading}
+            isUploading={uploading}
+            getDraft={getVoiceDraft}
+            districtName={(id) =>
+              id ? (districts.find((item) => item.id === id)?.name ?? id) : ''
+            }
+            onToolEvent={applyVoiceEvent}
+            onConfirm={saveForm}
+          />
+        )}
         <div className="form-section-label">
           <span>01</span>
           {t('information')}

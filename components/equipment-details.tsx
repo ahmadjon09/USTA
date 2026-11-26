@@ -20,7 +20,6 @@ import {
   Clock3,
 } from 'lucide-react';
 import type { Equipment, EquipmentImage, RepairLog, Workspace } from '@/lib/types';
-import type { VoiceAssistantEvent } from '@/lib/voice-assistant';
 import { api, errorMessage } from '@/lib/client/api';
 import { formatDuration, formatPhone, initials } from '@/lib/utils';
 import { useI18n, useImageViewer, useToast } from './providers';
@@ -72,8 +71,6 @@ export function EquipmentDetails({
   onUpdated,
   onDeleted,
   initialTab = 'information',
-  voiceUpdate = null,
-  onVoiceUpdateApplied,
 }: {
   id: string;
   workspace: Workspace;
@@ -81,8 +78,6 @@ export function EquipmentDetails({
   onUpdated: () => void;
   onDeleted: () => void;
   initialTab?: 'information' | 'history';
-  voiceUpdate?: Extract<VoiceAssistantEvent, { type: 'update_equipment' }> | null;
-  onVoiceUpdateApplied?: (eventId: string) => void;
 }) {
   const { t, date } = useI18n(),
     toast = useToast(),
@@ -105,7 +100,6 @@ export function EquipmentDetails({
   const hydratedFor = useRef(
     fetched ? `${fetched.id}:${fetched.version}:${fetched.updatedAt}` : '',
   );
-  const appliedVoiceUpdateRef = useRef('');
   const hydrate = (e: Equipment) => {
     setRecord(e);
     setRepaired(isFixed(e));
@@ -124,29 +118,6 @@ export function EquipmentDetails({
     hydratedFor.current = stamp;
     hydrate(fetched);
   }, [fetched]);
-  useEffect(() => {
-    if (
-      !voiceUpdate ||
-      !record ||
-      voiceUpdate.equipmentId !== id ||
-      appliedVoiceUpdateRef.current === voiceUpdate.eventId
-    )
-      return;
-    appliedVoiceUpdateRef.current = voiceUpdate.eventId;
-    const carriedUnrepairedOutcome = isUnfixable(record);
-    setRepaired(
-      voiceUpdate.status === 'ready' ||
-        (voiceUpdate.status === 'returned' && !carriedUnrepairedOutcome),
-    );
-    setUnrepaired(
-      voiceUpdate.status === 'unrepaired' ||
-        (voiceUpdate.status === 'returned' && carriedUnrepairedOutcome),
-    );
-    setReturned(voiceUpdate.status === 'returned');
-    setRepairNote(voiceUpdate.repairNote);
-    setError('');
-    onVoiceUpdateApplied?.(voiceUpdate.eventId);
-  }, [voiceUpdate, record?.id, id, onVoiceUpdateApplied]);
   // "Tuzatildi" and "Tuzatilmadi" are the two exits of the repair stage; the
   // handover checkbox closes the order on top of either of them.
   const nextStatus = returned
@@ -522,22 +493,24 @@ export function EquipmentDetails({
                 <small>{t('unrepairedHint')}</small>
               </span>
             </label>
-            <Field
-              label={unrepaired ? t('unrepairedReason') : t('repairNote')}
-              optional={t('optional')}
-              hint={unrepaired ? t('unrepairedReasonHint') : t('repairNoteHint')}
-              className={`repair-note-field ${unrepaired ? 'is-unrepaired' : ''}`}
-            >
-              <textarea
-                rows={3}
-                maxLength={2000}
-                placeholder={
-                  unrepaired ? t('unrepairedReasonPlaceholder') : t('repairNotePlaceholder')
-                }
-                value={repairNote}
-                onChange={(e) => setRepairNote(e.target.value)}
-              />
-            </Field>
+            {(repaired || unrepaired) && (
+              <Field
+                label={unrepaired ? t('unrepairedReason') : t('repairNote')}
+                optional={t('optional')}
+                hint={unrepaired ? t('unrepairedReasonHint') : t('repairNoteHint')}
+                className={`repair-note-field ${unrepaired ? 'is-unrepaired' : ''}`}
+              >
+                <textarea
+                  rows={3}
+                  maxLength={2000}
+                  placeholder={
+                    unrepaired ? t('unrepairedReasonPlaceholder') : t('repairNotePlaceholder')
+                  }
+                  value={repairNote}
+                  onChange={(e) => setRepairNote(e.target.value)}
+                />
+              </Field>
+            )}
             <label className={`check-option ${returned ? 'checked' : ''}`}>
               <input
                 type="checkbox"

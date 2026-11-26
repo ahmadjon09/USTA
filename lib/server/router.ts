@@ -155,22 +155,20 @@ async function dispatch(request: Request, repo: Repository): Promise<Response> {
   if (path === '/api/bootstrap' && method === 'GET')
     return NextResponse.json(await bootstrap(repo, user));
   if (path === '/api/ai/live/session' && method === 'POST') {
-    const body = z
-      .object({ resumptionHandle: z.string().trim().min(1).max(4096).optional() })
+    z.object({})
       .strict()
       .parse(await readJson(request));
-    const queryHandle = url.searchParams.get('resumptionHandle');
-    const rawHandle = queryHandle ?? body.resumptionHandle;
-    const resumptionHandle =
-      rawHandle === undefined ? undefined : z.string().trim().min(1).max(4096).parse(rawHandle);
     await rateLimit(request, 'PUBLIC_LIMITER', 'ai-live-session:' + user.id);
-    return NextResponse.json(await createGeminiLiveSession(repo, wid, resumptionHandle));
+    return NextResponse.json(await createGeminiLiveSession(repo, wid));
   }
   if (path === '/api/ai/tools' && method === 'POST') {
     await rateLimit(request, 'PUBLIC_LIMITER', 'ai-tools:' + user.id);
     const result = await executeGeminiVoiceTool(repo, user, await readJson(request));
-    // These tools only resolve an order and stage values in the existing UI.
-    // EquipmentForm and EquipmentDetails retain their ordinary user-confirmed save paths.
+    // Voice tools only validate and stage a review; the normal equipment
+    // endpoint handles the write and its Telegram notification after the user
+    // explicitly accepts the review in the UI.
+    // Tool failures are normal model feedback (e.g. a missing phone), not an
+    // HTTP failure. Returning the structured result lets Gemini ask clearly.
     return NextResponse.json(result);
   }
   if (path === '/api/me' && method === 'GET') return NextResponse.json(user);

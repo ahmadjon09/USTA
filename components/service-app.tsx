@@ -51,8 +51,6 @@ import { StatCards, ReceiptChart, StatusChart, ActivityList } from './dashboard-
 import { EquipmentTable } from './equipment-table';
 import { RefreshButton } from './refresh-button';
 import { MobileTabBar } from './mobile-tabbar';
-import { VoiceAssistant } from './voice/voice-assistant';
-import type { VoiceAssistantEvent } from '@/lib/voice-assistant';
 // Settings (and the print/QR helpers it pulls in) is not part of the first
 // paint on a phone, so its chunk loads only when that view is opened.
 const SettingsView = dynamic(() => import('./settings-view').then((mod) => mod.SettingsView), {
@@ -86,19 +84,10 @@ export default function ServiceApp({
     { hydrate: hydrateSpareParts } = useSpareParts();
   const [data, setData] = useState(initialData),
     [refreshKey, setRefreshKey] = useState(0),
-    [online, setOnline] = useState(true),
-    [voiceAddDraft, setVoiceAddDraft] = useState<Extract<
-      VoiceAssistantEvent,
-      { type: 'add_device' }
-    > | null>(null),
-    [voiceUpdateDraft, setVoiceUpdateDraft] = useState<Extract<
-      VoiceAssistantEvent,
-      { type: 'update_equipment' }
-    > | null>(null);
+    [online, setOnline] = useState(true);
   const rawView = params.get('view') ?? 'overview';
   const adminView = adminItems.some(({ key }) => rawView === key);
   const isAdmin = data.user.role === 'admin';
-  const voiceAssistantAvailable = data.workspace.voiceAssistantEnabled;
   const view =
     adminView ||
     ['overview', 'equipment', 'organizations', 'team', 'reports', 'settings'].includes(rawView)
@@ -173,39 +162,6 @@ export default function ServiceApp({
   const openEquipment = (id: string) => modalRouter.open('equipment', id),
     openAdd = () => modalRouter.open('add'),
     openExport = () => modalRouter.open('export');
-  const stageVoiceAdd = (event: Extract<VoiceAssistantEvent, { type: 'add_device' }>) => {
-    setVoiceUpdateDraft(null);
-    setVoiceAddDraft(event);
-    modalRouter.open('add');
-  };
-  const stageVoiceUpdate = (event: Extract<VoiceAssistantEvent, { type: 'update_equipment' }>) => {
-    setVoiceAddDraft(null);
-    setVoiceUpdateDraft(event);
-    modalRouter.open('equipment', event.equipmentId);
-  };
-  const markVoiceAddApplied = (eventId: string) =>
-    setVoiceAddDraft((current) => (current?.eventId === eventId ? null : current));
-  const markVoiceUpdateApplied = (eventId: string) =>
-    setVoiceUpdateDraft((current) => (current?.eventId === eventId ? null : current));
-  useEffect(() => {
-    if (!voiceAssistantAvailable) {
-      setVoiceAddDraft(null);
-      setVoiceUpdateDraft(null);
-      return;
-    }
-    if (voiceAddDraft && modalRouter.modal !== 'add') setVoiceAddDraft(null);
-    if (
-      voiceUpdateDraft &&
-      (modalRouter.modal !== 'equipment' || modalRouter.id !== voiceUpdateDraft.equipmentId)
-    )
-      setVoiceUpdateDraft(null);
-  }, [
-    voiceAssistantAvailable,
-    modalRouter.modal,
-    modalRouter.id,
-    voiceAddDraft?.eventId,
-    voiceUpdateDraft?.eventId,
-  ]);
   const logout = async () => {
     try {
       await api('/api/auth/logout', { method: 'POST', body: '{}' });
@@ -684,33 +640,15 @@ export default function ServiceApp({
       {/* A full-screen dialog owns the phone; the bar would otherwise peek
           through its translucent overlay. */}
       {!modalRouter.modal && (
-        <>
-          <MobileTabBar
-            view={view}
-            repairing={data.summary.repairing}
-            onNavigate={navigate}
-            onAdd={openAdd}
-          />
-        </>
+        <MobileTabBar
+          view={view}
+          repairing={data.summary.repairing}
+          onNavigate={navigate}
+          onAdd={openAdd}
+        />
       )}
       {modalRouter.modal && modalRouter.modal !== 'menu' && (
-        <AppModals
-          data={data}
-          equipmentCatalog={equipmentCatalog}
-          refresh={refresh}
-          voiceAddDraft={voiceAddDraft}
-          voiceUpdateDraft={voiceUpdateDraft}
-          onVoiceAddApplied={markVoiceAddApplied}
-          onVoiceUpdateApplied={markVoiceUpdateApplied}
-        />
-      )}
-      {voiceAssistantAvailable && (
-        <VoiceAssistant
-          activeEquipmentId={modalRouter.modal === 'equipment' ? modalRouter.id : null}
-          onOpenEquipment={openEquipment}
-          onStageAdd={stageVoiceAdd}
-          onStageUpdate={stageVoiceUpdate}
-        />
+        <AppModals data={data} equipmentCatalog={equipmentCatalog} refresh={refresh} />
       )}
     </div>
   );
