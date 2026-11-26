@@ -1977,79 +1977,104 @@ textarea::placeholder {
   background: #f4f8ec;
   color: #697963;
 }
-/* Push-to-talk AI assistant: one draggable circle available on every screen.
-   Hold to record, release to send. The result appears in a compact card, never
-   in a blocking modal, and the bubble stays above drawers and toasts. */
+/* Push-to-talk AI bubble: a refined floating control present on every screen.
+   It never sits inside a dialog and docks to a tiny dot while one is open. */
 .ai-bubble {
   position: fixed;
-  z-index: 9999;
+  z-index: 120;
   display: grid;
   place-items: center;
-  width: 60px;
-  height: 60px;
+  width: 58px;
+  height: 58px;
   padding: 0;
-  border: 1px solid #ffffff66;
+  border: 1px solid #ffffff80;
   border-radius: 50%;
   color: #fff;
-  background: linear-gradient(145deg, #3f8d52, #1f5c3a);
-  box-shadow: 0 10px 30px #183d271f, 0 2px 8px #183d2733, inset 0 1px 0 #ffffff40;
+  background: radial-gradient(circle at 30% 24%, #6cbf72 0%, #34895a 46%, #1c5c43 100%);
+  box-shadow: 0 12px 28px #17432c38, 0 2px 7px #17432c33, inset 0 1px 0 #ffffff55;
   cursor: grab;
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
-  transition: box-shadow 160ms ease, transform 160ms ease, filter 160ms ease;
+  transition: box-shadow 180ms ease, transform 180ms ease, filter 180ms ease, width 180ms ease,
+    height 180ms ease, opacity 180ms ease;
 }
 .ai-bubble:hover {
   transform: translateY(-2px);
-  box-shadow: 0 14px 34px #183d2733, 0 2px 8px #183d2733;
+  box-shadow: 0 16px 34px #17432c45, 0 2px 8px #17432c33;
 }
 .ai-bubble:active {
   cursor: grabbing;
-  transform: scale(0.96);
+  transform: scale(0.95);
 }
 .ai-bubble:focus-visible {
-  outline: 3px solid #a8d5a0;
+  outline: 3px solid #9bd5a6;
   outline-offset: 3px;
 }
 .ai-bubble-requesting,
 .ai-bubble-sending {
-  filter: saturate(0.75);
+  filter: saturate(0.8);
   cursor: progress;
 }
 .ai-bubble-recording {
-  background: linear-gradient(145deg, #e36b52, #b7352b);
-  box-shadow: 0 0 0 8px #e36b5224, 0 12px 34px #7f241a40;
+  background: radial-gradient(circle at 30% 24%, #ff9a80 0%, #e2543e 50%, #a92b24 100%);
+  box-shadow: 0 0 0 8px #e2543e24, 0 14px 34px #7f241a45;
 }
 .ai-bubble-pulse {
   position: absolute;
   inset: -6px;
-  border: 2px solid #ffffffb8;
+  border: 2px solid #ffffffc9;
   border-radius: 50%;
   pointer-events: none;
   transition: transform 90ms linear;
 }
 .ai-bubble-drag {
   position: absolute;
-  right: 4px;
-  bottom: 3px;
-  opacity: 0.62;
+  right: 6px;
+  bottom: 5px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #ffffffb5;
   pointer-events: none;
+}
+.ai-bubble-drag svg {
+  display: none;
+}
+.ai-bubble.is-docked {
+  z-index: 101;
+  width: 34px;
+  height: 34px;
+  opacity: 0.82;
+  box-shadow: 0 4px 12px #17432c30;
+}
+.ai-bubble.is-docked:hover {
+  opacity: 1;
+  transform: none;
+}
+.ai-bubble.is-docked svg {
+  width: 16px;
+  height: 16px;
+}
+.ai-bubble.is-docked .ai-bubble-drag,
+.ai-bubble.is-docked .ai-bubble-pulse {
+  display: none;
 }
 .ai-bubble-card {
   position: fixed;
-  z-index: 9999;
-  width: min(300px, calc(100vw - 24px));
-  max-height: min(320px, 55dvh);
+  z-index: 120;
+  width: min(306px, calc(100vw - 24px));
+  max-height: min(300px, 52dvh);
   overflow: auto;
-  padding: 12px 13px;
-  border: 1px solid #d8e6d3;
-  border-radius: 16px;
-  background: #fbfdf8f5;
-  backdrop-filter: blur(12px);
-  box-shadow: 0 18px 48px #1b352433;
+  padding: 13px 14px 11px;
+  border: 1px solid #d9e8d2;
+  border-radius: 17px;
+  background: linear-gradient(150deg, #fffffffa, #f5faf1fa);
+  backdrop-filter: blur(14px);
+  box-shadow: 0 18px 46px #1b35242e;
   color: #344531;
   font-size: calc(13px * var(--text-scale, 1));
-  animation: ai-card-in 160ms ease-out;
+  animation: ai-card-in 170ms ease-out;
 }
 .ai-bubble-card-head {
   display: flex;
@@ -2062,55 +2087,49 @@ textarea::placeholder {
   align-items: center;
   gap: 7px;
   color: #26502f;
+  font-size: calc(12px * var(--text-scale, 1));
 }
 .ai-bubble-card-head .icon-button {
   width: 24px;
   height: 24px;
 }
 .ai-bubble-transcript {
-  margin: 8px 0 0;
+  margin: 9px 0 0;
   padding: 7px 9px;
   border-radius: 10px;
-  background: #eef4e8;
-  color: #566a4f;
+  background: #eaf3e3;
+  color: #5c7054;
+  font-size: calc(11px * var(--text-scale, 1));
   line-height: 1.45;
 }
 .ai-bubble-reply {
-  margin: 9px 0;
+  margin: 10px 2px;
   line-height: 1.5;
-  font-weight: 500;
+  font-weight: 550;
 }
 .ai-bubble-card-foot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
   padding-top: 8px;
-  border-top: 1px solid #e7eee1;
-  color: #788672;
-  font-size: calc(11px * var(--text-scale, 1));
-}
-.ai-bubble-speak {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 4px 8px;
-  border: 1px solid #d8e6d3;
-  border-radius: 999px;
-  color: #3b6942;
-  background: #fff;
-  cursor: pointer;
-}
-.ai-bubble-speak:hover {
-  background: #f0f7ea;
+  border-top: 1px solid #e5ede0;
+  color: #84917c;
+  font-size: calc(10px * var(--text-scale, 1));
+  line-height: 1.4;
 }
 @keyframes ai-card-in {
-  from { opacity: 0; transform: translateY(8px) scale(0.97); }
-  to { opacity: 1; transform: translateY(0) scale(1); }
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   .ai-bubble,
-  .ai-bubble-card { transition: none; animation: none; }
+  .ai-bubble-card {
+    transition: none;
+    animation: none;
+  }
 }
 .form-grid {
   display: grid;
@@ -5026,11 +5045,19 @@ textarea::placeholder {
     min-width: 27px;
     height: 27px;
   }
+  /* Keep the dialog fully visible under mobile browser chrome / notches. */
+  .modal-drawer .modal-card {
+    height: 100dvh;
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  .modal-heading {
+    padding-top: calc(22px + env(safe-area-inset-top, 0px));
+  }
   .modal-body {
     padding: 20px;
   }
   .modal-footer {
-    padding: 15px 20px;
+    padding: 15px 20px calc(15px + env(safe-area-inset-bottom, 0px));
   }
   .modal-footer .button {
     flex: 1;

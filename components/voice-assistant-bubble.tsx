@@ -2,20 +2,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useSWRConfig } from 'swr';
-import {
-  AlertCircle,
-  CheckCircle2,
-  LoaderCircle,
-  Mic,
-  MicOff,
-  Move,
-  Volume2,
-  VolumeX,
-  X,
-} from 'lucide-react';
+import { AlertCircle, CheckCircle2, LoaderCircle, Mic, MicOff, Move, X } from 'lucide-react';
 import { VOICE_API_PATH, VOICE_MAX_AUDIO_BYTES, type VoiceCommandResponse } from '@/lib/voice-assistant';
 import { api, errorMessage } from '@/lib/client/api';
-import { openUrlModal } from '@/lib/client/navigation';
+import { useLocationParams } from '@/lib/client/navigation';
 import { currentVoiceDraft, queueVoiceDraft } from '@/lib/client/voice-draft';
 import { readLocal, writeLocal } from '@/lib/client/storage';
 import { useI18n, useToast } from './providers';
@@ -25,7 +15,6 @@ type Point = { x: number; y: number };
 type BubbleResult = { reply: string; transcript: string; ok: boolean };
 
 const POSITION_KEY = 'usta:voice-bubble-position';
-const SPEAK_KEY = 'usta:voice-bubble-speak';
 const BUBBLE_SIZE = 60;
 const EDGE = 12;
 
@@ -39,6 +28,9 @@ function clampPosition(point: Point): Point {
 
 function defaultPosition(): Point {
   if (typeof window === 'undefined') return { x: 0, y: 0 };
+  // On phones, start below the top bar instead of over the bottom-sheet form.
+  if (window.innerWidth <= 760)
+    return clampPosition({ x: window.innerWidth - BUBBLE_SIZE - 16, y: 86 });
   return clampPosition({
     x: window.innerWidth - BUBBLE_SIZE - 24,
     y: window.innerHeight - BUBBLE_SIZE - 104,
@@ -80,7 +72,6 @@ export function VoiceAssistantBubble({ enabled }: { enabled: boolean }) {
   const [phase, setPhase] = useState<Phase>('idle');
   const [result, setResult] = useState<BubbleResult | null>(null);
   const [level, setLevel] = useState(0);
-  const [speak, setSpeak] = useState(true);
   const recorderRef = useRef<MediaRecorder | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const chunksRef = useRef<Blob[]>([]);
@@ -96,10 +87,13 @@ export function VoiceAssistantBubble({ enabled }: { enabled: boolean }) {
   const busyRef = useRef(false);
   const positionRef = useRef(position);
   positionRef.current = position;
+  const modal = useLocationParams().get('modal');
+  const modalOpen = Boolean(modal && modal !== 'menu');
+  const wasModalOpenRef = useRef(false);
+  const positionBeforeModalRef = useRef<Point | null>(null);
 
   useEffect(() => {
     setMounted(true);
-    setSpeak(readLocal(SPEAK_KEY) !== 'false');
     const stored = readLocal(POSITION_KEY) ?? '';
     if (stored) {
       const [x, y] = stored.split(',').map(Number);
@@ -112,7 +106,6 @@ export function VoiceAssistantBubble({ enabled }: { enabled: boolean }) {
       if (frameRef.current !== null) cancelAnimationFrame(frameRef.current);
       streamRef.current?.getTracks().forEach((track) => track.stop());
       void audioContextRef.current?.close().catch(() => {});
-      window.speechSynthesis?.cancel();
     };
   }, []);
 
@@ -121,6 +114,33 @@ export function VoiceAssistantBubble({ enabled }: { enabled: boolean }) {
     setPosition(next);
     writeLocal(POSITION_KEY, `${Math.round(next.x)},${Math.round(next.y)}`);
   }, []);
+
+  // A dialog must never be covered by the bubble. Park it in the top-left
+  // corner while any modal is open, then return it to the user's spot.
+  const dockForModal = useCallback(() => {
+    if (!wasModalOpenRef.current) {
+      positionBeforeModalRef.current = positionRef.current;
+      wasModalOpenRef.current = true;
+    }
+    const docked = clampPosition({ x: EDGE, y: EDGE });
+    positionRef.current = docked;
+    setPosition(docked);
+    setResult(null);
+  }, []);
+
+  useEffect(() => {
+    if (modalOpen) {
+      if (!wasModalOpenRef.current) dockForModal();
+    } else if (wasModalOpenRef.current) {
+      const restore = positionBeforeModalRef.current;
+      if (restore) {
+        positionRef.current = restore;
+        setPosition(restore);
+      }
+      positionBeforeModalRef.current = null;
+      wasModalOpenRef.current = false;
+    }
+  }, [modalOpen, dockForModal]);
 
   const stopMeter = useCallback(() => {
     if (frameRef.current !== null) cancelAnimationFrame(frameRef.current);
@@ -250,9 +270,14 @@ export function VoiceAssistantBubble({ enabled }: { enabled: boolean }) {
           }),
         });
         setResult({ reply: response.reply, transcript: response.transcript, ok: response.ok });
+        if (modalOpen) toast(response.reply, !response.ok);
         if (response.type === 'form' && response.formDraft) {
           queueVoiceDraft(response.formDraft);
-          openUrlModal('add');
+          // The shell owns modal routing; dispatching also works while AppModals
+          // is still being loaded dynamically after a cold start.
+          dockForModal();
+          window.dispatchEvent(new Event('xolt:voice-open-add'));
+          return;
         }
         if (response.type === 'status' || response.type === 'query') {
           void mutate(() => true).catch(() => {});
@@ -268,7 +293,7 @@ export function VoiceAssistantBubble({ enabled }: { enabled: boolean }) {
         setPhase('idle');
       }
     },
-    [mutate, toast, t],
+    [dockForModal, modalOpen, mutate, toast, t],
   );
 
   const onPointerDown = (event: React.PointerEvent<HTMLButtonElement>) => {
@@ -325,16 +350,6 @@ export function VoiceAssistantBubble({ enabled }: { enabled: boolean }) {
     else setPhase('idle');
   };
 
-  useEffect(() => {
-    if (!result || !speak || !('speechSynthesis' in window) || !result.ok) return;
-    const utterance = new SpeechSynthesisUtterance(result.reply);
-    utterance.lang = 'uz-UZ';
-    utterance.rate = 1;
-    window.speechSynthesis.cancel();
-    window.speechSynthesis.speak(utterance);
-    return () => window.speechSynthesis.cancel();
-  }, [result, speak]);
-
   if (!enabled || !mounted) return null;
   const active = phase === 'recording' || phase === 'requesting' || phase === 'sending';
   const popoverLeft = Math.min(
@@ -348,7 +363,7 @@ export function VoiceAssistantBubble({ enabled }: { enabled: boolean }) {
     <>
       <button
         type="button"
-        className={`ai-bubble ai-bubble-${phase}${active ? ' is-active' : ''}`}
+        className={`ai-bubble ai-bubble-${phase}${active ? ' is-active' : ''}${modalOpen ? ' is-docked' : ''}`}
         style={{ left: position.x, top: position.y }}
         aria-label={
           phase === 'recording'
@@ -389,7 +404,7 @@ export function VoiceAssistantBubble({ enabled }: { enabled: boolean }) {
           <Move size={11} />
         </span>
       </button>
-      {result && (
+      {result && !modalOpen && (
         <div
           className="ai-bubble-card"
           style={{ left: popoverLeft, top: popoverTop }}
@@ -404,10 +419,7 @@ export function VoiceAssistantBubble({ enabled }: { enabled: boolean }) {
             <button
               type="button"
               className="icon-button"
-              onClick={() => {
-                window.speechSynthesis?.cancel();
-                setResult(null);
-              }}
+              onClick={() => setResult(null)}
               aria-label={t('close')}
             >
               <X size={14} />
@@ -415,21 +427,7 @@ export function VoiceAssistantBubble({ enabled }: { enabled: boolean }) {
           </div>
           {result.transcript && <p className="ai-bubble-transcript">{result.transcript}</p>}
           <p className="ai-bubble-reply">{result.reply}</p>
-          <div className="ai-bubble-card-foot">
-            <button
-              type="button"
-              className="ai-bubble-speak"
-              onClick={() => {
-                writeLocal(SPEAK_KEY, speak ? 'false' : 'true');
-                setSpeak(!speak);
-              }}
-              aria-label={speak ? t('voiceSoundOff') : t('voiceSoundOn')}
-            >
-              {speak ? <Volume2 size={14} /> : <VolumeX size={14} />}
-              {speak ? t('voiceSoundOn') : t('voiceSoundOff')}
-            </button>
-            <span>{t('voiceBubbleHint')}</span>
-          </div>
+          <div className="ai-bubble-card-foot">{t('voiceBubbleHint')}</div>
         </div>
       )}
     </>,

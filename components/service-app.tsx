@@ -157,6 +157,14 @@ export default function ServiceApp({
     window.addEventListener('xolt:voice-data-changed', refreshFromVoice);
     return () => window.removeEventListener('xolt:voice-data-changed', refreshFromVoice);
   }, [loadBootstrap]);
+  // The bubble queues a dictated draft and asks the shell to open the normal
+  // intake modal. Routing stays in this component so URL history and the
+  // dynamic AppModals chunk behave exactly as with the toolbar button.
+  useEffect(() => {
+    const openFromVoice = () => modalRouter.open('add');
+    window.addEventListener('xolt:voice-open-add', openFromVoice);
+    return () => window.removeEventListener('xolt:voice-open-add', openFromVoice);
+  }, [modalRouter]);
   // Spare parts travel with the same payload: hydrate the cache here so the
   // intake suggestions filter them without a request.
   useEffect(() => {
