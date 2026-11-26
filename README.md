@@ -23,55 +23,42 @@ The demo mirrors the seeded dictionary.
 
 ## Voice-assisted equipment intake
 
-**Qurilma qo‘shish** supports an optional real-time Uzbek voice assistant. It is
-**off by default** and only an administrator can enable or disable it in
-**Sozlamalar → Servis markazi**. When enabled, it streams mono 16 kHz PCM
-microphone audio to Gemini Live and receives 24 kHz speech audio; it uses Uzbek
-transcription plus workspace-specific place-name vocabulary, updates fields as
-tools run, and labels them as empty, AI-filled, or manually changed. It uses the
-workspace's actual district/institution directory; changing a district clears
-the dependent institution, and the backend checks required fields and district
-consistency before offering a review. The assistant never writes a record on its
-own: a sticky bottom widget (with a live waveform and a stop button) expands into
-a bottom sheet, and only tapping **Qabul qilish** in its review card saves the
-device through the normal form submit path. A valid device name and phone are
-required; an institution is additionally required when a district is selected.
-The setting is workspace-wide and is enforced by the session and tool APIs, not
-only by hiding the voice controls in the browser.
+The app has one optional Uzbek voice assistant, **off by default**. An
+administrator can enable it in **Sozlamalar → Servis markazi**. The assistant
+is a fixed floating control rather than a separate chat page; it starts only
+when a user presses its button and grants microphone access. It uses the
+`gemini-3.8-live` native-audio model with mono 16 kHz PCM input and 24 kHz audio
+playback. Echo cancellation, noise suppression, a short speech gate, half-duplex
+mic control, a 50-second speech-idle timeout, tool deduplication and session
+limits reduce accidental triggers, repeated actions and unnecessary input.
 
-When the same setting is on, **Ustaxona AI yordamchisi** is a full chat page
-(`?view=ai`) linked from the sidebar and top bar. It uses the same Live audio
-engine but a separate read-only persona and tool set: questions and tool calls
-appear inline in the conversation. It can report today's intake with staff
-names, recent workshop activity, summary statistics and a breakdown of which
-districts, institutions, device types and problem categories fail most. Its
-review-free tools never modify records. Both personas identify their creator as
-Ahmadjon Maxmudov Maksudovich in the system instruction. Each assistant can be
-hidden independently on the current device under **Sozlamalar → Ko‘rinish**.
+The agent has exactly three tools: open one workspace-scoped order by its
+normalized order number, stage an update to the open device after explicit
+confirmation, or stage a new-device intake draft. It does not scan for other
+orders, run in the background, or write records. Successful tool calls open the
+existing order/details or intake form and prefill reviewable values; the user
+still checks and saves through the normal form controls. Server-side validation
+and the workspace feature gate apply even if a client bypasses the hidden UI.
 
-The default model is **`gemini-3.8-live`**, checked against Google's current
-[Live API capabilities](https://ai.google.dev/gemini-api/docs/live-api/capabilities),
-[raw WebSocket guide](https://ai.google.dev/gemini-api/docs/live-api/get-started-websocket),
-and [live transcription vocabulary](https://ai.google.dev/gemini-api/docs/live-api/live-transcribe).
-The model ID and WebSocket URL can be changed with `GEMINI_LIVE_MODEL` and
-`GEMINI_LIVE_ENDPOINT`. Production uses the `worker.mjs` same-origin WebSocket
-relay: the persistent `GEMINI_API_KEY` stays in Cloudflare, and the relay forwards
-the server-built tool configuration. Set it as a Worker secret, never a public
-`[vars]` entry:
+Production uses the same-origin `worker.mjs` WebSocket relay. Keep the persistent
+`GEMINI_API_KEY` in Cloudflare as a Worker secret, never a public `[vars]` entry:
 
 ```sh
 npm run wr -- secret put GEMINI_API_KEY
 ```
 
-`wrangler.toml` sets `GEMINI_LIVE_TRANSPORT = "proxy"` and the current model/URL.
-Apply `0017_voice_assistant_enabled.sql` with `npm run d1:migrate` before
-production deployment; existing workspaces stay disabled until an administrator
-opts in. The API key is only required when the feature is enabled.
+`wrangler.toml` selects `GEMINI_LIVE_TRANSPORT = "proxy"`; production and
+Cloudflare Worker runtimes always use that authenticated relay. Only
+`gemini-3.8-live` is accepted as the model. Apply
+`0017_voice_assistant_enabled.sql` with `npm run d1:migrate` before production
+deployment; existing workspaces remain disabled until an administrator opts in.
 When running `next dev` locally, the server provisions a one-use, short-lived
 [ephemeral Live token](https://ai.google.dev/gemini-api/docs/live-api/ephemeral-tokens)
 for the browser instead of exposing the API key; the REST constraint follows the
 [AuthToken API reference](https://ai.google.dev/api/generate-content#CreateAuthTokenConfig).
-Local voice use still requires `GEMINI_API_KEY`. Microphone access requires HTTPS (or localhost) and browser permission. If the key is missing, ordinary manual intake remains usable; an enabled voice panel reports the setup error. In production, a failed WebSocket triggers a same-origin relay check so the UI can distinguish Gemini/configuration errors from a browser-to-Worker socket failure instead of showing only the browser's generic WebSocket message.
+Local voice use still requires `GEMINI_API_KEY`. Microphone access requires HTTPS
+(or localhost) and browser permission. If the key is missing, manual intake
+remains available and the enabled voice control reports the setup error.
 
 ## Customer status preview and Excel reports
 

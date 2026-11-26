@@ -19,6 +19,7 @@ import type {
   OrganizationChoice,
   User,
 } from '@/lib/types';
+import type { VoiceAssistantEvent } from '@/lib/voice-assistant';
 import { equipmentCatalogIndex, type EquipmentCatalog } from '@/lib/equipment-catalog';
 import { api, ApiError, errorMessage } from '@/lib/client/api';
 import { toCyrillic } from '@/lib/i18n';
@@ -367,10 +368,18 @@ export default function AppModals({
   data,
   equipmentCatalog,
   refresh,
+  voiceAddDraft = null,
+  voiceUpdateDraft = null,
+  onVoiceAddApplied,
+  onVoiceUpdateApplied,
 }: {
   data: Bootstrap;
   equipmentCatalog: EquipmentReference[];
   refresh: () => Promise<void>;
+  voiceAddDraft?: Extract<VoiceAssistantEvent, { type: 'add_device' }> | null;
+  voiceUpdateDraft?: Extract<VoiceAssistantEvent, { type: 'update_equipment' }> | null;
+  onVoiceAddApplied?: (eventId: string) => void;
+  onVoiceUpdateApplied?: (eventId: string) => void;
 }) {
   const { t } = useI18n(),
     toast = useToast();
@@ -391,29 +400,54 @@ export default function AppModals({
     refresh();
     replace('equipment', r.id);
   };
+  const closeAdd = () => {
+    if (voiceAddDraft) onVoiceAddApplied?.(voiceAddDraft.eventId);
+    close();
+  };
+  const saveAddRecord = (record: Equipment) => {
+    if (voiceAddDraft) onVoiceAddApplied?.(voiceAddDraft.eventId);
+    savedRecord(record);
+  };
+  const closeEquipment = () => {
+    if (voiceUpdateDraft?.equipmentId === id) onVoiceUpdateApplied?.(voiceUpdateDraft.eventId);
+    close();
+  };
   if (modal === 'add')
     return (
-      <URLDrivenModal title={t('addTitle')} subtitle={t('addSubtitle')} onClose={close} drawer wide>
+      <URLDrivenModal
+        title={t('addTitle')}
+        subtitle={t('addSubtitle')}
+        onClose={closeAdd}
+        drawer
+        wide
+      >
         <EquipmentForm
           catalog={equipmentCatalogIndex(equipmentCatalog)}
-          voiceAssistantEnabled={data.workspace.voiceAssistantEnabled}
-          onSaved={savedRecord}
-          onCancel={close}
+          initialVoiceDevice={
+            voiceAddDraft ? { eventId: voiceAddDraft.eventId, device: voiceAddDraft.device } : null
+          }
+          onVoiceDeviceApplied={onVoiceAddApplied}
+          onSaved={saveAddRecord}
+          onCancel={closeAdd}
         />
       </URLDrivenModal>
     );
   if (modal === 'equipment' && id)
     return (
-      <URLDrivenModal title={t('details')} onClose={close} drawer>
+      <URLDrivenModal title={t('details')} onClose={closeEquipment} drawer>
         <EquipmentDetails
           key={id}
           id={id}
           workspace={data.workspace}
+          voiceUpdate={voiceUpdateDraft}
+          onVoiceUpdateApplied={onVoiceUpdateApplied}
           onEdit={() => replace('edit', id)}
           onUpdated={() => {
             refresh();
           }}
           onDeleted={() => {
+            if (voiceUpdateDraft?.equipmentId === id)
+              onVoiceUpdateApplied?.(voiceUpdateDraft.eventId);
             refresh();
             close();
           }}

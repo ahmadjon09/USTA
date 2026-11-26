@@ -573,6 +573,14 @@ class DemoRepository implements Repository {
     );
     return e ? this.getEquipment(workspaceId, e.id) : null;
   }
+  async findByOrderNumber(workspaceId: string, orderNumber: string) {
+    this.inWorkspace(workspaceId);
+    const canonical = orderNumber.replace(/^0+/, '') || '0';
+    const e = this.data.equipment.find(
+      (item) => !item.deletedAt && (item.orderNumber.replace(/^0+/, '') || '0') === canonical,
+    );
+    return e ? this.getEquipment(workspaceId, e.id) : null;
+  }
   /** The avatar upload of the worker who accepted the device, if any. */
   private acceptedAvatar(e: Equipment) {
     const creator = this.data.users.find((u) => u.id === e.createdById);

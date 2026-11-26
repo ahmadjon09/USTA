@@ -33,7 +33,6 @@ import { TOPICS_CONTEXT_HEADER, TOPICS_ORIGIN, topicViewerKey } from '@/lib/topi
 import { handleTopicsRequest } from './topics';
 import { notifyTelegramOfIntake } from './telegram';
 import { createGeminiLiveSession, executeGeminiVoiceTool } from './voice-assistant';
-import { executeWorkspaceAiTool } from './workspace-ai';
 import { isPublicApi, normalizePath } from '@/lib/security-policy';
 const uuid = z.string().uuid();
 function admin(user: User) {
@@ -156,28 +155,22 @@ async function dispatch(request: Request, repo: Repository): Promise<Response> {
   if (path === '/api/bootstrap' && method === 'GET')
     return NextResponse.json(await bootstrap(repo, user));
   if (path === '/api/ai/live/session' && method === 'POST') {
-    z.object({})
+    const body = z
+      .object({ resumptionHandle: z.string().trim().min(1).max(4096).optional() })
       .strict()
       .parse(await readJson(request));
+    const queryHandle = url.searchParams.get('resumptionHandle');
+    const rawHandle = queryHandle ?? body.resumptionHandle;
+    const resumptionHandle =
+      rawHandle === undefined ? undefined : z.string().trim().min(1).max(4096).parse(rawHandle);
     await rateLimit(request, 'PUBLIC_LIMITER', 'ai-live-session:' + user.id);
-    const mode = z.enum(['intake', 'workspace']).safeParse(url.searchParams.get('mode'));
-    return NextResponse.json(
-      await createGeminiLiveSession(repo, wid, mode.success ? mode.data : 'intake'),
-    );
-  }
-  if (path === '/api/ai/workspace-tools' && method === 'POST') {
-    await rateLimit(request, 'PUBLIC_LIMITER', 'ai-workspace-tools:' + user.id);
-    const result = await executeWorkspaceAiTool(repo, user, await readJson(request));
-    return NextResponse.json(result);
+    return NextResponse.json(await createGeminiLiveSession(repo, wid, resumptionHandle));
   }
   if (path === '/api/ai/tools' && method === 'POST') {
     await rateLimit(request, 'PUBLIC_LIMITER', 'ai-tools:' + user.id);
     const result = await executeGeminiVoiceTool(repo, user, await readJson(request));
-    // Voice tools only validate and stage a review; the normal equipment
-    // endpoint handles the write and its Telegram notification after the user
-    // explicitly accepts the review in the UI.
-    // Tool failures are normal model feedback (e.g. a missing phone), not an
-    // HTTP failure. Returning the structured result lets Gemini ask clearly.
+    // These tools only resolve an order and stage values in the existing UI.
+    // EquipmentForm and EquipmentDetails retain their ordinary user-confirmed save paths.
     return NextResponse.json(result);
   }
   if (path === '/api/me' && method === 'GET') return NextResponse.json(user);

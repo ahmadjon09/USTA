@@ -92,7 +92,7 @@ describe('Gemini Live Worker relay', () => {
     expect(body).toMatchObject({ code: 'FORBIDDEN_HOST' });
   });
 
-  it('forwards the assistant mode to the authenticated session endpoint', async () => {
+  it('forwards the opaque resumption handle to the authenticated session endpoint', async () => {
     const appFetch = vi.fn(
       async (_request: Request) =>
         new Response(JSON.stringify({ error: 'test' }), {
@@ -102,10 +102,14 @@ describe('Gemini Live Worker relay', () => {
     );
     const live = createLiveProxy({ appWorker: { fetch: appFetch } });
 
-    await live.fetch(request('/api/ai/live/diagnostics?mode=workspace'), {}, {});
+    await live.fetch(
+      request('/api/ai/live/diagnostics?resumptionHandle=resume%3Aopaque-handle'),
+      {},
+      {},
+    );
 
     expect(appFetch.mock.calls[0]?.[0].url).toBe(
-      'https://xolt.uz/api/ai/live/session?mode=workspace',
+      'https://xolt.uz/api/ai/live/session?resumptionHandle=resume%3Aopaque-handle',
     );
   });
 

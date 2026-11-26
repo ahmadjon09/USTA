@@ -77,15 +77,16 @@ describe('global date/time preferences', () => {
         dateFormat: DATE_FORMATS[2],
         textSize: 'large',
         showSeconds: true,
+        // Retired device-local AI toggles are dropped from saved preferences.
         hideIntakeAi: true,
         hideWorkspaceAi: 'yes',
+        alwaysOnAi: true,
       }),
     ).toEqual({
       ...DEFAULT_PREFERENCES,
       dateFormat: 'yyyy-MM-dd',
       textSize: 'large',
       showSeconds: true,
-      hideIntakeAi: true,
     });
   });
 });
