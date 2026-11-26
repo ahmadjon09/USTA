@@ -374,7 +374,7 @@ test('closes a device as "Tuzatilmadi", filters it, shows it to the customer and
   );
 });
 
-test('voice AI is off by default, is admin-toggleable, and is blocked server-side when off', async ({
+test('one order-scoped voice assistant is admin-toggleable and server-gated', async ({
   page,
   request,
 }) => {
@@ -388,7 +388,7 @@ test('voice AI is off by default, is admin-toggleable, and is blocked server-sid
     page.locator('.sidebar-nav').getByRole('button', { name: 'AI yordamchi' }),
   ).toHaveCount(0);
   await page.goto('/?view=ai');
-  await expect(page.getByRole('heading', { name: 'AI yordamchi' })).toHaveCount(0);
+  await expect(page.getByTestId('workspace-ai-page')).toHaveCount(0);
 
   await page.goto('/?view=settings&tab=workspace');
   const toggle = page.getByTestId('voice-assistant-setting');
@@ -405,21 +405,14 @@ test('voice AI is off by default, is admin-toggleable, and is blocked server-sid
   );
 
   await page.goto('/');
-  await expect(
-    page.locator('.sidebar-nav').getByRole('button', { name: 'AI yordamchi' }),
-  ).toBeVisible();
-  await page.goto('/?view=ai');
-  await expect(page.getByTestId('workspace-ai-page')).toBeVisible();
-  const chatBox = await page.locator('.ai-chat-panel').boundingBox();
-  expect(chatBox?.height).toBeGreaterThan(700);
-  await expect(page.getByPlaceholder('Savol yozing…')).toBeDisabled();
-
-  await page.goto('/?modal=add');
-  await expect(page.getByTestId('workspace-ai-page')).toHaveCount(0);
   const assistant = page.locator('.voice-assistant');
   await expect(assistant).toBeVisible();
-  // The idle widget is a small sticky pill, not a block inside the form body.
+  await expect(assistant.getByRole('button', { name: 'Ovozli yordamchini yoqish' })).toBeVisible();
   expect(await assistant.evaluate((node) => getComputedStyle(node).position)).toBe('fixed');
+  await page.goto('/?modal=add');
+  await expect(assistant).toBeVisible();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await expect(page.getByTestId('workspace-ai-page')).toHaveCount(0);
 
   await page.goto('/?view=settings&tab=workspace');
   const enabledToggle = page.getByTestId('voice-assistant-setting');
@@ -440,10 +433,4 @@ test('voice AI is off by default, is admin-toggleable, and is blocked server-sid
   expect(await blockedSession.json()).toMatchObject({ code: 'VOICE_ASSISTANT_DISABLED' });
   await page.goto('/?modal=add');
   await expect(page.locator('.voice-assistant')).toHaveCount(0);
-  await page.goto('/');
-  await expect(
-    page.locator('.sidebar-nav').getByRole('button', { name: 'AI yordamchi' }),
-  ).toHaveCount(0);
-  await page.goto('/?view=ai');
-  await expect(page.getByTestId('workspace-ai-page')).toHaveCount(0);
 });

@@ -1,9 +1,99 @@
-import type { OrganizationDirectory } from './types';
-import { toCyrillic } from './i18n';
+import type { EquipmentInput, EquipmentStatus } from './types';
+import { normalizeSearch } from './search-normalize';
 
-/** Model and endpoint follow Google's current Live API WebSocket guide. Both
- * remain configurable in the deployment environment because Live model IDs
- * change more often than the application does. */
+export const ORDER_NO_MIN_WIDTH = 6;
+/** SQLite INTEGER is a signed 64-bit value; keep comparisons string-safe. */
+export const MAX_ORDER_NO = 9_223_372_036_854_775_807n;
+
+const spokenDigits: Record<string, string> = {
+  nol: '0',
+  bir: '1',
+  ikki: '2',
+  uch: '3',
+  tort: '4',
+  besh: '5',
+  olti: '6',
+  yetti: '7',
+  sakkiz: '8',
+  toqqiz: '9',
+};
+const spokenValues: Record<string, bigint> = {
+  ...Object.fromEntries(Object.entries(spokenDigits).map(([word, digit]) => [word, BigInt(digit)])),
+  on: 10n,
+  yigirma: 20n,
+  ottiz: 30n,
+  qirq: 40n,
+  ellik: 50n,
+  oltmish: 60n,
+  yetmish: 70n,
+  sakson: 80n,
+  toqson: 90n,
+};
+
+function spokenNumberDigits(raw: string) {
+  const words = normalizeSearch(raw).split(' ').filter(Boolean);
+  if (!words.length) return '';
+
+  // Preserve digit-by-digit speech such as “nol nol nol yetti sakkiz”.
+  if (words.every((word) => Object.hasOwn(spokenDigits, word)))
+    return words.map((word) => spokenDigits[word]).join('');
+
+  // Also accept ordinary Uzbek number phrases such as “nol nol yetmish sakkiz”.
+  let leadingZeros = 0;
+  while (words[leadingZeros] === 'nol') leadingZeros++;
+  const phrase = words.slice(leadingZeros);
+  if (!phrase.length) return '';
+
+  let total = 0n;
+  let group = 0n;
+  for (const word of phrase) {
+    const value = spokenValues[word];
+    if (value !== undefined) {
+      group += value;
+      continue;
+    }
+    if (word === 'yuz') {
+      group = (group || 1n) * 100n;
+      continue;
+    }
+    if (word === 'ming' || word === 'million' || word === 'milliard') {
+      const scale = word === 'ming' ? 1_000n : word === 'million' ? 1_000_000n : 1_000_000_000n;
+      total += (group || 1n) * scale;
+      group = 0n;
+      continue;
+    }
+    return '';
+  }
+  const number = total + group;
+  return leadingZeros ? '0'.repeat(leadingZeros) + number.toString() : number.toString();
+}
+
+/**
+ * Exact, deterministic normalization for the order-number tool. Six digits are
+ * the repository's minimum display width, not a maximum (D1 emits 7+ digits
+ * without truncating once the counter reaches one million).
+ */
+export function normalizeOrderNo(raw: unknown): string | null {
+  const value = String(raw ?? '').trim();
+  if (!value || value.length > 128) return null;
+  let digits = value.replace(/\D/g, '');
+  if (!digits) digits = spokenNumberDigits(value);
+  if (!digits) return null;
+
+  const canonical = digits.replace(/^0+/, '') || '0';
+  if (canonical === '0' || canonical.length > 19) return null;
+  let numeric: bigint;
+  try {
+    numeric = BigInt(canonical);
+  } catch {
+    return null;
+  }
+  if (numeric <= 0n || numeric > MAX_ORDER_NO) return null;
+  return canonical.length < ORDER_NO_MIN_WIDTH
+    ? canonical.padStart(ORDER_NO_MIN_WIDTH, '0')
+    : canonical;
+}
+
 export const DEFAULT_GEMINI_LIVE_MODEL = 'gemini-3.8-live';
 export const DEFAULT_GEMINI_LIVE_ENDPOINT =
   'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent';
@@ -11,147 +101,115 @@ export const DEFAULT_GEMINI_TOKEN_ENDPOINT =
   'https://generativelanguage.googleapis.com/v1beta/auth_tokens';
 export const GEMINI_LIVE_PROXY_PATH = '/api/ai/live';
 
-/** JSON-schema declarations sent in Gemini Live's one-time setup message. */
+/** Exactly the three actions exposed to the single, order-scoped agent. */
 export const GEMINI_LIVE_FUNCTIONS = [
   {
-    name: 'fill_field',
+    name: 'open_order',
     description:
-      'Formadagi oddiy matn maydonini yangilaydi. Bir nechta ma’lumot aytilsa, har biri uchun alohida chaqiring. Tuman yoki tashkilot selecti uchun select_option ishlating.',
+      'Mavjud qurilmaning tafsilot oynasini ochadi. Faqat foydalanuvchi mavjud buyurtma holatini yangilashni tanlab, raqamni aytganda chaqiring. order_no ga faqat raqamlarni yozing; server normalizatsiya qiladi. Boshqa buyurtmalarni qidirmang.',
     parameters: {
       type: 'OBJECT',
       properties: {
-        field_name: {
+        order_no: { type: 'STRING', description: 'Buyurtma raqami, faqat raqamlar.' },
+      },
+      required: ['order_no'],
+    },
+    behavior: 'BLOCKING',
+  },
+  {
+    name: 'update_device',
+    description:
+      'Ochiq buyurtmaning mavjud status formasiga holat va repairNote ni kiritadi; bazaga yozmaydi. Faqat buyurtma ochilgach, status va tavsif yig‘ilgach, foydalanuvchi aniq “ha” degandan keyin confirmed=true bilan chaqiring. order_no ochilgan buyurtmaga mos bo‘lishi shart.',
+    parameters: {
+      type: 'OBJECT',
+      properties: {
+        order_no: { type: 'STRING', description: 'Faqat raqamlar.' },
+        status: {
           type: 'STRING',
-          description:
-            'Maydon: name/apparat_nomi, phone/telefon, serialNumber/seriya_raqami, ownerName/egasining_ismi, organizationName/tashkilot, issue/tavsifi yoki accessories/aksessuarlar.',
-          enum: [
-            'name',
-            'apparat_nomi',
-            'phone',
-            'telefon',
-            'serialNumber',
-            'seriya_raqami',
-            'ownerName',
-            'egasining_ismi',
-            'organizationName',
-            'tashkilot',
-            'issue',
-            'tavsifi',
-            'accessories',
-            'aksessuarlar',
-          ],
+          enum: ['repairing', 'ready', 'unrepaired', 'returned'],
+          description: 'Yangi status: ta’mirda, tayyor, tuzatilmadi yoki topshirildi.',
         },
-        value: { type: 'STRING', description: 'Foydalanuvchi aytgan yangi qiymat.' },
-      },
-      required: ['field_name', 'value'],
-    },
-  },
-  {
-    name: 'get_tumanlar',
-    description:
-      'Tuman/shaharlar va ularning aniq IDlarini backenddan oladi. Tumanni tanlashdan oldin albatta chaqiring; talaffuz variantini shu ro‘yxat bilan solishtiring.',
-    parameters: { type: 'OBJECT', properties: {} },
-  },
-  {
-    name: 'get_tashkilotlar',
-    description:
-      'Faqat avval tanlangan tumanga tegishli tashkilotlarni oladi. Tumanni select_option bilan tanlamasdan chaqirmang.',
-    parameters: {
-      type: 'OBJECT',
-      properties: {
-        tuman_id: { type: 'STRING', description: 'get_tumanlar qaytargan tuman IDsi.' },
-      },
-      required: ['tuman_id'],
-    },
-  },
-  {
-    name: 'select_option',
-    description:
-      'Tuman yoki tashkilot selectida ro‘yxatdagi variantni tanlaydi. option_id ro‘yxatdagi aynan ID bo‘lishi shart.',
-    parameters: {
-      type: 'OBJECT',
-      properties: {
-        field_name: {
+        repair_note: {
           type: 'STRING',
-          enum: ['tuman', 'tashkilot'],
-          description: 'Tanlanadigan select: tuman yoki tashkilot.',
+          description: 'Nima bajarilgani yoki nima sababdan tuzatib bo‘lmagani; bo‘sh qoldirmang.',
         },
-        option_id: { type: 'STRING', description: 'Ro‘yxatdagi variant IDsi.' },
+        confirmed: { type: 'BOOLEAN', description: 'Faqat foydalanuvchi aniq “ha” deganda true.' },
       },
-      required: ['field_name', 'option_id'],
+      required: ['order_no', 'status', 'repair_note', 'confirmed'],
     },
+    behavior: 'BLOCKING',
   },
   {
-    name: 'confirm_and_submit',
+    name: 'add_device',
     description:
-      'Majburiy maydonlar to‘liq va haqiqiy bo‘lganda formani tekshiradi va ma’lumotlarni ekranda tasdiqlash uchun tayyorlaydi. Hech qanday yozuv saqlamaydi; faqat foydalanuvchi “Qabul qilish” tugmasini bosgandan keyin qurilma yaratiladi. Yaroqsiz maydonlar bo‘lsa, ularni qisqa tushuntiring.',
-    parameters: { type: 'OBJECT', properties: {} },
-  },
-  {
-    name: 'report_missing_fields',
-    description:
-      'Majburiy maydonlar holatini backendda tekshiradi. Yetishmayotgan yoki yaroqsiz qiymatlarni foydalanuvchidan so‘rash uchun chaqiring.',
-    parameters: { type: 'OBJECT', properties: {} },
-  },
-  {
-    name: 'print_label',
-    description:
-      'Foydalanuvchi ruxsatidan keyin formadagi ma’lumotlardan 58×40 mm yorliq/check chiqaradi. Avval “Chop etishga ruxsat berasizmi?” deb so‘rang; faqat rozilikdan keyin confirm=true bilan chaqiring. Hech qanday yozuv saqlamaydi.',
+      'Yangi qurilma ma’lumotlarini mavjud modal=add formasiga kiritadi; bazaga yozmaydi. Faqat majburiy va ixtiyoriy maydonlarni yig‘ib, qisqa xulosa aytib, foydalanuvchi aniq “ha” degandan keyin confirmed=true bilan chaqiring. Order raqamini kiritmang; server yaratadi.',
     parameters: {
       type: 'OBJECT',
       properties: {
-        confirm: { type: 'BOOLEAN', description: 'Foydalanuvchi aniq ruxsat bergan bo‘lsa true.' },
+        device: {
+          type: 'OBJECT',
+          properties: {
+            name: { type: 'STRING', description: 'Apparat nomi; majburiy.' },
+            phone: { type: 'STRING', description: 'Mijoz telefon raqami; majburiy.' },
+            serialNumber: { type: 'STRING', description: 'Seriya raqami; ixtiyoriy.' },
+            ownerName: { type: 'STRING', description: 'Egasining ismi; ixtiyoriy.' },
+            districtName: {
+              type: 'STRING',
+              description: 'Foydalanuvchi aytgan tuman/shahar nomi; ixtiyoriy, taxmin qilmang.',
+            },
+            organizationName: { type: 'STRING', description: 'Tashkilot nomi; ixtiyoriy.' },
+            issue: { type: 'STRING', description: 'Nosozlik tavsifi; ixtiyoriy.' },
+            accessories: {
+              type: 'ARRAY',
+              items: { type: 'STRING' },
+              description: 'Aksessuarlar; ixtiyoriy.',
+            },
+          },
+          required: ['name', 'phone'],
+        },
+        confirmed: { type: 'BOOLEAN', description: 'Faqat foydalanuvchi aniq “ha” deganda true.' },
       },
-      required: ['confirm'],
+      required: ['device', 'confirmed'],
     },
+    behavior: 'BLOCKING',
   },
 ] as const;
 
-export type GeminiLiveFunctionName = (typeof GEMINI_LIVE_FUNCTIONS)[number]['name'];
+export type VoiceDeviceDraft = Pick<
+  EquipmentInput,
+  'name' | 'phone' | 'serialNumber' | 'ownerName' | 'organizationName' | 'issue' | 'accessories'
+> & { organizationDistrictId: string | null };
 
-/** Shared identity line for every Ustaxona voice persona. */
-export const AI_CREATOR_LINE =
-  'Sizni Ahmadjon Maxmudov Maksudovich yaratgan. Bu haqida so‘ralsa, hurmat bilan va qisqa ayting.';
+export type VoiceAssistantEvent =
+  | {
+      type: 'open_equipment';
+      eventId: string;
+      equipmentId: string;
+      orderNo: string;
+      activeOrderToken: string;
+    }
+  | {
+      type: 'update_equipment';
+      eventId: string;
+      equipmentId: string;
+      orderNo: string;
+      status: EquipmentStatus;
+      repairNote: string;
+    }
+  | { type: 'add_device'; eventId: string; device: VoiceDeviceDraft };
 
-export function voiceCustomVocabulary(directory: OrganizationDirectory) {
-  const districtVocabulary = directory.districts.flatMap(({ name }) => {
-    const shortName = name.replace(/\s+(tumani|shahri)$/i, '').trim();
-    return [name, shortName, toCyrillic(name), toCyrillic(shortName)];
-  });
-  const organizationVocabulary = [...directory.saved, ...directory.institutions].flatMap(
-    ({ name }) => [name, toCyrillic(name)],
-  );
-  return [
-    ...new Set([
-      ...districtVocabulary,
-      ...organizationVocabulary,
-      'Ustaxona',
-      'UZI',
-      'U.Z.I.',
-      'UTT',
-      'U.T.T.',
-      'rentgen',
-      'EKG',
-      'E.K.G.',
-      'TTB',
-      'T.T.B.',
-      'OPP',
-      'O.P.P.',
-      'OSHP',
-      'O.S.H.P.',
-      'SVP',
-      'S.V.P.',
-      'MCHJ',
-      'M.C.H.J.',
-      'oilaviy poliklinika',
-      'oilaviy shifokor punkti',
-      'tibbiyot birlashmasi',
-      'markaziy poliklinika',
-    ]),
-  ]
-    .filter(Boolean)
-    .slice(0, 400);
-}
+/** Compact one-agent policy: only the two confirmed workflows, no search or side tasks. */
+export const GEMINI_LIVE_SYSTEM_PROMPT = `RESPOND IN NATURAL UZBEK, LATIN SCRIPT. Har javob eng ko‘pi bilan bitta qisqa gap (15 so‘zgacha).
+
+Sen Ustaxona ovozli yordamchisisan. Vazifang: yangi qurilma formasini to‘ldirish yoki mavjud buyurtma holatini yangilash. Boshqa ish qilma.
+
+Sessiyada faqat bir marta: “Yangi qurilma qo‘shamizmi yoki mavjud buyurtma holatini yangilaymizmi?” deb so‘ra. Qayta salomlashma.
+
+YANGI: odatiy qabul formasi maydonlarini bittadan so‘ra: qurilma nomi va telefon majburiy; seriya raqami, egasi, tuman/shahar, tashkilot, nosozlik va aksessuarlar ixtiyoriy. Qiymatni taxmin qilma. Qisqa xulosa va “Tasdiqlaysizmi?”dan keyin faqat aniq “ha” bo‘lsa add_device(confirmed=true) chaqir. Forma to‘lgach, foydalanuvchiga tekshirib “Qabul qilish”ni bosishini ayt; saqlandi demagin.
+
+YANGILASH: avval buyurtma raqamini so‘ra va faqat aytilgan raqam bilan open_order chaqir. Topilmasa “Bunday buyurtma topilmadi, raqamni qaytaring” de; boshqa raqamni qidirma. Oyna ochilgach, yangi holat va ta’mir tavsifini ikkalasini so‘ra. Holat: repairing, ready, unrepaired yoki returned. Bir gapda o‘zgarishni aytib tasdiq so‘ra; faqat aniq “ha”dan keyin update_device(confirmed=true) chaqir. Forma to‘lgach, foydalanuvchiga tekshirib saqlashini ayt; bazaga o‘zing yozma.
+
+“Yo‘q” desa tool chaqirma. Shovqin, begona suhbat yoki tushunarsiz ovozga jim tur. Raqamni taxmin qilma. Faqat shu uchta toolni ishlat.`;
 
 export interface GeminiLiveSetup {
   setup: {
@@ -160,121 +218,60 @@ export interface GeminiLiveSetup {
       responseModalities: ['AUDIO'];
       maxOutputTokens: number;
       speechConfig: {
-        voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Aoede' } };
+        voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Kore' } };
       };
     };
     systemInstruction: { parts: [{ text: string }] };
-    tools: [{ googleSearch: Record<string, never> }, { functionDeclarations: readonly unknown[] }];
+    tools: [{ functionDeclarations: readonly unknown[] }];
     contextWindowCompression: {
       triggerTokens: number;
       slidingWindow: { targetTokens: number };
     };
-    inputAudioTranscription: { languageCodes: string[]; customVocabulary: string[] };
-    outputAudioTranscription: Record<string, never>;
+    sessionResumption: { handle?: string };
     realtimeInputConfig: {
-      automaticActivityDetection: { silenceDurationMs: number };
+      automaticActivityDetection: {
+        disabled: false;
+        startOfSpeechSensitivity: 'START_SENSITIVITY_LOW';
+        endOfSpeechSensitivity: 'END_SENSITIVITY_LOW';
+        prefixPaddingMs: number;
+        silenceDurationMs: number;
+      };
     };
   };
 }
 
-/** System context is based only on the workspace's real directory. */
-export function buildGeminiLiveInstruction(directory: OrganizationDirectory) {
-  const districts = directory.districts.map((district) => district.name);
-  const districtLines = districts.length
-    ? districts.map((name) => `- ${name} (og‘zaki shakli: ${toCyrillic(name)})`).join('\n')
-    : '- Hozircha tumanlar katalogi mavjud emas.';
-
-  return `Siz Ustaxona ilovasidagi yangi qurilma qabul formasini ovoz orqali to‘ldiradigan yordamchisiz.
-
-TIL VA OHANG
-- Faqat o‘zbek tilida, qisqa, xushmuomala va tabiiy gapiring. Ovozli javob bering.
-- Foydalanuvchi ma’lumotlarni istalgan tartibda, bir gapda yoki bir necha gapda aytishi mumkin. Qat’iy ketma-ketlik talab qilmang.
-- Bir gapda bir nechta maydon aytilsa, har birini alohida tool bilan to‘ldiring. Qurilma nomi va nosozlik tavsifini aralashtirmang.
-- Faqat yangi foydalanuvchi so‘rovi yoki tool javobidan keyin gapiring; o‘z-o‘zidan yoki oldingi javobni qayta ayting demang.
-- Bir gapni yoki tool natijasini ikki marta takrorlamang: har bir savolga faqat bir marta, qisqa javob bering.
-- Tool natijasidagi ko‘rsatmalarni so‘zma-so‘z o‘qimang; faqat qisqa xulosa ayting va keyingi gapni kuting.
-- Maydonni tuzatish so‘ralsa, faqat aytilgan maydonni almashtiring; boshqa maydonlarni o‘zgartirmang.
-- Imlo va tinish belgilariga e’tibor bering: so‘zlarni to‘g‘ri harflar bilan yozing, gaplarni nuqta va vergul bilan ajrating, noto‘g‘ri yozilgan so‘zni takrorlamang.
-- Qisqartirilgan nomlarning hammasini katta harflar bilan, harflar orasiga nuqta qo‘yib yozing: T.T.B., S.V.P., O.P.P., O.S.H.P., U.T.T., U.Z.I., E.K.G., M.C.H.J.
-- Bu forma bitta qurilma uchun. Bir nechta alohida apparat aytilsa, nomlarini bitta qiymatga qo‘shmang; bittasini tanlashni so‘rang.
-- Yozma ko‘rinishda qisqa markdown ishlatish mumkin: **qalin**, kichik ro‘yxat va oddiy kod. Ovozda belgilarni o‘qimang.
-- Formadagi ma’lumotlardan tashqari dolzarb yoki umumiy ma’lumot kerak bo‘lsa, Gemini’ning o‘z Google Search vositasidan foydalaning va manbani qisqa eslatib o‘ting.
-- Foydalanuvchi “Ustaxona” deb chaqirsa, qisqa “Ha, eshitaman” deb javob bering va savolni kuting.
-
-MAYDONLAR
-- Majburiy: apparat nomi (name) va mijozning haqiqiy telefon raqami (phone).
-- Ixtiyoriy, lekin albatta so‘raladi: seriya raqami (serialNumber), egasining ismi (ownerName), nosozlik tavsifi (issue), tashkilot (organizationName) va aksessuarlar (accessories). Har birini alohida so‘rang; foydalanuvchi “yo‘q”, “bilmayman” yoki “o‘tib ket” desa, maydonni bo‘sh qoldirib keyingisiga o‘ting.
-- Tuman ixtiyoriy. Tuman tanlansa, shu tumanga tegishli muassasa nomi ham majburiy bo‘ladi.
-- Telefonni foydalanuvchi aytganidek aniq kiriting. O‘zbekistondagi 9 xonali mahalliy raqamni tizim +998 bilan saqlaydi. Noaniq raqamni to‘qib chiqarmang yoki taxmin qilmang.
-- Nosozlik tavsifi foydalanuvchi bildirgan shikoyat bo‘lsin; o‘zingiz tashxis qo‘shmang.
-
-TUMAN VA TASHKILOT
-- Foydalanuvchi tuman yoki tashkilotni aytsa, avval get_tumanlar chaqiring. Quyidagi haqiqiy ro‘yxat bilan tovush, qisqartma va o‘zbek lotin/kirill yozuvlarini solishtiring; taxmin bilan ID tuzmang:
-${districtLines}
-- Tuman aniq mos bo‘lsa select_option(field_name="tuman", option_id=ro‘yxatdagi_id) bilan tanlang.
-- Keyin get_tashkilotlar(tuman_id=tanlangan_id) chaqiring. Faqat qaytgan muassasa ro‘yxatidan mosini tanlang.
-- Bir nechta mos tashkilot bo‘lsa yoki moslik ishonchsiz bo‘lsa, foydalanuvchidan aniqlashtiring. Katalogda bo‘lmagan joy nomini mavjud deb ko‘rsatmang; foydalanuvchi tasdiqlagan erkin nomni organizationName maydoniga yozish mumkin.
-- Tanlangan tumandagi tashkilotlar ro‘yxatini olishdan oldin tumanni albatta tanlang.
-
-AMAL TARTIBI
-- Ovozdan kerakli qiymatlarni ajrating va darhol fill_field yoki select_option orqali formaga kiriting.
-- Har bir to‘ldirilgan qiymatni qayta ovoz chiqarib takrorlash shart emas.
-- Majburiy maydonlar to‘lmagan bo‘lsa, report_missing_fields chaqirib faqat yetishmayotgan ma’lumotni so‘rang. Ixtiyoriy maydonlar saqlashga to‘sqinlik qilmaydi.
-- Majburiy maydonlar to‘liq bo‘lgach, ixtiyoriy maydonlarni ham so‘rab chiqing; faqat foydalanuvchi ularni o‘tkazib yuborgan yoki barchasi to‘plangandan keyin confirm_and_submit ni chaqiring. U tuman/tashkilot mosligi va formani backendda tekshiradi, so‘ng ekranda tasdiqlash kartochkasini chiqaradi. Bu tool hech narsa saqlamaydi: “saqladim” demang, balki “Ma’lumotlar tayyor, ‘Qabul qilish’ tugmasini bosing” deb ayting.
-- Foydalanuvchi “Qabul qilish” tugmasini bosmaguncha hech qanday qurilma yaratilmaydi. U tasdiqlamasa, qo‘shimcha ma’lumot so‘rang yoki maydonlarni tuzating.
-- Foydalanuvchi ma’lumotlarni aytib, ularni chop etish/check chiqarishni so‘rasa: avval “Chop etishga ruxsat berasizmi?” deb so‘rang; rozilikdan keyin print_label chaqiring. Bu ham hech narsa saqlamaydi.
-- Tekshiruvda xato chiqsa, muvaffaqiyatli bo‘ldi demang; muammoni qisqa tushuntiring.
-- Tushunarsiz yoki ikki xil talqin qilinadigan ma’lumotni kiritmang, savol bering.
-
-SHXSIYAT
-- ${AI_CREATOR_LINE}`;
-}
-
-/** Shared Live setup builder so the intake and workshop personas stay consistent. */
-export function buildLiveSetup(
-  model: string,
-  instruction: string,
-  tools: readonly unknown[],
-  customVocabulary: string[] = [],
+export function buildGeminiLiveSetup(
+  model: string = DEFAULT_GEMINI_LIVE_MODEL,
+  resumptionHandle?: string | null,
 ): GeminiLiveSetup {
-  return {
-    setup: {
-      model: `models/${model}`,
-      generationConfig: {
-        responseModalities: ['AUDIO'],
-        // Short spoken answers keep Live audio/output tokens predictable.
-        maxOutputTokens: 320,
-        speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Aoede' } } },
+  const setup: GeminiLiveSetup['setup'] = {
+    model: `models/${model}`,
+    generationConfig: {
+      responseModalities: ['AUDIO'],
+      maxOutputTokens: 160,
+      speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Kore' } } },
+    },
+    systemInstruction: { parts: [{ text: GEMINI_LIVE_SYSTEM_PROMPT }] },
+    tools: [{ functionDeclarations: GEMINI_LIVE_FUNCTIONS }],
+    contextWindowCompression: {
+      triggerTokens: 25_000,
+      slidingWindow: { targetTokens: 8_000 },
+    },
+    sessionResumption: resumptionHandle ? { handle: resumptionHandle } : {},
+    realtimeInputConfig: {
+      automaticActivityDetection: {
+        disabled: false,
+        startOfSpeechSensitivity: 'START_SENSITIVITY_LOW',
+        endOfSpeechSensitivity: 'END_SENSITIVITY_LOW',
+        prefixPaddingMs: 150,
+        silenceDurationMs: 700,
       },
-      systemInstruction: { parts: [{ text: instruction }] },
-      // Gemini's own Search grounding needs no custom token-heavy tool loop.
-      tools: [{ googleSearch: {} }, { functionDeclarations: tools }],
-      // Long-lived always-on sessions must not grow without bound.
-      contextWindowCompression: {
-        triggerTokens: 8000,
-        slidingWindow: { targetTokens: 4000 },
-      },
-      inputAudioTranscription: { languageCodes: ['uz-UZ'], customVocabulary },
-      outputAudioTranscription: {},
-      // 800 ms preserves natural pauses without making each turn feel delayed.
-      realtimeInputConfig: { automaticActivityDetection: { silenceDurationMs: 800 } },
     },
   };
+  return { setup };
 }
 
-export function buildGeminiLiveSetup(
-  model: string,
-  directory: OrganizationDirectory,
-): GeminiLiveSetup {
-  return buildLiveSetup(
-    model,
-    buildGeminiLiveInstruction(directory),
-    GEMINI_LIVE_FUNCTIONS,
-    voiceCustomVocabulary(directory),
-  );
-}
-
-/** REST AuthToken constraint pins the exact WebSocket setup. */
+/** REST AuthToken constraint pins the exact server-built Live setup. */
 export function buildGeminiLiveTokenConstraints(setup: GeminiLiveSetup) {
   return { bidiGenerateContentSetup: setup.setup };
 }

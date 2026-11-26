@@ -42,7 +42,7 @@ import { TOPICS_PATH } from '@/lib/topics';
 import { api, errorMessage } from '@/lib/client/api';
 import { announceSessionChange } from '@/lib/client/session-sync';
 import { formatPhone } from '@/lib/utils';
-import { useI18n, usePreferences, useRefresh, useSpareParts, useToast } from './providers';
+import { useI18n, useRefresh, useSpareParts, useToast } from './providers';
 import { useOrganizationDirectory } from './organization-directory-provider';
 import { toCyrillic } from '@/lib/i18n';
 import { Avatar, Brand, Button, SectionHeading, EmptyState, ArrowLink } from './ui/primitives';
@@ -51,6 +51,8 @@ import { StatCards, ReceiptChart, StatusChart, ActivityList } from './dashboard-
 import { EquipmentTable } from './equipment-table';
 import { RefreshButton } from './refresh-button';
 import { MobileTabBar } from './mobile-tabbar';
+import { VoiceAssistant } from './voice/voice-assistant';
+import type { VoiceAssistantEvent } from '@/lib/voice-assistant';
 // Settings (and the print/QR helpers it pulls in) is not part of the first
 // paint on a phone, so its chunk loads only when that view is opened.
 const SettingsView = dynamic(() => import('./settings-view').then((mod) => mod.SettingsView), {
@@ -68,14 +70,6 @@ const StatisticsView = dynamic(
 );
 const adminItems = [{ key: 'statistics', Icon: BarChart3 }] as const;
 const AppModals = dynamic(() => import('./app-modals'), { ssr: false });
-const WorkspaceAiPage = dynamic(
-  () => import('./workspace-ai-assistant').then((mod) => mod.WorkspaceAiPage),
-  { ssr: false },
-);
-const AlwaysOnAssistant = dynamic(
-  () => import('./voice/always-on-assistant').then((mod) => mod.AlwaysOnAssistant),
-  { ssr: false },
-);
 export default function ServiceApp({
   initialData,
   equipmentCatalog,
@@ -89,18 +83,24 @@ export default function ServiceApp({
     modalRouter = useModalRouter(),
     { register: registerRefresh } = useRefresh(),
     { districtNames } = useOrganizationDirectory(),
-    { hydrate: hydrateSpareParts } = useSpareParts(),
-    { preferences } = usePreferences();
+    { hydrate: hydrateSpareParts } = useSpareParts();
   const [data, setData] = useState(initialData),
     [refreshKey, setRefreshKey] = useState(0),
-    [online, setOnline] = useState(true);
+    [online, setOnline] = useState(true),
+    [voiceAddDraft, setVoiceAddDraft] = useState<Extract<
+      VoiceAssistantEvent,
+      { type: 'add_device' }
+    > | null>(null),
+    [voiceUpdateDraft, setVoiceUpdateDraft] = useState<Extract<
+      VoiceAssistantEvent,
+      { type: 'update_equipment' }
+    > | null>(null);
   const rawView = params.get('view') ?? 'overview';
   const adminView = adminItems.some(({ key }) => rawView === key);
   const isAdmin = data.user.role === 'admin';
-  const aiAvailable = data.workspace.voiceAssistantEnabled && !preferences.hideWorkspaceAi;
+  const voiceAssistantAvailable = data.workspace.voiceAssistantEnabled;
   const view =
     adminView ||
-    (rawView === 'ai' && aiAvailable) ||
     ['overview', 'equipment', 'organizations', 'team', 'reports', 'settings'].includes(rawView)
       ? rawView
       : 'overview';
@@ -173,6 +173,39 @@ export default function ServiceApp({
   const openEquipment = (id: string) => modalRouter.open('equipment', id),
     openAdd = () => modalRouter.open('add'),
     openExport = () => modalRouter.open('export');
+  const stageVoiceAdd = (event: Extract<VoiceAssistantEvent, { type: 'add_device' }>) => {
+    setVoiceUpdateDraft(null);
+    setVoiceAddDraft(event);
+    modalRouter.open('add');
+  };
+  const stageVoiceUpdate = (event: Extract<VoiceAssistantEvent, { type: 'update_equipment' }>) => {
+    setVoiceAddDraft(null);
+    setVoiceUpdateDraft(event);
+    modalRouter.open('equipment', event.equipmentId);
+  };
+  const markVoiceAddApplied = (eventId: string) =>
+    setVoiceAddDraft((current) => (current?.eventId === eventId ? null : current));
+  const markVoiceUpdateApplied = (eventId: string) =>
+    setVoiceUpdateDraft((current) => (current?.eventId === eventId ? null : current));
+  useEffect(() => {
+    if (!voiceAssistantAvailable) {
+      setVoiceAddDraft(null);
+      setVoiceUpdateDraft(null);
+      return;
+    }
+    if (voiceAddDraft && modalRouter.modal !== 'add') setVoiceAddDraft(null);
+    if (
+      voiceUpdateDraft &&
+      (modalRouter.modal !== 'equipment' || modalRouter.id !== voiceUpdateDraft.equipmentId)
+    )
+      setVoiceUpdateDraft(null);
+  }, [
+    voiceAssistantAvailable,
+    modalRouter.modal,
+    modalRouter.id,
+    voiceAddDraft?.eventId,
+    voiceUpdateDraft?.eventId,
+  ]);
   const logout = async () => {
     try {
       await api('/api/auth/logout', { method: 'POST', body: '{}' });
@@ -197,7 +230,6 @@ export default function ServiceApp({
     reports: 'reportSubtitle',
     statistics: 'statisticsSubtitle',
     settings: 'settingsSubtitle',
-    ai: 'aiSubtitle',
   };
   return (
     <div className="app-shell">
@@ -247,17 +279,6 @@ export default function ServiceApp({
         </nav>
         <div className="nav-group-label nav-tools-label">{t('tools')}</div>
         <nav className="sidebar-nav" aria-label={t('tools')}>
-          {aiAvailable && (
-            <button
-              type="button"
-              onClick={() => navigate('ai')}
-              className={`nav-item ${view === 'ai' ? 'active' : ''}`}
-              aria-current={view === 'ai' ? 'page' : undefined}
-            >
-              <Sparkles size={18} aria-hidden="true" />
-              <span>{t('ai')}</span>
-            </button>
-          )}
           {isAdmin && (
             <a href={TOPICS_PATH} className="nav-item">
               <MessagesSquare size={18} aria-hidden="true" />
@@ -353,17 +374,6 @@ export default function ServiceApp({
               <ChevronDown size={11} />
             </button>
             <span className="header-divider" />
-            {aiAvailable && (
-              <button
-                type="button"
-                className={`icon-button topbar-ai ${view === 'ai' ? 'is-active' : ''}`}
-                aria-label={t('ai')}
-                title={t('ai')}
-                onClick={() => navigate('ai')}
-              >
-                <Sparkles size={18} />
-              </button>
-            )}
             <button
               type="button"
               className={`icon-button topbar-settings ${view === 'settings' ? 'is-active' : ''}`}
@@ -400,54 +410,51 @@ export default function ServiceApp({
           </div>
         )}
         <main className="main-content">
-          {view !== 'ai' && (
-            <SectionHeading
-              title={t(view === 'overview' ? 'greeting' : view)}
-              subtitle={t(subTitles[view])}
-              action={
-                <>
-                  {/* Every main page offers an in-place refresh (no page reload). */}
-                  {(!adminView || isAdmin) && <RefreshButton />}
-                  {!adminView &&
-                    view !== 'settings' &&
-                    view !== 'ai' &&
-                    (view === 'team' ? (
-                      data.user.role === 'admin' ? (
-                        <Button onClick={() => modalRouter.open('worker')}>
-                          <Plus size={16} />
-                          {t('addWorker')}
-                        </Button>
-                      ) : null
-                    ) : view === 'organizations' ? (
-                      <Button variant="secondary" onClick={openAdd}>
+          <SectionHeading
+            title={t(view === 'overview' ? 'greeting' : view)}
+            subtitle={t(subTitles[view])}
+            action={
+              <>
+                {/* Every main page offers an in-place refresh (no page reload). */}
+                {(!adminView || isAdmin) && <RefreshButton />}
+                {!adminView &&
+                  view !== 'settings' &&
+                  (view === 'team' ? (
+                    data.user.role === 'admin' ? (
+                      <Button onClick={() => modalRouter.open('worker')}>
                         <Plus size={16} />
+                        {t('addWorker')}
+                      </Button>
+                    ) : null
+                  ) : view === 'organizations' ? (
+                    <Button variant="secondary" onClick={openAdd}>
+                      <Plus size={16} />
+                      {t('addEquipment')}
+                    </Button>
+                  ) : view === 'reports' ? (
+                    <Button variant="secondary" onClick={openExport}>
+                      <Download size={15} />
+                      {t('exportExcel')}
+                    </Button>
+                  ) : (
+                    <>
+                      <Button
+                        className="scan-button"
+                        variant="secondary"
+                        onClick={() => modalRouter.open('scan')}
+                      >
+                        <QrCode size={16} />
+                        <span>{t('scanQR')}</span>
+                      </Button>
+                      <Button onClick={openAdd}>
+                        <Plus size={17} />
                         {t('addEquipment')}
                       </Button>
-                    ) : view === 'reports' ? (
-                      <Button variant="secondary" onClick={openExport}>
-                        <Download size={15} />
-                        {t('exportExcel')}
-                      </Button>
-                    ) : (
-                      <>
-                        <Button
-                          className="scan-button"
-                          variant="secondary"
-                          onClick={() => modalRouter.open('scan')}
-                        >
-                          <QrCode size={16} />
-                          <span>{t('scanQR')}</span>
-                        </Button>
-                        <Button onClick={openAdd}>
-                          <Plus size={17} />
-                          {t('addEquipment')}
-                        </Button>
-                      </>
-                    ))}
-                </>
-              }
-            />
-          )}
+                    </>
+                  ))}
+              </>
+            }
+          />
           {view === 'overview' && (
             <>
               <StatCards
@@ -636,16 +643,6 @@ export default function ServiceApp({
               </section>
             </>
           )}
-          {view === 'ai' && aiAvailable && (
-            <WorkspaceAiPage
-              enabled
-              onClose={() => navigate('overview')}
-              onOpenEquipment={openEquipment}
-            />
-          )}
-          {aiAvailable && view !== 'ai' && (
-            <AlwaysOnAssistant enabled={preferences.alwaysOnAi} onOpenEquipment={openEquipment} />
-          )}
           {isAdmin && view === 'statistics' && <StatisticsView />}
           {adminView && !isAdmin && (
             <section className="panel">
@@ -697,7 +694,23 @@ export default function ServiceApp({
         </>
       )}
       {modalRouter.modal && modalRouter.modal !== 'menu' && (
-        <AppModals data={data} equipmentCatalog={equipmentCatalog} refresh={refresh} />
+        <AppModals
+          data={data}
+          equipmentCatalog={equipmentCatalog}
+          refresh={refresh}
+          voiceAddDraft={voiceAddDraft}
+          voiceUpdateDraft={voiceUpdateDraft}
+          onVoiceAddApplied={markVoiceAddApplied}
+          onVoiceUpdateApplied={markVoiceUpdateApplied}
+        />
+      )}
+      {voiceAssistantAvailable && (
+        <VoiceAssistant
+          activeEquipmentId={modalRouter.modal === 'equipment' ? modalRouter.id : null}
+          onOpenEquipment={openEquipment}
+          onStageAdd={stageVoiceAdd}
+          onStageUpdate={stageVoiceUpdate}
+        />
       )}
     </div>
   );

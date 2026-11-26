@@ -515,6 +515,16 @@ export class D1Repository implements Repository {
     return row ? this.getEquipment(workspaceId, row.id) : null;
   }
 
+  async findByOrderNumber(workspaceId: string, orderNumber: string) {
+    const row = await this.db
+      .prepare(
+        `SELECT id FROM equipment WHERE workspace_id=? AND deleted_at IS NULL AND (CAST(order_no AS TEXT)=? OR printf('%06d', order_no)=?) LIMIT 1`,
+      )
+      .bind(workspaceId, orderNumber, orderNumber)
+      .first<{ id: string }>();
+    return row ? this.getEquipment(workspaceId, row.id) : null;
+  }
+
   async publicEquipment(token: string) {
     const row = await this.db
       .prepare(
