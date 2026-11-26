@@ -279,7 +279,7 @@ export const words: Record<string, string> = {
   uploadPhoto: 'Rasm yuklash',
   uploadPhotos: 'Rasmlar yuklash',
   addPhotos: 'Rasm qo‘shish',
-  photoHint: 'JPEG, PNG, WebP yoki HEIC · 20 MB gacha',
+  photoHint: 'JPEG, PNG, HEIC va boshqa rasmlar · 20 MB gacha',
   photosHint: 'Bir nechta rasm tanlash mumkin · har biri 20 MB gacha',
   photoLimit: 'Har bir maydonga eng ko‘pi bilan 10 ta rasm yuklanadi',
   additionalPhotos: 'Qo‘shimcha rasmlar',

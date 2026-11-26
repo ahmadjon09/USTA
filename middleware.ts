@@ -54,7 +54,7 @@ export function middleware(request: NextRequest) {
     "default-src 'self'",
     dev
       ? "script-src 'self' 'unsafe-inline' 'unsafe-eval'"
-      : `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'`,
+      : `script-src 'self' 'nonce-${nonce}' 'strict-dynamic' 'wasm-unsafe-eval'`,
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: blob: https://i.ibb.co",
     "font-src 'self' data:",

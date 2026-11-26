@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { GEMINI_LIVE_PROXY_PATH } from '@/lib/voice-assistant';
 import { websocketMessageText } from '@/lib/live-socket-message';
 import { liveToolCallKey } from '@/lib/live-tool-key';
+import { SpeechGate } from '@/lib/client/speech-gate';
 import { api, errorMessage } from '@/lib/client/api';
 import { useI18n } from '../providers';
 
@@ -397,6 +398,9 @@ export function useLiveVoice({
         const processor = context.createScriptProcessor(4096, 1, 1);
         const mute = context.createGain();
         mute.gain.value = 0;
+        // Silence and room noise are not streamed: Gemini bills audio by
+        // duration, so the gate only forwards speech (plus a short pre-roll).
+        const gate = new SpeechGate();
         processor.onaudioprocess = (event) => {
           if (
             version !== sessionVersionRef.current ||
@@ -407,21 +411,28 @@ export function useLiveVoice({
           const input = event.inputBuffer.getChannelData(0);
           let sum = 0;
           for (let index = 0; index < input.length; index++) sum += (input[index] ?? 0) ** 2;
-          inputLevelRef.current = mutedRef.current
-            ? 0
-            : Math.min(1, Math.sqrt(sum / input.length) * 5);
-          if (mutedRef.current) return;
+          const rms = Math.sqrt(sum / input.length);
+          inputLevelRef.current = mutedRef.current ? 0 : Math.min(1, rms * 5);
+          // A muted mic counts as silence, so an open gate closes and flushes.
+          const gated = gate.push(
+            resampleToPcm16(input, context.sampleRate),
+            mutedRef.current ? 0 : rms,
+            performance.now(),
+          );
           try {
-            socket.send(
-              JSON.stringify({
-                realtimeInput: {
-                  audio: {
-                    data: toBase64(resampleToPcm16(input, context.sampleRate)),
-                    mimeType: `audio/pcm;rate=${TARGET_SAMPLE_RATE}`,
+            for (const chunk of gated.send) {
+              socket.send(
+                JSON.stringify({
+                  realtimeInput: {
+                    audio: {
+                      data: toBase64(chunk),
+                      mimeType: `audio/pcm;rate=${TARGET_SAMPLE_RATE}`,
+                    },
                   },
-                },
-              }),
-            );
+                }),
+              );
+            }
+            if (gated.end) socket.send(JSON.stringify({ realtimeInput: { audioStreamEnd: true } }));
           } catch {
             failSession(t('voiceConnectionError'));
           }
