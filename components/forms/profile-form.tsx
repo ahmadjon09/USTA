@@ -4,8 +4,7 @@ import dynamic from 'next/dynamic';
 import { Camera, KeyRound, ShieldCheck } from 'lucide-react';
 import type { User } from '@/lib/types';
 import { api, errorMessage } from '@/lib/client/api';
-import { uploadImage } from '@/lib/client/images';
-import { IMAGE_ACCEPT, previewableImage } from '@/lib/client/image-prepare';
+import { uploadImage, validateImageFile } from '@/lib/client/images';
 import { useI18n, useToast } from '../providers';
 import { Avatar, Button, Field } from '../ui/primitives';
 import { isValidPhoneNumber, PhoneField } from './phone-field';
@@ -90,17 +89,17 @@ export function ProfileForm({
             ref={input}
             className="sr-only"
             type="file"
-            accept={IMAGE_ACCEPT}
+            accept="image/jpeg,image/png,image/webp"
             onChange={async (e) => {
               const file = e.target.files?.[0];
               e.target.value = '';
               if (!file) return;
               setError('');
               try {
-                // Decoding first (HEIC/TIFF included) catches unreadable files with a
-                // clear message instead of an empty cropper.
-                const preview = await previewableImage(file);
-                setCropSource(URL.createObjectURL(preview));
+                // Decoding first catches HEIC/unsupported files with a clear
+                // message instead of an empty cropper.
+                await validateImageFile(file);
+                setCropSource(URL.createObjectURL(file));
               } catch (caught) {
                 setError(errorMessage(caught));
               }

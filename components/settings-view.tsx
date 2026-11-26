@@ -33,7 +33,6 @@ import {
 } from '@/lib/types';
 import { api, errorMessage } from '@/lib/client/api';
 import { uploadImage } from '@/lib/client/images';
-import { IMAGE_ACCEPT } from '@/lib/client/image-prepare';
 import { DATE_FORMATS, PREFERENCES_KEY, type DisplayPreferences } from '@/lib/display-preferences';
 import { formatDate } from '@/lib/utils';
 import { writeLocal } from '@/lib/client/storage';
@@ -616,7 +615,7 @@ export function SettingsView({
                     ref={logoInput}
                     type="file"
                     className="sr-only"
-                    accept={IMAGE_ACCEPT}
+                    accept="image/*,.heic,.heif"
                     data-testid="workspace-logo-input"
                     onChange={async (event) => {
                       const file = event.target.files?.[0];

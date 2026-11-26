@@ -116,10 +116,18 @@ describe('new device form', () => {
     expect(html).toContain('Aksessuar nomi');
     expect(html).toContain('Qurilma nomi');
     expect(html).toContain('Tashkilotni qidiring yoki yangi nom kiriting');
-    // The intake modal stays the ordinary form; the one assistant is mounted
-    // at the application shell so it can also open existing order details.
-    expect(html).not.toContain('voice-assistant');
+    expect(html).not.toContain('Ovozli AI yordamchi');
     expect(html).not.toContain('AI bilan to‘ldirish');
+    const enabledHtml = render(
+      createElement(EquipmentForm, {
+        voiceAssistantEnabled: true,
+        onSaved: () => {},
+        onCancel: () => {},
+      }),
+    );
+    expect(enabledHtml).toContain('Ovozli AI yordamchi');
+    expect(enabledHtml).toContain('AI bilan to‘ldirish');
+    expect(enabledHtml).toContain('Bo‘sh');
     // Device types are not part of intake: the form stays as simple as before.
     expect(html).not.toContain('Qurilma turi');
     expect(html).not.toContain('Yangi tur');

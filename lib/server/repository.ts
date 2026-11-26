@@ -54,8 +54,6 @@ export interface Repository {
   listEquipment(workspaceId: string, query: ListQuery): Promise<EquipmentPage>;
   getEquipment(workspaceId: string, id: string): Promise<Equipment | null>;
   findByCode(workspaceId: string, code: string): Promise<Equipment | null>;
-  /** Exact order-number lookup; unlike findByCode this never matches IDs or QR codes. */
-  findByOrderNumber(workspaceId: string, orderNumber: string): Promise<Equipment | null>;
   publicEquipment(
     token: string,
   ): Promise<(PublicEquipment & { id: string; workspaceId: string }) | null>;

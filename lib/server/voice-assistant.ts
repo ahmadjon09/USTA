@@ -1,7 +1,6 @@
 import 'server-only';
-import { SignJWT, jwtVerify } from 'jose';
 import { z } from 'zod';
-import type { Equipment, User } from '@/lib/types';
+import type { EquipmentInput, OrganizationDirectory, User } from '@/lib/types';
 import {
   buildGeminiLiveSetup,
   buildGeminiLiveTokenConstraints,
@@ -9,50 +8,47 @@ import {
   DEFAULT_GEMINI_LIVE_MODEL,
   DEFAULT_GEMINI_TOKEN_ENDPOINT,
   GEMINI_LIVE_FUNCTIONS,
-  normalizeOrderNo,
+  type GeminiLiveFunctionName,
 } from '@/lib/voice-assistant';
 import { normalizeAccessoryList } from '@/lib/accessories';
-import { normalizeSearch } from '@/lib/search-normalize';
-import { phoneSchema, equipmentSchema } from '@/lib/validation';
+import { normalizeOrganizationName, OTHER_DISTRICT } from '@/lib/organization-directory';
+import { normalizePhone } from '@/lib/utils';
+import { equipmentSchema, phoneSchema } from '@/lib/validation';
 import { assert } from './errors';
 import type { Repository } from './repository';
 import { runtimeEnv } from './env';
 
+const directoryDistrictId = z
+  .string()
+  .max(64)
+  .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)
+  .nullable()
+  .optional()
+  .default(null);
+const imageIds = z
+  .array(z.string().uuid())
+  .max(10)
+  .refine((ids) => new Set(ids).size === ids.length);
+const voiceDraftSchema = z
+  .object({
+    name: z.string().max(160).default(''),
+    serialNumber: z.string().max(120).default(''),
+    ownerName: z.string().max(120).default(''),
+    phone: z.string().max(30).default(''),
+    organizationName: z.string().max(160).default(''),
+    organizationDistrictId: directoryDistrictId,
+    issue: z.string().max(2000).default(''),
+    photoId: z.string().uuid().nullable().default(null),
+    photoIds: imageIds.optional().default([]),
+    accessories: z.array(z.string().max(80)).max(20).default([]),
+  })
+  .strict();
 const toolRequestSchema = z
   .object({
     callId: z.string().min(1).max(160),
     name: z.enum(GEMINI_LIVE_FUNCTIONS.map((item) => item.name) as [string, ...string[]]),
     args: z.record(z.string(), z.unknown()).default({}),
-    /** Signed server-issued proof that open_order succeeded for this equipment. */
-    activeOrderToken: z.string().min(1).max(4096).nullable().optional(),
-  })
-  .strict();
-
-const orderArgsSchema = z.object({ order_no: z.string().trim().min(1).max(128) }).strict();
-const updateArgsSchema = z
-  .object({
-    order_no: z.string().trim().min(1).max(128),
-    status: z.enum(['repairing', 'ready', 'unrepaired', 'returned']),
-    repair_note: z.string().max(2000),
-    confirmed: z.boolean(),
-  })
-  .strict();
-const optionalText = (max: number) => z.string().max(max).optional().default('');
-const addDeviceArgsSchema = z
-  .object({
-    device: z
-      .object({
-        name: z.string().trim().min(2).max(160),
-        phone: z.string().trim().min(1).max(30),
-        serialNumber: optionalText(120),
-        ownerName: optionalText(120),
-        districtName: optionalText(120),
-        organizationName: optionalText(160),
-        issue: optionalText(2000),
-        accessories: z.array(z.string().max(80)).max(20).optional().default([]),
-      })
-      .strict(),
-    confirmed: z.boolean(),
+    draft: voiceDraftSchema,
   })
   .strict();
 
@@ -60,11 +56,10 @@ export type VoiceToolResult = {
   ok: boolean;
   error?: string;
   result?: Record<string, unknown>;
-  /** Local UI command only. It is deliberately omitted from Gemini tool responses. */
   event?: Record<string, unknown>;
 };
 
-export async function requireVoiceAssistantEnabled(repo: Repository, workspaceId: string) {
+async function requireVoiceAssistantEnabled(repo: Repository, workspaceId: string) {
   const workspace = await repo.getWorkspace(workspaceId);
   assert(
     workspace.voiceAssistantEnabled,
@@ -72,6 +67,17 @@ export async function requireVoiceAssistantEnabled(repo: Repository, workspaceId
     'Ovozli AI yordamchi o‘chirilgan. Administrator uni sozlamalardan yoqishi mumkin.',
     'VOICE_ASSISTANT_DISABLED',
   );
+}
+
+function safeModelName(value: unknown) {
+  const model = typeof value === 'string' ? value.trim().replace(/^models\//, '') : '';
+  assert(
+    model.length > 0 && model.length <= 100 && /^[a-zA-Z0-9._-]+$/.test(model),
+    503,
+    'Gemini Live model nomi noto‘g‘ri sozlangan.',
+    'GEMINI_MODEL_INVALID',
+  );
+  return model;
 }
 
 function safeLiveEndpoint(value: unknown) {
@@ -97,11 +103,10 @@ function safeLiveEndpoint(value: unknown) {
   return parsed.toString();
 }
 
-/** Create one scoped Live session. The long-lived Gemini key stays server-side. */
+/** Create a scoped Live session. The long-lived Gemini key never leaves the server. */
 export async function createGeminiLiveSession(
   repo: Repository,
   workspaceId: string,
-  resumptionHandle?: string | null,
 ): Promise<{
   transport: 'proxy' | 'token';
   model: string;
@@ -119,18 +124,12 @@ export async function createGeminiLiveSession(
     'GEMINI_NOT_CONFIGURED',
   );
 
-  const configuredModel =
-    typeof env.GEMINI_LIVE_MODEL === 'string' && env.GEMINI_LIVE_MODEL.trim()
-      ? env.GEMINI_LIVE_MODEL.trim().replace(/^models\//, '')
-      : DEFAULT_GEMINI_LIVE_MODEL;
-  assert(
-    configuredModel === DEFAULT_GEMINI_LIVE_MODEL,
-    503,
-    'Faqat gemini-3.8-live modeli qo‘llanadi.',
-    'GEMINI_MODEL_INVALID',
-  );
-  const model = DEFAULT_GEMINI_LIVE_MODEL;
+  const model = safeModelName(env.GEMINI_LIVE_MODEL ?? DEFAULT_GEMINI_LIVE_MODEL);
   const endpoint = safeLiveEndpoint(env.GEMINI_LIVE_ENDPOINT ?? DEFAULT_GEMINI_LIVE_ENDPOINT);
+  // Production and Cloudflare Worker runtimes must always use the same-origin
+  // relay: the long-lived key stays out of browser config and the Worker can
+  // enforce the authenticated session before opening Google Live. Token
+  // transport is retained only for local development.
   const cloudflareWorker = env.ASSETS !== undefined || env.WORKER_SELF_REFERENCE !== undefined;
   const transport =
     process.env.NODE_ENV === 'production' ||
@@ -138,10 +137,9 @@ export async function createGeminiLiveSession(
     env.GEMINI_LIVE_TRANSPORT === 'proxy'
       ? 'proxy'
       : 'token';
-  const setup = buildGeminiLiveSetup(model, resumptionHandle);
+  const directory = await repo.organizationDirectory(workspaceId);
+  const setup = buildGeminiLiveSetup(model, directory);
 
-  // Production and Cloudflare Worker runtimes always use the authenticated,
-  // same-origin relay. Token transport remains available only for local dev.
   if (transport === 'proxy') return { transport, model, endpoint, setup };
 
   const tokenEndpoint =
@@ -206,66 +204,116 @@ export async function createGeminiLiveSession(
   return { transport, model, endpoint, setup, token: result.name };
 }
 
-function toolFailure(error: string): VoiceToolResult {
-  return { ok: false, error };
+const fieldAliases: Record<
+  string,
+  'name' | 'serialNumber' | 'ownerName' | 'phone' | 'organizationName' | 'issue' | 'accessories'
+> = {
+  name: 'name',
+  apparat_nomi: 'name',
+  qurilma_nomi: 'name',
+  serialNumber: 'serialNumber',
+  serial_number: 'serialNumber',
+  seriya_raqami: 'serialNumber',
+  ownerName: 'ownerName',
+  owner_name: 'ownerName',
+  egasining_ismi: 'ownerName',
+  phone: 'phone',
+  telefon: 'phone',
+  telefon_raqami: 'phone',
+  organizationName: 'organizationName',
+  organization_name: 'organizationName',
+  tashkilot: 'organizationName',
+  muassasa: 'organizationName',
+  issue: 'issue',
+  description: 'issue',
+  tavsif: 'issue',
+  tavsifi: 'issue',
+  accessories: 'accessories',
+  aksessuarlar: 'accessories',
+};
+const fieldLimits = {
+  name: 160,
+  serialNumber: 120,
+  ownerName: 120,
+  phone: 30,
+  organizationName: 160,
+  issue: 2000,
+  accessories: 20 * 80,
+} as const;
+
+function cleanFieldValue(value: string, maxLength: number) {
+  const clean = value.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, ' ').trim();
+  return clean.slice(0, maxLength);
 }
 
-function voiceOrderSigningKey() {
-  const secret = runtimeEnv().AUTH_SECRET;
-  assert(
-    typeof secret === 'string' && secret.length >= 32,
-    503,
-    'AUTH_SECRET xavfsiz sozlanmagan',
-    'AUTH_NOT_CONFIGURED',
+function knownOrganizationDistricts(name: string, directory: OrganizationDirectory) {
+  const key = normalizeOrganizationName(name);
+  if (!key) return { matched: false, districtIds: [] as string[], unassigned: false };
+  const matches = [...directory.saved, ...directory.institutions].filter(
+    (organization) => normalizeOrganizationName(organization.name) === key,
   );
-  return new TextEncoder().encode(secret);
+  return {
+    matched: matches.length > 0,
+    districtIds: [
+      ...new Set(
+        matches
+          .map((organization) => organization.districtId)
+          .filter((districtId): districtId is string => Boolean(districtId)),
+      ),
+    ],
+    unassigned: matches.some((organization) => !organization.districtId),
+  };
 }
 
-async function signActiveOrder(user: User, equipment: Equipment) {
-  return new SignJWT({
-    workspaceId: user.workspaceId,
-    equipmentId: equipment.id,
-    orderNo: equipment.orderNumber,
-  })
-    .setProtectedHeader({ alg: 'HS256', typ: 'JWT' })
-    .setSubject(user.id)
-    .setIssuer('xolt')
-    .setAudience('xolt-voice-order')
-    .setIssuedAt()
-    .setExpirationTime('30m')
-    .sign(voiceOrderSigningKey());
-}
+function missingFields(draft: z.infer<typeof voiceDraftSchema>, directory: OrganizationDirectory) {
+  const missing: { field: string; label: string; reason?: string }[] = [];
+  if (draft.name.trim().length < 2)
+    missing.push({ field: 'name', label: 'apparat nomi', reason: 'Kamida 2 belgi kiriting.' });
+  if (!phoneSchema.safeParse(draft.phone).success)
+    missing.push({ field: 'phone', label: 'telefon raqami', reason: 'Yaroqli raqam kerak.' });
 
-async function activeOrderTokenMatches(
-  token: string | null | undefined,
-  user: User,
-  equipment: Equipment,
-) {
-  if (!token) return false;
-  try {
-    const { payload } = await jwtVerify(token, voiceOrderSigningKey(), {
-      algorithms: ['HS256'],
-      issuer: 'xolt',
-      audience: 'xolt-voice-order',
+  const districtId = draft.organizationDistrictId;
+  if (districtId && !directory.districts.some((district) => district.id === districtId)) {
+    missing.push({ field: 'tuman', label: 'tuman yoki shahar', reason: 'Ro‘yxatdan tanlang.' });
+  } else if (districtId && !draft.organizationName.trim()) {
+    missing.push({
+      field: 'organizationName',
+      label: 'tashkilot yoki muassasa',
+      reason: 'Tuman tanlangan.',
     });
-    return (
-      payload.sub === user.id &&
-      payload.workspaceId === user.workspaceId &&
-      payload.equipmentId === equipment.id &&
-      payload.orderNo === equipment.orderNumber
-    );
-  } catch {
-    return false;
+  } else if (districtId) {
+    const known = knownOrganizationDistricts(draft.organizationName, directory);
+    if (known.matched && !known.unassigned && !known.districtIds.includes(districtId))
+      missing.push({
+        field: 'organizationName',
+        label: 'tashkilot yoki muassasa',
+        reason:
+          'Bu nom boshqa tumandagi muassasaga tegishli. Tanlangan tumandagi tashkilotni tanlang.',
+      });
   }
+  return missing;
 }
 
-function isEquipmentStatus(value: unknown): value is Equipment['status'] {
-  return (
-    value === 'repairing' || value === 'ready' || value === 'unrepaired' || value === 'returned'
-  );
+function toolFailure(error: string, extra: Record<string, unknown> = {}): VoiceToolResult {
+  return { ok: false, error, result: { ok: false, error, ...extra } };
 }
 
-/** Execute one of the three order-scoped tools; this function never writes. */
+function draftAsEquipmentInput(draft: z.infer<typeof voiceDraftSchema>): EquipmentInput {
+  return {
+    name: draft.name,
+    serialNumber: draft.serialNumber,
+    ownerName: draft.ownerName,
+    phone: draft.phone,
+    organizationName: draft.organizationName,
+    organizationDistrictId: draft.organizationDistrictId,
+    issue: draft.issue,
+    photoId: draft.photoId,
+    photoIds: draft.photoIds,
+    accessories: normalizeAccessoryList(draft.accessories),
+  };
+}
+
+/** Execute one model-requested tool against the authenticated user's workspace. */
 export async function executeGeminiVoiceTool(
   repo: Repository,
   user: User,
@@ -273,103 +321,200 @@ export async function executeGeminiVoiceTool(
 ): Promise<VoiceToolResult> {
   await requireVoiceAssistantEnabled(repo, user.workspaceId);
   const request = toolRequestSchema.parse(rawRequest);
-  const { name, args } = request;
+  const { name, args, draft } = request;
+  const directory = await repo.organizationDirectory(user.workspaceId);
 
-  if (name === 'open_order') {
-    const parsed = orderArgsSchema.safeParse(args);
-    if (!parsed.success) return toolFailure('INVALID_ORDER_NO');
-    const orderNo = normalizeOrderNo(parsed.data.order_no);
-    if (!orderNo) return toolFailure('INVALID_ORDER_NO');
-    const equipment = await repo.findByOrderNumber(user.workspaceId, orderNo);
-    if (!equipment) return toolFailure('ORDER_NOT_FOUND');
-    if (!isEquipmentStatus(equipment.status)) return toolFailure('INVALID_ORDER_STATUS');
-    const activeOrderToken = await signActiveOrder(user, equipment);
+  if (name === 'get_tumanlar') {
     return {
       ok: true,
-      result: { ok: true },
-      event: {
-        type: 'open_equipment',
-        eventId: request.callId,
-        equipmentId: equipment.id,
-        orderNo: equipment.orderNumber,
-        activeOrderToken,
+      result: {
+        tumanlar: [...directory.districts, { id: OTHER_DISTRICT, name: 'Boshqa hudud / tumansiz' }],
       },
     };
   }
 
-  if (name === 'update_device') {
-    const parsed = updateArgsSchema.safeParse(args);
-    if (!parsed.success) return toolFailure('INVALID_UPDATE');
-    if (parsed.data.confirmed !== true) return toolFailure('CONFIRMATION_REQUIRED');
-    if (!request.activeOrderToken) return toolFailure('ACTIVE_ORDER_REQUIRED');
-    const orderNo = normalizeOrderNo(parsed.data.order_no);
-    if (!orderNo) return toolFailure('INVALID_ORDER_NO');
-    const equipment = await repo.findByOrderNumber(user.workspaceId, orderNo);
-    if (!equipment) return toolFailure('ORDER_NOT_FOUND');
-    if (!(await activeOrderTokenMatches(request.activeOrderToken, user, equipment)))
-      return toolFailure('ACTIVE_ORDER_MISMATCH');
-    if (!isEquipmentStatus(equipment.status)) return toolFailure('INVALID_ORDER_STATUS');
-    const repairNote = parsed.data.repair_note.trim();
-    if (!repairNote) return toolFailure('REPAIR_NOTE_REQUIRED');
-    return {
-      ok: true,
-      result: { staged: true },
-      event: {
-        type: 'update_equipment',
-        eventId: request.callId,
-        equipmentId: equipment.id,
-        orderNo: equipment.orderNumber,
-        status: parsed.data.status,
-        repairNote,
-      },
-    };
-  }
+  if (name === 'get_tashkilotlar') {
+    const parsed = z.object({ tuman_id: z.string().min(1).max(64) }).safeParse(args);
+    if (!parsed.success) return toolFailure('get_tumanlar ro‘yxatidan tuman IDsi yuboring.');
+    const districtId = parsed.data.tuman_id;
+    if (!directory.districts.some((district) => district.id === districtId))
+      return toolFailure('Bu tuman ro‘yxatda yo‘q. get_tumanlar natijasidan tanlang.');
+    if (draft.organizationDistrictId !== districtId)
+      return toolFailure('Avval select_option orqali shu tumanni tanlang, keyin ro‘yxatni oling.');
 
-  if (name === 'add_device') {
-    const parsed = addDeviceArgsSchema.safeParse(args);
-    if (!parsed.success) return toolFailure('INVALID_DEVICE');
-    if (parsed.data.confirmed !== true) return toolFailure('CONFIRMATION_REQUIRED');
-    const input = parsed.data.device;
-    const organizationDistrictId = input.districtName.trim()
-      ? await resolveDistrictId(repo, user.workspaceId, input.districtName)
-      : null;
-    if (organizationDistrictId === false) return toolFailure('DISTRICT_NOT_FOUND');
-    const phone = phoneSchema.safeParse(input.phone);
-    if (!phone.success) return toolFailure('INVALID_PHONE');
-    const accessories = normalizeAccessoryList(input.accessories);
-    const equipment = equipmentSchema.safeParse({
-      name: input.name,
-      phone: phone.data,
-      serialNumber: input.serialNumber,
-      ownerName: input.ownerName,
-      organizationName: input.organizationName,
-      organizationDistrictId,
-      issue: input.issue,
-      photoId: null,
-      accessories,
+    const seen = new Set<string>();
+    const options = [
+      ...directory.saved
+        .filter((organization) => organization.districtId === districtId)
+        .map((organization) => ({ ...organization, source: 'saved' as const })),
+      ...directory.institutions
+        .filter((institution) => institution.districtId === districtId)
+        .map((institution) => ({ ...institution, source: 'directory' as const })),
+    ].filter((organization) => {
+      const key = normalizeOrganizationName(organization.name);
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
     });
-    if (!equipment.success) return toolFailure('INVALID_DEVICE');
-    if (organizationDistrictId && !equipment.data.organizationName.trim())
-      return toolFailure('ORGANIZATION_REQUIRED');
+    return { ok: true, result: { tuman_id: districtId, tashkilotlar: options } };
+  }
+
+  if (name === 'fill_field') {
+    const parsed = z
+      .object({ field_name: z.string().min(1).max(64), value: z.string().max(2400) })
+      .safeParse(args);
+    if (!parsed.success)
+      return toolFailure('Maydon nomi va uning qiymatini matn ko‘rinishida yuboring.');
+    const field = fieldAliases[parsed.data.field_name];
+    if (!field)
+      return toolFailure('Bu oddiy matn maydoni tanilmaydi. Tumanni select_option bilan tanlang.');
+    const rawValue = parsed.data.value;
+    if (field === 'accessories') {
+      const accessories = normalizeAccessoryList(
+        rawValue
+          .split(/[,;\n]+/)
+          .map((item) => cleanFieldValue(item, 80))
+          .filter(Boolean),
+      );
+      return {
+        ok: true,
+        event: { type: 'field_filled', field, value: accessories },
+        result: { field, value: accessories },
+      };
+    }
+
+    let value = cleanFieldValue(rawValue, fieldLimits[field]);
+    if (field === 'phone' && value) {
+      const direct = phoneSchema.safeParse(value);
+      const normalized = direct.success ? direct : phoneSchema.safeParse(normalizePhone(value));
+      if (!normalized.success)
+        return toolFailure(
+          'Telefon raqami aniq emas. Foydalanuvchidan raqamni qayta aytishini so‘rang.',
+          {
+            field,
+          },
+        );
+      value = normalized.data;
+    }
     return {
       ok: true,
-      result: { staged: true },
-      event: { type: 'add_device', eventId: request.callId, device: equipment.data },
+      event: { type: 'field_filled', field, value },
+      result: { field, value },
     };
   }
 
-  return toolFailure('UNSUPPORTED_TOOL');
+  if (name === 'select_option') {
+    const parsed = z
+      .object({ field_name: z.enum(['tuman', 'tashkilot']), option_id: z.string().min(1).max(80) })
+      .safeParse(args);
+    if (!parsed.success) return toolFailure('Select maydoni va ro‘yxatdagi option_id ni yuboring.');
+    const { field_name: field, option_id: optionId } = parsed.data;
+
+    if (field === 'tuman') {
+      if (optionId === OTHER_DISTRICT) {
+        return {
+          ok: true,
+          event: {
+            type: 'field_filled',
+            field: 'tuman',
+            value: 'Boshqa hudud / tumansiz',
+            optionId,
+            districtId: null,
+            resetOrganization: draft.organizationDistrictId !== null,
+          },
+          result: { field, value: 'Boshqa hudud / tumansiz' },
+        };
+      }
+      const district = directory.districts.find((item) => item.id === optionId);
+      if (!district) return toolFailure('Tuman IDsi joriy ish maydoni ro‘yxatida yo‘q.');
+      return {
+        ok: true,
+        event: {
+          type: 'field_filled',
+          field: 'tuman',
+          value: district.name,
+          optionId: district.id,
+          districtId: district.id,
+          resetOrganization: draft.organizationDistrictId !== district.id,
+        },
+        result: { field, value: district.name },
+      };
+    }
+
+    const districtId = draft.organizationDistrictId;
+    if (!districtId || !directory.districts.some((district) => district.id === districtId))
+      return toolFailure('Avval haqiqiy tumanni tanlang.');
+    const organization = [
+      ...directory.saved.filter((item) => item.districtId === districtId),
+      ...directory.institutions.filter((item) => item.districtId === districtId),
+    ].find((item) => item.id === optionId);
+    if (!organization) return toolFailure('Tashkilot tanlangan tumandagi ro‘yxatda topilmadi.');
+    return {
+      ok: true,
+      event: {
+        type: 'field_filled',
+        field: 'organizationName',
+        value: organization.name,
+        optionId: organization.id,
+        districtId,
+      },
+      result: { field: 'organizationName', value: organization.name },
+    };
+  }
+
+  if (name === 'report_missing_fields') {
+    const missing = missingFields(draft, directory);
+    return {
+      ok: true,
+      result: {
+        ready: missing.length === 0,
+        missingFields: missing,
+      },
+    };
+  }
+
+  if (name === 'confirm_and_submit') {
+    const missing = missingFields(draft, directory);
+    if (missing.length)
+      return toolFailure(
+        'Saqlashga hali tayyor emas. Yetishmayotgan majburiy maydonlarni to‘ldiring.',
+        {
+          missingFields: missing,
+        },
+      );
+    const parsed = equipmentSchema.safeParse(draftAsEquipmentInput(draft));
+    if (!parsed.success)
+      return toolFailure('Forma tekshiruvdan o‘tmadi. Telefon va qurilma nomini qayta tekshiring.');
+
+    if (
+      parsed.data.organizationDistrictId &&
+      !directory.districts.some((district) => district.id === parsed.data.organizationDistrictId)
+    )
+      return toolFailure('Tuman ro‘yxatda topilmadi. Yaroqli tumanni qaytadan tanlang.');
+    if (parsed.data.organizationDistrictId && !parsed.data.organizationName.trim())
+      return toolFailure('Tanlangan tuman uchun muassasa nomi kerak.', {
+        missingFields: [{ field: 'organizationName', label: 'tashkilot yoki muassasa' }],
+      });
+
+    // The model may only validate and stage the intake. Writing to the
+    // repository happens in the normal form submit path after the technician
+    // explicitly taps "Qabul qilish" in the assistant's review card.
+    return {
+      ok: true,
+      result: {
+        ready: true,
+        requiresConfirmation: true,
+        saved: false,
+        qurilma: parsed.data.name,
+        xabar:
+          'Ma’lumotlar tekshirildi, lekin hali saqlanmadi. Foydalanuvchi “Qabul qilish” tugmasini bosgachgina qurilma yaratiladi.',
+      },
+    };
+  }
+
+  return toolFailure('So‘ralgan AI amali qo‘llab-quvvatlanmaydi.');
 }
 
-async function resolveDistrictId(
-  repo: Repository,
-  workspaceId: string,
-  districtName: string,
-): Promise<string | null | false> {
-  const key = normalizeSearch(districtName);
-  if (!key) return null;
-  const directory = await repo.organizationDirectory(workspaceId);
-  const matches = directory.districts.filter((district) => normalizeSearch(district.name) === key);
-  if (matches.length !== 1) return false;
-  return matches[0].id;
+export function isGeminiLiveFunctionName(value: string): value is GeminiLiveFunctionName {
+  return GEMINI_LIVE_FUNCTIONS.some((tool) => tool.name === value);
 }
