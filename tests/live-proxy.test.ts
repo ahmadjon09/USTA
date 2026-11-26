@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createLiveProxy } from '../worker/live-proxy.mjs';
 
 const apiKey = 'server-only-gemini-key';
@@ -66,6 +66,10 @@ class FakeWebSocket {
 }
 
 describe('Gemini Live Worker relay', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
   it('preserves the public host and authenticated browser headers on the session subrequest', async () => {
     const appFetch = vi.fn(
       async (_request: Request, _env: unknown, _ctx: unknown) =>
@@ -200,5 +204,70 @@ describe('Gemini Live Worker relay', () => {
     expect(response?.status).toBe(403);
     expect(appWorker.fetch).not.toHaveBeenCalled();
     expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  // WebSocketPair — Cloudflare runtime globali; testda o'rnini bosamiz.
+  function stubWebSocketPair() {
+    const client = new FakeWebSocket();
+    const server = new FakeWebSocket();
+    vi.stubGlobal('WebSocketPair', function WebSocketPair(this: Record<number, unknown>) {
+      this[0] = client;
+      this[1] = server;
+    });
+    return { client, server };
+  }
+
+  // Node'dagi Response 101 holatini qabul qilmaydi (Cloudflare'da ruxsat).
+  // Tekshiruv Google'ga yuborilgan setup ustida — u allaqachon jo'natilgan.
+  async function openProxySocket(
+    live: ReturnType<typeof createLiveProxy>,
+    query: string,
+  ): Promise<void> {
+    try {
+      await live.fetch(socketRequest(query), { GEMINI_API_KEY: apiKey }, {});
+    } catch (caught) {
+      if (!(caught instanceof RangeError)) throw caught;
+    }
+  }
+
+  // Qayta ulanish: brauzer bergan sessiya belgisi Google'ga uzatiladi.
+  function socketRequest(query = '') {
+    return new Request(`https://xolt.uz/api/ai/live${query}`, {
+      method: 'GET',
+      headers: {
+        Origin: 'https://xolt.uz',
+        Upgrade: 'websocket',
+        Cookie: 'session=authenticated-session-value',
+      },
+    });
+  }
+
+  it('forwards a resumption handle so a dropped session keeps its context', async () => {
+    stubWebSocketPair();
+    const upstream = new FakeWebSocket(JSON.stringify({ setupComplete: {} }));
+    const appWorker = { fetch: vi.fn(async () => sessionResponse()) };
+    const fetchImpl = vi.fn(async () => ({ status: 101, webSocket: upstream }));
+    const live = createLiveProxy({ appWorker, fetchImpl });
+
+    await openProxySocket(live, '?resume=handle-abc_123');
+    const sentSetup = JSON.parse(upstream.sent[0] ?? '{}');
+
+    expect(sentSetup.setup.sessionResumption).toEqual({ handle: 'handle-abc_123' });
+    // Setup baribir serverda yasaladi — brauzer uni o'zgartira olmaydi.
+    expect(sentSetup.setup.model).toBe('models/gemini-3.8-live');
+    expect(sentSetup.setup.generationConfig.responseModalities).toEqual(['TEXT']);
+  });
+
+  it('ignores a malformed resumption handle instead of passing it upstream', async () => {
+    stubWebSocketPair();
+    const upstream = new FakeWebSocket(JSON.stringify({ setupComplete: {} }));
+    const appWorker = { fetch: vi.fn(async () => sessionResponse()) };
+    const fetchImpl = vi.fn(async () => ({ status: 101, webSocket: upstream }));
+    const live = createLiveProxy({ appWorker, fetchImpl });
+
+    await openProxySocket(live, `?resume=${encodeURIComponent('bad handle "<script>')}`);
+    const sentSetup = JSON.parse(upstream.sent[0] ?? '{}');
+
+    expect(sentSetup.setup).not.toHaveProperty('sessionResumption');
   });
 });

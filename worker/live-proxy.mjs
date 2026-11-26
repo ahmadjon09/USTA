@@ -35,6 +35,14 @@ function requestHasSameOrigin(request) {
   return !!origin && origin === new URL(request.url).origin;
 }
 
+// Qayta ulanishda brauzer faqat sessiya belgisini yuboradi. Setup baribir
+// serverda yasaladi, shuning uchun belgi uzunligi va alifbosi tekshiriladi.
+function resumptionHandle(request) {
+  const handle = new URL(request.url).searchParams.get('resume');
+  if (!handle || handle.length > 512 || !/^[A-Za-z0-9_\-+/=.]+$/.test(handle)) return '';
+  return handle;
+}
+
 function safeProviderCode(value) {
   if (typeof value === 'number' && Number.isFinite(value)) return String(value);
   if (typeof value === 'string' && /^[A-Z0-9_.-]{1,64}$/i.test(value)) return value;
@@ -384,6 +392,9 @@ export function createLiveProxy({
     if (opened.error) return opened.error;
     const session = configured.session;
     const upstream = opened.upstream;
+    // Uzilgan sessiya qayta ulansa, Google'ga oldingi holat belgisi beriladi.
+    const resume = resumptionHandle(request);
+    if (resume) session.setup.setup.sessionResumption = { handle: resume };
 
     const pair = new WebSocketPair();
     const client = pair[0];

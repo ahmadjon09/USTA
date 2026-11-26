@@ -49,6 +49,22 @@ selects one of two flows:
   remaining unfilled fields (repair note, handed-over flag, handover photo) one by
   one until the modal is complete.
 
+Microphone frames are resampled to 16 kHz PCM inside an `AudioWorkletNode`
+(`public/voice-capture-worklet.js`), so capture keeps running on the audio thread
+even when the page is busy. The module is a real same-origin file rather than a
+Blob URL, which keeps it loadable under the production `strict-dynamic` CSP;
+browsers without worklet support fall back to the old `ScriptProcessorNode` path
+with identical filtering.
+
+A single Gemini Live WebSocket only lives about ten minutes, so the session is
+built to outlive it: setup enables `sessionResumption` and
+`contextWindowCompression`, the client keeps the newest resumable handle, and a
+`goAway` notice or an unexpected close triggers a silent reconnect (up to four
+tries with growing delay) instead of ending the session. The relay accepts that
+handle only as a validated `?resume=` parameter — setup itself stays
+server-built. The microphone graph, the form values, and the current flow all
+survive the reconnect, and the activation question is not replayed.
+
 The microphone is gated automatically: it is muted while a prompt plays, while
 the model/tool turn is processing (the UI shows an "AI ishlayapti…" spinner), and
 after the user finishes speaking until the model responds. A client-side speech

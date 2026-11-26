@@ -138,6 +138,9 @@ describe('Gemini Live setup', () => {
       silenceDurationMs: 1200,
     });
     expect(setup.setup.realtimeInputConfig.activityHandling).toBe('NO_INTERRUPTION');
+    // Uzun sessiya: ulanish ~10 daqiqada yopilganda oqim davom etishi kerak.
+    expect(setup.setup.sessionResumption).toEqual({});
+    expect(setup.setup.contextWindowCompression).toEqual({ slidingWindow: {} });
     expect(GEMINI_LIVE_FUNCTIONS.map((tool) => tool.name)).toEqual([
       'choose_flow',
       'ask_field',
