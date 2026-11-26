@@ -4,6 +4,9 @@ import type { EquipmentStatus, User } from '@/lib/types';
 import { WORKSPACE_AI_FUNCTIONS } from '@/lib/workspace-ai';
 import { analyzeBreakdowns } from '@/lib/workspace-analytics';
 import { normalizeOrganizationName } from '@/lib/organization-directory';
+import { equipmentSchema } from '@/lib/validation';
+import { formatPhone } from '@/lib/utils';
+import { draftPrintPayload, type AiPrintPayload } from '@/lib/ai-print';
 import type { Repository } from './repository';
 import { requireVoiceAssistantEnabled } from './voice-assistant';
 
@@ -154,6 +157,7 @@ export async function executeWorkspaceAiTool(
         result: {
           topildi: page.total,
           qurilmalar: page.items.map((item) => ({
+            equipment_id: item.id,
             buyurtma: item.orderNumber,
             qurilma: item.name,
             tashkilot: item.organizationName,
@@ -340,6 +344,71 @@ export async function executeWorkspaceAiTool(
           izoh: updated.repairNote,
         },
       };
+    }
+    if (name === 'stage_equipment') {
+      const parsed = equipmentSchema.safeParse({
+        name: args.name,
+        phone: args.phone,
+        serialNumber: typeof args.serialNumber === 'string' ? args.serialNumber : '',
+        ownerName: typeof args.ownerName === 'string' ? args.ownerName : '',
+        organizationName: typeof args.organizationName === 'string' ? args.organizationName : '',
+        issue: typeof args.issue === 'string' ? args.issue : '',
+        accessories: Array.isArray(args.accessories)
+          ? args.accessories.filter((item): item is string => typeof item === 'string')
+          : [],
+        photoId: null,
+      });
+      if (!parsed.success)
+        return failure('Qurilma ma’lumotlari yetarli emas. Nomi va haqiqiy telefon raqami kerak.');
+      return {
+        ok: true,
+        result: {
+          requiresConfirmation: true,
+          saved: false,
+          qurilma: parsed.data.name,
+          draft: parsed.data,
+        },
+      };
+    }
+
+    if (name === 'print_label') {
+      if (args.confirm !== true)
+        return failure('Chop etish uchun avval foydalanuvchidan ruxsat so‘rang.');
+      const code = z.string().max(80).optional().safeParse(args.code);
+      const workspace = await repo.getWorkspace(user.workspaceId);
+      let print: AiPrintPayload;
+      if (code.success && code.data?.trim()) {
+        const record = await repo.findByCode(user.workspaceId, code.data.trim());
+        if (!record) return failure('Bu buyurtma raqami topilmadi.');
+        print = {
+          orderNumber: record.orderNumber,
+          shortId: record.shortId,
+          publicToken: record.publicToken,
+          name: record.name,
+          ownerName: record.ownerName,
+          phone: formatPhone(record.phone),
+          workspaceName: workspace.name,
+          logoUrl: workspace.logoUrl ?? null,
+        };
+      } else {
+        const nameValue = typeof args.name === 'string' ? args.name.trim() : '';
+        const phoneValue = typeof args.phone === 'string' ? args.phone.trim() : '';
+        if (!nameValue || !phoneValue)
+          return failure('Draft yorliq uchun apparat nomi va telefon raqami kerak.');
+        print = {
+          ...draftPrintPayload(
+            {
+              name: nameValue,
+              phone: phoneValue,
+              ownerName: typeof args.ownerName === 'string' ? args.ownerName : '',
+              orderNumber: typeof args.orderNumber === 'string' ? args.orderNumber : '',
+            },
+            workspace,
+          ),
+          phone: formatPhone(phoneValue),
+        };
+      }
+      return { ok: true, result: { print, qurilma: print.name, saqlangan: false } };
     }
   } catch {
     return failure('Statistik ma’lumot o‘qib bo‘lmadi. Qaytadan urinib ko‘ring.');

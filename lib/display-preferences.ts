@@ -26,6 +26,8 @@ export interface DisplayPreferences {
   hideIntakeAi: boolean;
   /** Device-only: hide the workspace AI page and its navigation entry. */
   hideWorkspaceAi: boolean;
+  /** Device-only: keep a text-only AI session open for wake-word questions. */
+  alwaysOnAi: boolean;
 }
 export const DEFAULT_PREFERENCES: DisplayPreferences = {
   locale: 'latn',
@@ -41,6 +43,7 @@ export const DEFAULT_PREFERENCES: DisplayPreferences = {
   pageSize: 8,
   hideIntakeAi: false,
   hideWorkspaceAi: false,
+  alwaysOnAi: false,
 };
 export const PREFERENCES_KEY = 'xolt.preferences.v1';
 
@@ -78,6 +81,7 @@ export function normalizePreferences(
       typeof input.hideIntakeAi === 'boolean' ? input.hideIntakeAi : fallback.hideIntakeAi,
     hideWorkspaceAi:
       typeof input.hideWorkspaceAi === 'boolean' ? input.hideWorkspaceAi : fallback.hideWorkspaceAi,
+    alwaysOnAi: typeof input.alwaysOnAi === 'boolean' ? input.alwaysOnAi : fallback.alwaysOnAi,
   };
 }
 

@@ -93,6 +93,18 @@ export const GEMINI_LIVE_FUNCTIONS = [
       'Majburiy maydonlar holatini backendda tekshiradi. Yetishmayotgan yoki yaroqsiz qiymatlarni foydalanuvchidan so‘rash uchun chaqiring.',
     parameters: { type: 'OBJECT', properties: {} },
   },
+  {
+    name: 'print_label',
+    description:
+      'Foydalanuvchi ruxsatidan keyin formadagi ma’lumotlardan 58×40 mm yorliq/check chiqaradi. Avval “Chop etishga ruxsat berasizmi?” deb so‘rang; faqat rozilikdan keyin confirm=true bilan chaqiring. Hech qanday yozuv saqlamaydi.',
+    parameters: {
+      type: 'OBJECT',
+      properties: {
+        confirm: { type: 'BOOLEAN', description: 'Foydalanuvchi aniq ruxsat bergan bo‘lsa true.' },
+      },
+      required: ['confirm'],
+    },
+  },
 ] as const;
 
 export type GeminiLiveFunctionName = (typeof GEMINI_LIVE_FUNCTIONS)[number]['name'];
@@ -138,7 +150,7 @@ export function voiceCustomVocabulary(directory: OrganizationDirectory) {
     ]),
   ]
     .filter(Boolean)
-    .slice(0, 1000);
+    .slice(0, 400);
 }
 
 export interface GeminiLiveSetup {
@@ -146,12 +158,17 @@ export interface GeminiLiveSetup {
     model: string;
     generationConfig: {
       responseModalities: ['AUDIO'];
+      maxOutputTokens: number;
       speechConfig: {
         voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Aoede' } };
       };
     };
     systemInstruction: { parts: [{ text: string }] };
-    tools: [{ functionDeclarations: readonly unknown[] }];
+    tools: [{ googleSearch: Record<string, never> }, { functionDeclarations: readonly unknown[] }];
+    contextWindowCompression: {
+      triggerTokens: number;
+      slidingWindow: { targetTokens: number };
+    };
     inputAudioTranscription: { languageCodes: string[]; customVocabulary: string[] };
     outputAudioTranscription: Record<string, never>;
     realtimeInputConfig: {
@@ -180,6 +197,9 @@ TIL VA OHANG
 - Imlo va tinish belgilariga e’tibor bering: so‘zlarni to‘g‘ri harflar bilan yozing, gaplarni nuqta va vergul bilan ajrating, noto‘g‘ri yozilgan so‘zni takrorlamang.
 - Qisqartirilgan nomlarning hammasini katta harflar bilan, harflar orasiga nuqta qo‘yib yozing: T.T.B., S.V.P., O.P.P., O.S.H.P., U.T.T., U.Z.I., E.K.G., M.C.H.J.
 - Bu forma bitta qurilma uchun. Bir nechta alohida apparat aytilsa, nomlarini bitta qiymatga qo‘shmang; bittasini tanlashni so‘rang.
+- Yozma ko‘rinishda qisqa markdown ishlatish mumkin: **qalin**, kichik ro‘yxat va oddiy kod. Ovozda belgilarni o‘qimang.
+- Formadagi ma’lumotlardan tashqari dolzarb yoki umumiy ma’lumot kerak bo‘lsa, Gemini’ning o‘z Google Search vositasidan foydalaning va manbani qisqa eslatib o‘ting.
+- Foydalanuvchi “Ustaxona” deb chaqirsa, qisqa “Ha, eshitaman” deb javob bering va savolni kuting.
 
 MAYDONLAR
 - Majburiy: apparat nomi (name) va mijozning haqiqiy telefon raqami (phone).
@@ -202,6 +222,7 @@ AMAL TARTIBI
 - Majburiy maydonlar to‘lmagan bo‘lsa, report_missing_fields chaqirib faqat yetishmayotgan ma’lumotni so‘rang. Ixtiyoriy maydonlar saqlashga to‘sqinlik qilmaydi.
 - Majburiy maydonlar to‘liq bo‘lgach, ixtiyoriy maydonlarni ham so‘rab chiqing; faqat foydalanuvchi ularni o‘tkazib yuborgan yoki barchasi to‘plangandan keyin confirm_and_submit ni chaqiring. U tuman/tashkilot mosligi va formani backendda tekshiradi, so‘ng ekranda tasdiqlash kartochkasini chiqaradi. Bu tool hech narsa saqlamaydi: “saqladim” demang, balki “Ma’lumotlar tayyor, ‘Qabul qilish’ tugmasini bosing” deb ayting.
 - Foydalanuvchi “Qabul qilish” tugmasini bosmaguncha hech qanday qurilma yaratilmaydi. U tasdiqlamasa, qo‘shimcha ma’lumot so‘rang yoki maydonlarni tuzating.
+- Foydalanuvchi ma’lumotlarni aytib, ularni chop etish/check chiqarishni so‘rasa: avval “Chop etishga ruxsat berasizmi?” deb so‘rang; rozilikdan keyin print_label chaqiring. Bu ham hech narsa saqlamaydi.
 - Tekshiruvda xato chiqsa, muvaffaqiyatli bo‘ldi demang; muammoni qisqa tushuntiring.
 - Tushunarsiz yoki ikki xil talqin qilinadigan ma’lumotni kiritmang, savol bering.
 
@@ -221,10 +242,18 @@ export function buildLiveSetup(
       model: `models/${model}`,
       generationConfig: {
         responseModalities: ['AUDIO'],
+        // Short spoken answers keep Live audio/output tokens predictable.
+        maxOutputTokens: 320,
         speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Aoede' } } },
       },
       systemInstruction: { parts: [{ text: instruction }] },
-      tools: [{ functionDeclarations: tools }],
+      // Gemini's own Search grounding needs no custom token-heavy tool loop.
+      tools: [{ googleSearch: {} }, { functionDeclarations: tools }],
+      // Long-lived always-on sessions must not grow without bound.
+      contextWindowCompression: {
+        triggerTokens: 8000,
+        slidingWindow: { targetTokens: 4000 },
+      },
       inputAudioTranscription: { languageCodes: ['uz-UZ'], customVocabulary },
       outputAudioTranscription: {},
       // 800 ms preserves natural pauses without making each turn feel delayed.

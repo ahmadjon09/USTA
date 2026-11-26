@@ -13,7 +13,8 @@ import {
 import { buildWorkspaceAiSetup } from '@/lib/workspace-ai';
 import { normalizeAccessoryList } from '@/lib/accessories';
 import { normalizeOrganizationName, OTHER_DISTRICT } from '@/lib/organization-directory';
-import { normalizePhone } from '@/lib/utils';
+import { formatPhone, normalizePhone } from '@/lib/utils';
+import { draftPrintPayload, type AiPrintPayload } from '@/lib/ai-print';
 import { equipmentSchema, phoneSchema } from '@/lib/validation';
 import { assert } from './errors';
 import type { Repository } from './repository';
@@ -512,6 +513,22 @@ export async function executeGeminiVoiceTool(
         saved: false,
         qurilma: parsed.data.name,
       },
+    };
+  }
+
+  if (name === 'print_label') {
+    if (args.confirm !== true)
+      return toolFailure('Chop etish uchun avval foydalanuvchidan ruxsat so‘rang.');
+    if (!draft.name.trim() || !draft.phone.trim())
+      return toolFailure('Chop etish uchun apparat nomi va telefon raqami kerak.');
+    const workspace = await repo.getWorkspace(user.workspaceId);
+    const print: AiPrintPayload = {
+      ...draftPrintPayload(draft, workspace),
+      phone: formatPhone(draft.phone),
+    };
+    return {
+      ok: true,
+      result: { print, qurilma: draft.name, saqlangan: false },
     };
   }
 

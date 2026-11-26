@@ -236,6 +236,11 @@ export const words: Record<string, string> = {
   workspaceAiDisabledHint: 'AI yordamchisi o‘chiq. Administrator sozlamalarda yoqishi kerak.',
   hideIntakeAi: 'Qabul formasi AI oynasini yashirish',
   hideWorkspaceAi: 'Ustaxona AI sahifasini yashirish',
+  alwaysOnAi: 'AI doim ulanib tursin',
+  alwaysOnAiHint:
+    '“Ustaxona” deb chaqirsangiz javob beradi (Chrome/Edge kabi brauzerlarda). Mikrofon audio Gemini’ga uzluksiz yuborilmaydi.',
+  aiAutoPrintHint:
+    'AI chop etish yoki yorliq yaratish uchun avval ruxsat so‘raydi. Avtomatik chop etish uchun Chromeni --kiosk-printing bilan ishga tushiring.',
   ai: 'AI yordamchi',
   aiSubtitle: 'Ustaxona bo‘yicha savollaringizni yozing yoki ovozda bering.',
   aiChatPlaceholder: 'Savol yozing…',

@@ -109,12 +109,14 @@ describe('Gemini Live setup', () => {
       'select_option',
       'confirm_and_submit',
       'report_missing_fields',
+      'print_label',
     ]);
     expect(buildGeminiLiveTokenConstraints(setup)).toMatchObject({
       bidiGenerateContentSetup: {
         model: 'models/gemini-test-live',
         generationConfig: { responseModalities: ['AUDIO'] },
-        tools: [{ functionDeclarations: expect.any(Array) }],
+        tools: [{ googleSearch: {} }, { functionDeclarations: expect.any(Array) }],
+        contextWindowCompression: expect.any(Object),
       },
     });
   });
@@ -136,7 +138,7 @@ describe('Gemini Live setup', () => {
     const result = await createGeminiLiveSession(makeRepository(), user.workspaceId, 'workspace');
     const instruction = result.setup.setup.systemInstruction.parts[0].text;
     expect(instruction).toContain('umumiy ustaxona AI yordamchisi');
-    expect(result.setup.setup.tools[0].functionDeclarations).toHaveLength(9);
+    expect(result.setup.setup.tools[1].functionDeclarations).toHaveLength(11);
   });
 
   it('returns a proxy configuration without returning the long-lived API key', async () => {
@@ -189,8 +191,10 @@ describe('Gemini Live setup', () => {
     expect(headers.get('x-goog-api-key')).toBe('server-only-api-key-value');
     expect(body.uses).toBe(1);
     expect(body.bidiGenerateContentSetup.model).toBe('models/gemini-test-live');
-    expect(body.bidiGenerateContentSetup.tools[0].functionDeclarations).toHaveLength(6);
+    expect(body.bidiGenerateContentSetup.tools[1].functionDeclarations).toHaveLength(7);
     expect(body.bidiGenerateContentSetup.generationConfig.responseModalities).toEqual(['AUDIO']);
+    expect(body.bidiGenerateContentSetup.generationConfig.maxOutputTokens).toBe(320);
+    expect(body.bidiGenerateContentSetup.tools[0]).toEqual({ googleSearch: {} });
     expect(body.bidiGenerateContentSetup.inputAudioTranscription.languageCodes).toEqual(['uz-UZ']);
     expect(body).not.toHaveProperty('liveConnectConstraints');
   });
@@ -389,6 +393,40 @@ describe('backend voice tools', () => {
     expect(success.result).not.toHaveProperty('xabar');
     // The model may only prepare a review; the form's explicit accept button
     // is the sole path that calls the repository.
+    expect(repo.createEquipment).not.toHaveBeenCalled();
+  });
+
+  it('prints the draft check only after explicit consent and never saves it', async () => {
+    const repo = makeRepository();
+    const ready: EquipmentInput = {
+      ...emptyDraft,
+      name: 'Mindray UZI apparati',
+      phone: '+998901234567',
+      ownerName: 'Bemor',
+      organizationName: 'Namangan shahar 1-son poliklinikasi',
+      organizationDistrictId: 'namangan-shahri',
+      issue: 'Tasvir xira chiqyapti',
+      accessories: [],
+    };
+    const denied = await executeGeminiVoiceTool(
+      repo,
+      user,
+      toolRequest('print_label', { confirm: false }, ready),
+    );
+    expect(denied.ok).toBe(false);
+
+    const printed = await executeGeminiVoiceTool(
+      repo,
+      user,
+      toolRequest('print_label', { confirm: true }, ready),
+    );
+    expect(printed).toMatchObject({
+      ok: true,
+      result: {
+        saqlangan: false,
+        print: { shortId: 'YANGI', name: 'Mindray UZI apparati' },
+      },
+    });
     expect(repo.createEquipment).not.toHaveBeenCalled();
   });
 });

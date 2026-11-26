@@ -4,9 +4,12 @@ import { createPortal } from 'react-dom';
 import { ChevronUp, Mic, MicOff, Radio, Sparkles, Volume2, X } from 'lucide-react';
 import type { EquipmentInput } from '@/lib/types';
 import { formatAiText } from '@/lib/ai-text';
+import type { AiPrintPayload } from '@/lib/ai-print';
+import { printAiLabel } from '@/lib/client/ai-print';
 import { api, errorMessage } from '@/lib/client/api';
-import { useI18n } from '../providers';
+import { useI18n, useToast } from '../providers';
 import { Button } from '../ui/primitives';
+import { AiMarkdown } from '../voice/ai-markdown';
 import {
   useLiveVoice,
   VOICE_WAVE_BARS,
@@ -52,6 +55,7 @@ export function EquipmentVoiceAssistant({
   onConfirm: () => Promise<boolean>;
 }) {
   const { t } = useI18n();
+  const toast = useToast();
   const [expanded, setExpanded] = useState(false);
   const [reviewing, setReviewing] = useState(false);
   const [confirming, setConfirming] = useState(false);
@@ -64,6 +68,8 @@ export function EquipmentVoiceAssistant({
   const isUploadingRef = useRef(isUploading);
   const confirmingRef = useRef(false);
   const setVoiceErrorRef = useRef<(message: string) => void>(() => {});
+  const toastRef = useRef(toast);
+  toastRef.current = toast;
   getDraftRef.current = getDraft;
   districtNameRef.current = districtName;
   onToolEventRef.current = onToolEvent;
@@ -99,6 +105,11 @@ export function EquipmentVoiceAssistant({
         }
       }, []),
       onToolResult: useCallback((call: LiveToolCall, response: LiveToolResponse) => {
+        const print = response.result?.print;
+        if (print && typeof print === 'object')
+          void printAiLabel(print as AiPrintPayload).catch((caught) =>
+            toastRef.current(errorMessage(caught), true),
+          );
         if (response.event) onToolEventRef.current(response.event as VoiceToolEvent);
         if (response.result?.requiresConfirmation === true) {
           setReviewing(true);
@@ -215,9 +226,9 @@ export function EquipmentVoiceAssistant({
         </p>
       )}
       {reply && (
-        <p>
-          <b>AI:</b> {formatAiText(reply)}
-        </p>
+        <div>
+          <b>AI:</b> <AiMarkdown text={formatAiText(reply)} />
+        </div>
       )}
     </div>
   );

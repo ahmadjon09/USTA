@@ -2331,6 +2331,44 @@ textarea::placeholder {
   margin-top: 4px;
   color: #7d9a6a;
 }
+.ai-markdown > :first-child {
+  margin-top: 0;
+}
+.ai-markdown > :last-child {
+  margin-bottom: 0;
+}
+.ai-markdown p,
+.ai-markdown ul,
+.ai-markdown ol {
+  margin: 0 0 6px;
+}
+.ai-markdown ul,
+.ai-markdown ol {
+  padding-left: 18px;
+}
+.ai-markdown code {
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: #edf2e8;
+  font-size: 0.92em;
+}
+.ai-markdown a {
+  color: #3f6a35;
+  text-decoration: underline;
+}
+.ai-stream-cursor {
+  display: inline-block;
+  width: 6px;
+  height: 12px;
+  margin-left: 2px;
+  background: #6f9a56;
+  animation: ai-cursor-blink 1s steps(2, start) infinite;
+}
+@keyframes ai-cursor-blink {
+  to {
+    visibility: hidden;
+  }
+}
 .ai-tool-card {
   justify-self: center;
   max-width: min(88%, 680px);
@@ -2370,6 +2408,35 @@ textarea::placeholder {
   margin: 6px 0 0;
   color: #a14f40;
   font-size: calc(10px * var(--text-scale, 1));
+}
+.ai-review-card {
+  justify-self: center;
+  width: min(100%, 520px);
+  padding: 14px;
+  border: 1px solid #cfe0c2;
+  border-radius: 12px;
+  background: #fbfdf8;
+}
+.ai-review-card dl {
+  margin: 10px 0;
+}
+.ai-review-card dl > div {
+  display: flex;
+  gap: 10px;
+  padding: 3px 0;
+}
+.ai-review-card dt {
+  flex: 0 0 92px;
+  color: #718165;
+}
+.ai-review-card dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.ai-review-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
 }
 .ai-empty-state {
   display: grid;
@@ -2426,9 +2493,7 @@ textarea::placeholder {
 @media (max-width: 620px) {
   .ai-page {
     margin: -23px -20px calc(-92px - env(safe-area-inset-bottom, 0px));
-    height: calc(
-      100dvh - var(--app-header-height) - 92px - env(safe-area-inset-bottom, 0px)
-    );
+    height: calc(100dvh - var(--app-header-height) - 92px - env(safe-area-inset-bottom, 0px));
   }
   .ai-chat-panel {
     height: 100%;

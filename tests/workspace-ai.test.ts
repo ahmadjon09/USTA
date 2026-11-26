@@ -11,6 +11,7 @@ import type { Repository } from '@/lib/server/repository';
 import { buildWorkspaceAiSetup, WORKSPACE_AI_FUNCTIONS } from '@/lib/workspace-ai';
 import { executeWorkspaceAiTool } from '@/lib/server/workspace-ai';
 import { analyzeBreakdowns } from '@/lib/workspace-analytics';
+import { normalizeSearch } from '@/lib/search-normalize';
 
 const directory: OrganizationDirectory = {
   districts: [
@@ -39,6 +40,12 @@ const equipment = [
   {
     id: '1',
     name: 'Mindray UZI',
+    serialNumber: 'SN-1',
+    ownerName: 'Bemor',
+    phone: '+998901234567',
+    shortId: 'ABC123',
+    publicToken: 'token-1',
+    accessories: [],
     issue: 'Ekran ishlamayapti',
     kind: 'other',
     status: 'repairing',
@@ -124,6 +131,7 @@ function makeRepository(enabled = true) {
       async (_workspaceId: string, code: string) =>
         equipment.find((item) => item.orderNumber === code) ?? null,
     ),
+    createEquipment: vi.fn(async () => equipment[0]),
     updateEquipment: vi.fn(async (_user: User, _id: string, input: Record<string, unknown>) => ({
       ...equipment[0],
       ...input,
@@ -132,12 +140,24 @@ function makeRepository(enabled = true) {
     })),
     summary: vi.fn(async () => summary),
     activity: vi.fn(async () => logs),
-    listEquipment: vi.fn(async () => ({
-      items: equipment,
-      total: equipment.length,
-      page: 1,
-      pageSize: 100,
-    })),
+    listEquipment: vi.fn(
+      async (_workspaceId: string, query: { search?: string; limit?: number } = {}) => {
+        const needleValue = normalizeSearch(query.search ?? '');
+        const items = needleValue
+          ? equipment.filter((item) =>
+              normalizeSearch(`${item.name} ${item.issue} ${item.orderNumber}`).includes(
+                needleValue,
+              ),
+            )
+          : equipment;
+        return {
+          items: items.slice(0, query.limit ?? 100),
+          total: items.length,
+          page: 1,
+          pageSize: query.limit ?? 100,
+        };
+      },
+    ),
   } as unknown as Repository;
 }
 
@@ -160,8 +180,11 @@ describe('workshop AI setup', () => {
       'get_organization_devices',
       'get_equipment_by_order',
       'update_equipment',
+      'stage_equipment',
+      'print_label',
     ]);
-    expect(setup.setup.tools[0].functionDeclarations).toHaveLength(9);
+    expect(setup.setup.tools[1].functionDeclarations).toHaveLength(11);
+    expect(setup.setup.tools[0]).toEqual({ googleSearch: {} });
     expect(setup.setup.systemInstruction.parts[0].text).toContain('Ahmadjon Maxmudov Maksudovich');
     expect(setup.setup.systemInstruction.parts[0].text).toContain(
       "Faqat tool'lardan kelgan ma’lumotga asoslaning",
@@ -323,5 +346,72 @@ describe('workshop AI tools', () => {
     expect(result.error).toContain('Topshirish rasmi majburiy');
     expect(result.result).toMatchObject({ equipment_id: '1', talab: 'topshirish_rasmi' });
     expect(repo.updateEquipment).not.toHaveBeenCalled();
+  });
+
+  it('finds equipment by name and exposes its id for opening', async () => {
+    const repo = makeRepository();
+    const result = await executeWorkspaceAiTool(
+      repo,
+      user,
+      request('get_equipment_search', { query: 'Mindray UZI' }),
+    );
+    expect(result.result?.qurilmalar).toEqual([
+      expect.objectContaining({ equipment_id: '1', qurilma: 'Mindray UZI' }),
+    ]);
+  });
+
+  it('stages new equipment without saving and prints only after consent', async () => {
+    const repo = makeRepository();
+    const staged = await executeWorkspaceAiTool(
+      repo,
+      user,
+      request('stage_equipment', {
+        name: 'Mindray DP-10',
+        phone: '901234567',
+        organizationName: '1-son poliklinika',
+        issue: 'Ekran ishlamayapti',
+      }),
+    );
+    expect(staged).toMatchObject({
+      ok: true,
+      result: { requiresConfirmation: true, saved: false },
+    });
+    expect(staged.result?.draft).toMatchObject({
+      name: 'Mindray DP-10',
+      phone: '+998901234567',
+    });
+    expect(repo.createEquipment).not.toHaveBeenCalled();
+
+    const denied = await executeWorkspaceAiTool(
+      repo,
+      user,
+      request('print_label', { code: '000012', confirm: false }),
+    );
+    expect(denied.ok).toBe(false);
+
+    const printed = await executeWorkspaceAiTool(
+      repo,
+      user,
+      request('print_label', { code: '000012', confirm: true }),
+    );
+    expect(printed).toMatchObject({
+      ok: true,
+      result: {
+        print: {
+          orderNumber: '000012',
+          shortId: 'ABC123',
+          publicToken: 'token-1',
+          phone: '+998 90 123 45 67',
+        },
+        saqlangan: false,
+      },
+    });
+
+    const draftPrint = await executeWorkspaceAiTool(
+      repo,
+      user,
+      request('print_label', { name: 'Yangi aparat', phone: '901111111', confirm: true }),
+    );
+    expect(draftPrint.result?.print).toMatchObject({ shortId: 'YANGI', name: 'Yangi aparat' });
   });
 });
