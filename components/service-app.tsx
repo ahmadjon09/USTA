@@ -68,10 +68,8 @@ const StatisticsView = dynamic(
 );
 const adminItems = [{ key: 'statistics', Icon: BarChart3 }] as const;
 const AppModals = dynamic(() => import('./app-modals'), { ssr: false });
-// Ovozli yordamchi butun ilova bo'ylab yashaydi: faollashtirish savoli modal
-// ochilmasdan ham beriladi, tanlangan oqim kerakli oynani o'zi ochadi.
-const EquipmentVoiceAssistant = dynamic(
-  () => import('./forms/equipment-voice-assistant').then((mod) => mod.EquipmentVoiceAssistant),
+const VoiceAssistantBubble = dynamic(
+  () => import('./voice-assistant-bubble').then((mod) => mod.VoiceAssistantBubble),
   { ssr: false },
 );
 export default function ServiceApp({
@@ -152,6 +150,13 @@ export default function ServiceApp({
     }
   }, [loadBootstrap, toast]);
   useEffect(() => registerRefresh(loadBootstrap), [registerRefresh, loadBootstrap]);
+  // The floating assistant can change a device's status without opening its
+  // card. Keep this shell's counts in step with the server.
+  useEffect(() => {
+    const refreshFromVoice = () => void loadBootstrap().catch(() => {});
+    window.addEventListener('xolt:voice-data-changed', refreshFromVoice);
+    return () => window.removeEventListener('xolt:voice-data-changed', refreshFromVoice);
+  }, [loadBootstrap]);
   // Spare parts travel with the same payload: hydrate the cache here so the
   // intake suggestions filter them without a request.
   useEffect(() => {
@@ -656,9 +661,7 @@ export default function ServiceApp({
       {modalRouter.modal && modalRouter.modal !== 'menu' && (
         <AppModals data={data} equipmentCatalog={equipmentCatalog} refresh={refresh} />
       )}
-      {data.workspace.voiceAssistantEnabled && (
-        <EquipmentVoiceAssistant onOpenModal={(modal, id) => modalRouter.open(modal, id)} />
-      )}
+      <VoiceAssistantBubble enabled={data.workspace.voiceAssistantEnabled} />
     </div>
   );
 }

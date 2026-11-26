@@ -17,7 +17,13 @@ import { EquipmentNameInput } from './equipment-name-input';
 import { OrganizationInput } from './organization-input';
 import { UploadField } from './upload-field';
 import { isValidPhoneNumber, PhoneField } from './phone-field';
-import { useVoiceTarget, type VoiceToolEvent } from '../voice-assistant-provider';
+import {
+  currentVoiceDraft,
+  publishVoiceDraft,
+  subscribeVoiceDraft,
+  takeVoiceDraft,
+  type VoiceFieldEvent,
+} from '@/lib/client/voice-draft';
 
 type TrackedField =
   | 'name'
@@ -138,8 +144,31 @@ export function EquipmentForm({
     photoIds: photosRef.current.map((photo) => photo.id),
     accessories: accessoriesRef.current,
   });
-  const applyVoiceEvent = (event: VoiceToolEvent) => {
-    if (event.field === 'tuman') {
+  const applyVoiceDraft = (draft: ReturnType<typeof takeVoiceDraft>) => {
+    if (!draft || record) return;
+    if (draft.districtOptionId !== undefined)
+      applyVoiceEvent({
+        field: 'organizationDistrictId',
+        value: draft.district ?? '',
+        optionId: draft.districtOptionId,
+      });
+    const textFields = [
+      'name',
+      'serialNumber',
+      'ownerName',
+      'phone',
+      'organizationName',
+      'issue',
+    ] as const;
+    for (const field of textFields) {
+      const value = draft[field];
+      if (value) applyVoiceEvent({ field, value });
+    }
+    if (draft.accessories?.length)
+      applyVoiceEvent({ field: 'accessories', value: draft.accessories });
+  };
+  const applyVoiceEvent = (event: VoiceFieldEvent) => {
+    if (event.field === 'tuman' || event.field === 'organizationDistrictId') {
       setDistrictOption(event.optionId ?? '', 'ai');
       if (event.resetOrganization) {
         const next = { ...valuesRef.current, organizationName: '' };
@@ -151,7 +180,7 @@ export function EquipmentForm({
       return;
     }
     if (event.field === 'accessories') {
-      setAccessoryValues(Array.isArray(event.value) ? event.value : [String(event.value)], 'ai');
+      setAccessoryValues(Array.isArray(event.value) ? event.value : [event.value], 'ai');
       return;
     }
     if (
@@ -171,6 +200,25 @@ export function EquipmentForm({
       });
     }
   };
+  // The global voice bubble works from any screen. It parks a dictation in
+  // this tiny bridge before opening the normal "add" modal, so the form can
+  // display it whether it mounted before or after the utterance.
+  useEffect(() => {
+    applyVoiceDraft(takeVoiceDraft());
+    return subscribeVoiceDraft(() => applyVoiceDraft(takeVoiceDraft()));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(() => {
+    if (record) return;
+    publishVoiceDraft(getVoiceDraft());
+  }, [values, district, accessories, photos, record]);
+  useEffect(
+    () => () => {
+      if (!record && currentVoiceDraft()) publishVoiceDraft(null);
+    },
+    [record],
+  );
+
   const finalizeSavedRecord = (saved: Equipment) => {
     if (saved.organizationId)
       rememberOrganization({
@@ -259,15 +307,6 @@ export function EquipmentForm({
       setBusy(false);
     }
   };
-  // Ovozli yordamchi app darajasida yashaydi; forma o'zini "voice target"
-  // sifatida ulaydi — modal almashsa ham sessiya uzilmaydi.
-  useVoiceTarget(!record && voiceAssistantEnabled, 'intake', undefined, () => ({
-    getDraft: getVoiceDraft,
-    applyEvent: applyVoiceEvent,
-    confirm: saveForm,
-    isUploading: () => uploading,
-    districtName: (id) => (id ? (districts.find((item) => item.id === id)?.name ?? id) : ''),
-  }));
   const submit = (e: FormEvent) => {
     e.preventDefault();
     void saveForm();

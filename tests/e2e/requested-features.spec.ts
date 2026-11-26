@@ -382,7 +382,7 @@ test('voice AI is off by default, is admin-toggleable, and is blocked server-sid
   expect(initial.workspace.voiceAssistantEnabled).toBe(false);
 
   await page.goto('/?modal=add');
-  await expect(page.locator('.voice-assistant')).toHaveCount(0);
+  await expect(page.locator('.ai-bubble')).toHaveCount(0);
 
   await page.goto('/?view=settings&tab=workspace');
   const toggle = page.getByTestId('voice-assistant-setting');
@@ -399,9 +399,9 @@ test('voice AI is off by default, is admin-toggleable, and is blocked server-sid
   );
 
   await page.goto('/?modal=add');
-  const assistant = page.locator('.voice-assistant');
+  const assistant = page.locator('.ai-bubble');
   await expect(assistant).toBeVisible();
-  // The idle widget is a small sticky pill, not a block inside the form body.
+  // One round bubble floats above every view, including the intake drawer.
   expect(await assistant.evaluate((node) => getComputedStyle(node).position)).toBe('fixed');
 
   await page.goto('/?view=settings&tab=workspace');
@@ -418,9 +418,12 @@ test('voice AI is off by default, is admin-toggleable, and is blocked server-sid
     false,
   );
 
-  const blockedSession = await request.post('/api/ai/live/session', { headers: origin, data: {} });
+  const blockedSession = await request.post('/api/ai/voice', {
+    headers: origin,
+    data: { audio: 'x'.repeat(64), mimeType: 'audio/webm' },
+  });
   expect(blockedSession.status()).toBe(403);
   expect(await blockedSession.json()).toMatchObject({ code: 'VOICE_ASSISTANT_DISABLED' });
   await page.goto('/?modal=add');
-  await expect(page.locator('.voice-assistant')).toHaveCount(0);
+  await expect(page.locator('.ai-bubble')).toHaveCount(0);
 });
