@@ -7,14 +7,26 @@ function repository(enabled = true) {
   return {
     getWorkspace: vi.fn(async () => ({ voiceAssistantEnabled: enabled })),
     organizationDirectory: vi.fn(async () => ({
-      districts: [{ id: 'chust-tumani', name: 'Chust tumani' }],
+      districts: [
+        { id: 'chust-tumani', name: 'Chust tumani' },
+        { id: 'pop-tumani', name: 'Pop tumani' },
+      ],
+      institutions: [
+        { id: 'NAM-156', districtId: 'pop-tumani', name: 'Pop tuman 22-son oilaviy poliklinika' },
+        { id: 'NAM-157', districtId: 'pop-tumani', name: 'Pop tuman 23-son oilaviy poliklinika' },
+      ],
+      saved: [],
     })),
   } as unknown as Repository;
 }
-function recording(type = 'audio/webm;codecs=opus', body = 'abc') {
+function recording(
+  type = 'audio/webm;codecs=opus',
+  body = 'abc',
+  extra: Record<string, string> = {},
+) {
   return new Request('https://xolt.uz/api/ai/voice', {
     method: 'POST',
-    headers: { 'content-type': type },
+    headers: { 'content-type': type, ...extra },
     body,
   });
 }
@@ -38,7 +50,7 @@ describe('push-to-talk equipment extraction', () => {
         name: 'Mindray DP-10',
         serialNumber: '001B',
         phone: '901234567',
-        districtId: 'chust-tumani',
+        district: 'Chust tumani',
         accessories: ['Kabel', 'Kabel'],
       }),
     );
@@ -95,10 +107,60 @@ describe('push-to-talk equipment extraction', () => {
   });
 
   it('skips invalid phone and district while applying usable fields', async () => {
-    gemini(JSON.stringify({ name: 'UTT apparati', phone: '123', districtId: 'unknown' }));
+    gemini(JSON.stringify({ name: 'UTT apparati', phone: '123', district: 'Noma’lum tuman' }));
     expect(await extractVoiceFields(repository(), 'workspace-a', recording())).toEqual({
       events: [{ field: 'name', value: 'UTT apparati' }],
       needsReview: true,
+    });
+  });
+
+  it('reuses an existing institution when the speaker abbreviates it', async () => {
+    const fetch = gemini(
+      JSON.stringify({ name: 'EKG apparati', organizationName: 'Pop tumani 22 o.p.' }),
+    );
+    expect(await extractVoiceFields(repository(), 'workspace-a', recording())).toEqual({
+      events: [
+        { field: 'tuman', optionId: 'pop-tumani', resetOrganization: true },
+        { field: 'organizationName', value: 'Pop tuman 22-son oilaviy poliklinika' },
+        { field: 'name', value: 'EKG apparati' },
+      ],
+      needsReview: false,
+    });
+    const body = JSON.parse(String(fetch.mock.calls[0][1].body));
+    // The directory itself never travels upstream; only the district names do.
+    expect(body.systemInstruction.parts[0].text).toContain('Pop tumani');
+    expect(body.systemInstruction.parts[0].text).not.toContain('NAM-156');
+    expect(body.generationConfig).toMatchObject({ temperature: 0, maxOutputTokens: 512 });
+  });
+
+  it('resolves a bare abbreviation against the district already chosen in the form', async () => {
+    gemini(JSON.stringify({ organizationName: '23 o.p.' }));
+    expect(
+      await extractVoiceFields(
+        repository(),
+        'workspace-a',
+        recording('audio/webm', 'abc', { 'x-ustaxona-district': 'pop-tumani' }),
+      ),
+    ).toEqual({
+      events: [
+        // The district is confirmed too; the form keeps it and its name.
+        { field: 'tuman', optionId: 'pop-tumani', resetOrganization: true },
+        { field: 'organizationName', value: 'Pop tuman 23-son oilaviy poliklinika' },
+      ],
+      needsReview: false,
+    });
+  });
+
+  it('keeps a spoken institution the directory does not hold, and its district', async () => {
+    gemini(
+      JSON.stringify({ organizationName: 'Pop tumani yangi xususiy klinika', district: 'Pop' }),
+    );
+    expect(await extractVoiceFields(repository(), 'workspace-a', recording())).toEqual({
+      events: [
+        { field: 'tuman', optionId: 'pop-tumani', resetOrganization: true },
+        { field: 'organizationName', value: 'Pop tumani yangi xususiy klinika' },
+      ],
+      needsReview: false,
     });
   });
 
