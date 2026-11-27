@@ -7,6 +7,7 @@ import { OTHER_DISTRICT } from '@/lib/organization-directory';
 import type { EquipmentInput } from '@/lib/types';
 import {
   VOICE_AUDIO_TYPES,
+  VOICE_DISTRICT_HEADER,
   VOICE_MAX_BYTES,
   VOICE_MAX_MS,
   VOICE_PATH,
@@ -141,9 +142,13 @@ export function EquipmentVoiceAssistant({
                 notify(t('voiceTooShort'), true);
                 return;
               }
+              const district = snapshot.organizationDistrictId;
               const result = await api<VoiceResult>(VOICE_PATH, {
                 method: 'POST',
-                headers: { 'Content-Type': mimeType },
+                headers: {
+                  'Content-Type': mimeType,
+                  ...(district ? { [VOICE_DISTRICT_HEADER]: district } : {}),
+                },
                 body: new Blob(chunks, { type: mimeType }),
                 signal: hold.abort.signal,
               });
@@ -155,13 +160,19 @@ export function EquipmentVoiceAssistant({
               }
               let needsReview = result.needsReview;
               let count = 0;
-              for (const event of result.events) {
+              // The district scopes the institution, so apply it first even when
+              // the server listed the name ahead of it.
+              const ordered = [
+                ...result.events.filter((item) => item.field === 'tuman'),
+                ...result.events.filter((item) => item.field !== 'tuman'),
+              ];
+              for (const event of ordered) {
                 if (event.field === 'tuman') {
                   const next = event.optionId === OTHER_DISTRICT ? null : event.optionId;
                   if (
                     next !== current.organizationDistrictId &&
                     current.organizationName &&
-                    !result.events.some((item) => item.field === 'organizationName')
+                    !ordered.some((item) => item.field === 'organizationName')
                   ) {
                     needsReview = true;
                     continue;

@@ -1,3 +1,41 @@
+# Ustaxona · 1.9 - ovozli kiritish: mavjud muassasani tanlash va tezroq javob
+
+2026-11-27.
+
+**Ikki muammo tuzatildi.** Ilgari AI ovozdan eshitgan muassasa nomini
+o‘zicha to‘liq rasmiy nomga aylantirardi yoki qisqartmani («22 o.p.») matn
+sifatida qoldirardi, natijada ro‘yxatda allaqachon bor muassasa ustiga yangi
+nusxa yaratilardi. Endi model faqat **transkripsiya** qiladi (nomni
+kengaytirmaydi, to‘qimaydi), muassasa va tuman esa **lokal**, ilova allaqachon
+yuklagan ro‘yxat bo‘yicha moslanadi (`lib/organization-directory.ts`).
+
+**Qanday moslanadi.** «Pop tumani 22 o.p.», «Pop tuman 22 OP», «Поп тумани
+22 о.п.» va «pop tumani 22-son oilaviy poliklinikasi» — barchasi mavjud
+**Pop tuman 22-son oilaviy poliklinika** yozuvini tanlaydi. Qisqartmalar
+(`o.p.`, `OP`, `OSHP`, `TTB`, `SES`) va imlo farqlari (lotin/kirill, tutuq
+belgisi, bitta harf xatosi) hisobga olinadi. Qoidalar ehtiyotkor: aytilgan
+**har bir raqam** mos kelishi shart («22» hech qachon «21-sonli»ga
+tushmaydi), nomda **aytilmagan raqam** bo‘lsa mos kelmaydi («Chodak» —
+«Chodak-2» emas) va ko‘pi bilan **ikki** aytilmagan so‘z qolishi mumkin.
+Shubhali yoki noma’lum nom o‘zgartirilmaydi: u aytilganidek qoladi va
+**Qabul qilish** uni shu nom bilan yangi muassasa sifatida saqlaydi — bu
+talab qilingan xatti-harakat.
+
+**Tuman.** «Pop tumani» iborasi muassasa nomi ichida kelsa ham tuman
+tanlanadi; «Namangan shahri» va «Namangan tumani» aralashtirilmaydi. Faqat
+nosozlik aytilsa, formada allaqachon tanlangan tuman (`x-ustaxona-district`
+sarlavhasi) qidiruv doirasini toraytiradi.
+
+**Tezlik.** System prompt qisqartirildi va 260 muassasa ro‘yxati endi
+promptga qo‘shilmaydi — so‘rov kichik qoladi. `temperature: 0`, minimal
+thinking, 512 tokenli javob chegarasi va 12 soniyalik timeout bilan javob
+tezroq qaytadi; ovoz va katalog bir vaqtda o‘qiladi.
+
+Sinovlar: `tests/organization-directory.test.ts` qisqartma, kirill, shahar/
+tuman farqi, raqam qoidalari va noaniq holatlarni; `tests/voice-assistant.test.ts`
+esa uchdan-uchga oqimni (mavjud muassasani qayta ishlatish, yangi nomni
+saqlash, tanlangan tuman bo‘yicha qisqartma, prompt hajmi) tekshiradi.
+
 # Ustaxona · 1.8 - «Tuzatilmadi» holati
 
 2026-11-16.
@@ -65,7 +103,7 @@ saqlanganda u shu tumandagi tashkilot sifatida qo‘shiladi. Qidiruv lotin va
 kirill yozuvida ishlaydi va serverga qayta so‘rov yubormaydi.
 
 **Yangi apparatga aksessuarlar.** Aparat nomiga qarab tez-tez ishlatiladigan
-aksessuarlar taklif qilinadi (masalan, *EKG* uchun `EKG kabeli`, `EKG qog‘ozi`),
+aksessuarlar taklif qilinadi (masalan, _EKG_ uchun `EKG kabeli`, `EKG qog‘ozi`),
 `220V kabel` doim mavjud va ustaxona o‘z aksessuarini qo‘lda qo‘shishi mumkin.
 Qidiruv kirill/lotin yozuviga moslashadi. Aksessuarlar qidiruvda, qurilma
 kartochkasida va Excel hisobotida ko‘rinadi.

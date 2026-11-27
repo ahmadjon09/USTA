@@ -38,6 +38,20 @@ structured JSON before returning field suggestions. Audio is not stored by the a
 Microphone access requires HTTPS (or localhost) and browser permission. Manual
 intake remains available if voice is disabled or fails.
 
+The model only transcribes. Institution and district names are **matched locally**
+(`lib/organization-directory.ts`) against the directory the app already loaded, so
+the prompt carries the 14 district names but never the 260 institutions and the
+request stays small. Staff can say an abbreviation - "Pop tumani 22 o.p.",
+"Pop tuman 22 OP", "Поп тумани 22 о.п." - and the existing
+**Pop tuman 22-son oilaviy poliklinika** is selected instead of a new duplicate
+organization. Matching requires every spoken number, never adds a number that was
+not said, and leaves at most two unspoken words unexplained; anything ambiguous or
+unknown stays exactly as spoken, so `Qabul qilish` saves it as a new institution
+under that name. If the spoken name does not resolve, or the speaker names only a
+fault, the district already chosen in the form (sent as `x-ustaxona-district`)
+narrows the search. Latency is held down with `temperature: 0`, minimal thinking, a
+512-token output cap and a 12 s timeout.
+
 Apply `0017_voice_assistant_enabled.sql` with `npm run d1:migrate` if not already
 applied. Set `GEMINI_API_KEY` in the local server environment for development,
 or as a Worker secret for deployment. Do not put it in client-side configuration.

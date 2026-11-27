@@ -1,5 +1,6 @@
 import 'server-only';
 import { TOPICS_CONTEXT_HEADER, TOPICS_ORIGIN } from '@/lib/topics';
+import { VOICE_DISTRICT_HEADER } from '@/lib/voice-assistant';
 import { assert, AppError } from './errors';
 import { runtimeEnv } from './env';
 import { allowedCorsOrigin, gateApiRequest, parseConfiguredOrigins } from '@/lib/security-policy';
@@ -34,7 +35,9 @@ export function applyCors(request: Request, response: Response) {
       'Access-Control-Allow-Headers',
       origin === TOPICS_ORIGIN
         ? `Content-Type, ${TOPICS_CONTEXT_HEADER}`
-        : 'Content-Type, Cache-Control',
+        : // The district header lets a spoken institution resolve against the
+          // area already chosen in the intake form.
+          `Content-Type, Cache-Control, ${VOICE_DISTRICT_HEADER}`,
     );
     response.headers.set('Access-Control-Max-Age', '600');
   }

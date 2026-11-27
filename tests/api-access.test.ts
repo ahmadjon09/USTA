@@ -181,6 +181,22 @@ describe('API authentication independent of middleware', () => {
       districtId: null,
     });
   });
+  it('lets the intake form send the district hint that scopes a spoken institution', async () => {
+    mocks.session.mockResolvedValue({
+      user: { id: 'staff', workspaceId: 'current', role: 'worker' },
+    });
+    const preflight = new Request('https://api.xolt.uz/api/ai/voice', {
+      method: 'OPTIONS',
+      headers: {
+        Origin: 'https://xolt.uz',
+        'Access-Control-Request-Method': 'POST',
+        'Access-Control-Request-Headers': 'content-type,x-ustaxona-district',
+        'Sec-Fetch-Site': 'same-site',
+      },
+    });
+    const response = await handleRequest(preflight);
+    expect(response.headers.get('Access-Control-Allow-Headers')).toContain('x-ustaxona-district');
+  });
   it('schedules Telegram only once after successful intake, not on edit or failed intake', async () => {
     const user = { id: 'staff', workspaceId: 'current', role: 'worker' };
     const item = {

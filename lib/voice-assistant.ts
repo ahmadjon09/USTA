@@ -1,4 +1,9 @@
 export const VOICE_PATH = '/api/ai/voice';
+/**
+ * The district already chosen in the form, if any. It lets a bare "22 o.p."
+ * resolve against that district's directory without the speaker repeating it.
+ */
+export const VOICE_DISTRICT_HEADER = 'x-ustaxona-district';
 export const VOICE_MAX_BYTES = 2 * 1024 * 1024;
 export const VOICE_MAX_MS = 30_000;
 

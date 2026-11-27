@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import institutionSeed from '@/db/d1/seeds/namangan-institutions.json';
 import {
   indexOrganizationDirectory,
+  matchDistrictName,
+  matchOrganizationName,
   normalizeOrganizationName,
   searchOrganizations,
 } from '@/lib/organization-directory';
@@ -87,4 +89,58 @@ it('accepts an optional slug or null for an organization district while retainin
     expect(equipmentSchema.safeParse({ ...minimum, organizationDistrictId: invalid }).success).toBe(
       false,
     );
+});
+
+describe('spoken institution and district resolution', () => {
+  const pop = groups.get('pop-tumani')!;
+
+  it('resolves an abbreviated spoken facility to the existing directory entry', () => {
+    for (const spoken of [
+      'Pop tumani 22 o.p.',
+      'Pop tuman 22 OP',
+      'Поп тумани 22 о.п.',
+      'pop tumani 22-son oilaviy poliklinikasi',
+    ])
+      expect(matchOrganizationName(pop, spoken)?.id).toBe('NAM-156');
+  });
+
+  it('resolves spoken abbreviations and their full forms in both directions', () => {
+    expect(matchOrganizationName(pop, 'Pop tumani Chodak oshp')?.name).toBe(
+      'Pop tuman Chodak oilaviy shifokorlik punkti',
+    );
+    expect(matchOrganizationName(pop, 'Pop tuman Chodak-2 OSHP')?.name).toBe(
+      'Pop tuman Chodak-2 oilaviy shifokorlik punkti',
+    );
+    expect(matchOrganizationName(pop, 'Pop tuman ttb')?.name).toBe(
+      'Pop tuman tibbiyot birlashmasi',
+    );
+    // "Uyg'ur" and "Uyg'ursoy" are two different points, not one prefix.
+    expect(matchOrganizationName(pop, 'Uyg‘ursoy OSHP')?.name).toBe('Uyg`ursoy OSHP');
+    expect(matchOrganizationName(pop, "Pop tumani Uyg'ur OSHP")?.name).toBe(
+      "Pop tumani Uyg'ur oilaviy shifokorlik punkti",
+    );
+  });
+
+  it('resolves every directory entry to itself', () => {
+    for (const items of groups.values())
+      for (const item of items) expect(matchOrganizationName(items, item.name)?.id).toBe(item.id);
+  });
+
+  it('never picks a name the workshop did not say', () => {
+    // No matching number, an unknown word, and a tie all stay unresolved so
+    // the technician keeps the spoken name instead of a wrong existing one.
+    expect(matchOrganizationName(pop, 'Pop tumani 99 o.p.')).toBeNull();
+    expect(matchOrganizationName(pop, 'Yangi klinika')).toBeNull();
+    expect(matchOrganizationName(pop, 'Pop tuman poliklinika')).toBeNull();
+  });
+
+  it('matches spoken districts in both alphabets and keeps the city apart', () => {
+    const all = institutionSeed.districts;
+    expect(matchDistrictName(all, 'Pop tumani')?.id).toBe('pop-tumani');
+    expect(matchDistrictName(all, 'Поп тумани')?.id).toBe('pop-tumani');
+    expect(matchDistrictName(all, 'Namangan shahri')?.id).toBe('namangan-shahri');
+    expect(matchDistrictName(all, 'Namangan tumani')?.id).toBe('namangan-tumani');
+    expect(matchDistrictName(all, 'Namangan')).toBeNull();
+    expect(matchDistrictName(all, 'Chust shahri')?.id).not.toBe('chust-tumani');
+  });
 });
