@@ -382,7 +382,7 @@ test('voice AI is off by default, is admin-toggleable, and is blocked server-sid
   expect(initial.workspace.voiceAssistantEnabled).toBe(false);
 
   await page.goto('/?modal=add');
-  await expect(page.locator('.ai-bubble')).toHaveCount(0);
+  await expect(page.locator('.voice-assistant')).toHaveCount(0);
 
   await page.goto('/?view=settings&tab=workspace');
   const toggle = page.getByTestId('voice-assistant-setting');
@@ -398,11 +398,59 @@ test('voice AI is off by default, is admin-toggleable, and is blocked server-sid
     true,
   );
 
+  // Use a synthetic local stream, but keep the browser's real MediaRecorder.
+  await page.addInitScript(() => {
+    navigator.mediaDevices.getUserMedia = async () => {
+      const audio = new AudioContext();
+      const output = audio.createMediaStreamDestination();
+      const oscillator = audio.createOscillator();
+      oscillator.connect(output);
+      oscillator.start();
+      const track = output.stream.getAudioTracks()[0];
+      const stop = track.stop.bind(track);
+      track.stop = () => {
+        stop();
+        void audio.close();
+      };
+      return output.stream;
+    };
+  });
+  let voiceRequests = 0;
+  await page.route('**/api/ai/voice', async (route) => {
+    voiceRequests++;
+    expect(route.request().method()).toBe('POST');
+    expect(route.request().headers()['content-type']).toMatch(/^audio\/(webm|ogg|mp4)/);
+    expect(route.request().postDataBuffer()?.byteLength).toBeGreaterThan(0);
+    await route.fulfill({
+      json: { events: [{ field: 'name', value: 'Ovozdan UTT' }], needsReview: false },
+    });
+  });
   await page.goto('/?modal=add');
-  const assistant = page.locator('.ai-bubble');
+  const assistant = page.locator('.voice-assistant');
   await expect(assistant).toBeVisible();
-  // One round bubble floats above every view, including the intake drawer.
-  expect(await assistant.evaluate((node) => getComputedStyle(node).position)).toBe('fixed');
+  const mic = assistant.getByRole('button', { name: 'Mikrofonni bosib turing' });
+  await expect(mic).toBeEnabled();
+  // A canceled hold must discard the recording.
+  await mic.focus();
+  await page.keyboard.down('Space');
+  await expect(mic).toHaveAttribute('data-recording', 'true');
+  await page.keyboard.press('Escape');
+  await page.keyboard.up('Space');
+  await expect(mic).toHaveAttribute('data-recording', 'false');
+  expect(voiceRequests).toBe(0);
+
+  await mic.hover();
+  await page.mouse.down();
+  await expect(mic).toHaveAttribute('data-recording', 'true');
+  // The component intentionally discards sub-300 ms clicks.
+  await page.waitForTimeout(450);
+  expect(voiceRequests).toBe(0);
+  await page.mouse.up();
+  await expect(page.getByPlaceholder('Masalan, Mindray DP-10 UTT apparati')).toHaveValue(
+    'Ovozdan UTT',
+  );
+  await expect(assistant.getByRole('status')).toContainText('Saqlashdan oldin tekshiring');
+  expect(voiceRequests).toBe(1);
 
   await page.goto('/?view=settings&tab=workspace');
   const enabledToggle = page.getByTestId('voice-assistant-setting');
@@ -418,12 +466,9 @@ test('voice AI is off by default, is admin-toggleable, and is blocked server-sid
     false,
   );
 
-  const blockedSession = await request.post('/api/ai/voice', {
-    headers: origin,
-    data: { audio: 'x'.repeat(64), mimeType: 'audio/webm' },
-  });
+  const blockedSession = await request.post('/api/ai/voice', { headers: origin, data: {} });
   expect(blockedSession.status()).toBe(403);
   expect(await blockedSession.json()).toMatchObject({ code: 'VOICE_ASSISTANT_DISABLED' });
   await page.goto('/?modal=add');
-  await expect(page.locator('.ai-bubble')).toHaveCount(0);
+  await expect(page.locator('.voice-assistant')).toHaveCount(0);
 });

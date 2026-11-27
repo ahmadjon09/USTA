@@ -17,13 +17,7 @@ import { EquipmentNameInput } from './equipment-name-input';
 import { OrganizationInput } from './organization-input';
 import { UploadField } from './upload-field';
 import { isValidPhoneNumber, PhoneField } from './phone-field';
-import {
-  currentVoiceDraft,
-  publishVoiceDraft,
-  subscribeVoiceDraft,
-  takeVoiceDraft,
-  type VoiceFieldEvent,
-} from '@/lib/client/voice-draft';
+import { EquipmentVoiceAssistant, type VoiceToolEvent } from './equipment-voice-assistant';
 
 type TrackedField =
   | 'name'
@@ -144,31 +138,8 @@ export function EquipmentForm({
     photoIds: photosRef.current.map((photo) => photo.id),
     accessories: accessoriesRef.current,
   });
-  const applyVoiceDraft = (draft: ReturnType<typeof takeVoiceDraft>) => {
-    if (!draft || record) return;
-    if (draft.districtOptionId !== undefined)
-      applyVoiceEvent({
-        field: 'organizationDistrictId',
-        value: draft.district ?? '',
-        optionId: draft.districtOptionId,
-      });
-    const textFields = [
-      'name',
-      'serialNumber',
-      'ownerName',
-      'phone',
-      'organizationName',
-      'issue',
-    ] as const;
-    for (const field of textFields) {
-      const value = draft[field];
-      if (value) applyVoiceEvent({ field, value });
-    }
-    if (draft.accessories?.length)
-      applyVoiceEvent({ field: 'accessories', value: draft.accessories });
-  };
-  const applyVoiceEvent = (event: VoiceFieldEvent) => {
-    if (event.field === 'tuman' || event.field === 'organizationDistrictId') {
+  const applyVoiceEvent = (event: VoiceToolEvent) => {
+    if (event.field === 'tuman') {
       setDistrictOption(event.optionId ?? '', 'ai');
       if (event.resetOrganization) {
         const next = { ...valuesRef.current, organizationName: '' };
@@ -200,25 +171,6 @@ export function EquipmentForm({
       });
     }
   };
-  // The global voice bubble works from any screen. It parks a dictation in
-  // this tiny bridge before opening the normal "add" modal, so the form can
-  // display it whether it mounted before or after the utterance.
-  useEffect(() => {
-    applyVoiceDraft(takeVoiceDraft());
-    return subscribeVoiceDraft(() => applyVoiceDraft(takeVoiceDraft()));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-  useEffect(() => {
-    if (record) return;
-    publishVoiceDraft(getVoiceDraft());
-  }, [values, district, accessories, photos, record]);
-  useEffect(
-    () => () => {
-      if (!record && currentVoiceDraft()) publishVoiceDraft(null);
-    },
-    [record],
-  );
-
   const finalizeSavedRecord = (saved: Equipment) => {
     if (saved.organizationId)
       rememberOrganization({
@@ -252,7 +204,6 @@ export function EquipmentForm({
       clearTimeout(timer);
     };
   }, [values.phone]);
-  /** Single save path for the footer button and the AI review's accept button. */
   const saveForm = async (): Promise<boolean> => {
     if (busyRef.current || uploading) return false;
     const draft = valuesRef.current;
@@ -294,7 +245,6 @@ export function EquipmentForm({
         record ? '/api/equipment/' + record.id : '/api/equipment',
         { method: record ? 'PATCH' : 'POST', body: JSON.stringify(body) },
       );
-      // The same local cache updates run for voice and button saves.
       finalizeSavedRecord(saved);
       return true;
     } catch (error) {
@@ -316,6 +266,13 @@ export function EquipmentForm({
   return (
     <form onSubmit={submit} className="modal-form">
       <div className="modal-body">
+        {!record && voiceAssistantEnabled && (
+          <EquipmentVoiceAssistant
+            disabled={busy || uploading}
+            getDraft={getVoiceDraft}
+            onToolEvent={applyVoiceEvent}
+          />
+        )}
         <div className="form-section-label">
           <span>01</span>
           {t('information')}

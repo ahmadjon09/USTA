@@ -117,7 +117,7 @@ describe('new device form', () => {
     expect(html).toContain('Qurilma nomi');
     expect(html).toContain('Tashkilotni qidiring yoki yangi nom kiriting');
     expect(html).not.toContain('Ovozli AI yordamchi');
-    expect(html).not.toContain('AI bilan to‘ldirish');
+    expect(html).not.toContain('Mikrofonni bosib turing');
     const enabledHtml = render(
       createElement(EquipmentForm, {
         voiceAssistantEnabled: true,
@@ -125,8 +125,8 @@ describe('new device form', () => {
         onCancel: () => {},
       }),
     );
-    // The assistant now lives in an app-wide draggable bubble, not inside the form.
-    expect(enabledHtml).not.toContain('AI bilan to‘ldirish');
+    expect(enabledHtml).toContain('Ovozli AI yordamchi');
+    expect(enabledHtml).toContain('Mikrofonni bosib turing');
     expect(enabledHtml).toContain('Bo‘sh');
     // Device types are not part of intake: the form stays as simple as before.
     expect(html).not.toContain('Qurilma turi');

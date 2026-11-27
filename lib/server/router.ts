@@ -32,8 +32,7 @@ import {
 import { TOPICS_CONTEXT_HEADER, TOPICS_ORIGIN, topicViewerKey } from '@/lib/topics';
 import { handleTopicsRequest } from './topics';
 import { notifyTelegramOfIntake } from './telegram';
-import { executeVoiceCommand } from './voice-assistant';
-import { VOICE_MAX_AUDIO_BYTES } from '@/lib/voice-assistant';
+import { extractVoiceFields } from './voice-assistant';
 import { isPublicApi, normalizePath } from '@/lib/security-policy';
 const uuid = z.string().uuid();
 function admin(user: User) {
@@ -157,14 +156,7 @@ async function dispatch(request: Request, repo: Repository): Promise<Response> {
     return NextResponse.json(await bootstrap(repo, user));
   if (path === '/api/ai/voice' && method === 'POST') {
     await rateLimit(request, 'PUBLIC_LIMITER', 'ai-voice:' + user.id);
-    // Base64 audio is far larger than a normal JSON POST; the decoded payload
-    // is still hard-capped inside the voice module.
-    const result = await executeVoiceCommand(
-      repo,
-      user,
-      await readJson(request, Math.ceil((VOICE_MAX_AUDIO_BYTES * 4) / 3) + 4096),
-    );
-    return NextResponse.json(result);
+    return NextResponse.json(await extractVoiceFields(repo, wid, request));
   }
   if (path === '/api/me' && method === 'GET') return NextResponse.json(user);
   if (path === '/api/me' && method === 'PATCH')

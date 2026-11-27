@@ -998,7 +998,7 @@ describe('D1 repository (real SQLite via the node:sqlite D1 shim)', () => {
     expect((await repo.getEquipment(WORKSPACE_A, created.id))?.accessories).toEqual(['EKG kabeli']);
   });
 
-  it('keeps voice AI intake off by default and persists the workspace opt-in', async () => {
+  it('keeps Gemini intake off by default and persists the workspace opt-in', async () => {
     expect((await repo.getWorkspace(WORKSPACE_A)).voiceAssistantEnabled).toBe(false);
     expect((await repo.getWorkspace(WORKSPACE_B)).voiceAssistantEnabled).toBe(false);
 
