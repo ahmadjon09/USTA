@@ -21,61 +21,30 @@ for local D1 use `npm run d1:migrate:local`. If code deploys first, the app stil
 but the catalog is empty until the migration is applied and the app is reloaded.
 The demo mirrors the seeded dictionary.
 
-## Push-to-talk AI assistant
+## Voice-assisted equipment intake
 
-An optional Uzbek voice assistant is available on **every authenticated screen** as
-one small round bubble. It is **off by default**; only an administrator can enable
-it in **Sozlamalar → Servis markazi**. Hold the bubble (mouse, touch, pen, Space
-or Enter) to record, release to send. Drag it anywhere on the screen; its position
-is remembered locally. The reply appears in a compact card above the bubble,
-never in a blocking modal; text is shown only (no text-to-speech). When a
-dictated device is recognized, the bubble docks to a tiny dot and asks the app
-shell to open the **Yangi qurilma** modal automatically, so the dialog is never
-covered by the floating control.
+**Qurilma qo‘shish** supports optional push-to-talk autofill. It is off by
+default and can be enabled under **Sozlamalar → Servis markazi** by a workspace
+administrator. Hold the microphone button while speaking (up to 30 seconds),
+then release it to send one recording. There is no live connection and no audio
+playback. AI fills only fields it identifies; review the result and use the normal
+**Qabul qilish** button. The voice endpoint never saves a record.
 
-The model is **`gemini-3.1-flash-lite`** ([model page](https://ai.google.dev/gemini-api/docs/models/gemini-3.1-flash-lite)).
-There is **no Live API / WebSocket / ephemeral token**: the browser records
-WebM/Opus audio with `MediaRecorder`, the server sends it as one inline
-`generateContent` request and asks for a [structured JSON answer](https://ai.google.dev/gemini-api/docs/structured-output).
-`minimal` thinking and a capped 512 output tokens keep latency and cost low.
-The classification prompt is written in English for reliable intent detection
-while all user-facing replies remain Uzbek; even a partial dictation with a
-recognized field opens the intake form, and the server applies a deterministic
-fallback if the model mislabels the intent.
+The authenticated, rate-limited `/api/ai/voice` route rechecks the workspace
+setting and sends the audio to Google using
+[`gemini-3.1-flash-lite`](https://ai.google.dev/gemini-api/docs/models/gemini-3.1-flash-lite)
+via [`generateContent`](https://ai.google.dev/gemini-api/docs/audio). It validates
+structured JSON before returning field suggestions. Audio is not stored by the app.
+Microphone access requires HTTPS (or localhost) and browser permission. Manual
+intake remains available if voice is disabled or fails.
 
-Two things can be done by voice without opening a form:
-
-- **New device:** dictate the device name, phone, serial, owner, issue,
-  accessories, district and institution. The assistant opens the ordinary
-  **Yangi qurilma** form with AI-labelled values. Nothing is saved until the
-  technician taps **Qabul qilish** in that form.
-- **Order status:** say a full, short or spoken number — `000076`, `076`,
-  `76-chi buyurtma` — and either ask for the current status or change it
-  (`tayyor`, `tuzatilmadi`, `egasiga topshirildi`, …). The server resolves the
-  number against this workspace, applies the status change with an optimistic
-  version check, and capitalizes the dictated repair note. A status question
-  never writes anything.
-
-The static prompt (instructions, real district/institution catalogue and recent
-orders) is identical across requests so Gemini's [implicit caching](https://ai.google.dev/gemini-api/docs/caching)
-can hit; where the API accepts an explicit `cachedContents` object, the server
-primes a 15-minute cache per workspace in the **background**, so no utterance
-waits for cache creation. Only the current screen, form state and audio vary
-per request. A refused cache is optional: the same request is sent without it. Text input is billed at a fraction of the normal
-rate on a cache hit; audio is still billed at the audio rate.
-
-Set the key as a Worker secret, never a public `[vars]` entry:
+Apply `0017_voice_assistant_enabled.sql` with `npm run d1:migrate` if not already
+applied. Set `GEMINI_API_KEY` in the local server environment for development,
+or as a Worker secret for deployment. Do not put it in client-side configuration.
 
 ```sh
 npm run wr -- secret put GEMINI_API_KEY
 ```
-
-`wrangler.toml` optionally overrides the model with `GEMINI_MODEL`. Apply
-`0017_voice_assistant_enabled.sql` with `npm run d1:migrate` before production
-deployment; existing workspaces stay disabled until an administrator opts in.
-The API key is only required when the feature is enabled. Microphone access
-requires HTTPS (or localhost) and browser permission. Without a key, manual
-intake remains usable and a voice request reports a setup error.
 
 ## Customer status preview and Excel reports
 

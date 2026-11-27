@@ -75,7 +75,7 @@ export interface Workspace {
   name: string;
   city: string;
   requireHandoverPhoto: boolean;
-  /** Workspace-wide, admin-controlled push-to-talk AI assistant. Off by default. */
+  /** Workspace-wide, admin-controlled Gemini intake assistant. Off by default. */
   voiceAssistantEnabled: boolean;
   logoId?: string | null;
   logoUrl?: string | null;

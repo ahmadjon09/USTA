@@ -1,6 +1,5 @@
 name = "xolt"
-# The generated OpenNext Worker serves every route, including voice AI.
-main = "worker.mjs"
+main = ".open-next/worker.js"
 compatibility_date = "2026-10-01"
 compatibility_flags = ["nodejs_compat", "global_fetch_strictly_public"]
 # The public workers.dev URL is closed. The API Worker uses the apex domain;
@@ -23,8 +22,6 @@ binding = "ASSETS"
 [vars]
 APP_ORIGIN = "https://xolt.uz,https://www.xolt.uz"
 DEMO_MODE = "false"
-# Push-to-talk transcription/extraction model. The API key stays a secret.
-GEMINI_MODEL = "gemini-3.1-flash-lite"
 
 PASSWORD_ITERATIONS = "100000"
 

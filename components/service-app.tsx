@@ -68,10 +68,6 @@ const StatisticsView = dynamic(
 );
 const adminItems = [{ key: 'statistics', Icon: BarChart3 }] as const;
 const AppModals = dynamic(() => import('./app-modals'), { ssr: false });
-const VoiceAssistantBubble = dynamic(
-  () => import('./voice-assistant-bubble').then((mod) => mod.VoiceAssistantBubble),
-  { ssr: false },
-);
 export default function ServiceApp({
   initialData,
   equipmentCatalog,
@@ -150,21 +146,6 @@ export default function ServiceApp({
     }
   }, [loadBootstrap, toast]);
   useEffect(() => registerRefresh(loadBootstrap), [registerRefresh, loadBootstrap]);
-  // The floating assistant can change a device's status without opening its
-  // card. Keep this shell's counts in step with the server.
-  useEffect(() => {
-    const refreshFromVoice = () => void loadBootstrap().catch(() => {});
-    window.addEventListener('xolt:voice-data-changed', refreshFromVoice);
-    return () => window.removeEventListener('xolt:voice-data-changed', refreshFromVoice);
-  }, [loadBootstrap]);
-  // The bubble queues a dictated draft and asks the shell to open the normal
-  // intake modal. Routing stays in this component so URL history and the
-  // dynamic AppModals chunk behave exactly as with the toolbar button.
-  useEffect(() => {
-    const openFromVoice = () => modalRouter.open('add');
-    window.addEventListener('xolt:voice-open-add', openFromVoice);
-    return () => window.removeEventListener('xolt:voice-open-add', openFromVoice);
-  }, [modalRouter]);
   // Spare parts travel with the same payload: hydrate the cache here so the
   // intake suggestions filter them without a request.
   useEffect(() => {
@@ -669,7 +650,6 @@ export default function ServiceApp({
       {modalRouter.modal && modalRouter.modal !== 'menu' && (
         <AppModals data={data} equipmentCatalog={equipmentCatalog} refresh={refresh} />
       )}
-      <VoiceAssistantBubble enabled={data.workspace.voiceAssistantEnabled} />
     </div>
   );
 }
