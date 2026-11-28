@@ -106,6 +106,13 @@ aren't offered for rename; the server also rejects duplicates instead of merging
 organizations. Migration `0014_organization_district_revision.sql` keeps the
 workspace data revision current on district-only edits.
 
+## Telegram forum → CRM
+
+A separate, optional Telegram forum bot receives district-topic messages, uses
+Gemini for text/photo/audio/video analysis, saves them as CRM records, and
+replies with a session-protected `/crm/records/{id}` link. See the
+[setup and Bot API topic limitations](docs/TELEGRAM_FORUM_CRM.md).
+
 ## Telegram intake notifications
 
 An optional Telegram bot posts successfully registered devices as native Rich

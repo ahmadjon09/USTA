@@ -241,6 +241,10 @@ export default function ServiceApp({
               <span>{t('topicsFeed')}</span>
             </a>
           )}
+          <a href="/crm" className="nav-item">
+            <MessagesSquare size={18} aria-hidden="true" />
+            <span>Telegram CRM</span>
+          </a>
           <button onClick={() => modalRouter.open('scan')} className="nav-item">
             <QrCode size={18} />
             {t('qrScanner')}
