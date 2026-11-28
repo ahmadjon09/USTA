@@ -107,7 +107,28 @@ describe('development origin checks', () => {
   });
 });
 describe('public API classification', () => {
-  it('opens only the customer page plus login and logout', () => {
+  it('allows exactly the Telegram webhook POST without browser Origin, but keeps host/CSRF gates', () => {
+    env.NODE_ENV = 'production';
+    const hook = new Request('https://xolt.uz/api/telegram/forum', { method: 'POST' });
+    expect(isPublicApi('/api/telegram/forum', 'POST')).toBe(true);
+    expect(isPublicApi('/api/telegram/forum', 'GET')).toBe(false);
+    expect(gateApiRequest(hook).ok).toBe(true);
+    expect(
+      gateApiRequest(new Request('https://evil.example/api/telegram/forum', { method: 'POST' })).ok,
+    ).toBe(false);
+    expect(
+      gateApiRequest(
+        new Request('https://xolt.uz/api/telegram/forum', {
+          method: 'POST',
+          headers: { 'Sec-Fetch-Site': 'cross-site' },
+        }),
+      ).ok,
+    ).toBe(false);
+    expect(
+      gateApiRequest(new Request('https://xolt.uz/api/equipment', { method: 'POST' })).ok,
+    ).toBe(false);
+  });
+  it('opens only the customer page plus login, logout and the guarded Telegram webhook', () => {
     const token = 'a'.repeat(32);
     expect(isPublicApi('/api/public/' + token, 'GET')).toBe(true);
     expect(isPublicApi('/api/public/' + token + '/photo', 'GET')).toBe(true);

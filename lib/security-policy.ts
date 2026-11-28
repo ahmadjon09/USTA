@@ -82,7 +82,11 @@ export function isPublicApi(pathname: string, method: string) {
   const path = normalizePath(pathname);
   // Preflight carries no session cookie. Origin is still required below.
   if (verb === 'OPTIONS' && path.startsWith('/api/')) return true;
-  return isClientPageApi(path, verb) || isAuthEntryApi(path, verb);
+  return (
+    (verb === 'POST' && path === '/api/telegram/forum') ||
+    isClientPageApi(path, verb) ||
+    isAuthEntryApi(path, verb)
+  );
 }
 
 export function requestHosts(request: {
@@ -206,7 +210,11 @@ export function gateApiRequest(request: ApiRequest, extraOrigins: readonly strin
   const feed = origin === TOPICS_ORIGIN;
   if (origin) {
     if (feed ? !topicsApiAllowed(request) : !originAllowed(origin, extras)) return DENIED_ORIGIN;
-  } else if (needsOrigin) return MISSING_ORIGIN;
+  } else if (
+    needsOrigin &&
+    !(method === 'POST' && normalizePath(new URL(request.url).pathname) === '/api/telegram/forum')
+  )
+    return MISSING_ORIGIN;
   const site = request.headers.get('sec-fetch-site');
   if (site === 'cross-site') return DENIED_ORIGIN;
   if (production && site === 'same-site' && !feed) {

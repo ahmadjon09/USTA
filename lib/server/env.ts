@@ -55,6 +55,10 @@ export interface RuntimeEnv {
   TELEGRAM_CHAT_ID?: string;
   TELEGRAM_AUDIT_CHAT_ID?: string;
   TELEGRAM_AUDIT_THREAD_ID?: string;
+  TELEGRAM_FORUM_BOT_TOKEN?: string;
+  TELEGRAM_FORUM_WEBHOOK_SECRET?: string;
+  TELEGRAM_FORUM_CHAT_ID?: string;
+  TELEGRAM_FORUM_WORKSPACE_ID?: string;
   PASSWORD_ITERATIONS?: string;
   AUTH_LIMITER?: RateBinding;
   UPLOAD_LIMITER?: RateBinding;
