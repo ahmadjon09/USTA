@@ -5,7 +5,10 @@
 - Use Node 22.12 or newer (`nvm use`) and the committed lockfile (`npm ci`).
 - Everything below fits the **Workers Free** plan: D1 (SQLite), a KV namespace, Workers rate-limit bindings, static assets. No PostgreSQL, no Hyperdrive, no Redis/Upstash, no paid add-ons.
 - Production API hosts are hardcoded to **`xolt.uz` and `www.xolt.uz`**. The exact `https://tel.xolt.uz` browser origin may call only the [staff feed endpoints](#dedicated-staff-feed-at-telxoltuz) on `https://xolt.uz`. `APP_ORIGIN` cannot add `workers.dev` or any other host. `workers_dev` is `false`. Unauthenticated calls to every API except the customer page (`/api/public/<token>`), login and logout return **403**. Do not use a wildcard CORS policy.
-- Generate a fresh secret: `openssl rand -base64 48`.
+- Generate a fresh secret: `openssl rand -base64 48 | tr '+/' '-_' | tr -d '='`. The
+  forum webhook secret is checked against `^[A-Za-z0-9_-]{32,256}$`: raw base64
+  output can contain `+`, `/` and `=`, and such a value silently disables the
+  webhook with `503` (see [Telegram forum](TELEGRAM_FORUM_CRM.md)).
 - Since 1.5 image uploads try three stores in order and only fail when all three refuse: **R2** (binding `UPLOADS`, enabled with `npm run r2:setup`), then **imgbb** (when `IMGBB_API_KEY` is set), then the **D1 row** itself (`/api/images/<id>` proxy, up to 1.4 MB of binary data). A missing imgbb key or an imgbb outage therefore no longer blocks uploads. imgbb images are public-by-URL, so prefer R2. The local demo is unaffected and never calls R2 or imgbb.
 - Photos are compressed in the browser (max 1600 px, 512 px for avatars) and iteratively re-encoded until they fit ~850 KB. Locally stored images are capped at 1.4 MB of binary data because base64 plus D1's 2 MB row limit leave no more room. Adjust the budget in `lib/client/images.ts` and the `1_400_000` guard in `lib/server/router.ts` together if you change it.
 
@@ -267,6 +270,8 @@ retried, to avoid duplicate posts. There is no historical replay. Demo mode,
 missing configuration and any other workspace do not send messages.
 
 ### Telegram staff feed audit
+
+Uzbek step-by-step guide: [`TELEGRAM_AUDIT_UZ.md`](TELEGRAM_AUDIT_UZ.md).
 
 1. Add the same bot to a **private audit group** and give it permission to send
    messages. The group must be different from the intake channel. Keep access

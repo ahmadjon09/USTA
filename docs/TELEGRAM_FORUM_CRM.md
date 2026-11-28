@@ -74,3 +74,81 @@ qaytaradi. General/non-topic xabarlar qabul qilinmaydi.
   saqlaydi. Topic noma’lum bo‘lsa uni ro‘yxatdan o‘tkazib, avvalgi xabarni
   qayta yuboring. Eski `equipment` statistikasi bu yangi turdagi CRM yozuvini
   qamrab olmaydi.
+
+## Ishlamayapti bo‘lsa: diagnostika
+
+Webhook sozlamasini tekshirish (tokenni terminal tarixiga yozmaslik uchun
+qiymatni `read` bilan kiriting):
+
+```bash
+read -rs BOT_TOKEN   # BotFather tokeni, ko‘rinmaydi
+curl -s "https://api.telegram.org/bot$BOT_TOKEN/getWebhookInfo" | jq
+unset BOT_TOKEN
+```
+
+`getWebhookInfo` javobida quyidagilarga qarang:
+
+| Maydon / holat | Ma’nosi |
+| --- | --- |
+| `url` bo‘sh | `setWebhook` umuman chaqirilmagan |
+| `url` `https://xolt.uz/api/telegram/forum` emas | noto‘g‘ri manzil (workers.dev, tel.xolt.uz yoki boshqa host) |
+| `pending_update_count` o‘sib bormoqda | Telegram yetkaza olmayapti; quyidagi xatoni o‘qing |
+| `last_error_message` 503 | deyarli har doim **sozlama rad etilgan**: secret alifbosi, chat ID, workspace UUID yoki token formati |
+| `last_error_message` 403 | `secret_token` mos emas yoki host/origin gate rad etdi |
+| `last_error_message` 415 / 400 | body JSON emas yoki update sxemaga mos emas |
+| `last_error_message` timeout / connection | Cloudflare WAF, Bot Fight Mode yoki Access so‘rovni to‘xtatyapti |
+| `allowed_updates` `message` emas | `setWebhook` ni `allowed_updates=["message"]` bilan qayta chaqiring |
+
+Foydali buyruqlar:
+
+```bash
+npm run wr -- secret list                 # nomlar bor-yo‘qligi (qiymat ko‘rinmaydi)
+npm run wr -- tail                        # jonli loglar
+```
+
+Loglarda endi aniq sabab ko‘rinadi: `Webhook is disabled by configuration`
+va `reason` maydonida aynan qaysi o‘zgaruvchi yaroqsizligi (qiymat emas),
+yoki `Webhook rejected` + `secret-mismatch` / `origin-or-host`.
+
+Eng ko‘p uchraydigan sabablar:
+
+1. **Secret alifbosi.** `TELEGRAM_FORUM_WEBHOOK_SECRET` faqat
+   `A-Za-z0-9_-` dan iborat 32–256 belgi bo‘lishi shart. `openssl rand
+   -base64 48` chiqishida `+`, `/`, `=` bo‘lsa, `settings()` webhook’ni
+   butunlay o‘chirib, har so‘rovga 503 qaytaradi. To‘g‘ri generatsiya:
+   `openssl rand -base64 48 | tr '+/' '-_' | tr -d '='`. Qiymat
+   `setWebhook` dagi `secret_token` bilan **aynan** bir xil bo‘lishi kerak
+   (oxirida bo‘sh joy yoki qator ko‘chirmasi bo‘lmasin).
+2. **Bot admin emas.** Privacy mode yoqilgan oddiy a’zo bot faqat
+   `/tuman` kabi buyruqlarni va o‘ziga javoblarni oladi, topic’dagi oddiy
+   xabarlarni olmaydi. Botni admin qiling yoki BotFather’da
+   `/setprivacy` → `Disable`.
+3. **Chat ID xato.** `TELEGRAM_FORUM_CHAT_ID` — superguruhning o‘zi
+   (`-100…`), topic raqami yoki `@username` emas. `getChat` bilan tekshiring.
+4. **Workspace UUID mavjud emas.** Format to‘g‘ri bo‘lsa ham
+   `workspaces` jadvalida bunday ID bo‘lmasa, foreign key xato beradi va
+   webhook 503 qaytaradi.
+5. **Migratsiya qo‘llanmagan.** `0018_telegram_forum_crm.sql` bo‘lmasa
+   jadvallar yo‘q; `npm run d1:migrate`.
+6. **Cloudflare himoyasi.** WAF / Bot Fight Mode / Under Attack Mode /
+   Access Telegram POST’ini bloklashi mumkin. `/api/telegram/forum` uchun
+   skip qoidasi qo‘shing yoki himoyani o‘chirib sinang.
+7. **GEMINI_API_KEY yo‘q.** Bu botni to‘xtatmaydi: yozuv `review` holatida
+   saqlanadi va xabarga «qo‘lda tekshiring» javobi keladi. Javob umuman
+   kelmasa, muammo webhook’da, AI’da emas.
+
+Webhook’ni qayta o‘rnatish (qiymatlarni qo‘lda kiritib, tarixga yozmaslik
+uchun):
+
+```bash
+read -rs BOT_TOKEN
+read -rs WEBHOOK_SECRET
+curl -s -X POST "https://api.telegram.org/bot$BOT_TOKEN/setWebhook" \
+  -H 'Content-Type: application/json' \
+  -d "{\"url\":\"https://xolt.uz/api/telegram/forum\",\"secret_token\":\"$WEBHOOK_SECRET\",\"allowed_updates\":[\"message\"],\"max_connections\":1,\"drop_pending_updates\":false}" | jq
+unset BOT_TOKEN WEBHOOK_SECRET
+```
+
+Muvaffaqiyatli javob `{"ok":true,...,"pending_update_count":...}` bo‘ladi;
+keyin guruhda yangi xabar yozib, `getWebhookInfo` dagi
+`pending_update_count` nolga tushishini va botning javobini tekshiring.

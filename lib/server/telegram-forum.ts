@@ -44,20 +44,36 @@ type ForumMessage = z.infer<typeof message>;
 const tokenPattern = /^\d{1,20}:[A-Za-z0-9_-]{20,128}$/;
 const secretPattern = /^[A-Za-z0-9_-]{32,256}$/;
 
+let reportedIssue: string | null = null;
+
+/** Logs the offending variable name once per isolate. Never logs its value:
+ * a malformed webhook secret otherwise turns into an unexplained 503. */
+function configIssue(reason: string): null {
+  if (reportedIssue !== reason) {
+    reportedIssue = reason;
+    console.warn('[Telegram forum] Webhook is disabled by configuration', { reason });
+  }
+  return null;
+}
+
 function settings() {
   const env = runtimeEnv();
   const token = env.TELEGRAM_FORUM_BOT_TOKEN?.trim() ?? '';
   const secret = env.TELEGRAM_FORUM_WEBHOOK_SECRET?.trim() ?? '';
   const chat = env.TELEGRAM_FORUM_CHAT_ID?.trim() ?? '';
   const workspace = env.TELEGRAM_FORUM_WORKSPACE_ID?.trim() ?? '';
-  if (
-    isDemo() ||
-    !tokenPattern.test(token) ||
-    !secretPattern.test(secret) ||
-    !/^-[1-9]\d{0,17}$/.test(chat) ||
-    !z.uuid().safeParse(workspace).success
-  )
-    return null;
+  const reason = isDemo()
+    ? 'DEMO_MODE'
+    : !tokenPattern.test(token)
+      ? 'TELEGRAM_FORUM_BOT_TOKEN'
+      : !secretPattern.test(secret)
+        ? 'TELEGRAM_FORUM_WEBHOOK_SECRET'
+        : !/^-[1-9]\d{0,17}$/.test(chat)
+          ? 'TELEGRAM_FORUM_CHAT_ID'
+          : !z.uuid().safeParse(workspace).success
+            ? 'TELEGRAM_FORUM_WORKSPACE_ID'
+            : null;
+  if (reason) return configIssue(reason);
   return { token, secret, chat, workspace, apiKey: env.GEMINI_API_KEY?.trim() ?? '' };
 }
 
@@ -158,12 +174,16 @@ export async function handleForumWebhook(request: Request): Promise<Response> {
   try {
     checkOrigin(request);
   } catch {
+    console.warn('[Telegram forum] Webhook rejected', { reason: 'origin-or-host' });
     return new Response(null, { status: 403 });
   }
   const supplied = request.headers.get('x-telegram-bot-api-secret-token') ?? '';
   const a = Buffer.from(supplied),
     b = Buffer.from(config.secret);
-  if (a.length !== b.length || !timingSafeEqual(a, b)) return new Response(null, { status: 403 });
+  if (a.length !== b.length || !timingSafeEqual(a, b)) {
+    console.warn('[Telegram forum] Webhook rejected', { reason: 'secret-mismatch' });
+    return new Response(null, { status: 403 });
+  }
   if (!request.headers.get('content-type')?.includes('application/json'))
     return new Response(null, { status: 415 });
   const db = d1Database();
