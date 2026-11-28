@@ -268,6 +268,8 @@ missing configuration and any other workspace do not send messages.
 
 ### Telegram staff feed audit
 
+Uzbek step-by-step guide: [`TELEGRAM_AUDIT_UZ.md`](TELEGRAM_AUDIT_UZ.md).
+
 1. Add the same bot to a **private audit group** and give it permission to send
    messages. The group must be different from the intake channel. Keep access
    to the group limited to staff authorized to see the audit trail.
