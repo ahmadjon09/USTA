@@ -54,8 +54,27 @@ Token bilan ishlaganda ehtiyot bo‘ling: tokenni chatga, commit’ga yoki umumi
 terminal tarixiga yozmang. Tekshiruvdan keyin botni oddiy a’zo qilib qo‘ysangiz
 ham bo‘ladi — audit uchun faqat yuborish huquqi yetarli.
 
-Forum guruhi bo‘lsa, topic havolasidagi raqam (`https://t.me/c/…/<topic>`)
-`TELEGRAM_AUDIT_THREAD_ID` bo‘ladi. Bu musbat butun son.
+## `TELEGRAM_AUDIT_THREAD_ID` nima?
+
+Telegram’da **Topics (forum)** yoqilgan supergruppa ichidagi har bir mavzu
+(topic) o‘z raqamiga ega — bu `message_thread_id`. Audit xabarlarini guruhning
+umumiy chatiga emas, aynan bitta mavzuga (masalan, «Audit») yuborish uchun shu
+raqam kerak.
+
+- **Musbat butun son**, 1–9 xonali, boshida nol yo‘q (`2`, `15`, `104` kabi).
+- **Guruh oddiy guruh bo‘lsa** (Topics yo‘q) — bu sirni umuman o‘rnatmang.
+- **Bo‘sh qoldirilsa** — xabar guruhning asosiy (General) chatiga tushadi.
+- **Noto‘g‘ri qiymat** (manfiy son, harf, `0` bilan boshlanadigan) yozilsa,
+  kod audit postini butunlay to‘xtatadi — xato logda ko‘rinadi, lekin xabar
+  kelmaydi. Shubha bo‘lsa, sirni o‘chirib, umumiy chatga yuborishni sinang.
+- `TELEGRAM_AUDIT_CHAT_ID` o‘zgarmaydi: u baribir guruhning `-100…` ID’si.
+
+**Qanday topiladi:** mavzuni oching va havolasini nusxalang —
+`https://t.me/c/1234567890/15`. Bu yerda `1234567890` — guruhning ichki ID’si,
+`15` esa aynan `TELEGRAM_AUDIT_THREAD_ID`. Ishonchliroq usul: botni vaqtincha
+admin qilib, mavzuga xabar yozing, `getUpdates` javobidagi
+`message.message_thread_id` ni oling. Bu raqamni mavzu nomi bilan
+almashtirmang — nom emas, faqat raqam qabul qilinadi.
 
 ## 4-qadam. Sirlarni Cloudflare’ga yozish
 
