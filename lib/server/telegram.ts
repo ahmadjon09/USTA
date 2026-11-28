@@ -221,11 +221,24 @@ async function sendTopicAudit(
   }
 }
 
+let auditIssue: string | null = null;
+
+/** Name the rejected variable once per isolate; never log its value. The audit
+ * feed is otherwise silent, which is hard to diagnose from Telegram. */
+function auditConfigIssue(reason: string) {
+  if (auditIssue === reason) return;
+  auditIssue = reason;
+  console.warn('[Telegram] Topic audit is disabled by configuration', { reason });
+}
+
 /** Each successful intentional open or saved change attempts a private group
  * post independently of intake notifications. Egress failures never undo a save. */
 export function notifyTelegramOfTopicAction(user: User, event: TopicAuditAction) {
   const bot = scopedBot(user.workspaceId);
-  if (!bot) return;
+  if (!bot) {
+    auditConfigIssue(isDemo() ? 'DEMO_MODE' : 'TELEGRAM_WORKSPACE_ID-or-TELEGRAM_BOT_TOKEN');
+    return;
+  }
   const chatId = clean(bot.env.TELEGRAM_AUDIT_CHAT_ID);
   const thread = clean(bot.env.TELEGRAM_AUDIT_THREAD_ID);
   // Negative group/supergroup IDs only. Don't accidentally post this log to
@@ -234,8 +247,14 @@ export function notifyTelegramOfTopicAction(user: User, event: TopicAuditAction)
     !/^-[1-9]\d{0,17}$/.test(chatId) ||
     chatId === clean(bot.env.TELEGRAM_CHAT_ID) ||
     (thread && !/^[1-9]\d{0,8}$/.test(thread))
-  )
+  ) {
+    auditConfigIssue(
+      thread && !/^[1-9]\d{0,8}$/.test(thread)
+        ? 'TELEGRAM_AUDIT_THREAD_ID'
+        : 'TELEGRAM_AUDIT_CHAT_ID',
+    );
     return;
+  }
   try {
     getCloudflareContext().ctx.waitUntil(
       sendTopicAudit(

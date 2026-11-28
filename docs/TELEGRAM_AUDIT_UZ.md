@@ -146,3 +146,48 @@ token, guruh ID va xabar matni logga tushmaydi.
 - Token tasodifan oshkor bo‘lsa, BotFather orqali darhol bekor qiling
   (`/revoke`) va yangi tokenni secret sifatida yozing.
 - Avtomatik so‘rov trace’ini yoqmang: Bot API tokeni URL ichida bo‘ladi.
+
+## Audit bot ishlamayapti: tekshirish tartibi
+
+1. **Alohida bot yaratmadingizmi?** Audit uchun yangi token yo‘q:
+   `TELEGRAM_AUDIT_BOT_TOKEN` degan o‘zgaruvchi mavjud emas. Audit postlari
+   `TELEGRAM_BOT_TOKEN` (qabul bildirishnomasi boti) orqali yuboriladi. Yangi
+   bot yaratgan bo‘lsangiz, u hech qachon ishlatilmaydi — o‘sha yangi botni
+   guruhga qo‘shish ham yordam bermaydi, tokenni
+   `TELEGRAM_BOT_TOKEN`ga yozish esa qabul bildirishnomasini buzadi.
+2. **Qayerda amal bajarildi?** Audit faqat **xodimlar oqimida**
+   (`tel.xolt.uz`) qurilmani ochish yoki saqlashda yuboriladi. Asosiy ilovada
+   (`xolt.uz`) qabul qilish faqat qabul bildirishnomasini yuboradi; audit
+   posti chiqmaydi. Sinovni feed’da bajaring.
+3. **Workspace mos keladimi?** `TELEGRAM_WORKSPACE_ID` — xodim sessiyasidagi
+   workspace UUID’si bilan **aynan** bir xil bo‘lishi kerak. Boshqa workspace
+   hech narsa yubormaydi.
+4. **Chat ID qoidalari.** `TELEGRAM_AUDIT_CHAT_ID`:
+   - manfiy, `-100…` ko‘rinishida (`@username` emas);
+   - `TELEGRAM_CHAT_ID` (qabul kanali) bilan bir xil bo‘lmasligi shart;
+   - bot o‘sha guruhda bo‘lishi va **xabar yuborish** huquqi bo‘lishi kerak
+     (admin qilish shart emas).
+5. **Thread ID.** Forum topic uchun `TELEGRAM_AUDIT_THREAD_ID` musbat son
+   bo‘lishi kerak. Noto‘g‘ri qiymat butun auditni o‘chirib qo‘yadi. Guruh
+   forum bo‘lmasa, bu sirni o‘chiring.
+6. **Sirlar qayerda?** `npm run wr -- secret list` bilan nomlarni tekshiring.
+   Qiymatlar `xolt` Worker’ida bo‘lishi kerak; lokal testda `.dev.vars`.
+7. **Demo rejim.** `npm run demo` va `DEMO_MODE=true` hech qachon Telegram’ga
+   yozmaydi.
+
+Loglarni ko‘rish:
+
+```bash
+npm run wr -- tail
+```
+
+Endi sozlama xatosi jimgina yo‘qolmaydi: logda
+`Topic audit is disabled by configuration` va `reason`
+(`TELEGRAM_AUDIT_CHAT_ID`, `TELEGRAM_AUDIT_THREAD_ID`,
+`TELEGRAM_WORKSPACE_ID-or-TELEGRAM_BOT_TOKEN`, `DEMO_MODE`) chiqadi. Qiymatning
+o‘zi logga tushmaydi.
+
+Yuborish **best effort**: 5 sekundlik muddat, avtomatik qayta urinish yo‘q.
+Telegram vaqtincha ishlamasa ham saqlash bekor qilinmaydi — keyingi amalda
+yana uriniladi. Guruhga hech narsa kelmasa va logda sozlama xatosi bo‘lmasa,
+botning guruhdan chiqarilmaganini va yozish huquqini tekshiring.
