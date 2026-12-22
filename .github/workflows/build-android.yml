@@ -161,6 +161,12 @@ jobs:
             grep -E "error:|FAILURE:|What went wrong|Execution failed|Compilation|Unresolved reference|Could not|FAILED" gradle-build.log | head -n 15 | while IFS= read -r line; do echo "::error::$line"; done
             tail -n 80 gradle-build.log
           fi
+          # Diagnostics for dependency-resolution failures (printed either way).
+          echo "--- gradle.properties (relevant) ---"
+          grep -E "Sdk|sdk|kotlin|Kotlin|hermes|Hermes" gradle.properties 2>/dev/null || true
+          echo "--- gradle wrapper ---"
+          cat gradle/wrapper/gradle-wrapper.properties | grep distributionUrl || true
+          java -version 2>&1 | head -n 2
           exit "$status"
 
       - name: Upload Gradle logs (on failure)
