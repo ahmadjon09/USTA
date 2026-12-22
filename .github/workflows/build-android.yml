@@ -155,10 +155,12 @@ jobs:
         run: |
           chmod +x gradlew
           set +e
-          ./gradlew assembleRelease --no-daemon --console=plain 2>&1 | tee gradle-build.log
+          ./gradlew assembleRelease --no-daemon --console=plain --stacktrace 2>&1 | tee gradle-build.log
           status=${PIPESTATUS[0]}
           if [ "$status" -ne 0 ]; then
-            grep -E "error:|FAILURE:|What went wrong|Execution failed|Compilation|Unresolved reference|Could not|FAILED" gradle-build.log | head -n 15 | while IFS= read -r line; do echo "::error::$line"; done
+            grep -E "error:|FAILURE:|What went wrong|Execution failed|Compilation|Unresolved reference|Could not|FAILED|Caused by" gradle-build.log | head -n 15 | while IFS= read -r line; do echo "::error::$line"; done
+            # Full stack traces for the first two failures (bounded for annotations).
+            awk '/^\* What went wrong:/{c++} c==1' gradle-build.log | head -n 45 | while IFS= read -r line; do echo "::error::$line"; done
             tail -n 80 gradle-build.log
           fi
           # Diagnostics for dependency-resolution failures (printed either way).
