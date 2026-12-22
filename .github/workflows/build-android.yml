@@ -37,8 +37,8 @@ jobs:
     name: Web (tests + typecheck)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
@@ -55,7 +55,7 @@ jobs:
       ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
       HAS_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Derive release version
         id: version
@@ -67,13 +67,13 @@ jobs:
             echo "version=0.0.0-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
           fi
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: mobile/package-lock.json
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: 17
@@ -84,7 +84,7 @@ jobs:
           bundler-cache: false
 
       # GitHub's ubuntu runners already ship the Android SDK; install the
-      # exact components Expo SDK 54 / RN 0.81 expects (compileSdk 35).
+      # exact components Expo SDK 54 / RN 0.81 expect (compileSdk 35).
       - name: Install Android SDK packages
         shell: bash
         run: |
@@ -115,9 +115,9 @@ jobs:
             while (clean.length < 3) clean.push('0');
             app.expo.version = clean.join('.');
             app.expo.android.versionCode = Number(process.env.GITHUB_RUN_NUMBER);
-            fs.writeFileSync('app.json', JSON.stringify(app, null, 2) + '\n');
+            fs.writeFileSync('app.json', JSON.stringify(app, null, 2) + '\\n');
             pkg.version = app.expo.version;
-            fs.writeFileSync('package.json', JSON.stringify(pkg, null, 2) + '\n');
+            fs.writeFileSync('package.json', JSON.stringify(pkg, null, 2) + '\\n');
           "
 
       - name: Expo prebuild (Android)
@@ -155,14 +155,21 @@ jobs:
         run: |
           chmod +x gradlew
           set +e
-          ./gradlew assembleRelease --no-daemon 2>&1 | tee gradle-build.log
+          ./gradlew assembleRelease --no-daemon --console=plain 2>&1 | tee gradle-build.log
           status=${PIPESTATUS[0]}
           if [ "$status" -ne 0 ]; then
-            # Surface the failure in step annotations (logs may be hard to fetch).
-            grep -E -A6 "error:|FAILURE:|What went wrong|Execution failed|Compilation|Unresolved reference|Could not|FAILED" gradle-build.log | head -n 60 | while IFS= read -r line; do echo "::error::$line"; done
-            tail -n 60 gradle-build.log
+            grep -E "error:|FAILURE:|What went wrong|Execution failed|Compilation|Unresolved reference|Could not|FAILED" gradle-build.log | head -n 15 | while IFS= read -r line; do echo "::error::$line"; done
+            tail -n 80 gradle-build.log
           fi
           exit "$status"
+
+      - name: Upload Gradle logs (on failure)
+        if: failure()
+        uses: actions/upload-artifact@v5
+        with:
+          name: gradle-log-${{ steps.version.outputs.version }}
+          path: mobile/android/gradle-build.log
+          if-no-files-found: ignore
 
       - name: Stage APK with versioned name
         shell: bash
@@ -174,7 +181,7 @@ jobs:
           ls -lh dist-apk
 
       - name: Upload APK artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: ustaxona-android-${{ steps.version.outputs.version }}
           path: dist-apk/*.apk
