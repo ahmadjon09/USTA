@@ -21,24 +21,47 @@ for local D1 use `npm run d1:migrate:local`. If code deploys first, the app stil
 but the catalog is empty until the migration is applied and the app is reloaded.
 The demo mirrors the seeded dictionary.
 
-## Voice-assisted equipment intake
+## Voice-assisted equipment intake (on-device ASR, text-only Gemini)
 
 **Qurilma qo‘shish** supports optional push-to-talk autofill. It is off by
 default and can be enabled under **Sozlamalar → Servis markazi** by a workspace
-administrator. Hold the microphone button while speaking (up to 30 seconds),
-then release it to send one recording. There is no live connection and no audio
-playback. AI fills only fields it identifies; review the result and use the normal
-**Qabul qilish** button. The voice endpoint never saves a record.
+administrator. Hold the microphone button while speaking (up to 30 seconds):
+the transcript appears live and form fields fill in while you talk. Review the
+result and use the normal **Qabul qilish** button. The voice endpoints never
+save a record.
 
-The authenticated, rate-limited `/api/ai/voice` route rechecks the workspace
-setting and sends the audio to Google using
-[`gemini-3.1-flash-lite`](https://ai.google.dev/gemini-api/docs/models/gemini-3.1-flash-lite)
-via [`generateContent`](https://ai.google.dev/gemini-api/docs/audio). It validates
-structured JSON before returning field suggestions. Audio is not stored by the app.
-Microphone access requires HTTPS (or localhost) and browser permission. Manual
-intake remains available if voice is disabled or fails.
+**Audio never leaves the device.** Speech is transcribed locally in Uzbek
+(Latin script) and only the transcript *text* is sent to the server — text
+tokens are far cheaper than audio tokens and the response streams back in
+real time:
 
-The model only transcribes. Institution and district names are **matched locally**
+- **Web** (this app, repo root is the Next.js web app): `lib/client/on-device-asr.ts`
+  captures 16 kHz mono PCM via Web Audio, cuts it at speech pauses with a VAD
+  segmenter (`lib/voice-asr.ts`), and transcribes in a Web Worker with
+  Transformers.js running [`davron112/whisper-tiny-uz-onnx`](https://huggingface.co/davron112/whisper-tiny-uz-onnx)
+  (~60 MB int8, downloaded once and cached by the browser, then fully offline).
+  Inference stays off the main thread; partial windows are dropped under
+  backpressure on weak devices. Verify in the browser Network tab: the only
+  request that leaves the page is `POST /api/ai/fill` with JSON text.
+- **Mobile** (`mobile/`, Expo SDK 54 / RN 0.81): identical UI (same tokens as
+  `app/globals.css`, see `mobile/src/theme.ts`). Primary engine is TinyASR
+  (pure C99, ~7 MB RAM, `modules/usta-tinyasr`: AudioRecord → JNI → C ABI,
+  320 ms chunks, VAD pause-cutting, bounded queue that drops the oldest chunk
+  under backpressure); the Vosk Uzbek model is the automatic fallback when the
+  C99 engine is not compiled in. Expo Go cannot run either engine — use a dev
+  build (`npx expo run:android`) or the CI APK. ASR works in airplane mode;
+  only the text → Gemini step needs network. See `mobile/README.md`.
+- **Shared proxy**: `POST /api/ai/fill` (alias `/api/fill`) is authenticated,
+  rate-limited, rechecks the workspace setting, rejects anything that looks
+  like audio (`TEXT_ONLY`), trims the transcript to the last 120 words, and
+  streams Gemini (`:streamGenerateContent?alt=sse`,
+  `gemini-3.1-flash-lite`, overridable with `GEMINI_VOICE_MODEL`) field updates
+  back as SSE while the user is still speaking. The legacy `/api/ai/voice`
+  route returns the same extraction as one JSON document for text clients.
+  `GEMINI_API_KEY` lives only in server env / Worker secrets — never in client
+  code or the APK (see `mobile/README.md` for CI secrets).
+
+Institution and district names are **matched locally**
 (`lib/organization-directory.ts`) against the directory the app already loaded, so
 the prompt carries the 14 district names but never the 260 institutions and the
 request stays small. Staff can say an abbreviation - "Pop tumani 22 o.p.",
@@ -48,9 +71,9 @@ organization. Matching requires every spoken number, never adds a number that wa
 not said, and leaves at most two unspoken words unexplained; anything ambiguous or
 unknown stays exactly as spoken, so `Qabul qilish` saves it as a new institution
 under that name. If the spoken name does not resolve, or the speaker names only a
-fault, the district already chosen in the form (sent as `x-ustaxona-district`)
-narrows the search. Latency is held down with `temperature: 0`, minimal thinking, a
-512-token output cap and a 12 s timeout.
+fault, the district already chosen in the form narrows the search. Latency is
+held down with `temperature: 0`, minimal thinking, a 512-token output cap and a
+12 s timeout.
 
 Apply `0017_voice_assistant_enabled.sql` with `npm run d1:migrate` if not already
 applied. Set `GEMINI_API_KEY` in the local server environment for development,
@@ -59,6 +82,16 @@ or as a Worker secret for deployment. Do not put it in client-side configuration
 ```sh
 npm run wr -- secret put GEMINI_API_KEY
 ```
+
+### Android APK releases (CI)
+
+`.github/workflows/build-android.yml` auto-builds the mobile APK: on a `v*`
+tag it produces a **signed** release APK and a GitHub Release (every version
+downloadable); on pull requests it uploads an APK artifact. Signing secrets
+come only from GitHub Secrets: `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEY_ALIAS`,
+`ANDROID_KEY_PASSWORD`, `ANDROID_STORE_PASSWORD` (plus `GEMINI_API_KEY` for the
+backend — it is never baked into the APK). Without keystore secrets, tag/PR
+builds fall back to the Expo template debug signature with a workflow warning.
 
 ## Customer status preview and Excel reports
 

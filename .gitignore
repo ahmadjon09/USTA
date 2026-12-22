@@ -14,3 +14,14 @@ test-results/
 
 # Generated standalone Vite shell (built before Next/OpenNext).
 /public/topics/
+
+# Mobile (Expo) generated projects and downloaded ASR models (CI fetches these)
+mobile/node_modules/
+mobile/.expo/
+mobile/android/
+mobile/ios/
+mobile/assets/model-*/
+mobile/assets/tinyasr/
+mobile/modules/usta-tinyasr/android/src/main/cpp/tinyasr/tinyasr.c
+mobile/modules/usta-tinyasr/android/src/main/cpp/tinyasr/tinyasr.h
+*.keystore

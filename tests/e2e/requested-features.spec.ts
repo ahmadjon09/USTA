@@ -398,12 +398,16 @@ test('voice AI is off by default, is admin-toggleable, and is blocked server-sid
     true,
   );
 
-  // Use a synthetic local stream, but keep the browser's real MediaRecorder.
+  // On-device ASR flow: fake the microphone (oscillator stream) and the ASR
+  // Web Worker (window.Worker is replaced before any app code runs, so the
+  // real worker bundle never loads). Only transcript TEXT may leave the
+  // page — assert the fill request is JSON text, never audio.
   await page.addInitScript(() => {
     navigator.mediaDevices.getUserMedia = async () => {
       const audio = new AudioContext();
       const output = audio.createMediaStreamDestination();
       const oscillator = audio.createOscillator();
+      oscillator.frequency.value = 200;
       oscillator.connect(output);
       oscillator.start();
       const track = output.stream.getAudioTracks()[0];
@@ -414,43 +418,88 @@ test('voice AI is off by default, is admin-toggleable, and is blocked server-sid
       };
       return output.stream;
     };
+    const RealWorker = window.Worker;
+    void RealWorker;
+    window.Worker = class FakeAsrWorker {
+      onmessage: ((event: MessageEvent) => void) | null = null;
+      private listeners = new Set<(event: MessageEvent) => void>();
+      addEventListener(_type: string, listener: (event: MessageEvent) => void) {
+        this.listeners.add(listener);
+      }
+      removeEventListener(_type: string, listener: (event: MessageEvent) => void) {
+        this.listeners.delete(listener);
+      }
+      private emit(data: unknown) {
+        const event = { data } as MessageEvent;
+        this.onmessage?.(event);
+        for (const listener of this.listeners) listener(event);
+      }
+      postMessage(message: { type: string; id?: number }) {
+        if (message.type === 'init') {
+          setTimeout(() => this.emit({ type: 'ready' }), 10);
+        } else if (message.type === 'transcribe') {
+          setTimeout(
+            () =>
+              this.emit({
+                type: 'result',
+                id: message.id,
+                text: 'Ovozdan UTT apparati, telefon 90 123 45 67',
+              }),
+            10,
+          );
+        }
+      }
+      terminate() {}
+    } as unknown as typeof Worker;
   });
-  let voiceRequests = 0;
-  await page.route('**/api/ai/voice', async (route) => {
-    voiceRequests++;
+  let fillRequests = 0;
+  await page.route('**/api/ai/fill', async (route) => {
+    fillRequests++;
     expect(route.request().method()).toBe('POST');
-    expect(route.request().headers()['content-type']).toMatch(/^audio\/(webm|ogg|mp4)/);
-    expect(route.request().postDataBuffer()?.byteLength).toBeGreaterThan(0);
+    // Text-only contract: JSON transcript, no audio blob anywhere.
+    expect(route.request().headers()['content-type']).toMatch(/^application\/json/);
+    const body = route.request().postDataJSON() as { transcript?: string };
+    expect(body.transcript).toContain('Ovozdan UTT');
     await route.fulfill({
-      json: { events: [{ field: 'name', value: 'Ovozdan UTT' }], needsReview: false },
+      contentType: 'text/event-stream; charset=utf-8',
+      body: [
+        'event: fields',
+        'data: {"type":"fields","events":[{"field":"name","value":"Ovozdan UTT"}],"needsReview":false,"partial":false}',
+        '',
+        'event: done',
+        'data: {"type":"done","needsReview":false}',
+        '',
+        '',
+      ].join('\n'),
     });
   });
   await page.goto('/?modal=add');
   const assistant = page.locator('.voice-assistant');
   await expect(assistant).toBeVisible();
+  await expect(assistant).toContainText('faqat yozuv matni yuboriladi');
   const mic = assistant.getByRole('button', { name: 'Mikrofonni bosib turing' });
   await expect(mic).toBeEnabled();
-  // A canceled hold must discard the recording.
+  // A canceled hold must discard the recording and send nothing.
   await mic.focus();
   await page.keyboard.down('Space');
   await expect(mic).toHaveAttribute('data-recording', 'true');
   await page.keyboard.press('Escape');
   await page.keyboard.up('Space');
   await expect(mic).toHaveAttribute('data-recording', 'false');
-  expect(voiceRequests).toBe(0);
+  expect(fillRequests).toBe(0);
 
   await mic.hover();
   await page.mouse.down();
   await expect(mic).toHaveAttribute('data-recording', 'true');
   // The component intentionally discards sub-300 ms clicks.
   await page.waitForTimeout(450);
-  expect(voiceRequests).toBe(0);
+  expect(fillRequests).toBeLessThanOrEqual(1);
   await page.mouse.up();
   await expect(page.getByPlaceholder('Masalan, Mindray DP-10 UTT apparati')).toHaveValue(
     'Ovozdan UTT',
   );
   await expect(assistant.getByRole('status')).toContainText('Saqlashdan oldin tekshiring');
-  expect(voiceRequests).toBe(1);
+  expect(fillRequests).toBeGreaterThanOrEqual(1);
 
   await page.goto('/?view=settings&tab=workspace');
   const enabledToggle = page.getByTestId('voice-assistant-setting');
@@ -466,7 +515,10 @@ test('voice AI is off by default, is admin-toggleable, and is blocked server-sid
     false,
   );
 
-  const blockedSession = await request.post('/api/ai/voice', { headers: origin, data: {} });
+  const blockedSession = await request.post('/api/ai/fill', {
+    headers: origin,
+    data: { transcript: 'EKG apparati' },
+  });
   expect(blockedSession.status()).toBe(403);
   expect(await blockedSession.json()).toMatchObject({ code: 'VOICE_ASSISTANT_DISABLED' });
   await page.goto('/?modal=add');

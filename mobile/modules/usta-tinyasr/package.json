@@ -1,0 +1,7 @@
+{
+  "name": "usta-tinyasr",
+  "version": "1.0.0",
+  "description": "On-device Uzbek ASR for Ustaxona (TinyASR C99 primary, Vosk fallback in JS)",
+  "main": "index.ts",
+  "license": "MIT"
+}

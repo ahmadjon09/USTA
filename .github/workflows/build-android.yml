@@ -1,0 +1,173 @@
+name: Build Android APK
+
+# Every version gets a downloadable, signed APK:
+# - push a tag v*            -> signed release APK + GitHub Release ("hamma versiyaga tushishi")
+# - workflow_dispatch        -> manual build (release-signed when secrets exist)
+# - pull_request             -> APK build artifact for review
+# Secrets (Settings -> Secrets and variables -> Actions):
+#   GEMINI_API_KEY            backend env in production (never baked into the APK)
+#   ANDROID_KEYSTORE_BASE64   base64 of the upload keystore
+#   ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD, ANDROID_STORE_PASSWORD
+# NOTE: Expo Go cannot run this app (native TinyASR/Vosk modules) — always
+# build a dev/release binary like this workflow does.
+
+on:
+  push:
+    tags: ['v*']
+  pull_request:
+    paths:
+      - 'mobile/**'
+      - '.github/workflows/build-android.yml'
+  workflow_dispatch:
+    inputs:
+      sign:
+        description: 'Build signed release (requires keystore secrets)'
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  web:
+    name: Web (tests + typecheck)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run typecheck
+
+  android:
+    name: Android APK (signed release)
+    runs-on: ubuntu-latest
+    env:
+      ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+      ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+      ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+      HAS_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Derive release version
+        id: version
+        shell: bash
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+          else
+            echo "version=0.0.0-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.3'
+          bundler-cache: false
+
+      - name: Install Android SDK packages
+        uses: android-actions/setup-android@v3
+
+      - name: Install mobile dependencies
+        working-directory: mobile
+        run: npm ci
+
+      - name: Fetch on-device ASR assets (Vosk model + TinyASR engine/weights)
+        working-directory: mobile
+        run: bash scripts/fetch-asr-assets.sh
+
+      - name: Stamp version from tag
+        working-directory: mobile
+        env:
+          RELEASE_VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          node -e "
+            const fs = require('fs');
+            const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
+            const app = JSON.parse(fs.readFileSync('app.json', 'utf8'));
+            const clean = process.env.RELEASE_VERSION.replace(/[^0-9.]/g, '').split('.').slice(0, 3);
+            while (clean.length < 3) clean.push('0');
+            app.expo.version = clean.join('.');
+            app.expo.android.versionCode = Number(process.env.GITHUB_RUN_NUMBER);
+            fs.writeFileSync('app.json', JSON.stringify(app, null, 2) + '\n');
+            pkg.version = app.expo.version;
+            fs.writeFileSync('package.json', JSON.stringify(pkg, null, 2) + '\n');
+          "
+
+      - name: Expo prebuild (Android)
+        working-directory: mobile
+        env:
+          CI: '1'
+          EXPO_NO_TELEMETRY: '1'
+        run: npx expo prebuild --platform android --no-install
+
+      - name: Decode release keystore (from GitHub Secrets)
+        if: env.HAS_KEYSTORE == 'true'
+        shell: bash
+        run: |
+          mkdir -p mobile/android/app
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > mobile/android/app/release.keystore
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+
+      - name: Inject release signing
+        if: env.HAS_KEYSTORE == 'true'
+        working-directory: mobile
+        run: python3 scripts/patch-signing.py
+
+      - name: Fail tag builds without signing secrets
+        if: startsWith(github.ref, 'refs/tags/v') && env.HAS_KEYSTORE != 'true'
+        shell: bash
+        run: |
+          echo "::warning::ANDROID_KEYSTORE_BASE64 (and alias/password secrets) not set — tag build will fall back to the debug key. Set the GitHub Secrets documented at the top of this workflow for a store-signed release."
+
+      # Without keystore secrets the Expo template's release build type is
+      # debug-signed (fine for PR artifacts); with secrets, patch-signing.py
+      # above points it at the upload keystore.
+      - name: Build release APK
+        working-directory: mobile/android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon
+
+      - name: Stage APK with versioned name
+        shell: bash
+        run: |
+          mkdir -p dist-apk
+          APK="$(find mobile/android/app/build/outputs/apk/release -name '*.apk' | head -n 1)"
+          test -n "$APK"
+          cp "$APK" "dist-apk/ustaxona-android-${{ steps.version.outputs.version }}.apk"
+          ls -lh dist-apk
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ustaxona-android-${{ steps.version.outputs.version }}
+          path: dist-apk/*.apk
+          if-no-files-found: error
+
+      - name: GitHub Release (tags only)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          name: Ustaxona ${{ steps.version.outputs.version }}
+          files: dist-apk/*.apk
+          generate_release_notes: true

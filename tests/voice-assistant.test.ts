@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { extractVoiceFields } from '@/lib/server/voice-assistant';
+import { extractFieldsFromTranscript } from '@/lib/server/voice-assistant';
 import type { Repository } from '@/lib/server/repository';
-import { VOICE_MAX_BYTES } from '@/lib/voice-assistant';
 
 function repository(enabled = true) {
   return {
@@ -19,17 +18,6 @@ function repository(enabled = true) {
     })),
   } as unknown as Repository;
 }
-function recording(
-  type = 'audio/webm;codecs=opus',
-  body = 'abc',
-  extra: Record<string, string> = {},
-) {
-  return new Request('https://xolt.uz/api/ai/voice', {
-    method: 'POST',
-    headers: { 'content-type': type, ...extra },
-    body,
-  });
-}
 function gemini(text: string, finishReason = 'STOP') {
   vi.stubEnv('GEMINI_API_KEY', 'test-key');
   const call = vi.fn(async (_url: string, _options: RequestInit) =>
@@ -43,8 +31,10 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe('push-to-talk equipment extraction', () => {
-  it('sends one server-side audio request and returns only extracted form fields', async () => {
+const speak = (transcript: string) => ({ transcript });
+
+describe('on-device transcript extraction (text only, no audio)', () => {
+  it('sends transcript text upstream and returns only extracted form fields', async () => {
     const fetch = gemini(
       JSON.stringify({
         name: 'Mindray DP-10',
@@ -54,7 +44,11 @@ describe('push-to-talk equipment extraction', () => {
         accessories: ['Kabel', 'Kabel'],
       }),
     );
-    const result = await extractVoiceFields(repository(), 'workspace-a', recording());
+    const result = await extractFieldsFromTranscript(
+      repository(),
+      'workspace-a',
+      speak('Mindray DP-10 apparati, seriya 001B, telefon 90 123 45 67, Chust tumani, kabeli bor'),
+    );
     expect(result).toEqual({
       events: [
         { field: 'tuman', optionId: 'chust-tumani', resetOrganization: true },
@@ -69,46 +63,37 @@ describe('push-to-talk equipment extraction', () => {
     const [url, options] = fetch.mock.calls[0];
     expect(url).toContain('/gemini-3.1-flash-lite:generateContent');
     expect(options.headers).toMatchObject({ 'x-goog-api-key': 'test-key' });
-    expect(JSON.parse(String(options.body))).toMatchObject({
-      contents: [{ parts: [{ inlineData: { mimeType: 'audio/webm', data: 'YWJj' } }] }],
-      generationConfig: { responseMimeType: 'application/json' },
-    });
+    const body = JSON.parse(String(options.body));
+    // Text in, text out: the transcript travels as a text part, never audio.
+    expect(body.contents[0].parts[0].text).toContain('Mindray DP-10 apparati');
+    expect(body.contents[0].parts[0]).not.toHaveProperty('inlineData');
+    expect(body.generationConfig).toMatchObject({ responseMimeType: 'application/json' });
     expect(result).not.toHaveProperty('apiKey');
   });
 
-  it('maps Safari MP4 audio to M4A and keeps the draft unchanged for silence', async () => {
-    const fetch = gemini('{}');
-    expect(await extractVoiceFields(repository(), 'workspace-a', recording('audio/mp4'))).toEqual({
-      events: [],
-      needsReview: false,
-    });
-    expect(String(fetch.mock.calls[0][1].body)).toContain('audio/m4a');
+  it('returns no events for a transcript without device information', async () => {
+    gemini('{}');
+    expect(
+      await extractFieldsFromTranscript(repository(), 'workspace-a', speak('salom, yaxshi kun')),
+    ).toEqual({ events: [], needsReview: false });
   });
 
-  it('does not send disabled, invalid, empty or oversized requests upstream', async () => {
+  it('does not call Gemini when disabled or the transcript is empty', async () => {
     const fetch = gemini('{}');
     await expect(
-      extractVoiceFields(repository(false), 'workspace-a', recording()),
+      extractFieldsFromTranscript(repository(false), 'workspace-a', speak('EKG')),
     ).rejects.toMatchObject({ status: 403, code: 'VOICE_ASSISTANT_DISABLED' });
     await expect(
-      extractVoiceFields(repository(), 'workspace-a', recording('application/json')),
-    ).rejects.toMatchObject({ status: 415 });
-    await expect(
-      extractVoiceFields(repository(), 'workspace-a', recording('audio/webm', '')),
-    ).rejects.toMatchObject({ status: 400 });
-    await expect(
-      extractVoiceFields(
-        repository(),
-        'workspace-a',
-        recording('audio/webm', 'x'.repeat(VOICE_MAX_BYTES + 1)),
-      ),
-    ).rejects.toMatchObject({ status: 413 });
+      extractFieldsFromTranscript(repository(), 'workspace-a', speak('   ')),
+    ).rejects.toMatchObject({ status: 400, code: 'TRANSCRIPT_EMPTY' });
     expect(fetch).not.toHaveBeenCalled();
   });
 
   it('skips invalid phone and district while applying usable fields', async () => {
     gemini(JSON.stringify({ name: 'UTT apparati', phone: '123', district: 'Noma’lum tuman' }));
-    expect(await extractVoiceFields(repository(), 'workspace-a', recording())).toEqual({
+    expect(
+      await extractFieldsFromTranscript(repository(), 'workspace-a', speak('UTT apparati')),
+    ).toEqual({
       events: [{ field: 'name', value: 'UTT apparati' }],
       needsReview: true,
     });
@@ -118,7 +103,13 @@ describe('push-to-talk equipment extraction', () => {
     const fetch = gemini(
       JSON.stringify({ name: 'EKG apparati', organizationName: 'Pop tumani 22 o.p.' }),
     );
-    expect(await extractVoiceFields(repository(), 'workspace-a', recording())).toEqual({
+    expect(
+      await extractFieldsFromTranscript(
+        repository(),
+        'workspace-a',
+        speak('EKG apparati, Pop tumani 22 o.p.'),
+      ),
+    ).toEqual({
       events: [
         { field: 'tuman', optionId: 'pop-tumani', resetOrganization: true },
         { field: 'organizationName', value: 'Pop tuman 22-son oilaviy poliklinika' },
@@ -136,14 +127,12 @@ describe('push-to-talk equipment extraction', () => {
   it('resolves a bare abbreviation against the district already chosen in the form', async () => {
     gemini(JSON.stringify({ organizationName: '23 o.p.' }));
     expect(
-      await extractVoiceFields(
-        repository(),
-        'workspace-a',
-        recording('audio/webm', 'abc', { 'x-ustaxona-district': 'pop-tumani' }),
-      ),
+      await extractFieldsFromTranscript(repository(), 'workspace-a', {
+        transcript: '23 o.p.',
+        selectedDistrictId: 'pop-tumani',
+      }),
     ).toEqual({
       events: [
-        // The district is confirmed too; the form keeps it and its name.
         { field: 'tuman', optionId: 'pop-tumani', resetOrganization: true },
         { field: 'organizationName', value: 'Pop tuman 23-son oilaviy poliklinika' },
       ],
@@ -155,7 +144,13 @@ describe('push-to-talk equipment extraction', () => {
     gemini(
       JSON.stringify({ organizationName: 'Pop tumani yangi xususiy klinika', district: 'Pop' }),
     );
-    expect(await extractVoiceFields(repository(), 'workspace-a', recording())).toEqual({
+    expect(
+      await extractFieldsFromTranscript(
+        repository(),
+        'workspace-a',
+        speak('Pop tumani yangi xususiy klinika'),
+      ),
+    ).toEqual({
       events: [
         { field: 'tuman', optionId: 'pop-tumani', resetOrganization: true },
         { field: 'organizationName', value: 'Pop tumani yangi xususiy klinika' },
@@ -171,7 +166,7 @@ describe('push-to-talk equipment extraction', () => {
   ])('rejects invalid or truncated provider output', async (text, reason) => {
     gemini(text, reason);
     await expect(
-      extractVoiceFields(repository(), 'workspace-a', recording()),
+      extractFieldsFromTranscript(repository(), 'workspace-a', speak('EKG apparati')),
     ).rejects.toMatchObject({ status: 502, code: 'GEMINI_INVALID_RESPONSE' });
   });
 });

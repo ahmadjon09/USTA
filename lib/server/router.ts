@@ -32,7 +32,9 @@ import {
 import { TOPICS_CONTEXT_HEADER, TOPICS_ORIGIN, topicViewerKey } from '@/lib/topics';
 import { handleTopicsRequest } from './topics';
 import { notifyTelegramOfIntake } from './telegram';
-import { extractVoiceFields } from './voice-assistant';
+import { extractFieldsFromTranscript } from './voice-assistant';
+import { streamFillFromTranscript } from './voice-fill';
+import { looksLikeAudioPayload } from '@/lib/voice-fill';
 import { isPublicApi, normalizePath } from '@/lib/security-policy';
 const uuid = z.string().uuid();
 function admin(user: User) {
@@ -154,9 +156,37 @@ async function dispatch(request: Request, repo: Repository): Promise<Response> {
   }
   if (path === '/api/bootstrap' && method === 'GET')
     return NextResponse.json(await bootstrap(repo, user));
+  // Text-only voice fill: audio is transcribed on the device and only the
+  // transcript text reaches this server. `/api/ai/fill` (alias `/api/fill`)
+  // streams Gemini field updates as SSE while the user speaks; the legacy
+  // `/api/ai/voice` returns the same extraction as one JSON document.
+  if (
+    (path === '/api/ai/fill' || path === '/api/fill') &&
+    method === 'POST'
+  ) {
+    await rateLimit(request, 'PUBLIC_LIMITER', 'ai-fill:' + user.id);
+    return streamFillFromTranscript(repo, wid, request);
+  }
   if (path === '/api/ai/voice' && method === 'POST') {
     await rateLimit(request, 'PUBLIC_LIMITER', 'ai-voice:' + user.id);
-    return NextResponse.json(await extractVoiceFields(repo, wid, request));
+    const body = await readJson(request);
+    assert(
+      !looksLikeAudioPayload(body),
+      400,
+      'Ovoz fayli qabul qilinmaydi. Faqat transkript matni yuboring.',
+      'TEXT_ONLY',
+    );
+    // Loose parse on purpose: the workspace-enabled check inside
+    // extractFieldsFromTranscript must win over body validation, and an
+    // empty/missing transcript is reported there as TRANSCRIPT_EMPTY.
+    const input = z
+      .object({
+        transcript: z.string().max(2000).default(''),
+        selectedDistrictId: z.string().trim().max(64).nullable().optional(),
+      })
+      .passthrough()
+      .parse(body);
+    return NextResponse.json(await extractFieldsFromTranscript(repo, wid, input));
   }
   if (path === '/api/me' && method === 'GET') return NextResponse.json(user);
   if (path === '/api/me' && method === 'PATCH')

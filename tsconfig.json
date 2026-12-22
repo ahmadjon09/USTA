@@ -23,5 +23,5 @@
     ".next/types/**/*.ts",
     ".next/dev/types/**/*.ts"
   ],
-  "exclude": ["node_modules", ".open-next", "pages-artifact", "topics-artifact"]
+  "exclude": ["node_modules", ".open-next", "pages-artifact", "topics-artifact", "mobile"]
 }
