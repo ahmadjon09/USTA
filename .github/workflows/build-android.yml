@@ -98,6 +98,10 @@ jobs:
         working-directory: mobile
         run: npm ci
 
+      - name: Patch react-native-vosk Gradle (SDK 54 compat)
+        working-directory: mobile
+        run: python3 scripts/patch-vosk-gradle.py
+
       - name: Fetch on-device ASR assets (Vosk model + TinyASR engine/weights)
         working-directory: mobile
         run: bash scripts/fetch-asr-assets.sh

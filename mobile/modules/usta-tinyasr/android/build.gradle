@@ -7,9 +7,13 @@ version = '1.0.0'
 
 android {
   namespace 'uz.xolt.usta.tinyasr'
+  // RN 0.81's react plugin requires compileSdk + versionName on libraries.
+  compileSdkVersion 35
   defaultConfig {
     minSdkVersion 24
     targetSdkVersion 35
+    versionCode 1
+    versionName '1.0.0'
     // Budget phones are arm64 today; armeabi-v7a covers older 32-bit devices
     // and x86_64 keeps emulators working. The C99 engine is tiny, so all
     // three ABIs cost little APK size.
