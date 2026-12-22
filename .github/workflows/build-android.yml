@@ -83,8 +83,16 @@ jobs:
           ruby-version: '3.3'
           bundler-cache: false
 
+      # GitHub's ubuntu runners already ship the Android SDK; install the
+      # exact components Expo SDK 54 / RN 0.81 expects (compileSdk 35).
       - name: Install Android SDK packages
-        uses: android-actions/setup-android@v3
+        shell: bash
+        run: |
+          SDKMANAGER="${ANDROID_HOME:-/usr/local/lib/android/sdk}/cmdline-tools/latest/bin/sdkmanager"
+          test -x "$SDKMANAGER" || SDKMANAGER="$(command -v sdkmanager)"
+          yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
+          "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0" "platform-tools" \
+            "cmake;3.22.1" "ndk;27.1.12297006"
 
       - name: Install mobile dependencies
         working-directory: mobile
