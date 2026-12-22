@@ -1,0 +1,28 @@
+{
+  "name": "ustaxona-mobile",
+  "version": "1.0.0",
+  "private": true,
+  "main": "index.ts",
+  "scripts": {
+    "start": "expo start",
+    "android": "expo run:android",
+    "typecheck": "tsc --noEmit",
+    "fetch-asr": "bash scripts/fetch-asr-assets.sh",
+    "ios": "expo run:ios"
+  },
+  "dependencies": {
+    "@react-native-cookies/cookies": "^6.2.1",
+    "expo": "~54.0.0",
+    "expo-constants": "~17.0.0",
+    "expo-modules-core": "~3.0.0",
+    "expo-status-bar": "~3.0.0",
+    "react": "19.1.0",
+    "react-native": "^0.81.5",
+    "react-native-vosk": "^2.2.0"
+  },
+  "devDependencies": {
+    "@types/react": "~19.1.0",
+    "babel-preset-expo": "~54.0.12",
+    "typescript": "~5.9.2"
+  }
+}

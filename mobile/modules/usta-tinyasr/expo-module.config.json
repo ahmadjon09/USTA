@@ -1,0 +1,10 @@
+{
+  "name": "UstaTinyAsr",
+  "platforms": ["android", "ios"],
+  "android": {
+    "modules": ["uz.xolt.usta.tinyasr.TinyAsrModule"]
+  },
+  "ios": {
+    "modules": ["TinyAsrModule"]
+  }
+}

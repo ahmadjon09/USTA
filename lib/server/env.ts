@@ -50,6 +50,8 @@ export interface RuntimeEnv {
   AUTH_SECRET?: string;
   IMGBB_API_KEY?: string;
   GEMINI_API_KEY?: string;
+  /** Streaming fill model override; defaults to the repo's Flash-lite choice. */
+  GEMINI_VOICE_MODEL?: string;
   TELEGRAM_WORKSPACE_ID?: string;
   TELEGRAM_BOT_TOKEN?: string;
   TELEGRAM_CHAT_ID?: string;

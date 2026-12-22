@@ -1,0 +1,12 @@
+node_modules/
+.expo/
+dist/
+/android/
+/ios/
+*.keystore
+assets/model-uz-0.22/
+assets/model-*/
+assets/tinyasr/
+modules/usta-tinyasr/android/src/main/cpp/tinyasr/tinyasr.c
+modules/usta-tinyasr/android/src/main/cpp/tinyasr/tinyasr.h
+!assets/.gitkeep

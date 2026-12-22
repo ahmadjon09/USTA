@@ -2028,6 +2028,18 @@ textarea::placeholder {
 .voice-assistant-error {
   color: #a12020;
 }
+.voice-live-transcript {
+  padding: 8px 10px;
+  border: 1px solid #d9e8cf;
+  border-radius: 9px;
+  background: #fff;
+  color: #3d5a34;
+  overflow-wrap: anywhere;
+}
+.voice-live-label {
+  font-weight: 650;
+  color: #5f7c47;
+}
 @media (prefers-reduced-motion: no-preference) {
   .voice-spinner {
     animation: voice-spin 1s linear infinite;

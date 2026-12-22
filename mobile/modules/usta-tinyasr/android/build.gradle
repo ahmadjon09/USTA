@@ -1,0 +1,44 @@
+plugins {
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'uz.xolt.usta.tinyasr'
+version = '1.0.0'
+
+android {
+  namespace 'uz.xolt.usta.tinyasr'
+  // RN 0.81's react plugin requires compileSdk + versionName on libraries.
+  compileSdkVersion 35
+  defaultConfig {
+    minSdkVersion 24
+    targetSdkVersion 35
+    versionCode 1
+    versionName '1.0.0'
+    // Budget phones are arm64 today; armeabi-v7a covers older 32-bit devices
+    // and x86_64 keeps emulators working. The C99 engine is tiny, so all
+    // three ABIs cost little APK size.
+    ndk {
+      abiFilters 'arm64-v8a', 'armeabi-v7a', 'x86_64'
+    }
+    externalNativeBuild {
+      cmake {
+        arguments '-DANDROID_STL=c++_shared'
+        cppFlags '-O2'
+      }
+    }
+  }
+  externalNativeBuild {
+    cmake {
+      path 'src/main/cpp/CMakeLists.txt'
+      version '3.22.1'
+    }
+  }
+  compileOptions {
+    sourceCompatibility JavaVersion.VERSION_17
+    targetCompatibility JavaVersion.VERSION_17
+  }
+}
+
+dependencies {
+  implementation project(':expo-modules-core')
+}
