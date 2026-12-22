@@ -56,17 +56,18 @@ class TinyAsrModule : Module() {
         promise.reject(
           "TINYASR_LOAD_FAILED",
           if (status == -2) "TINYASR_ENGINE_MISSING: ${nativeLastError()}" else nativeLastError(),
+          null,
         )
       }
     }
 
     AsyncFunction("start") { promise: Promise ->
       val context = appContext.reactContext
-        ?: return@AsyncFunction promise.reject("NO_CONTEXT", "Android context unavailable")
+        ?: return@AsyncFunction promise.reject("NO_CONTEXT", "Android context unavailable", null)
       if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) !=
         PackageManager.PERMISSION_GRANTED
       ) {
-        return@AsyncFunction promise.reject("PERMISSION_DENIED", "Microphone permission denied")
+        return@AsyncFunction promise.reject("PERMISSION_DENIED", "Microphone permission denied", null)
       }
       if (recording.get()) return@AsyncFunction promise.resolve(null)
       nativeReset()
@@ -75,7 +76,7 @@ class TinyAsrModule : Module() {
         startCapture()
         promise.resolve(null)
       } catch (error: Exception) {
-        promise.reject("TINYASR_START_FAILED", error.message ?: "capture failed")
+        promise.reject("TINYASR_START_FAILED", error.message ?: "capture failed", null)
       }
     }
 
