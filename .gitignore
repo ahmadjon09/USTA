@@ -25,3 +25,6 @@ mobile/assets/tinyasr/
 mobile/modules/usta-tinyasr/android/src/main/cpp/tinyasr/tinyasr.c
 mobile/modules/usta-tinyasr/android/src/main/cpp/tinyasr/tinyasr.h
 *.keystore
+
+# CI auto-generated beta keystore (never commit)
+.github/signing-beta/
