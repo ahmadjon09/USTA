@@ -647,7 +647,6 @@ export function SettingsView({
                   checked={voiceAssistantEnabled}
                   onChange={() => setVoiceAssistantEnabled(!voiceAssistantEnabled)}
                   title={t('voiceAssistantSetting')}
-                  hint={t('voiceAssistantSettingHint')}
                   testId="voice-assistant-setting"
                 />
               </form>

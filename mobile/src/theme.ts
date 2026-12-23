@@ -5,6 +5,8 @@
  * (mobile uses the >=16px input size the web stylesheet applies at <=620px,
  * which also stops iOS focus zoom).
  */
+import type { EquipmentStatus } from './types';
+
 export const theme = {
   colors: {
     bg: '#f7f8f5',
@@ -48,3 +50,11 @@ export const theme = {
     bodyFontSize: 14,
   },
 } as const;
+
+/** Status badge colors (soft tints matching the web status pills). */
+export const STATUS_STYLES: Record<EquipmentStatus, { bg: string; fg: string }> = {
+  repairing: { bg: '#fdf1dc', fg: '#8a5a12' },
+  ready: { bg: '#e9f5df', fg: '#3f5c2a' },
+  unrepaired: { bg: '#fdeceb', fg: '#8c2b2b' },
+  returned: { bg: '#e7eef8', fg: '#2b4a73' },
+};

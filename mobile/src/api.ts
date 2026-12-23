@@ -1,5 +1,6 @@
 import CookieManager from '@react-native-cookies/cookies';
 import Constants from 'expo-constants';
+import type { Bootstrap } from './types';
 
 /** Deployed web origin. Override per build via `extra.apiBaseUrl` in app.json. */
 export const API_BASE_URL: string =
@@ -82,4 +83,44 @@ export async function apiJson<T>(path: string, init: RequestInit = {}): Promise<
     },
   });
   return (await assertOk(response)) as T;
+}
+
+/** Initial signed-in payload: user, workspace settings, summary, lists. */
+export async function fetchBootstrap(): Promise<Bootstrap> {
+  return apiJson<Bootstrap>('/api/bootstrap');
+}
+
+/** Ends the session server-side, then drops the locally stored cookie. */
+export async function logout(): Promise<void> {
+  try {
+    await fetch(`${API_BASE_URL}/api/auth/logout`, {
+      method: 'POST',
+      headers: { ...APP_HEADERS, ...(await authHeaders()) },
+    });
+  } catch {
+    /* Offline logout still clears the local session below. */
+  }
+  await CookieManager.clearAll().catch(() => {});
+}
+
+/** Uploads a picked photo (multipart `image` + `kind`), returns its id. */
+export async function uploadImage(
+  uri: string,
+  kind: 'equipment' | 'receipt' | 'avatar',
+): Promise<{ id: string }> {
+  const form = new FormData();
+  form.append('image', { uri, name: 'photo.jpg', type: 'image/jpeg' } as unknown as Blob);
+  form.append('kind', kind);
+  const response = await fetch(`${API_BASE_URL}/api/uploads`, {
+    method: 'POST',
+    headers: { ...APP_HEADERS, ...(await authHeaders()) },
+    body: form,
+  });
+  return (await assertOk(response)) as { id: string };
+}
+
+/** Absolute URL for a server-relative upload path (`/api/images/...`). */
+export function absoluteUrl(url: string | null | undefined): string | null {
+  if (!url) return null;
+  return url.startsWith('http') ? url : `${API_BASE_URL}${url}`;
 }

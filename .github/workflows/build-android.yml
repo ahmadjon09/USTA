@@ -14,7 +14,7 @@ name: Build Android APK
 #   GEMINI_API_KEY            backend env in production (never baked into the APK)
 #   ANDROID_KEYSTORE_BASE64   base64 of the upload keystore (optional while beta)
 #   ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD, ANDROID_STORE_PASSWORD
-# NOTE: Expo Go cannot run this app (native TinyASR/Vosk modules) — always
+# NOTE: Expo Go cannot run this app (native TinyASR module) — always
 # build a dev/release binary like this workflow does.
 
 on:
@@ -104,11 +104,7 @@ jobs:
         working-directory: mobile
         run: npm ci
 
-      - name: Patch react-native-vosk Gradle (SDK 54 compat)
-        working-directory: mobile
-        run: python3 scripts/patch-vosk-gradle.py
-
-      - name: Fetch on-device ASR assets (Vosk model + TinyASR engine/weights)
+      - name: Fetch TinyASR engine sources (weights download on first use)
         working-directory: mobile
         run: bash scripts/fetch-asr-assets.sh
 
