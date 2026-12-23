@@ -44,6 +44,19 @@ describe('origin checks in production', () => {
       checkOrigin(new Request('https://xolt.uz/api/equipment', { method: 'POST' })),
     ).toThrow();
   });
+  // The native mobile app sends no Origin (React Native never adds one), so
+  // its mutations carried the x-usta-app marker instead. Without the marker
+  // the request above stays rejected; with it, only the missing-origin
+  // rejection is lifted - a foreign Origin is still refused.
+  it('allows origin-less mutations only from the marked native app', () => {
+    production();
+    const fromApp = (headers: Record<string, string>) =>
+      new Request('https://xolt.uz/api/equipment', { method: 'POST', headers });
+    expect(() => checkOrigin(fromApp({ 'x-usta-app': '1' }))).not.toThrow();
+    expect(() => checkOrigin(fromApp({ 'x-usta-app': 'android' }))).toThrow();
+    expect(() => checkOrigin(fromApp({ 'x-usta-app': '1', Origin: 'https://evil.example' }))).toThrow();
+    expect(() => checkOrigin(fromApp({ 'x-usta-app': '1', 'sec-fetch-site': 'cross-site' }))).toThrow();
+  });
   it('allows a same-origin GET without Origin, but not a foreign Origin or host', () => {
     production();
     expect(() =>
