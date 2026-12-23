@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
-import type { OnDeviceAsrEngine } from '../asr';
+import { ensureTinyAsrModelPath, type OnDeviceAsrEngine } from '../asr';
 import { streamVoiceFill } from '../fillClient';
 import { theme } from '../theme';
 import type { VoiceFillStreamEvent, VoiceToolEvent } from '../voiceFill';
@@ -10,21 +10,21 @@ type Status = 'idle' | 'permission' | 'loading' | 'recording' | 'processing';
 const PARTIAL_DEBOUNCE_MS = 700;
 
 /**
- * Mobile twin of the web `EquipmentVoiceAssistant`: identical card, button,
- * live transcript and status copy. Hold the button, speak Uzbek — ASR runs
- * on-device (TinyASR, Vosk fallback), only transcript text streams to the
- * shared `/api/ai/fill` proxy, and fields fill live via `onToolEvent`.
+ * Mobile twin of the web `EquipmentVoiceAssistant`: same card, hold button
+ * and live transcript. Hold the button and speak Uzbek — transcription runs
+ * on-device (TinyASR; weights download once on first use, nothing is
+ * bundled), only the transcript text streams to `/api/ai/fill`, and fields
+ * fill live via `onToolEvent`. Every failure ends in a short visible
+ * message; manual entry always remains available.
  */
 export function VoiceAssistant({
   disabled,
   engine,
-  modelPath,
   selectedDistrictId,
   onToolEvent,
 }: {
   disabled: boolean;
   engine: OnDeviceAsrEngine;
-  modelPath: string;
   selectedDistrictId: string | null;
   onToolEvent: (event: VoiceToolEvent) => void;
 }) {
@@ -128,6 +128,11 @@ export function VoiceAssistant({
     setStatus('loading');
     try {
       if (!loadedRef.current) {
+        const modelPath = await ensureTinyAsrModelPath((fraction) => {
+          if (runRef.current === run) {
+            notify(`Yuklanmoqda… ${Math.round(fraction * 100)}%`);
+          }
+        });
         await engine.load(modelPath);
         loadedRef.current = true;
       }
@@ -147,10 +152,15 @@ export function VoiceAssistant({
       if (runRef.current !== run) return;
       holdRef.current = null;
       setStatus('idle');
+      const detail = error instanceof Error ? error.message : '';
       notify(
-        error instanceof Error && error.message.includes('TINYASR')
-          ? 'Bu qurilmada ovoz tanib olish ishlamadi. Qo‘lda kiriting.'
-          : 'Mikrofon topilmadi yoki ruxsat berilmadi.',
+        detail.includes('MODEL_DOWNLOAD_FAILED')
+          ? 'Ovoz modeli yuklanmadi. Internetga ulanib qayta urining.'
+          : detail.includes('PERMISSION_DENIED')
+            ? 'Mikrofon ruxsati berilmadi.'
+            : detail.includes('TINYASR')
+              ? 'Bu qurilmada ovoz ishlamaydi. Qo‘lda kiriting.'
+              : 'Mikrofon ishlamadi. Qo‘lda kiriting.',
         true,
       );
     }
@@ -174,7 +184,7 @@ export function VoiceAssistant({
     if (heldMs < 300 || !finalText) {
       setStatus('idle');
       setLiveText('');
-      notify('Yozuv juda qisqa. Tugmani bosib turib gapiring.', true);
+      notify('Yozuv juda qisqa.', true);
       return;
     }
     await sendFill(finalText, false, run);
@@ -182,10 +192,10 @@ export function VoiceAssistant({
     setStatus('idle');
     notify(
       needsReviewRef.current
-        ? 'Ayrim ma’lumotlarni kiritib bo‘lmadi. Telefon va tashkilot maydonlarini tekshiring.'
+        ? 'Ba’zi maydonlarni tekshiring.'
         : appliedRef.current
-          ? 'Maydonlar to‘ldirildi. Saqlashdan oldin tekshiring.'
-          : 'Yozuvdan qurilma ma’lumotlari topilmadi. Aniqroq ayting yoki qo‘lda kiriting.',
+          ? 'Maydonlar to‘ldirildi.'
+          : 'Yozuvdan qurilma topilmadi.',
       needsReviewRef.current,
     );
   }
@@ -193,15 +203,15 @@ export function VoiceAssistant({
   const recording = status === 'recording' || status === 'loading';
   const statusLine =
     status === 'loading'
-      ? 'Ovoz modeli yuklanmoqda…'
+      ? message || 'Yuklanmoqda…'
       : status === 'recording'
-        ? 'Yozilmoqda… Yuborish uchun tugmani qo‘yib yuboring (30 soniyagacha).'
+        ? 'Yozilmoqda…'
         : status === 'processing'
-          ? 'Yozuv Gemini orqali maydonlarga ajratilmoqda…'
+          ? 'To‘ldirilmoqda…'
           : message;
 
   return (
-    <View style={styles.card} accessibilityLabel="Ovozli AI yordamchi">
+    <View style={styles.card} accessibilityLabel="Ovozli yordamchi">
       <View style={styles.controls}>
         <Pressable
           accessibilityRole="button"
@@ -228,11 +238,6 @@ export function VoiceAssistant({
           </Pressable>
         )}
       </View>
-      <Text style={styles.hint}>
-        Qurilma nomi, telefon yoki nosozlikni ayting. Ovoz qurilmangizda yozuvga aylanadi —
-        faqat matn Gemini’ga yuboriladi.
-      </Text>
-      <Text style={styles.hint}>Ovoz qurilmadan chiqmaydi — faqat yozuv matni yuboriladi.</Text>
       {liveText && recording ? (
         <View style={styles.liveBox}>
           <Text style={styles.liveText}>
@@ -283,7 +288,6 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
   },
   cancelLabel: { fontWeight: '700', fontSize: 14, color: theme.colors.ink },
-  hint: { marginTop: 7, fontSize: 14, color: theme.colors.ink },
   liveBox: {
     marginTop: 8,
     paddingHorizontal: 10,

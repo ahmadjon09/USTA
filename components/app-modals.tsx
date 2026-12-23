@@ -393,7 +393,7 @@ export default function AppModals({
   };
   if (modal === 'add')
     return (
-      <URLDrivenModal title={t('addTitle')} subtitle={t('addSubtitle')} onClose={close} drawer wide>
+      <URLDrivenModal title={t('addTitle')} onClose={close} drawer wide>
         <EquipmentForm
           catalog={equipmentCatalogIndex(equipmentCatalog)}
           voiceAssistantEnabled={data.workspace.voiceAssistantEnabled}
@@ -422,7 +422,7 @@ export default function AppModals({
     );
   if (modal === 'edit' && id)
     return (
-      <URLDrivenModal title={t('edit')} subtitle={t('addSubtitle')} onClose={close} drawer>
+      <URLDrivenModal title={t('edit')} onClose={close} drawer>
         <EditEquipment
           id={id}
           catalog={equipmentCatalogIndex(equipmentCatalog)}

@@ -1,26 +1,18 @@
 import { TinyAsrEngine } from './tinyasr';
-import { VoskEngine } from './vosk';
-import type { OnDeviceAsrEngine } from './types';
-
-export type { AsrCallbacks, OnDeviceAsrEngine } from './types';
-export { ASR_LANGUAGE, ASR_MODEL_BASENAME, VOSK_MODEL_NAME } from './types';
-
-export interface AsrSelection {
-  engine: OnDeviceAsrEngine;
-  /** Model path/name the engine must load (app-bundled location). */
-  modelPath: string;
-}
 
 /**
- * Engine preference for low-end devices: TinyASR first (single-digit MB RAM,
- * ~7× real-time on a Snapdragon 665), Vosk only as a working fallback.
- * `tinyAsrModelPath` is empty until CI places the uz-latn weights
- * (`scripts/fetch-asr-assets.sh`); without them the selection falls back.
+ * The only engine the app ships: TinyASR (pure C99, ~7 MB RAM, offline
+ * Uzbek). No model is bundled into the APK — `ensureTinyAsrModelPath`
+ * downloads the weights on first voice use and caches them in app
+ * documents. When the native module or the C engine is unavailable in a
+ * build, loading fails and the UI falls back to manual entry; the rest of
+ * the app never depends on ASR being present.
  */
-export function selectAsrEngine(tinyAsrModelPath = ''): AsrSelection {
-  const tinyasr = new TinyAsrEngine();
-  if (tinyAsrModelPath && tinyasr.isAvailable()) {
-    return { engine: tinyasr, modelPath: tinyAsrModelPath };
-  }
-  return { engine: new VoskEngine(), modelPath: 'model-uz-0.22' };
+export { TinyAsrEngine, ensureTinyAsrModelPath } from './tinyasr';
+export type { AsrCallbacks, OnDeviceAsrEngine } from './types';
+export { ASR_LANGUAGE, ASR_MODEL_BASENAME } from './types';
+
+/** Creates the on-device ASR engine (stateless until `load` is called). */
+export function createAsrEngine(): TinyAsrEngine {
+  return new TinyAsrEngine();
 }

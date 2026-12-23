@@ -194,23 +194,17 @@ export const words: Record<string, string> = {
   profile: 'Mening profilim',
   signOut: 'Chiqish',
   addTitle: 'Yangi qurilma',
-  addSubtitle: 'Ma’lumotlarni kiriting. Buyurtma raqami va QR kod avtomatik yaratiladi.',
   voiceAssistantTitle: 'Ovozli AI yordamchi',
-  voiceAssistantHint:
-    'Qurilma nomi, telefon yoki nosozlikni ayting. Ovoz qurilmangizda yozuvga aylanadi, faqat matn Gemini’ga yuboriladi. Klaviaturada Space yoki Enter tugmasini bosib turing.',
   voiceAssistantSetting: 'Ovozli AI yordamchini yoqish',
-  voiceAssistantSettingHint:
-    'Standart holatda o‘chiq. Yoqilganda, yangi qurilma qabul formasida ovoz qurilmada yozuvga aylanadi va faqat matn Gemini’ga yuboriladi.',
-  voiceModelLoading: 'Ovoz modeli yuklanmoqda (birinchi marta taxminan 60 MB)…',
+  voiceModelLoading: 'Ovoz modeli yuklanmoqda…',
   voiceModelReady: 'Ovoz modeli tayyor. Tugmani bosib turib gapiring.',
   voiceAsrUnavailable:
     'Bu qurilmada ovoz tanib olish ishlamadi. Internetni tekshirib qayta urinib ko‘ring yoki qo‘lda kiriting.',
-  voiceOnDeviceOnly: 'Ovoz qurilmadan chiqmaydi, faqat yozuv matni yuboriladi.',
   voiceLiveTranscript: 'Jonli yozuv',
   voiceHold: 'Mikrofonni bosib turing',
   voicePermission: 'Mikrofon ruxsati kutilmoqda…',
   voiceRecording: 'Yozilmoqda… Yuborish uchun tugmani qo‘yib yuboring (30 soniyagacha).',
-  voiceProcessing: 'Yozuv Gemini orqali maydonlarga ajratilmoqda…',
+  voiceProcessing: 'To‘ldirilmoqda…',
   voiceApplied: 'Maydonlar to‘ldirildi. Saqlashdan oldin tekshiring.',
   voiceCheckFields:
     'Ayrim ma’lumotlarni kiritib bo‘lmadi. Telefon va tashkilot maydonlarini tekshiring.',
@@ -281,7 +275,6 @@ export const words: Record<string, string> = {
   deleteEquipmentHint:
     'Qurilma, unga tegishli rasmlar va ta’mirlash tarixi bazadan butunlay o‘chiriladi. Bu amalni ortga qaytarib bo‘lmaydi.',
   updated: 'O‘zgarishlar saqlandi',
-  requiredHint: 'Yulduzcha bilan belgilangan maydonlar majburiy.',
   details: 'Qurilma ma’lumotlari',
   edit: 'Tahrirlash',
   history: 'Ta’mirlash tarixi',

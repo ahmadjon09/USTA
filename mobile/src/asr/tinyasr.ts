@@ -1,4 +1,5 @@
 import { PermissionsAndroid, Platform } from 'react-native';
+import * as FileSystem from 'expo-file-system/legacy';
 import { requireNativeModule, type EventSubscription } from 'expo-modules-core';
 import type { AsrCallbacks, OnDeviceAsrEngine } from './types';
 import { mergeTranscript } from '../voiceFill';
@@ -120,4 +121,57 @@ export class TinyAsrEngine implements OnDeviceAsrEngine {
     for (const subscription of this.subscriptions) subscription.remove();
     this.subscriptions = [];
   }
+}
+
+/**
+ * On-demand model weights: nothing ASR-related is bundled into the APK, so
+ * the app stays small and fully usable without any AI model. The first
+ * time voice input is used, the Uzbek TinyASR weights are downloaded once
+ * into the app documents and reused after that. Everything manual works
+ * with no download at all.
+ */
+const MODEL_CANDIDATES = ['uz-latn.tzf', 'uz_q4g16.tzf'];
+const MODEL_BASE_URL =
+  'https://huggingface.co/inspirebek/tinyasr-uz-c99-model/resolve/main';
+const MIN_MODEL_BYTES = 1_000_000;
+
+async function usableModelFile(path: string): Promise<boolean> {
+  const info = await FileSystem.getInfoAsync(path).catch(() => null);
+  return Boolean(info?.exists && !info.isDirectory && info.size > MIN_MODEL_BYTES);
+}
+
+/**
+ * Resolves a local weights file, downloading it on first use.
+ * `onProgress` receives 0..1 while downloading. Throws
+ * `MODEL_DOWNLOAD_FAILED` when no candidate could be fetched (offline).
+ */
+export async function ensureTinyAsrModelPath(
+  onProgress?: (fraction: number) => void,
+): Promise<string> {
+  const base = FileSystem.documentDirectory;
+  if (!base) throw new Error('MODEL_DOWNLOAD_FAILED');
+  const dir = `${base}tinyasr/`;
+  await FileSystem.makeDirectoryAsync(dir, { intermediates: true }).catch(() => {});
+  for (const name of MODEL_CANDIDATES) {
+    const path = dir + name;
+    if (await usableModelFile(path)) return path;
+    await FileSystem.deleteAsync(path, { idempotent: true }).catch(() => {});
+    try {
+      const task = FileSystem.createDownloadResumable(
+        `${MODEL_BASE_URL}/${name}`,
+        path,
+        {},
+        (progress) => {
+          if (progress.totalBytesExpectedToWrite > 0) {
+            onProgress?.(progress.totalBytesWritten / progress.totalBytesExpectedToWrite);
+          }
+        },
+      );
+      const result = await task.downloadAsync();
+      if (result?.status === 200 && (await usableModelFile(path))) return path;
+    } catch {
+      /* Try the next candidate. */
+    }
+  }
+  throw new Error('MODEL_DOWNLOAD_FAILED');
 }

@@ -279,7 +279,6 @@ export function EquipmentVoiceAssistant({
           type="button"
           className="voice-hold-button"
           data-recording={status === 'recording' || status === 'loading'}
-          aria-describedby="equipment-voice-hint"
           disabled={disabled || status === 'processing'}
           onPointerDown={(event) => {
             if (!event.isPrimary || event.button !== 0 || holdRef.current) return;
@@ -327,8 +326,6 @@ export function EquipmentVoiceAssistant({
           </button>
         )}
       </div>
-      <p id="equipment-voice-hint">{t('voiceAssistantHint')}</p>
-      <p>{t('voiceOnDeviceOnly')}</p>
       {liveText && (status === 'recording' || status === 'loading' || status === 'processing') && (
         <p className="voice-live-transcript" aria-live="polite">
           <span className="voice-live-label">{t('voiceLiveTranscript')}:</span> {liveText}

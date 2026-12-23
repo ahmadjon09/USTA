@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import {
   ActivityIndicator,
+  Image,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -8,16 +9,13 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { selectAsrEngine, type OnDeviceAsrEngine } from '../asr';
-import { apiJson } from '../api';
+import * as ImagePicker from 'expo-image-picker';
+import { createAsrEngine } from '../asr';
+import { absoluteUrl, apiJson, uploadImage } from '../api';
 import { theme } from '../theme';
+import type { District, Equipment } from '../types';
 import type { VoiceToolEvent } from '../voiceFill';
 import { VoiceAssistant } from './VoiceAssistant';
-
-export interface District {
-  id: string;
-  name: string;
-}
 
 interface Fields {
   name: string;
@@ -38,23 +36,49 @@ const emptyFields: Fields = {
 };
 
 /**
- * Mobile replica of the web equipment intake form: same voice card, same
- * field order (01 Ma’lumot — name/serial/owner/phone/district/organization,
- * 02 Nosozlik, 03 Aksessuarlar), same tokens from `theme.ts`. Saving posts
- * to the same `/api/equipment` endpoint as web.
+ * Equipment form shared by create and edit — the mobile twin of the web
+ * intake modal: same voice card (only when the workspace enables it) and
+ * the same field order (01 Ma’lumot, 02 Nosozlik, 03 Aksessuarlar). Create
+ * posts to `/api/equipment`; edit patches with the optimistic-locking
+ * `version`. Manual entry always works, with or without any AI model.
  */
-export function IntakeForm({ districts }: { districts: District[] }) {
-  const [fields, setFields] = useState<Fields>(emptyFields);
-  const [districtId, setDistrictId] = useState<string | null>(null);
+export function EquipmentForm({
+  districts,
+  initial,
+  voiceEnabled,
+  onSaved,
+  onCancel,
+}: {
+  districts: District[];
+  initial: Equipment | null;
+  voiceEnabled: boolean;
+  onSaved: (item: Equipment) => void;
+  onCancel: () => void;
+}) {
+  const editing = initial !== null;
+  const [fields, setFields] = useState<Fields>(
+    initial
+      ? {
+          name: initial.name,
+          serialNumber: initial.serialNumber === 'xxxxxxxx' ? '' : initial.serialNumber,
+          ownerName: initial.ownerName === '####' ? '' : initial.ownerName,
+          phone: initial.phone,
+          organizationName: initial.organizationName,
+          issue: initial.issue,
+        }
+      : emptyFields,
+  );
+  const [districtId, setDistrictId] = useState<string | null>(
+    initial?.organizationDistrictId ?? null,
+  );
   const [districtOpen, setDistrictOpen] = useState(false);
-  const [accessories, setAccessories] = useState<string[]>([]);
+  const [accessories, setAccessories] = useState<string[]>(initial?.accessories ?? []);
   const [accessoryDraft, setAccessoryDraft] = useState('');
+  const [pickedUri, setPickedUri] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
-  const [savedNote, setSavedNote] = useState('');
 
-  const engineSelection = useMemo(() => selectAsrEngine(''), []);
-  const engine: OnDeviceAsrEngine = engineSelection.engine;
+  const engine = useMemo(() => createAsrEngine(), []);
 
   const set = (key: keyof Fields, value: string) =>
     setFields((current) => ({ ...current, [key]: value }));
@@ -73,6 +97,21 @@ export function IntakeForm({ districts }: { districts: District[] }) {
   };
 
   const selectedDistrict = districts.find((district) => district.id === districtId);
+  const existingPhotoUrl = absoluteUrl(initial?.photos?.[0]?.url ?? initial?.photoUrl);
+  const photoPreview = pickedUri ?? existingPhotoUrl;
+
+  async function pickPhoto() {
+    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!permission.granted) {
+      setError('Galereyaga ruxsat berilmadi.');
+      return;
+    }
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ['images'],
+      quality: 0.7,
+    });
+    if (!result.canceled && result.assets[0]) setPickedUri(result.assets[0].uri);
+  }
 
   async function save() {
     if (saving) return;
@@ -82,31 +121,33 @@ export function IntakeForm({ districts }: { districts: District[] }) {
       return;
     }
     setError('');
-    setSavedNote('');
     setSaving(true);
     try {
-      const saved = await apiJson<{ orderNumber?: string }>('/api/equipment', {
-        method: 'POST',
-        body: JSON.stringify({
-          name: fields.name.trim(),
-          serialNumber: fields.serialNumber.trim() || undefined,
-          ownerName: fields.ownerName.trim() || undefined,
-          phone: fields.phone.trim(),
-          organizationName: fields.organizationName.trim(),
-          organizationDistrictId: districtId,
-          issue: fields.issue.trim(),
-          accessories,
-          photoId: null,
-        }),
-      });
-      setSavedNote(
-        saved.orderNumber
-          ? `Qabul qilindi. Buyurtma raqami: ${saved.orderNumber}`
-          : 'Qabul qilindi.',
-      );
-      setFields(emptyFields);
-      setAccessories([]);
-      setDistrictId(null);
+      let photoId: string | null = initial?.photos?.[0]?.id ?? initial?.photoId ?? null;
+      if (pickedUri) {
+        photoId = (await uploadImage(pickedUri, 'equipment')).id;
+      }
+      const body = {
+        name: fields.name.trim(),
+        serialNumber: fields.serialNumber.trim() || undefined,
+        ownerName: fields.ownerName.trim() || undefined,
+        phone: fields.phone.trim(),
+        organizationName: fields.organizationName.trim(),
+        organizationDistrictId: districtId,
+        issue: fields.issue.trim(),
+        accessories,
+        photoId,
+      };
+      const item = editing
+        ? await apiJson<Equipment>(`/api/equipment/${initial.id}`, {
+            method: 'PATCH',
+            body: JSON.stringify({ ...body, version: initial.version }),
+          })
+        : await apiJson<Equipment>('/api/equipment', {
+            method: 'POST',
+            body: JSON.stringify(body),
+          });
+      onSaved(item);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Saqlab bo‘lmadi.');
     } finally {
@@ -118,7 +159,7 @@ export function IntakeForm({ districts }: { districts: District[] }) {
     const value = accessoryDraft.trim();
     if (!value) return;
     setAccessories((current) =>
-      current.some((item) => item.toLocaleLowerCase('uz') === value.toLocaleLowerCase('uz'))
+      current.some((item) => item.toLowerCase() === value.toLowerCase())
         ? current
         : [...current, value],
     );
@@ -127,13 +168,14 @@ export function IntakeForm({ districts }: { districts: District[] }) {
 
   return (
     <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
-      <VoiceAssistant
-        disabled={saving}
-        engine={engine}
-        modelPath={engineSelection.modelPath}
-        selectedDistrictId={districtId}
-        onToolEvent={applyVoiceEvent}
-      />
+      {voiceEnabled && (
+        <VoiceAssistant
+          disabled={saving}
+          engine={engine}
+          selectedDistrictId={districtId}
+          onToolEvent={applyVoiceEvent}
+        />
+      )}
 
       <SectionLabel number="01" title="Ma’lumot" />
       <View style={styles.grid}>
@@ -173,6 +215,18 @@ export function IntakeForm({ districts }: { districts: District[] }) {
           </View>
         )}
         <Field label="Muassasa" optional value={fields.organizationName} onChangeText={(v) => set('organizationName', v)} placeholder="Tashkilotni qidiring yoki yangi nom kiriting" />
+        <View style={styles.field}>
+          <Text style={styles.label}>
+            Rasm <Text style={styles.optional}>ixtiyoriy</Text>
+          </Text>
+          <Pressable accessibilityRole="button" style={styles.photoButton} onPress={() => void pickPhoto()}>
+            {photoPreview ? (
+              <Image source={{ uri: photoPreview }} style={styles.photoPreview} resizeMode="cover" />
+            ) : (
+              <Text style={styles.photoButtonText}>Rasm tanlash</Text>
+            )}
+          </Pressable>
+        </View>
       </View>
 
       <View style={styles.divider} />
@@ -217,24 +271,15 @@ export function IntakeForm({ districts }: { districts: District[] }) {
           <Text style={styles.errorText}>{error}</Text>
         </View>
       )}
-      {!!savedNote && <Text style={styles.savedNote}>{savedNote}</Text>}
 
       <View style={styles.footer}>
-        <Pressable
-          style={styles.cancelButton}
-          onPress={() => {
-            setFields(emptyFields);
-            setAccessories([]);
-            setDistrictId(null);
-          }}
-        >
+        <Pressable style={styles.cancelButton} onPress={onCancel}>
           <Text style={styles.cancelText}>Bekor qilish</Text>
         </Pressable>
         <Pressable style={[styles.saveButton, saving && styles.saveButtonDisabled]} onPress={() => void save()} disabled={saving}>
-          {saving ? <ActivityIndicator color="#fff" size="small" /> : <Text style={styles.saveText}>Qabul qilish</Text>}
+          {saving ? <ActivityIndicator color="#fff" size="small" /> : <Text style={styles.saveText}>{editing ? 'Saqlash' : 'Qabul qilish'}</Text>}
         </Pressable>
       </View>
-      <Text style={styles.note}>* Belgilangan maydonlar majburiy.</Text>
     </ScrollView>
   );
 }
@@ -348,6 +393,18 @@ const styles = StyleSheet.create({
   },
   selectOption: { paddingHorizontal: 8, paddingVertical: 9, borderRadius: 5 },
   selectOptionText: { fontSize: 14, color: '#657a57' },
+  photoButton: {
+    minHeight: 46,
+    borderWidth: 1,
+    borderColor: theme.colors.fieldBorder,
+    borderRadius: theme.radii.input,
+    backgroundColor: '#fff',
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  photoButtonText: { fontSize: 14, color: theme.colors.label, paddingVertical: 12 },
+  photoPreview: { width: '100%', height: 140 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 9 },
   chip: {
     paddingVertical: 5,
@@ -372,7 +429,6 @@ const styles = StyleSheet.create({
   addButtonText: { fontSize: 14, color: '#4a5e40' },
   errorBox: { marginTop: 15, padding: 12, borderWidth: 1, borderColor: '#eed6cc', borderRadius: 6, backgroundColor: '#fcf4ee' },
   errorText: { fontSize: 14, color: '#8b6d5b', lineHeight: 22 },
-  savedNote: { marginTop: 12, fontSize: 14, color: '#3f5c2a' },
   footer: { flexDirection: 'row', gap: 8, marginTop: 20 },
   cancelButton: {
     flex: 1,
@@ -395,5 +451,4 @@ const styles = StyleSheet.create({
   },
   saveButtonDisabled: { opacity: 0.6 },
   saveText: { fontSize: 14, fontWeight: '600', color: '#fff' },
-  note: { marginTop: 18, fontSize: 12, color: '#7c8c6f' },
 });

@@ -154,8 +154,16 @@ async function dispatch(request: Request, repo: Repository): Promise<Response> {
     const statistics = await repo.equipmentStatistics(wid, { range, districtId, page });
     return NextResponse.json({ ...statistics, period, district } satisfies StatisticsResponse);
   }
-  if (path === '/api/bootstrap' && method === 'GET')
-    return NextResponse.json(await bootstrap(repo, user));
+  if (path === '/api/bootstrap' && method === 'GET') {
+    // The API payload also carries the district directory: native clients
+    // have no SSR pass to receive it with, and the intake form needs the
+    // district names (organizations only carry district ids).
+    const [initial, organizationDirectory] = await Promise.all([
+      bootstrap(repo, user),
+      repo.organizationDirectory(wid),
+    ]);
+    return NextResponse.json({ ...initial, organizationDirectory });
+  }
   // Text-only voice fill: audio is transcribed on the device and only the
   // transcript text reaches this server. `/api/ai/fill` (alias `/api/fill`)
   // streams Gemini field updates as SSE while the user speaks; the legacy

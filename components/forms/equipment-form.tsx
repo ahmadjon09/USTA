@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { Check, ChevronRight, CircleDashed, Info, Pencil } from 'lucide-react';
+import { Check, ChevronRight, CircleDashed, Pencil } from 'lucide-react';
 import type { Equipment, EquipmentImage, EquipmentInput } from '@/lib/types';
 import type { EquipmentCatalog } from '@/lib/equipment-catalog';
 import { fallbackOwnerName, fallbackSerialNumber } from '@/lib/utils';
@@ -449,10 +449,6 @@ export function EquipmentForm({
             {error}
           </p>
         )}
-        <p className="form-note">
-          <Info size={14} />
-          {t('requiredHint')}
-        </p>
       </div>
       <div className="modal-footer">
         <Button type="button" variant="secondary" onClick={onCancel}>

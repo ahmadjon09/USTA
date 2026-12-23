@@ -21,17 +21,19 @@
     "android": {
       "package": "uz.xolt.usta",
       "versionCode": 1,
-      "permissions": ["RECORD_AUDIO"],
+      "permissions": [
+        "RECORD_AUDIO"
+      ],
       "adaptiveIcon": {
         "backgroundColor": "#c4e99a"
       }
     },
     "plugins": [
       [
-        "react-native-vosk",
+        "expo-image-picker",
         {
-          "models": ["assets/model-uz-0.22"],
-          "iOSMicrophonePermission": "Ovoz qurilmada yozuvga aylantiriladi va forma maydonlari to‘ldiriladi."
+          "photosPermission": "Rasm tanlash uchun galereyaga ruxsat kerak.",
+          "cameraPermission": "Rasmga olish uchun kameraga ruxsat kerak."
         }
       ]
     ],
