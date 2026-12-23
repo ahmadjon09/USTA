@@ -149,7 +149,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: .github/signing-beta
-          key: usta-beta-keystore-v1
+          key: usta-beta-keystore-v2
 
       - name: Generate beta keystore (first run only)
         if: env.HAS_SECRET_KEYSTORE != 'true' && steps.beta-keystore.outputs.cache-hit != 'true'
@@ -157,16 +157,18 @@ jobs:
         run: |
           DIR=.github/signing-beta
           mkdir -p "$DIR"
-          STORE_PASS="$(openssl rand -hex 18)"
-          KEY_PASS="$(openssl rand -hex 18)"
+          # One password for store+key: JDK keytool PKCS12 generation
+          # effectively protects the key with the store password, so a
+          # distinct -keypass makes apksig fail to read the key.
+          SIGNING_PASS="$(openssl rand -hex 18)"
           keytool -genkeypair -keystore "$DIR/release.keystore" -storetype PKCS12 \
             -alias usta-beta -keyalg RSA -keysize 2048 -validity 10000 \
-            -storepass "$STORE_PASS" -keypass "$KEY_PASS" \
+            -storepass "$SIGNING_PASS" -keypass "$SIGNING_PASS" \
             -dname "CN=Ustaxona Beta, O=Ustaxona, C=UZ"
           {
             echo "ANDROID_KEY_ALIAS=usta-beta"
-            echo "ANDROID_KEY_PASSWORD=$KEY_PASS"
-            echo "ANDROID_STORE_PASSWORD=$STORE_PASS"
+            echo "ANDROID_KEY_PASSWORD=$SIGNING_PASS"
+            echo "ANDROID_STORE_PASSWORD=$SIGNING_PASS"
           } > "$DIR/signing.env"
           echo "Generated new auto beta keystore."
 
@@ -176,7 +178,7 @@ jobs:
         continue-on-error: true
         with:
           path: .github/signing-beta
-          key: usta-beta-keystore-v1
+          key: usta-beta-keystore-v2
 
       - name: Use beta keystore (no signing secrets configured)
         if: env.HAS_SECRET_KEYSTORE != 'true'

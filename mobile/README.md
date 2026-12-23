@@ -54,7 +54,7 @@ record by themselves.
 Signing is automatic (beta) — no secret setup is required. If the `ANDROID_*`
 GitHub Secrets are set, that keystore signs the APK; otherwise CI generates a
 beta keystore with `keytool` on first run and caches it (`actions/cache`, key
-`usta-beta-keystore-v1`) together with its generated passwords, so every build
+`usta-beta-keystore-v2`) together with its generated passwords, so every build
 carries the same signature and updates install over previous APKs. Set the
 secrets later for a stable Play Store release key — a configured secret
 keystore always wins.
