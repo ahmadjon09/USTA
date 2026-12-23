@@ -5,6 +5,14 @@ import Constants from 'expo-constants';
 export const API_BASE_URL: string =
   Constants.expoConfig?.extra?.apiBaseUrl ?? 'https://xolt.uz';
 
+/**
+ * Marker the API origin gate uses to recognise this app: React Native sends
+ * no Origin header, so without it every mutation was rejected with
+ * 'So‘rov manbasi topilmadi'. Must match USTA_APP_HEADER in
+ * lib/security-policy.ts. Sent on login, apiJson and the fill stream.
+ */
+export const APP_HEADERS: Record<string, string> = { 'X-Usta-App': '1' };
+
 export class ApiError extends Error {
   constructor(
     message: string,
@@ -35,7 +43,7 @@ async function assertOk(response: Response): Promise<unknown> {
 export async function login(phone: string, password: string): Promise<void> {
   const response = await fetch(`${API_BASE_URL}/api/auth/login`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...APP_HEADERS },
     body: JSON.stringify({ phone, password }),
   });
   await assertOk(response);
@@ -68,6 +76,7 @@ export async function apiJson<T>(path: string, init: RequestInit = {}): Promise<
     ...init,
     headers: {
       'Content-Type': 'application/json',
+      ...APP_HEADERS,
       ...(await authHeaders()),
       ...(init.headers as Record<string, string> | undefined),
     },

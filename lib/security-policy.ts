@@ -190,6 +190,22 @@ function topicsApiAllowed(request: ApiRequest) {
 }
 
 /**
+ * Header sent by the first-party Ustaxona mobile app on every API call.
+ * React Native sends no `Origin`, so without this the gate below would 403
+ * every mobile mutation ('So‘rov manbasi topilmadi'). This is not an auth
+ * bypass: protected endpoints still require a session, and browsers always
+ * send Origin on mutations and cannot add this header cross-site (a custom
+ * header forces a preflight, which the allowlist rejects; form posts cannot
+ * add headers at all). It only stops the gate from rejecting our own app.
+ */
+export const USTA_APP_HEADER = 'x-usta-app';
+const USTA_APP_HEADER_VALUE = '1';
+
+function isNativeAppRequest(request: ApiRequest) {
+  return request.headers.get(USTA_APP_HEADER) === USTA_APP_HEADER_VALUE;
+}
+
+/**
  * Keep API hosts closed and allow the feed only on its enumerated calls.
  * Same-origin GET often omits `Origin` (images, SWR); mutations and any
  * request that names an origin must match the allowlist. A present
@@ -212,6 +228,7 @@ export function gateApiRequest(request: ApiRequest, extraOrigins: readonly strin
     if (feed ? !topicsApiAllowed(request) : !originAllowed(origin, extras)) return DENIED_ORIGIN;
   } else if (
     needsOrigin &&
+    !isNativeAppRequest(request) &&
     !(method === 'POST' && normalizePath(new URL(request.url).pathname) === '/api/telegram/forum')
   )
     return MISSING_ORIGIN;

@@ -51,16 +51,22 @@ record by themselves.
 - pull request touching `mobile/**` → APK artifact
 - manual `workflow_dispatch` → build on demand
 
-Secrets (Settings → Secrets and variables → Actions), never hardcoded:
+Signing is automatic (beta) — no secret setup is required. If the `ANDROID_*`
+GitHub Secrets are set, that keystore signs the APK; otherwise CI generates a
+beta keystore with `keytool` on first run and caches it (`actions/cache`, key
+`usta-beta-keystore-v2`) together with its generated passwords, so every build
+carries the same signature and updates install over previous APKs. Set the
+secrets later for a stable Play Store release key — a configured secret
+keystore always wins.
+
+Optional secrets (Settings → Secrets and variables → Actions), never hardcoded:
 
 - `ANDROID_KEYSTORE_BASE64` — base64 upload/release keystore
 - `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`, `ANDROID_STORE_PASSWORD`
 - `GEMINI_API_KEY` — backend env only; **never baked into the APK**
 
-With keystore secrets present, `scripts/patch-signing.py` injects the release
-signing config after `expo prebuild` and `gradlew assembleRelease` produces the
-signed APK. Without them, PR builds fall back to the template debug signature
-(with a warning) so artifacts still build.
+Either way, `scripts/patch-signing.py` injects the release signing config
+after `expo prebuild` and `gradlew assembleRelease` produces the signed APK.
 
 ## Low-end device notes
 

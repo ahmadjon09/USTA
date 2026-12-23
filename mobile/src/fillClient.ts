@@ -1,4 +1,4 @@
-import { API_BASE_URL, ApiError, authHeaders } from './api';
+import { API_BASE_URL, APP_HEADERS, ApiError, authHeaders } from './api';
 import {
   FillSseParser,
   VOICE_FILL_PATH,
@@ -42,6 +42,9 @@ export function streamVoiceFill(
       xhr.open('POST', `${API_BASE_URL}${VOICE_FILL_PATH}`);
       xhr.setRequestHeader('Content-Type', 'application/json');
       xhr.setRequestHeader('Cache-Control', 'no-store');
+      for (const [name, value] of Object.entries(APP_HEADERS)) {
+        xhr.setRequestHeader(name, value);
+      }
       for (const [name, value] of Object.entries(headers)) {
         xhr.setRequestHeader(name, value);
       }

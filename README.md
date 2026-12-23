@@ -87,11 +87,14 @@ npm run wr -- secret put GEMINI_API_KEY
 
 `.github/workflows/build-android.yml` auto-builds the mobile APK: on a `v*`
 tag it produces a **signed** release APK and a GitHub Release (every version
-downloadable); on pull requests it uploads an APK artifact. Signing secrets
-come only from GitHub Secrets: `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEY_ALIAS`,
-`ANDROID_KEY_PASSWORD`, `ANDROID_STORE_PASSWORD` (plus `GEMINI_API_KEY` for the
-backend — it is never baked into the APK). Without keystore secrets, tag/PR
-builds fall back to the Expo template debug signature with a workflow warning.
+downloadable); on pull requests it uploads an APK artifact. Signing is
+automatic for this beta app: if the `ANDROID_KEYSTORE_BASE64` (+ alias/password)
+GitHub Secrets are set, the APK is signed with that keystore; otherwise CI
+generates a beta keystore with `keytool` and caches it across runs, so every
+build is signed with the same key and APK updates install over previous ones —
+no manual secret setup needed. (`GEMINI_API_KEY` is backend-only and never
+baked into the APK.) Set the `ANDROID_*` secrets later for a stable Play
+Store release key.
 
 ## Customer status preview and Excel reports
 
