@@ -129,7 +129,8 @@ Usul: `scripts/verify/targets-scan.mjs` — 7 sahifa × 2 o‘lcham, ko‘rinadi
 |---|---|
 | Oldin | 146 |
 | Umumiy tugma/ikonka/til/qator (`92262fc`) | taxminan 40 |
-| Breadcrumb, jamoa, avatar, CRM, “Qurilmalarni ko‘rish”, filtr chiplari (shu bosqich) | 3 |
+| Breadcrumb, jamoa, avatar, CRM, “Qurilmalarni ko‘rish”, filtr chiplari | 3 |
+| Logotip yuklash (`.page .button` 43 → 44), kirish tugmasi, jamoa tahrirlash eni | **0** |
 
-Qolgan 3 ta: ish joyi “Logotip yuklash” tugmasi (43 px, aniq balandlik qoidasi bor), va 1440 px da jamoa sahifasidagi bitta tugma. Keyingi tekshiruvda aniqlanadi.
+Natija: 14 o‘lchov (7 sahifa × 2 o‘lcham), 44 px dan kichik ko‘rinadigan element yo‘q.
 Gorizontal siljish: `scripts/verify/overflow-check.mjs` — 12 o‘lchov, hammasi 0.

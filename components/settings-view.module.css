@@ -402,7 +402,7 @@
   gap: 8px;
 }
 .page :global(.button) {
-  min-height: 43px;
+  min-height: 44px;
   padding: 11px 14px;
   border-radius: 8px;
   font-size: calc(12px * var(--text-scale, 1));
