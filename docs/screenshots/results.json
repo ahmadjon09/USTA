@@ -1,0 +1,386 @@
+[
+  {
+    "page": "overview",
+    "width": 360,
+    "theme": "light",
+    "horizontalOverflowPx": 0,
+    "consoleErrors": 0,
+    "firstError": null
+  },
+  {
+    "page": "overview",
+    "width": 360,
+    "theme": "dark",
+    "horizontalOverflowPx": 0,
+    "consoleErrors": 0,
+    "firstError": null
+  },
+  {
+    "page": "overview",
+    "width": 768,
+    "theme": "light",
+    "horizontalOverflowPx": 0,
+    "consoleErrors": 0,
+    "firstError": null
+  },
+  {
+    "page": "overview",
+    "width": 768,
+    "theme": "dark",
+    "horizontalOverflowPx": 0,
+    "consoleErrors": 0,
+    "firstError": null
+  },
+  {
+    "page": "overview",
+    "width": 1440,
+    "theme": "light",
+    "horizontalOverflowPx": 0,
+    "consoleErrors": 0,
+    "firstError": null
+  },
+  {
+    "page": "overview",
+    "width": 1440,
+    "theme": "dark",
+    "horizontalOverflowPx": 0,
+    "consoleErrors": 0,
+    "firstError": null
+  },
+  {
+    "page": "equipment",
+    "width": 360,
+    "theme": "light",
+    "horizontalOverflowPx": 0,
+    "consoleErrors": 0,
+    "firstError": null
+  },
+  {
+    "page": "equipment",
+    "width": 360,
+    "theme": "dark",
+    "horizontalOverflowPx": 0,
+    "consoleErrors": 0,
+    "firstError": null
+  },
+  {
+    "page": "equipment",
+    "width": 768,
+    "theme": "light",
+    "horizontalOverflowPx": 0,
+    "consoleErrors": 0,
+    "firstError": null
+  },
+  {
+    "page": "equipment",
+    "width": 768,
+    "theme": "dark",
+    "horizontalOverflowPx": 0,
+    "consoleErrors": 0,
+    "firstError": null
+  },
+  {
+    "page": "equipment",
+    "width": 1440,
+    "theme": "light",
+    "horizontalOverflowPx": 0,
+    "consoleErrors": 0,
+    "firstError": null
+  },
+  {
+    "page": "equipment",
+    "width": 1440,
+    "theme": "dark",
+    "horizontalOverflowPx": 0,
+    "consoleErrors": 0,
+    "firstError": null
+  },
+  {
+    "page": "organizations",
+    "width": 360,
+    "theme": "light",
+    "horizontalOverflowPx": 0,
+    "consoleErrors": 0,
+    "firstError": null
+  },
+  {
+    "page": "organizations",
+    "width": 360,
+    "theme": "dark",
+    "horizontalOverflowPx": 0,
+    "consoleErrors": 0,
+    "firstError": null
+  },
+  {
+    "page": "organizations",
+    "width": 768,
+    "theme": "light",
+    "horizontalOverflowPx": 0,
+    "consoleErrors": 0,
+    "firstError": null
+  },
+  {
+    "page": "organizations",
+    "width": 768,
+    "theme": "dark",
+    "horizontalOverflowPx": 0,
+    "consoleErrors": 0,
+    "firstError": null
+  },
+  {
+    "page": "organizations",
+    "width": 1440,
+    "theme": "light",
+    "horizontalOverflowPx": 0,
+    "consoleErrors": 0,
+    "firstError": null
+  },
+  {
+    "page": "organizations",
+    "width": 1440,
+    "theme": "dark",
+    "horizontalOverflowPx": 0,
+    "consoleErrors": 0,
+    "firstError": null
+  },
+  {
+    "page": "team",
+    "width": 360,
+    "theme": "light",
+    "horizontalOverflowPx": 0,
+    "consoleErrors": 0,
+    "firstError": null
+  },
+  {
+    "page": "team",
+    "width": 360,
+    "theme": "dark",
+    "horizontalOverflowPx": 0,
+    "consoleErrors": 0,
+    "firstError": null
+  },
+  {
+    "page": "team",
+    "width": 768,
+    "theme": "light",
+    "horizontalOverflowPx": 0,
+    "consoleErrors": 0,
+    "firstError": null
+  },
+  {
+    "page": "team",
+    "width": 768,
+    "theme": "dark",
+    "horizontalOverflowPx": 0,
+    "consoleErrors": 0,
+    "firstError": null
+  },
+  {
+    "page": "team",
+    "width": 1440,
+    "theme": "light",
+    "horizontalOverflowPx": 0,
+    "consoleErrors": 0,
+    "firstError": null
+  },
+  {
+    "page": "team",
+    "width": 1440,
+    "theme": "dark",
+    "horizontalOverflowPx": 0,
+    "consoleErrors": 0,
+    "firstError": null
+  },
+  {
+    "page": "reports",
+    "width": 360,
+    "theme": "light",
+    "horizontalOverflowPx": 0,
+    "consoleErrors": 0,
+    "firstError": null
+  },
+  {
+    "page": "reports",
+    "width": 360,
+    "theme": "dark",
+    "horizontalOverflowPx": 0,
+    "consoleErrors": 0,
+    "firstError": null
+  },
+  {
+    "page": "reports",
+    "width": 768,
+    "theme": "light",
+    "horizontalOverflowPx": 0,
+    "consoleErrors": 0,
+    "firstError": null
+  },
+  {
+    "page": "reports",
+    "width": 768,
+    "theme": "dark",
+    "horizontalOverflowPx": 0,
+    "consoleErrors": 0,
+    "firstError": null
+  },
+  {
+    "page": "reports",
+    "width": 1440,
+    "theme": "light",
+    "horizontalOverflowPx": 0,
+    "consoleErrors": 0,
+    "firstError": null
+  },
+  {
+    "page": "reports",
+    "width": 1440,
+    "theme": "dark",
+    "horizontalOverflowPx": 0,
+    "consoleErrors": 0,
+    "firstError": null
+  },
+  {
+    "page": "settings",
+    "width": 360,
+    "theme": "light",
+    "horizontalOverflowPx": 0,
+    "consoleErrors": 0,
+    "firstError": null
+  },
+  {
+    "page": "settings",
+    "width": 360,
+    "theme": "dark",
+    "horizontalOverflowPx": 0,
+    "consoleErrors": 0,
+    "firstError": null
+  },
+  {
+    "page": "settings",
+    "width": 768,
+    "theme": "light",
+    "horizontalOverflowPx": 0,
+    "consoleErrors": 0,
+    "firstError": null
+  },
+  {
+    "page": "settings",
+    "width": 768,
+    "theme": "dark",
+    "horizontalOverflowPx": 0,
+    "consoleErrors": 0,
+    "firstError": null
+  },
+  {
+    "page": "settings",
+    "width": 1440,
+    "theme": "light",
+    "horizontalOverflowPx": 0,
+    "consoleErrors": 0,
+    "firstError": null
+  },
+  {
+    "page": "settings",
+    "width": 1440,
+    "theme": "dark",
+    "horizontalOverflowPx": 0,
+    "consoleErrors": 0,
+    "firstError": null
+  },
+  {
+    "page": "crm",
+    "width": 360,
+    "theme": "light",
+    "horizontalOverflowPx": 0,
+    "consoleErrors": 0,
+    "firstError": null
+  },
+  {
+    "page": "crm",
+    "width": 360,
+    "theme": "dark",
+    "horizontalOverflowPx": 0,
+    "consoleErrors": 0,
+    "firstError": null
+  },
+  {
+    "page": "crm",
+    "width": 768,
+    "theme": "light",
+    "horizontalOverflowPx": 0,
+    "consoleErrors": 0,
+    "firstError": null
+  },
+  {
+    "page": "crm",
+    "width": 768,
+    "theme": "dark",
+    "horizontalOverflowPx": 0,
+    "consoleErrors": 0,
+    "firstError": null
+  },
+  {
+    "page": "crm",
+    "width": 1440,
+    "theme": "light",
+    "horizontalOverflowPx": 0,
+    "consoleErrors": 0,
+    "firstError": null
+  },
+  {
+    "page": "crm",
+    "width": 1440,
+    "theme": "dark",
+    "horizontalOverflowPx": 0,
+    "consoleErrors": 0,
+    "firstError": null
+  },
+  {
+    "page": "login",
+    "width": 360,
+    "theme": "light",
+    "horizontalOverflowPx": 0,
+    "consoleErrors": 0,
+    "firstError": null
+  },
+  {
+    "page": "login",
+    "width": 360,
+    "theme": "dark",
+    "horizontalOverflowPx": 0,
+    "consoleErrors": 0,
+    "firstError": null
+  },
+  {
+    "page": "login",
+    "width": 768,
+    "theme": "light",
+    "horizontalOverflowPx": 0,
+    "consoleErrors": 0,
+    "firstError": null
+  },
+  {
+    "page": "login",
+    "width": 768,
+    "theme": "dark",
+    "horizontalOverflowPx": 0,
+    "consoleErrors": 0,
+    "firstError": null
+  },
+  {
+    "page": "login",
+    "width": 1440,
+    "theme": "light",
+    "horizontalOverflowPx": 0,
+    "consoleErrors": 0,
+    "firstError": null
+  },
+  {
+    "page": "login",
+    "width": 1440,
+    "theme": "dark",
+    "horizontalOverflowPx": 0,
+    "consoleErrors": 0,
+    "firstError": null
+  }
+]
