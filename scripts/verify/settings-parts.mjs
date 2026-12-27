@@ -12,9 +12,9 @@ for (const w of [1440, 360]) {
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
-  await page.goto(BASE + '/?view=settings', { waitUntil: 'load', timeout: 90000 });
+  await page.goto(BASE + '/?view=settings&tab=workspace', { waitUntil: 'load', timeout: 90000 });
   await page.waitForTimeout(3000);
-  const parts = await page.locator('.spare-part-empty, .spare-part-list, [class*="spare"]').filter({ visible: true }).count();
+  const parts = await page.locator('.spare-part-empty, .spare-part-list, .spare-part-note, [class*="spare"]').filter({ visible: true }).count();
   out[w] = { sparePartBlocks: parts, errors: errors.filter((e) => !/Security|Next\.js|hydrat/i.test(e)).length };
   await ctx.close();
 }

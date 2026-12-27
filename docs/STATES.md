@@ -15,4 +15,4 @@ Qolgan bo‘shliqlar: xato holatlari (tashkilotlar, dashboard, sozlamalar) va mo
 
 Yangilik: tahrirlash modali xatosi endi aniq xabar va “qayta urinish” bilan (`scripts/verify/edit-error.mjs`, 1440 px, xato 0).
 
-Eslatma: ehtiyot qismlar bo‘limi sozlamalarda standart holatda ko‘rinmadi (`scripts/verify/settings-parts.mjs` 0 blok). Bo‘limni qanday ochishni keyingi tekshiruvda aniqlash kerak.
+Eslatma: ehtiyot qismlar bo‘limi “Ish joyi” (`?view=settings&tab=workspace`) yorlig‘ida. Tekshiruv: 360 va 1440 px da ko‘rinadi, xato 0 (`scripts/verify/settings-parts.mjs`).

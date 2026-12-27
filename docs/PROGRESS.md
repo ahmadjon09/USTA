@@ -59,4 +59,4 @@ Bu raqamlar tuzatishdan keyin qayta o‘lchanadi; hozircha yaxshilanish da’vo 
 - [x] Holat: tashkilotlar filtrdan keyingi bo‘sh holati EmptyState + “tiklash” tugmasi bilan (`organizations-directory.tsx`). Tekshiruv: `scripts/verify/org-empty.mjs` (1440/360, xato 0). Qolgan bo‘shliqlar: docs/STATES.md.
 - [x] Holat: tahrirlash modali xatosi aniq xabar + qayta urinish bilan, `role=alert` (`app-modals.tsx`). Tekshiruv: `scripts/verify/edit-error.mjs` (birinchi so‘rov 500, qayta urinishda forma ochiladi, xato 0). Bu “xato holati” uchun birinchi avtomatik tekshiruv; birlik testi qo‘shilmagan.
 - [x] Ehtiyot qismlar: yuklash xatosi endi `loadFailed` sifatida saqlanadi (`providers.tsx`), ro‘yxat bo‘sh deb ko‘rinmaydi; xato holatida “qayta urinish” (`settings-spare-parts.tsx`). Eslatma: hozir hech bir UI yo‘li `ensureLoaded` ni chaqirmaydi, shuning uchun bu yashirin yo‘l uchun mustahkamlash; foydalanuvchiga ko‘rinadigan bug emas.
-- [ ] Sozlamalarda ehtiyot qismlar bo‘limini ochish yo‘li aniqlanmagan (tekshiruvda 0 blok topildi).
+- [x] Ehtiyot qismlar bo‘limi “Ish joyi” yorlig‘ida (`tab=workspace`) topildi; 360/1440 px da ko‘rinadi, xato 0.
