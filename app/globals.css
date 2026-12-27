@@ -7437,3 +7437,36 @@ html[data-motion='reduced'] .spin {
   opacity: 0.4;
   cursor: default;
 }
+
+/* Login language select: pinned to the form panel's top-right corner, quiet ghost style. */
+.login-form-side {
+  position: relative;
+}
+.lang-select.login-language {
+  position: absolute;
+  top: 28px;
+  right: 36px;
+  z-index: 5;
+}
+.login-language .lang-select-trigger {
+  height: 34px;
+  padding: 0 12px 0 10px;
+  border-color: transparent;
+  background: transparent;
+  color: #3e4a3c;
+}
+.login-language .lang-select-trigger:hover {
+  background: #f1f5ec;
+  border-color: #e3e9dc;
+}
+.login-language .lang-select-list {
+  left: auto;
+  right: 0;
+  top: calc(100% + 8px);
+}
+@media (max-width: 760px) {
+  .lang-select.login-language {
+    top: 16px;
+    right: 16px;
+  }
+}
