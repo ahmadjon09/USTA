@@ -1,5 +1,6 @@
 'use client';
 import { useCallback, useEffect, useState } from 'react';
+import { readLocal, writeLocal } from '@/lib/client/storage';
 import dynamic from 'next/dynamic';
 import { useLocationParams, navigateUrl } from '@/lib/client/navigation';
 import {
@@ -10,7 +11,11 @@ import {
   QrCode,
   ChartNoAxesCombined,
   BarChart3,
-  MessagesSquare,
+  Newspaper,
+  Send,
+  ScanQrCode,
+  PanelLeftClose,
+  PanelLeftOpen,
   Settings,
   ChevronsUpDown,
   ChevronRight,
@@ -23,7 +28,6 @@ import {
   ArrowUpRight,
   ArrowRight,
   LifeBuoy,
-  Sparkles,
   Heart,
   MapPin,
   ShieldCheck,
@@ -46,6 +50,9 @@ import { useI18n, useRefresh, useSpareParts, useToast } from './providers';
 import { useOrganizationDirectory } from './organization-directory-provider';
 import { toCyrillic } from '@/lib/i18n';
 import { Avatar, Brand, Button, SectionHeading, EmptyState, ArrowLink } from './ui/primitives';
+import { LanguageSelect } from './ui/language-select';
+import { ToolsMenu } from './sidebar-tools';
+import { OrganizationsDirectory } from './organizations-directory';
 import { useModalRouter } from './url-modal';
 import { StatCards, ReceiptChart, StatusChart, ActivityList } from './dashboard-charts';
 import { EquipmentTable } from './equipment-table';
@@ -75,7 +82,7 @@ export default function ServiceApp({
   initialData: Bootstrap;
   equipmentCatalog: EquipmentReference[];
 }) {
-  const { t, locale, toggleLocale, date } = useI18n(),
+  const { t, locale, date } = useI18n(),
     toast = useToast(),
     params = useLocationParams(),
     modalRouter = useModalRouter(),
@@ -171,6 +178,16 @@ export default function ServiceApp({
       toast(errorMessage(e), true);
     }
   };
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  useEffect(() => {
+    setSidebarCollapsed(readLocal('ustaxona-sidebar') === 'collapsed');
+  }, []);
+  const toggleSidebar = () => {
+    setSidebarCollapsed((value) => {
+      writeLocal('ustaxona-sidebar', value ? 'open' : 'collapsed');
+      return !value;
+    });
+  };
   const navItems = [
     { key: 'overview', Icon: LayoutDashboard },
     { key: 'equipment', Icon: Package },
@@ -188,11 +205,14 @@ export default function ServiceApp({
     settings: 'settingsSubtitle',
   };
   return (
-    <div className="app-shell">
+    <div className={`app-shell ${sidebarCollapsed ? 'sidebar-collapsed' : ''}`}>
       {modalRouter.modal === 'menu' && (
         <div className="mobile-nav-backdrop" onClick={modalRouter.close} />
       )}
-      <aside className={`sidebar ${modalRouter.modal === 'menu' ? 'open' : ''}`}>
+      <aside
+        className={`sidebar ${modalRouter.modal === 'menu' ? 'open' : ''}`}
+        aria-label={t('mainMenu')}
+      >
         <div className="sidebar-logo">
           <a
             href="/"
@@ -204,6 +224,16 @@ export default function ServiceApp({
           >
             <Brand />
           </a>
+          <button
+            type="button"
+            className="icon-button sidebar-collapse"
+            onClick={toggleSidebar}
+            aria-label={sidebarCollapsed ? t('expandSidebar') : t('collapseSidebar')}
+            aria-expanded={!sidebarCollapsed}
+            title={sidebarCollapsed ? t('expandSidebar') : t('collapseSidebar')}
+          >
+            {sidebarCollapsed ? <PanelLeftOpen size={17} /> : <PanelLeftClose size={17} />}
+          </button>
           <button
             className="icon-button sidebar-mobile-close"
             onClick={modalRouter.close}
@@ -233,30 +263,31 @@ export default function ServiceApp({
             </button>
           ))}
         </nav>
-        <div className="nav-group-label nav-tools-label">{t('tools')}</div>
-        <nav className="sidebar-nav" aria-label={t('tools')}>
-          {isAdmin && (
-            <a href={TOPICS_PATH} className="nav-item">
-              <MessagesSquare size={18} aria-hidden="true" />
-              <span>{t('topicsFeed')}</span>
-            </a>
-          )}
-          <a href="/crm" className="nav-item">
-            <MessagesSquare size={18} aria-hidden="true" />
-            <span>Telegram CRM</span>
-          </a>
-          <button onClick={() => modalRouter.open('scan')} className="nav-item">
-            <QrCode size={18} />
-            {t('qrScanner')}
-          </button>
-          <button
-            onClick={() => navigate('reports')}
-            className={`nav-item ${view === 'reports' ? 'active' : ''}`}
-            aria-current={view === 'reports' ? 'page' : undefined}
-          >
-            <ChartNoAxesCombined size={18} />
-            {t('reports')}
-          </button>
+        <nav className="sidebar-nav sidebar-tools" aria-label={t('tools')}>
+          <ToolsMenu
+            label={t('tools')}
+            hint={t('toolsHint')}
+            collapsed={sidebarCollapsed}
+            items={[
+              ...(isAdmin
+                ? [{ key: 'topics', label: t('topicsFeed'), Icon: Newspaper, href: TOPICS_PATH }]
+                : []),
+              { key: 'crm', label: 'Telegram CRM', Icon: Send, href: '/crm' },
+              {
+                key: 'scan',
+                label: t('qrScanner'),
+                Icon: ScanQrCode,
+                onSelect: () => modalRouter.open('scan'),
+              },
+              {
+                key: 'reports',
+                label: t('reports'),
+                Icon: ChartNoAxesCombined,
+                onSelect: () => navigate('reports'),
+                current: view === 'reports',
+              },
+            ]}
+          />
         </nav>
         {isAdmin && (
           <>
@@ -280,8 +311,7 @@ export default function ServiceApp({
         <div className="sidebar-bottom">
           <div className="help-card">
             <div className="help-card-top">
-              <Sparkles size={13} />
-              <span>USTAXONA</span>
+              <span>Ustaxona</span>
             </div>
             <QrCode size={100} className="help-card-art" />
             <h3>{t('supportTitle')}</h3>
@@ -328,11 +358,7 @@ export default function ServiceApp({
               {t('systemOnline')}
             </span>
             <span className="header-divider" />
-            <button className="language-button" onClick={toggleLocale} aria-label={t('language')}>
-              <Globe2 size={15} />
-              {locale === 'latn' ? 'O‘zbekcha' : 'Ўзбекча'}
-              <ChevronDown size={11} />
-            </button>
+            <LanguageSelect />
             <span className="header-divider" />
             <button
               type="button"
@@ -463,43 +489,12 @@ export default function ServiceApp({
           )}
           {view === 'organizations' &&
             (data.organizations.length ? (
-              <div className="card-grid">
-                {data.organizations.map((org, i) => {
-                  const districtName = org.districtId
-                    ? districtNames.get(org.districtId)
-                    : undefined;
-                  const districtLabel =
-                    districtName && locale === 'cyrl' ? toCyrillic(districtName) : districtName;
-                  return (
-                    <article key={org.id} className="panel org-card">
-                      <div className="org-card-top">
-                        <span className={`company-icon company-color-${i % 4}`}>
-                          <Building2 size={23} strokeWidth={1.4} />
-                        </span>
-                        <button
-                          className="icon-button"
-                          onClick={() => modalRouter.open('organization', org.id)}
-                          aria-label={t('editOrganization') + ': ' + org.name}
-                        >
-                          <Pencil size={14} />
-                        </button>
-                      </div>
-                      <h3>{org.name}</h3>
-                      <p>
-                        {districtLabel && `${districtLabel} · `}
-                        {org.equipmentCount} {t('devices')}
-                      </p>
-                      <div className="org-card-bottom">
-                        <button onClick={() => navigate('equipment', { organizationId: org.id })}>
-                          {t('viewEquipment')}
-                          <ArrowUpRight size={14} />
-                        </button>
-                        <span className="org-number">{String(i + 1).padStart(2, '0')}</span>
-                      </div>
-                    </article>
-                  );
-                })}
-              </div>
+              <OrganizationsDirectory
+                organizations={data.organizations}
+                districtNames={districtNames}
+                onEdit={(id) => modalRouter.open('organization', id)}
+                onViewEquipment={(id) => navigate('equipment', { organizationId: id })}
+              />
             ) : (
               <section className="panel">
                 <EmptyState
