@@ -1,5 +1,5 @@
 'use client';
-import type { ButtonHTMLAttributes, ReactNode } from 'react';
+import { cloneElement, isValidElement, useId, type ButtonHTMLAttributes, type ReactElement, type ReactNode } from 'react';
 import {
   LoaderCircle,
   Check,
@@ -130,37 +130,72 @@ export function Field({
   status?: 'empty' | 'ai' | 'manual';
 }) {
   const { t } = useI18n();
+  const reactId = useId();
+  const msgId = `${reactId}-msg`;
+  // Yerli maydon bo‘lsa: label va xato xabari unga bog‘lanadi (ekran o‘qish dasturi uchun).
+  const native =
+    isValidElement<{ id?: string; 'aria-describedby'?: string }>(children) &&
+    typeof children.type === 'string' &&
+    ['input', 'select', 'textarea'].includes(children.type);
+  const fieldId = native ? (children.props.id ?? reactId) : undefined;
+  const message = error ? (
+    <span id={msgId} className="field-error" role="alert">
+      {error}
+    </span>
+  ) : hint ? (
+    <span id={msgId} className="field-hint">
+      {hint}
+    </span>
+  ) : null;
+  const control =
+    native && isValidElement<Record<string, unknown>>(children)
+      ? cloneElement(children as ReactElement<Record<string, unknown>>, {
+          id: fieldId,
+          'aria-invalid': error ? true : undefined,
+          'aria-describedby':
+            [children.props['aria-describedby'], message ? msgId : null].filter(Boolean).join(' ') ||
+            undefined,
+        })
+      : children;
+  const origin = status ? (
+    <span className={`field-origin field-origin-${status}`}>
+      {status === 'ai' ? (
+        <Check size={12} aria-hidden="true" />
+      ) : status === 'manual' ? (
+        <Pencil size={11} aria-hidden="true" />
+      ) : (
+        <CircleDashed size={11} aria-hidden="true" />
+      )}
+      {t(
+        status === 'ai' ? 'voiceAiFilled' : status === 'manual' ? 'voiceManualChanged' : 'voiceEmpty',
+      )}
+    </span>
+  ) : null;
+  const labelText = (
+    <>
+      {label}
+      {required && <span className="required"> *</span>}
+      {optional && <span className="optional">{optional}</span>}
+      {origin}
+    </>
+  );
+  if (native) {
+    return (
+      <div className={cn('field', status && `voice-field-${status}`, className)}>
+        <span className="field-label">
+          <label htmlFor={fieldId}>{labelText}</label>
+        </span>
+        {control}
+        {message}
+      </div>
+    );
+  }
+  // Yerli bo‘lmagan boshqaruv (komponent): eski tuzilma saqlanadi.
   return (
     <label className={cn('field', status && `voice-field-${status}`, className)}>
-      <span className="field-label">
-        {label}
-        {required && <span className="required"> *</span>}
-        {optional && <span className="optional">{optional}</span>}
-        {status && (
-          <span className={`field-origin field-origin-${status}`}>
-            {status === 'ai' ? (
-              <Check size={12} aria-hidden="true" />
-            ) : status === 'manual' ? (
-              <Pencil size={11} aria-hidden="true" />
-            ) : (
-              <CircleDashed size={11} aria-hidden="true" />
-            )}
-            {t(
-              status === 'ai'
-                ? 'voiceAiFilled'
-                : status === 'manual'
-                  ? 'voiceManualChanged'
-                  : 'voiceEmpty',
-            )}
-          </span>
-        )}
-      </span>
+      <span className="field-label">{labelText}</span>
       {children}
-      {error ? (
-        <span className="field-error">{error}</span>
-      ) : hint ? (
-        <span className="field-hint">{hint}</span>
-      ) : null}
+      {message}
     </label>
   );
 }

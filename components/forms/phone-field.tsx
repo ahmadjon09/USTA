@@ -48,6 +48,7 @@ export function PhoneField({
   className,
   invalid = false,
   suggestions = [],
+  ariaLabel,
 }: {
   value: string;
   onChange: (value: string) => void;
@@ -62,6 +63,8 @@ export function PhoneField({
   invalid?: boolean;
   /** Previously used numbers; clicking one fills the field instead of typing. */
   suggestions?: string[];
+  /** Tashqi label bo‘lmasa ekran o‘qish dasturi uchun nom. */
+  ariaLabel?: string;
 }) {
   const generatedId = useId(),
     inputId = id ?? generatedId,
@@ -123,6 +126,7 @@ export function PhoneField({
         international
         countryCallingCodeEditable={false}
         placeholder={placeholder ?? '+998 90 123 45 67'}
+        aria-label={ariaLabel ?? t('phone')}
         autoComplete={autoComplete}
         autoFocus={autoFocus}
         required={required}
