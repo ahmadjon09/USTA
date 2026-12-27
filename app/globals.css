@@ -223,6 +223,14 @@ textarea::placeholder {
   align-items: center;
   padding-left: 10px;
 }
+.sidebar-logo > a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+.help-card > button {
+  min-height: 44px;
+}
 .sidebar-logo .brand {
   gap: 7px;
   font-size: clamp(21px, calc(22px * var(--text-scale, 1)), 24px);
@@ -292,7 +300,8 @@ textarea::placeholder {
   display: flex;
   align-items: center;
   gap: 10px;
-  min-height: 42px;
+  /* Navigatsiya nishoni: 44 px. */
+  min-height: 44px;
   padding: 10px 12px;
   background: transparent;
   color: var(--muted);
@@ -7182,6 +7191,9 @@ html[data-motion='reduced'] .spin {
 }
 .sidebar-collapse {
   flex: none;
+  width: 44px;
+  min-width: 44px;
+  height: 44px;
 }
 @media (max-width: 760px) {
   .sidebar-collapse {
