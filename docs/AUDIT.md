@@ -106,3 +106,17 @@ Usul: `scripts/verify/topics-requests.mjs` — 40 soniya, 3 marta fokus, demo ad
 | Keyin (15 s oraliq, `topics/src/refresh-gate.ts`) | 1 |
 
 Eslatma: bir yugurish, kichik namuna. Qo‘lda yangilash va sessiya o‘zgarishi o‘zgarmagan.
+
+## 9. Asosiy ilova so‘rovlari (dev, 2026-12-27)
+
+Usul: `measure.mjs`, dev server (`npm run demo`), anonim emas, bir yugurish.
+
+| Sahifa | So‘rovlar | JS KiB | CSS KiB | Yuklanish ms |
+|---|---|---|---|---|
+| `/?view=equipment` | 27 | 4826 | 172 | 1351 |
+| `/?view=settings` | 30 | 5169 | 205 | 1235 |
+| `/crm` | 26 | 4243 | 174 | 989 |
+
+Xulosa: asosiy ilovada so‘rovlar soni oldingi dev baseline bilan bir xil. Haqiqiy “oldin/keyin” ishlab chiqarish (production) o‘lchovi uchun production build kerak, lekin u demo rejimida kirishga ruxsat bermaydi (`isDemo()` false). Shu sababli bu bosqichda yaxshilanish da’vo qilinmaydi.
+
+Ma’lumot: avtomatik yangilash allaqachon 120 s va faqat ko‘rinadigan tabda (`components/providers.tsx`). Jadval qidiruvi 280 ms debounce qilingan (`components/equipment-table.tsx`).

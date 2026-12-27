@@ -51,3 +51,4 @@ Bu raqamlar tuzatishdan keyin qayta o‘lchanadi; hozircha yaxshilanish da’vo 
 - [x] Xabar menyusi vizual tekshiruvi: `docs/screenshots/topics-menu-{desktop,mobile}.png`.
 - [x] Topics qorong‘i mavzu: `--thread-*` qiymatlari `topics/src/styles.css` da bor; `.bubble-title` yorug‘ (rgb 228,237,246). Tekshiruv: `scripts/verify/topics-dark.mjs` (360/768/1440, konsol xatosi 0). Eski “qolgan” yozuvi noto‘g‘ri edi.
 - [ ] `.feed` selektori 1440 da topilmadi (natija null) — surat fon to‘g‘ri ko‘rinadi; selektor keyingi tekshiruvda aniqlanadi.
+- [x] Asosiy ilova so‘rovlari o‘lchandi (dev): AUDIT.md 9-bo‘lim. Yaxshilanish yo‘q, chunki o‘zgarish qilinmadi; production o‘lchovi demo rejimida mumkin emas.
