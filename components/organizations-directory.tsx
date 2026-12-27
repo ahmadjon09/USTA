@@ -5,6 +5,7 @@ import { ArrowUpRight, Building2, ChevronLeft, ChevronRight, Pencil, Search } fr
 import { useI18n } from '@/components/providers';
 import { Organization } from '@/lib/types';
 import { toCyrillic } from '@/lib/i18n';
+import { Button, EmptyState } from '@/components/ui/primitives';
 
 const PAGE_SIZE = 12;
 type SortKey = 'name' | 'devices';
@@ -114,7 +115,15 @@ export function OrganizationsDirectory({
       </div>
 
       {filtered.length === 0 ? (
-        <p className="org-empty">{t('noMatchingOrganizations')}</p>
+        <EmptyState
+          title={t('noMatchingOrganizations')}
+          description={t('resetFilters')}
+          action={
+            <Button variant="secondary" onClick={resetFilters}>
+              {t('resetFilters')}
+            </Button>
+          }
+        />
       ) : (
         <div className="card-grid">
           {pageItems.map((org, i) => {
