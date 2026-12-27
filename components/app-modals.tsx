@@ -50,19 +50,22 @@ function EditEquipment({
   const { t } = useI18n();
   // Same SWR key as EquipmentDetails: opening "edit" right after the
   // details drawer renders from cache with no extra request.
-  const { data: record, error } = useSWR<Equipment>('/api/equipment/' + id);
-  return record ? (
-    <EquipmentForm record={record} catalog={catalog} onSaved={onSaved} onCancel={onCancel} />
+  const { data: record, error, mutate: retry } = useSWR<Equipment>('/api/equipment/' + id);
+  if (record) {
+    return <EquipmentForm record={record} catalog={catalog} onSaved={onSaved} onCancel={onCancel} />;
+  }
+  // Xato bo‘lsa aniq xabar va qayta urinish; bo‘lmasa yuklanish.
+  return error ? (
+    <div className="table-error" role="alert">
+      <p>{errorMessage(error)}</p>
+      <Button variant="secondary" onClick={() => void retry()}>
+        {t('retry')}
+      </Button>
+    </div>
   ) : (
-    <div className="loading-panel">
-      {error ? (
-        errorMessage(error)
-      ) : (
-        <>
-          <LoaderCircle size={18} className="spin" />
-          {t('loading')}
-        </>
-      )}
+    <div className="loading-panel" role="status">
+      <LoaderCircle size={18} className="spin" />
+      {t('loading')}
     </div>
   );
 }
