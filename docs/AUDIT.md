@@ -41,11 +41,26 @@ Tasdiqlangan muhim topilmalar (kod o‘qib tekshirildi):
 
 ## 2. Bundle va so‘rovlar (baseline)
 
-Hali o‘lchanmadi. `node_modules` yo‘q; `npm ci` va `npm run build` keyingi qadamda bajariladi.
-O‘lchov: `.next` va `public/topics` hajmi, sahifa bo‘yicha so‘rovlar soni, yuklanish vaqti (Playwright). Raqamlar kelganda shu bo‘limga yoziladi. Taxmin yozilmaydi.
+O‘lchangan (2026-12-27, `npm ci`, `npm run build`, `npm run topics:build`, `0736999` + tsconfig tuzatish):
+
+| Ko‘rsatkich | Qiymat |
+|---|---|
+| Next.js client JS (`.next/static/**/*.js`), xom | 2 652 406 B (≈2.53 MiB) |
+| Next.js client JS, gzip -9 | 750 750 B (≈733 KiB) |
+| OpenNext worker (`.open-next/worker.js`) | 4 KB (yuklovchi, asosiy kod `.open-next` ichida) |
+| Topics SPA JS (`public/topics/assets/*.js`), xom | 289 689 B (≈283 KiB) |
+| Topics SPA JS, gzip -9 | 92 135 B (≈90 KiB) |
+| Sahifalar | `/`, `/crm`, `/crm/records/[id]`, `/login`, `/q/[token]`, `/_not-found` (hammasi dinamik, server-rendered) |
+| Testlar | 28 fayl, 361 test — o‘tdi |
+| Typecheck | o‘tdi |
+| Lint | skript yo‘q (`package.json` da `lint` yo‘q) |
+
+Requests per page va load time: **hali o‘lchanmadi** (Playwright brauzer o‘rnatilishi 3-bosqichda). Bu raqamlar o‘lchanmaguncha “yaxshilandi” deb yozilmaydi.
+
+Topilma: build paytida `skills/` klonidagi `.tsx` fayllar TypeScript loyihasiga kirib, typecheck va build’ni buzardi. `tsconfig.json` exclude ga `skills` qo‘shildi (alohida commit).
 
 ## 3. Boshqa topilmalar (to‘liq audit hali emas)
 
 - Takroriy API chaqiruvlar: `useResource` keshi bor (Topics). Asosiy ilovada (`service-app.tsx`) `bootstrap` va alohida sahifa so‘rovlari takrorlanishi mumkin; o‘lchash kerak.
 - N+1: `lib/server/d1-repository.ts` ichida tsikl ichida so‘rov bor-yo‘qligi hali tekshirilmagan.
-- Indekslar: `migrations/` ichida qaysi so‘rov uchun index yo‘qligi tekshirilmagan.
+- Indekslar: `db/` ichida qaysi so‘rov uchun index yo‘qligi tekshirilmagan.
