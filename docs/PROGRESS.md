@@ -47,3 +47,5 @@ Bu raqamlar tuzatishdan keyin qayta o‘lchanadi; hozircha yaxshilanish da’vo 
 - [ ] Menyuning vizual suratini olish (oxirgi surat qurilma paneli ochilgandan keyin olingan, menyu emas).
 - [ ] Kompozitor, qoralama, javob (reply), “sozlash”: backend qo‘llamaydi — qilinmadi (DECISIONS 17).
 - [ ] Uzun ro‘yxatlar uchun virtualizatsiya, polling o‘rniga SSE — keyingi bosqich.
+- [x] Ishlash: Topics avtomatik yangilash 15 s oraliqqa cheklandi (`refresh-gate.ts`, test `tests/refresh-gate.test.ts`). O‘lchov: AUDIT.md 8-bo‘lim (4 → 1).
+- [x] Xabar menyusi vizual tekshiruvi: `docs/screenshots/topics-menu-{desktop,mobile}.png`.

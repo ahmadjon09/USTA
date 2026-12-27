@@ -95,3 +95,14 @@ Qolgan asosiy topilmalar (keyingi bosqich): glow-shadow 17, status-dot 10, keybo
 - O‘chirildi (dekorativ): demo rejimi nuqtasi (`sidebar-demo`), QR oldindan ko‘rish nuqtasi (`qrPreviewBar`), “Tizim ishlamoqda” atrofidagi halqa (`box-shadow` 3px). Yorliq matni saqlandi.
 - Qoldi (ma’noli, matn bilan birga): holat chipi nuqtasi (`status-badge`, R16), faol/nofaol xodim (`team-status`), o‘qilmagan belgisi (`notification-dot`, `feed-dot`), jonli ko‘rinish (`preview-card-heading`), tarix vaqt chizig‘i (`history-item`, `history-list`).
 - Detektor: `status-dot` 10 → 8. Umumiy topilmalar 53 → 51.
+
+## 8. Topics so‘rovlari (o‘lchangan, 2026-12-27)
+
+Usul: `scripts/verify/topics-requests.mjs` — 40 soniya, 3 marta fokus, demo admin, dev server, bir yugurish.
+
+| Versiya | `/api/topics` so‘rovlari (40 s) |
+|---|---|
+| Oldin (fokus/ko‘rinish/30 s taymer har safar yangilaydi) | 4 |
+| Keyin (15 s oraliq, `topics/src/refresh-gate.ts`) | 1 |
+
+Eslatma: bir yugurish, kichik namuna. Qo‘lda yangilash va sessiya o‘zgarishi o‘zgarmagan.
