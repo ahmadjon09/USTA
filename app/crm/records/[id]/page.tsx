@@ -7,6 +7,7 @@ import { withRepository } from '@/lib/server/repository';
 import { forumStore } from '@/lib/server/telegram-forum-store';
 import { assert } from '@/lib/server/errors';
 import styles from '../../forum.module.css';
+import { AlertTriangle } from 'lucide-react';
 
 export const dynamic = 'force-dynamic';
 export default async function ForumRecord({ params }: { params: Promise<{ id: string }> }) {
@@ -34,7 +35,7 @@ export default async function ForumRecord({ params }: { params: Promise<{ id: st
         <section className={styles.card}>
           <h2>Mazmuni</h2>
           <p>{record.summary || 'Qayta ishlanmoqda…'}</p>
-          {record.status === 'review' && <p className={styles.warning}>⚠️ Qo‘lda tekshiring</p>}
+          {record.status === 'review' && <p className={styles.warning}><AlertTriangle size={14} aria-hidden="true" />Qo‘lda tekshiring</p>}
         </section>
         <section className={styles.card}>
           <h2>Yuboruvchi va manba</h2>

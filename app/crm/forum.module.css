@@ -87,4 +87,7 @@
 }
 .warning {
   color: #8d5a16;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }

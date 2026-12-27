@@ -191,6 +191,7 @@ export function EquipmentDetail({
           {item.photos.map((photo) => (
             <Image
               key={photo.id}
+              accessibilityLabel="Qurilma rasmi"
               source={{ uri: absoluteUrl(photo.url) ?? undefined }}
               style={styles.photo}
               resizeMode="cover"
@@ -294,7 +295,12 @@ export function EquipmentDetail({
             onPress={() => void pickReceipt()}
           >
             {receiptPreview ? (
-              <Image source={{ uri: receiptPreview }} style={styles.receiptImage} resizeMode="cover" />
+              <Image
+                source={{ uri: receiptPreview }}
+                style={styles.receiptImage}
+                resizeMode="cover"
+                accessibilityLabel="Qabul hujjati rasmi"
+              />
             ) : (
               <Text style={styles.receiptButtonText}>Rasm tanlash</Text>
             )}

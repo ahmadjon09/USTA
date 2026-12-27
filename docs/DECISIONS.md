@@ -12,3 +12,6 @@
 10. **Tokenlash usuli**: hex qiymatlar mavjud ranglarga eng yaqin token bo‘yicha xususiyat turiga qarab (matn, yuzа, chegara) almashtirildi. Gradient va soyalar tegilmadi. Natija ekran suratlari bilan tekshirildi; teskari ta’sirlar (chart, tugma) tuzatildi.
 11. **Dev server bilan o‘lchov**: demo rejim `NODE_ENV=production` da o‘chiriladi, shuning uchun autentifikatsiyalangan sahifalar faqat dev serverda o‘lchandi. JS hajmi production build’dan olindi.
 12. **Brauzer**: Playwright’ning standart brauzeri CDN’dan yuklanmadi; `@sparticuz/chromium` (npm) binari va al2023 kutubxonalari ishlatildi. Repoga qo‘shilmagan; `CHROME_PATH` orqali beriladi.
+13. **Fon qatlamlari (`dropdown-dismiss`, `mobile-nav-backdrop`)**: klaviatura uchun yopish ESC va ochiq tugmalar orqali ta’minlanadi; fon `aria-hidden`. Sabab: bu sichqoncha uchun yopish maydoni, ekran o‘quvchi uchun ortiqcha.
+14. **Telegram xabar emoji**: serverdan Telegram’ga ketadigan matnlardagi emoji saqlanadi; UI emas.
+15. **`.lang-select-list` `outline: none`**: konteyner fokus olmaydi; fokus variantlarda ko‘rinadi.

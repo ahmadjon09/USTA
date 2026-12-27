@@ -64,3 +64,15 @@ Topilma: build paytida `skills/` klonidagi `.tsx` fayllar TypeScript loyihasiga 
 - Takroriy API chaqiruvlar: `useResource` keshi bor (Topics). Asosiy ilovada (`service-app.tsx`) `bootstrap` va alohida sahifa so‘rovlari takrorlanishi mumkin; o‘lchash kerak.
 - N+1: `lib/server/d1-repository.ts` ichida tsikl ichida so‘rov bor-yo‘qligi hali tekshirilmagan.
 - Indekslar: `db/` ichida qaysi so‘rov uchun index yo‘qligi tekshirilmagan.
+
+## 4. Detektor: oldin / keyin (2026-12-27)
+
+| Qoida | Oldin | Keyin | Izoh |
+|---|---|---|---|
+| focus-removed | 4 | 2 | `.tools-popover-item` va maydonlar tuzatildi. Qolgan 2 — ro‘yxat konteynerlari (`.lang-select-list`, `outline` fokusga olinmaydi, fokus variantlarga o‘tadi). |
+| img-no-alt | 3 | 0 | mobil (Expo): `accessibilityLabel` qo‘shildi (kompilyatsiya qilinmadi, sintaksis o‘qildi). |
+| emoji-icon | 8 | 6 | CRM: ⚠️ ikonkaga almashdi. Qolgani Telegram xabar matnlari (`lib/server/telegram*.ts`) — Telegram’da emoji oddiy matn; UI emas, qoldirildi. |
+| clickable-div | 6 | 5 | jadval qatori: Space bilan ham ochiladi (`isActivationKey`). Qolgan 5: `dropdown-dismiss` va `mobile-nav-backdrop` fon qatlamlari (sichqoncha uchun, `aria-hidden`); `providers.tsx` — noto‘g‘ri aniqlash (SWR konfiguratsiyasi); `equipment-details` va `equipment-table` ichidagi `div`lar tekshirilmagan. |
+| Jami | 79 | 70 | |
+
+Qolgan asosiy topilmalar (keyingi bosqich): glow-shadow 17, status-dot 10, keyboard-cover 4, unvirtualized-list 4 (mobil), template-punctuation 5, default-font 3, icon-tile 4.
