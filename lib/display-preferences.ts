@@ -41,6 +41,11 @@ export const DEFAULT_PREFERENCES: DisplayPreferences = {
 };
 export const PREFERENCES_KEY = 'xolt.preferences.v1';
 
+/** Mavzu almashtirgichning keyingi qiymati: tizim -> yorug‘ -> qorong‘i -> tizim. */
+export function nextTheme(theme: DisplayPreferences['theme']): DisplayPreferences['theme'] {
+  return theme === 'system' ? 'light' : theme === 'light' ? 'dark' : 'system';
+}
+
 /** Mavzu tanlovi: tizim, yorug‘ yoki qorong‘i. Qiymat hujjatdan (layout) oldin o‘qiladi. */
 export function resolveTheme(
   theme: DisplayPreferences['theme'],

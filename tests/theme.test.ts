@@ -21,3 +21,13 @@ describe('mavzu (theme) sozlamasi', () => {
     expect(resolveTheme('dark', false)).toBe('dark');
   });
 });
+
+import { nextTheme } from '@/lib/display-preferences';
+
+describe('mavzu almashtirgich', () => {
+  it('tizim -> yorug‘ -> qorong‘i -> tizim tartibida aylanadi', () => {
+    expect(nextTheme('system')).toBe('light');
+    expect(nextTheme('light')).toBe('dark');
+    expect(nextTheme('dark')).toBe('system');
+  });
+});

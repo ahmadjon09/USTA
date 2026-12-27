@@ -51,6 +51,7 @@ import { useOrganizationDirectory } from './organization-directory-provider';
 import { toCyrillic } from '@/lib/i18n';
 import { Avatar, Brand, Button, SectionHeading, EmptyState, ArrowLink } from './ui/primitives';
 import { LanguageSelect } from './ui/language-select';
+import { ThemeSwitch } from './ui/theme-switch';
 import { ToolsMenu } from './sidebar-tools';
 import { OrganizationsDirectory } from './organizations-directory';
 import { useModalRouter } from './url-modal';
@@ -359,6 +360,7 @@ export default function ServiceApp({
             </span>
             <span className="header-divider" />
             <LanguageSelect />
+            <ThemeSwitch />
             <span className="header-divider" />
             <button
               type="button"

@@ -9,6 +9,7 @@ import { useI18n } from '@/components/providers';
 import { Brand, Button, Field, DeviceArtwork, StatusBadge } from '@/components/ui/primitives';
 import { PhoneField } from '@/components/forms/phone-field';
 import { LanguageSelect } from '@/components/ui/language-select';
+import { ThemeSwitch } from '@/components/ui/theme-switch';
 export default function LoginForm({ demo }: { demo: boolean }) {
   const { t, locale } = useI18n(),
     params = useSearchParams();
@@ -63,7 +64,10 @@ export default function LoginForm({ demo }: { demo: boolean }) {
         <span className="login-story-footer">© {new Date().getFullYear()} Ustaxona</span>
       </section>
       <main className="login-form-side">
-        <LanguageSelect variant="login" className="login-language" />
+        <div className="login-tools">
+          <LanguageSelect variant="login" className="login-language" />
+          <ThemeSwitch />
+        </div>
         <div className="login-form-wrap">
           <Brand />
           <h2>{t('loginTitle')}</h2>
