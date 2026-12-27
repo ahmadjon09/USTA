@@ -21,7 +21,7 @@
   border-radius: 11px;
   overflow-x: auto;
   scrollbar-width: none;
-  box-shadow: 0 2px 3px #263a2c03;
+  box-shadow: var(--elev-1);
 }
 .page :global(.settings-tabs::-webkit-scrollbar) {
   display: none;
@@ -52,7 +52,7 @@
 .page :global(.settings-tabs button[aria-selected='true']) {
   background: #293d2e;
   color: #fff;
-  box-shadow: 0 2px 3px #203c2220;
+  box-shadow: var(--elev-1);
 }
 .page :global(.settings-tabs button[aria-selected='true'] svg) {
   color: #d8edbe;
@@ -130,7 +130,7 @@
   border-radius: 13px;
   padding: 25px;
   margin-top: 20px;
-  box-shadow: 0 2px 4px #243a1903;
+  box-shadow: var(--elev-1);
 }
 .page :global(.settings-section-heading) {
   display: flex;
@@ -283,7 +283,7 @@
   height: 18px;
   background: #fff;
   border-radius: 50%;
-  box-shadow: 0 1px 3px #223b1826;
+  box-shadow: var(--elev-1);
   transition: transform 0.15s;
 }
 .page :global(.switch.on) {
@@ -373,7 +373,7 @@
   background: #fff;
   border-color: #dce5d1;
   font-weight: 550;
-  box-shadow: 0 1px 3px #273b1410;
+  box-shadow: var(--elev-1);
 }
 .page :global(.preferences-bottom) {
   display: flex;
@@ -412,7 +412,7 @@
   background: #293e2c;
   color: #fff;
   border-color: #293e2c;
-  box-shadow: 0 2px 3px #253d2012;
+  box-shadow: var(--elev-1);
 }
 .page :global(.button-primary:hover) {
   background: #3c5432;
@@ -434,7 +434,7 @@
   border: 1px solid #dce5d2;
   border-radius: 14px;
   background: #fff;
-  box-shadow: 0 4px 16px #28401605;
+  box-shadow: var(--elev-2);
   overflow: hidden;
 }
 .page :global(.preview-card-heading) {
@@ -697,7 +697,7 @@
   border-radius: 13px;
   background: #fff;
   padding: 26px;
-  box-shadow: 0 2px 5px #263a1603;
+  box-shadow: var(--elev-1);
   min-width: 0;
 }
 .page :global(.settings-panel h2) {

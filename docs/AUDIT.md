@@ -83,3 +83,9 @@ Qolgan asosiy topilmalar (keyingi bosqich): glow-shadow 17, status-dot 10, keybo
 - Halqa (`0 0 0 Npx`) va `inset` soyalar (fokus, tanlangan holat) o‘zgarmadi.
 - Qolgan glow: `components/settings-view.module.css` (5) va `topics/src/styles.css` (8) — keyingi bosqichda.
 - Ekran tekshiruvi: overview va equipment, 1440/360 px, light/dark — konsol xatosi yo‘q.
+
+## 6. Soyalar: to‘liq (2026-12-27)
+
+- `components/settings-view.module.css` (8 ta) va `topics/src/styles.css` (7 ta) ham `--elev-*` tokenlariga o‘tkazildi. Topics o‘z o‘zgaruvchilarini (yorug‘/qorong‘i) oladi.
+- Detektor: `glow-shadow` 17 → 0. Umumiy topilmalar 79 → 53.
+- Tekshiruv: topics va sozlamalar, 360/768/1440, light/dark — konsol xatosi yo‘q; 371 unit test o‘tdi.
