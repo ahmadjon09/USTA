@@ -10,10 +10,12 @@ Oxirgi yangilanish: 2026-12-27. Branch: `arena/653951ac-usta`.
 - [x] 3-bosqich (hujjat): `docs/PAGES.md`, `docs/AUDIT.md`, `docs/PLAN.md`.
 - [x] Detektor baseline: 79 topilma (`docs/AUDIT.md` 1-bo‘lim).
 - [x] `docs/DECISIONS.md`.
+- [x] 1-bosqich (baseline): build, testlar, typecheck, bundle o‘lchovi (AUDIT.md 2-bo‘lim).
+- [x] `tsconfig.json`: `skills/` chiqarildi (build buzilgan edi).
 
 ## Keyingi qadamlar
 
-- [ ] 1-bosqich: `npm ci`, `npm run build`, bundle va so‘rovlar baseline (AUDIT.md 2-bo‘lim).
+- [ ] Baseline: sahifa bo‘yicha so‘rovlar soni va yuklanish vaqti (Playwright o‘rnatilgach).
 - [ ] 2-bosqich: dizayn tokenlari.
 - [ ] 3-bosqich: umumiy komponentlar.
 - [ ] 4–5-bosqichlar: navigatsiya va sahifalar.
@@ -23,4 +25,4 @@ Oxirgi yangilanish: 2026-12-27. Branch: `arena/653951ac-usta`.
 
 ## Eslatma
 
-Bu ish katta. Hozirgi commit faqat hujjat va tekshiruv asosini qo‘yadi. Kod o‘zgarishlari keyingi commitlarda, har bosqich tekshirilgan holda.
+Bu ish katta. Hozirgi holat: hujjat, baseline va build tuzatildi. Dizayn kodi hali o‘zgarmagan. Kod o‘zgarishlari keyingi commitlarda, har bosqich tekshirilgan holda.
