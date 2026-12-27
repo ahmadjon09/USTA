@@ -437,12 +437,6 @@ textarea::placeholder {
   gap: 4px;
   align-items: center;
 }
-.sidebar-demo i {
-  height: 4px;
-  width: 4px;
-  background: var(--chart-lime);
-  border-radius: 100%;
-}
 .main-area {
   margin-left: var(--sidebar);
   min-height: 100vh;
@@ -492,7 +486,6 @@ textarea::placeholder {
   height: 5px;
   border-radius: 50%;
   background: var(--chart-lime);
-  box-shadow: 0 0 0 3px #f1f6eb;
 }
 .header-divider {
   height: 20px;

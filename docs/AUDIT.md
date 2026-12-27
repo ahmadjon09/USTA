@@ -89,3 +89,9 @@ Qolgan asosiy topilmalar (keyingi bosqich): glow-shadow 17, status-dot 10, keybo
 - `components/settings-view.module.css` (8 ta) va `topics/src/styles.css` (7 ta) ham `--elev-*` tokenlariga o‘tkazildi. Topics o‘z o‘zgaruvchilarini (yorug‘/qorong‘i) oladi.
 - Detektor: `glow-shadow` 17 → 0. Umumiy topilmalar 79 → 53.
 - Tekshiruv: topics va sozlamalar, 360/768/1440, light/dark — konsol xatosi yo‘q; 371 unit test o‘tdi.
+
+## 7. Status nuqtalari (status-dot) — 2026-12-27
+
+- O‘chirildi (dekorativ): demo rejimi nuqtasi (`sidebar-demo`), QR oldindan ko‘rish nuqtasi (`qrPreviewBar`), “Tizim ishlamoqda” atrofidagi halqa (`box-shadow` 3px). Yorliq matni saqlandi.
+- Qoldi (ma’noli, matn bilan birga): holat chipi nuqtasi (`status-badge`, R16), faol/nofaol xodim (`team-status`), o‘qilmagan belgisi (`notification-dot`, `feed-dot`), jonli ko‘rinish (`preview-card-heading`), tarix vaqt chizig‘i (`history-item`, `history-list`).
+- Detektor: `status-dot` 10 → 8. Umumiy topilmalar 53 → 51.

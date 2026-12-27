@@ -673,13 +673,6 @@
   align-items: center;
   gap: 7px;
 }
-.qrPreviewBar span::before {
-  content: '';
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: #709853;
-}
 .qrPreviewBar small {
   color: var(--settings-muted);
   font-size: calc(10px * var(--text-scale, 1));

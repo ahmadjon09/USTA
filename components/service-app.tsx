@@ -333,7 +333,6 @@ export default function ServiceApp({
           </button>
           <div className="sidebar-demo">
             <span>
-              <i />
               {data.demo ? t('demo') : 'Ustaxona'}
             </span>
             <span>v1.6</span>

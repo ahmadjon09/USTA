@@ -15,3 +15,4 @@
 13. **Fon qatlamlari (`dropdown-dismiss`, `mobile-nav-backdrop`)**: klaviatura uchun yopish ESC va ochiq tugmalar orqali ta’minlanadi; fon `aria-hidden`. Sabab: bu sichqoncha uchun yopish maydoni, ekran o‘quvchi uchun ortiqcha.
 14. **Telegram xabar emoji**: serverdan Telegram’ga ketadigan matnlardagi emoji saqlanadi; UI emas.
 15. **`.lang-select-list` `outline: none`**: konteyner fokus olmaydi; fokus variantlarda ko‘rinadi.
+16. **Status nuqtalari**: holat chipi, faol xodim, o‘qilmagan va jonli belgilar ma’noli; ular matn bilan birga beriladi (R16). Dekorativ nuqtalar olib tashlandi.
