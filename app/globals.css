@@ -615,13 +615,6 @@ textarea::placeholder {
 .button-ghost:hover {
   background: var(--surface-tint);
 }
-.button-lime {
-  background: var(--lime);
-  color: var(--accent-ink);
-}
-.button-lime:hover {
-  background: var(--accent);
-}
 .button-danger {
   background: var(--danger-ink);
   color: var(--on-accent);

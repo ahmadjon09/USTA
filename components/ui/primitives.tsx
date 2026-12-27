@@ -24,7 +24,7 @@ export function Button({
   className,
   ...props
 }: ButtonHTMLAttributes<HTMLButtonElement> & {
-  variant?: 'primary' | 'secondary' | 'ghost' | 'lime' | 'danger';
+  variant?: 'primary' | 'secondary' | 'ghost' | 'danger';
   loading?: boolean;
 }) {
   return (
@@ -32,6 +32,7 @@ export function Button({
       type="button"
       {...props}
       disabled={props.disabled || loading}
+      aria-busy={loading || undefined}
       className={cn('button', `button-${variant}`, className)}
     >
       {loading ? <LoaderCircle size={16} className="spin" /> : null}
