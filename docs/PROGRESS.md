@@ -55,3 +55,4 @@ Bu raqamlar tuzatishdan keyin qayta o‘lchanadi; hozircha yaxshilanish da’vo 
 
 - [x] uz cyrl: mavzu yorliqlari (`Мавзу`, `Тизим созламаси`, `Ёруғ`, `Қоронғи`) test bilan qulflandi (`tests/theme.test.ts`).
 - [x] Tekshiruv: `tsc --noEmit` 0; `vitest` 377 test, 33 fayl, hammasi o‘tdi.
+- [x] Modal + Back: mavjud URL-modal tizimi (`lib/client/navigation.ts`, `pushState` + `history.back`) tekshirildi. Tekshiruv: `scripts/verify/modal-back.mjs` — 1440 va 360 px da modal ochiladi, Back uni yopadi, URL da `modal=` qolmaydi, xato 0. Eslatma: dev rejimida Next.js “Security Insight” overlay ham `role=dialog` bo‘lib ko‘rinadi; tekshiruv uni chiqarib tashlaydi.
