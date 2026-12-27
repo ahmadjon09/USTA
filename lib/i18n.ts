@@ -1,3 +1,4 @@
+import { ruWords } from './i18n-ru';
 import type { Locale } from './types';
 export const words: Record<string, string> = {
   collapseSidebar: 'Yon panelni yopish',
@@ -736,6 +737,6 @@ const ruOverrides: Record<string, string> = {
 };
 export function translate(locale: Locale, key: string) {
   const word = words[key] ?? key;
-  if (locale === 'ru') return ruOverrides[key] ?? word;
+  if (locale === 'ru') return ruWords[key] ?? ruOverrides[key] ?? word;
   return locale === 'cyrl' ? (overrides[key] ?? toCyrillic(word)) : word;
 }

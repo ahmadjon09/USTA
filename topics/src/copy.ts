@@ -130,12 +130,34 @@ export const strings = {
   notFound: 'Yozuv topilmadi',
 } as const satisfies Record<EquipmentStatus | string, string>;
 
+const stringsRu: Record<string, string> = {
+  feed: 'Лента сервиса',
+  topics: 'Районы',
+  topicFeed: 'Лента районов',
+  districtsRegion: 'Наманганская область',
+  organizations: 'Организации',
+  equipment: 'Оборудование',
+  records: 'Заказы',
+  overview: 'Последние заказы',
+  rootDescription: 'Сервисные процессы по районам',
+  threadDescription: 'Лента сервиса организации',
+  districtDescription: 'Выберите организацию',
+  regionCount: 'районов',
+  organizationCount: 'организаций',
+  deviceCount: 'ед.',
+  all: 'Все',
+  unread: 'Непрочитанные',
+  notFound: 'Запись не найдена',
+};
+
 export type CopyKey = keyof typeof strings;
 export type Copy = (key: CopyKey) => string;
 export const makeCopy =
   (locale: Locale): Copy =>
-  (key) =>
-    locale === 'cyrl' ? toCyrillic(strings[key]) : strings[key];
+  (key) => {
+    if (locale === 'ru') return stringsRu[key] ?? strings[key];
+    return locale === 'cyrl' ? toCyrillic(strings[key]) : strings[key];
+  };
 export const districtLabel = (name: string, locale: Locale) =>
   locale === 'cyrl' ? toCyrillic(name) : name;
 

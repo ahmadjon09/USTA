@@ -25,3 +25,11 @@ describe('Russian locale', () => {
     expect(weekDay('2026-12-28T06:00:00Z', 'ru')).toBe('Пн');
   });
 });
+
+describe('Russian coverage', () => {
+  it('has a Russian string for every Uzbek key', async () => {
+    const { words } = await import('@/lib/i18n');
+    const missing = Object.keys(words).filter((key) => translate('ru', key) === words[key]);
+    expect(missing).toEqual([]);
+  });
+});
