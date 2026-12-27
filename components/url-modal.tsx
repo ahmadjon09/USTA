@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import {
   useLocationParams,
@@ -36,6 +36,8 @@ export function URLDrivenModal({
 }) {
   const panel = useRef<HTMLDivElement>(null);
   const { t } = useI18n();
+  // Dialog nomi ko‘rinadigan sarlavha orqali beriladi.
+  const titleId = useId();
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
   useEffect(() => {
@@ -84,11 +86,11 @@ export function URLDrivenModal({
         ref={panel}
         role="dialog"
         aria-modal="true"
-        aria-label={title}
+        aria-labelledby={titleId}
       >
         <div className="modal-heading">
           <div>
-            <h2>{title}</h2>
+            <h2 id={titleId}>{title}</h2>
             {subtitle && <p>{subtitle}</p>}
           </div>
           <button className="icon-button modal-close" onClick={onClose} aria-label={t('close')}>

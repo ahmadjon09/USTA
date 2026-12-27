@@ -1972,7 +1972,10 @@ textarea::placeholder {
 }
 .modal-close {
   flex-shrink: 0;
-  min-width: 30px;
+  /* Modal yopish tugmasi: 44 px nishon (kenglik ham qisilmasin). */
+  width: 44px;
+  min-width: 44px;
+  height: 44px;
   margin-top: 0;
   background: var(--surface-subtle);
   color: var(--muted);
@@ -5014,9 +5017,16 @@ textarea::placeholder {
     font-size: calc(10px * var(--text-scale, 1));
     line-height: 1.8;
   }
-  .modal-heading .icon-button {
+  .modal-heading .icon-button:not(.modal-close) {
     min-width: 27px;
     height: 27px;
+  }
+  /* Yopish tugmasi har ekranda 44 px (boshqa qoidalar ustidan). */
+  .modal-heading .modal-close {
+    width: 44px;
+    min-width: 44px;
+    height: 44px;
+    min-height: 44px;
   }
   .modal-body {
     padding: 20px;
