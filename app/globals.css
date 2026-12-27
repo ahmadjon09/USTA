@@ -1780,7 +1780,7 @@ textarea::placeholder {
   gap: 35px;
   border: 1px solid #dfe9d1;
   border-radius: 12px;
-  background: linear-gradient(110deg, #eef6e2, #f7faef);
+  background: #f3f8ea;
   padding: 28px 30px;
   margin-bottom: 23px;
   position: relative;
@@ -3630,7 +3630,6 @@ textarea::placeholder {
   align-items: center;
   gap: 5px;
   font-size: calc(9px * var(--text-scale, 1));
-  text-transform: uppercase;
   letter-spacing: 0.06em;
   color: #6a7864;
 }
@@ -5651,7 +5650,7 @@ html {
   object-fit: contain;
   border-radius: 10px;
   background: #fff;
-  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.45);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.18);
   cursor: default;
 }
 .image-viewer-close {
@@ -5688,7 +5687,6 @@ html {
   font-size: calc(9px * var(--text-scale, 1));
   font-weight: 600;
   letter-spacing: 0.04em;
-  text-transform: uppercase;
 }
 .dropdown-separator {
   height: 1px;
@@ -5776,7 +5774,7 @@ html {
   border-radius: 50%;
   color: #fff;
   background: rgba(48, 56, 43, 0.72);
-  box-shadow: 0 1px 5px rgba(25, 33, 20, 0.18);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.1);
 }
 .upload-preview-remove:hover {
   background: rgba(139, 75, 60, 0.9);
@@ -5890,23 +5888,23 @@ html {
   padding: 15px 16px;
   border-radius: 10px;
   border: 1px solid #e4edd8;
-  background: linear-gradient(180deg, #fafdf6 0%, #f4f9ed 100%);
+  background: #fafdf6;
 }
 .history-summary-card.is-repairing {
   border-color: #f2e5c6;
-  background: linear-gradient(180deg, #fffdf7 0%, #fcf6e8 100%);
+  background: #fffdf7;
 }
 .history-summary-card.is-ready {
   border-color: #dceccb;
-  background: linear-gradient(180deg, #f9fdf3 0%, #f1f8e6 100%);
+  background: #f9fdf3;
 }
 .history-summary-card.is-returned {
   border-color: #dce9d2;
-  background: linear-gradient(180deg, #f8fcf5 0%, #eff6eb 100%);
+  background: #f8fcf5;
 }
 .history-summary-card.is-unrepaired {
   border-color: #eed8d0;
-  background: linear-gradient(180deg, #fffaf8 0%, #fbf1ed 100%);
+  background: #fffaf8;
 }
 .history-summary-top {
   display: flex;
@@ -6042,7 +6040,6 @@ html {
   font-size: calc(9px * var(--text-scale, 1));
   font-weight: 600;
   letter-spacing: 0.06em;
-  text-transform: uppercase;
   color: #6c7b65;
   margin: 2px 0 -6px;
 }
@@ -6339,7 +6336,6 @@ html {
   font-weight: 500;
   color: #55684d;
   letter-spacing: 0.02em;
-  text-transform: uppercase;
 }
 .export-filter-head small {
   font-size: calc(9px * var(--text-scale, 1));
@@ -6493,7 +6489,6 @@ html {
   font-size: calc(9px * var(--text-scale, 1));
   color: #7b8973;
   letter-spacing: 0.04em;
-  text-transform: uppercase;
 }
 .accessory-suggestion-list {
   display: flex;
@@ -6530,7 +6525,6 @@ html {
   font-size: calc(10px * var(--text-scale, 1));
   font-weight: 500;
   letter-spacing: 0.05em;
-  text-transform: uppercase;
   color: #7d8a74;
 }
 .detail-accessory-chips {
@@ -6748,7 +6742,7 @@ a,
     padding: 5px 7px calc(5px + env(safe-area-inset-bottom, 0px));
     background: #fff;
     border-top: 1px solid #e7eae3;
-    box-shadow: 0 -3px 14px rgba(38, 51, 44, 0.06);
+    box-shadow: 0 -1px 0 rgba(0, 0, 0, 0.06);
   }
   .mobile-tab {
     display: flex;
@@ -6817,7 +6811,7 @@ a,
     border-radius: 50%;
     background: #4d7c2f;
     color: #fff;
-    box-shadow: 0 6px 16px rgba(61, 97, 37, 0.28);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
   }
   .mobile-tab-add:active {
     transform: translateY(-13px) scale(0.94);
@@ -6836,7 +6830,7 @@ a,
     position: sticky;
     bottom: 0;
     z-index: 2;
-    box-shadow: 0 -3px 12px rgba(38, 51, 44, 0.05);
+    box-shadow: 0 -1px 0 rgba(0, 0, 0, 0.06);
   }
   /* A blurred full-screen overlay is the most expensive paint on old phones. */
   .modal-overlay,
