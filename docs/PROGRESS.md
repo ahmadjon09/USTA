@@ -38,3 +38,12 @@ Quyida aniq holat: nima tekshirilgan, nima yo‘q.
 
 Sahifa-so‘rovlari (dev server, demo admin): `/` 27, `/?view=equipment` 27, `/?view=settings` 30, `/crm` 26, `/login` 54, `/topics/` 8.
 Bu raqamlar tuzatishdan keyin qayta o‘lchanadi; hozircha yaxshilanish da’vo qilinmaydi.
+
+## Topics: 2026-12-27 (qo‘shimcha)
+
+- [x] Pastga tugmasida o‘qilmaganlar soni (`.feed-jump-count`).
+- [x] Xabar menyusi: o‘ng tugma, uzoq bosish (touch), Escape, strelkalar. `topics/src/message-menu.tsx`. Birlik test: `tests/message-menu.test.ts`.
+- [x] Tuzatish: uzoq bosishdan keyin keyingi oddiy bosish yutilib qolardi (`longPressed` bayrog‘i har bosishda tozalanadi). Tekshiruv: `scripts/verify/topics-menu.mjs` (right-click, Escape, long-press, tap — konsol xatosi 0).
+- [ ] Menyuning vizual suratini olish (oxirgi surat qurilma paneli ochilgandan keyin olingan, menyu emas).
+- [ ] Kompozitor, qoralama, javob (reply), “sozlash”: backend qo‘llamaydi — qilinmadi (DECISIONS 17).
+- [ ] Uzun ro‘yxatlar uchun virtualizatsiya, polling o‘rniga SSE — keyingi bosqich.

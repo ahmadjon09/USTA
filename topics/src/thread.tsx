@@ -47,6 +47,7 @@ import {
 } from './data';
 import { DevicePhoto, makePhoto, PhotoThumb } from './photo';
 import { goParent, openDevice, type TopicRoute } from './location';
+import { MessageMenu, type MenuAction } from './message-menu';
 import { rememberedView, rememberView, useListScroll, useViewState } from './view-state';
 import {
   EmptyState,
@@ -100,10 +101,58 @@ export function MessageCard({
   const showSender = recent || districtWide;
   const tone = nameTone(message.organizationId ?? sender);
   const read = !message.unread;
+  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
+  const press = useRef<number | undefined>(undefined);
+  const pressStart = useRef<{ x: number; y: number } | null>(null);
+  // Uzoq bosishdan keyin keladigan “click” ochilishni ikkinchi marta boshlamasin.
+  const longPressed = useRef(false);
+  const cancelPress = () => {
+    window.clearTimeout(press.current);
+    pressStart.current = null;
+  };
+  const copy = (value: string) => void navigator.clipboard?.writeText(value).catch(() => {});
+  const actions: MenuAction[] = [
+    { label: t('details'), onSelect: open },
+    { label: t('copyOrder'), onSelect: () => copy(message.orderNumber) },
+    ...(message.serialNumber
+      ? [{ label: t('copySerial'), onSelect: () => copy(message.serialNumber!) }]
+      : []),
+  ];
+  const onOpenClick = () => {
+    if (longPressed.current) {
+      longPressed.current = false;
+      return;
+    }
+    open();
+  };
   return (
     <article
       className={`message-card${message.contract ? ' is-contract' : ''}${grouped ? ' is-grouped' : ''}`}
       style={{ '--name': tone } as CSSProperties}
+      onContextMenu={(event) => {
+        event.preventDefault();
+        setMenu({ x: event.clientX, y: event.clientY });
+      }}
+      onPointerDown={(event) => {
+        // Har yangi bosishda eski “uzoq bosish” belgisini tozalaymiz: aks holda keyingi oddiy bosish yutiladi.
+        longPressed.current = false;
+        if (event.pointerType !== 'touch') return;
+        cancelPress();
+        const { clientX: x, clientY: y } = event;
+        pressStart.current = { x, y };
+        press.current = window.setTimeout(() => {
+          longPressed.current = true;
+          setMenu({ x, y });
+        }, 500);
+      }}
+      onPointerUp={cancelPress}
+      onPointerCancel={cancelPress}
+      onPointerLeave={cancelPress}
+      onPointerMove={(event) => {
+        // Barmoq siljisa, bu uzoq bosish emas: menyu ochilmaydi.
+        const start = pressStart.current;
+        if (start && Math.hypot(event.clientX - start.x, event.clientY - start.y) > 10) cancelPress();
+      }}
     >
       <DevicePhoto url={message.photoUrl} name={message.name} t={t} demo={demo} eager={eager} />
       <div className="bubble-body">
@@ -175,7 +224,7 @@ export function MessageCard({
       <button
         className="bubble-action"
         type="button"
-        onClick={open}
+        onClick={onOpenClick}
         aria-label={`${message.name} · ${t('record')} #${message.orderNumber}`}
         aria-description={
           message.unread ? `${t(message.status)} · ${t('unread')}` : t(message.status)
@@ -184,6 +233,15 @@ export function MessageCard({
         {t('details')}
         <ChevronRight size={15} aria-hidden="true" />
       </button>
+      {menu && (
+        <MessageMenu
+          x={menu.x}
+          y={menu.y}
+          label={t('messageActions')}
+          actions={actions}
+          onClose={() => setMenu(null)}
+        />
+      )}
     </article>
   );
 }
@@ -613,6 +671,11 @@ function Conversation({
       {(!nearBottom || pages.length > 0) && (
         <IconButton className="feed-jump" description={t('toLatest')} onClick={jumpLatest}>
           <ArrowDown size={22} />
+          {unreadCount > 0 && (
+            <span className="feed-jump-count" aria-hidden="true">
+              {unreadCount > 99 ? '99+' : unreadCount}
+            </span>
+          )}
         </IconButton>
       )}
     </>
