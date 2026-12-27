@@ -18,12 +18,12 @@ Quyida aniq holat: nima tekshirilgan, nima yo‘q.
 - [x] Tuzatish: diagramma ustunlari bir xil qora rangga tushib qolgan → `--chart-*` tokenlar.
 - [x] Tuzatish: hydration ogohlantirishi (theme skripti) → `suppressHydrationWarning`.
 - [x] Mavzu almashtirgich (tugma): sarlavhada va kirish sahifasida; tizim → yorug‘ → qorong‘i. `components/ui/theme-switch.tsx`. Tekshiruv: `scripts/verify/theme-switch.mjs`.
+- [x] Topics (`/topics/`) qorong‘i rejim: ranglar tokenlarga o‘tkazildi, saqlangan mavzu qo‘llanadi (`topics/src/theme.ts`). Suratlar: `docs/screenshots/topics-*`. Mavzu almashtirgich Topics ichida yo‘q: tanlov asosiy ilovada qilinadi.
 - [x] Testlar: `tests/theme.test.ts` (5 ta), umumiy 365 test o‘tdi; typecheck o‘tdi.
 - [x] Ekran suratlari: 8 sahifa × 360/768/1440 × light/dark = 48 ta (`docs/screenshots/`), konsol xatosi 0, gorizontal siljish 0 (`docs/screenshots/results.json`).
 
 ## Tekshirilmagan / bajarilmagan
 
-- [ ] Topics SPA (`/topics/`) hali faqat yorug‘ rejimda: mavzu almashtirgich unga ulanmagan.
 
 - [ ] Sahifa-bo‘yicha qayta dizayn (komponentlar, navigatsiya, formalar, modallar). Faqat tokenlar va qorong‘i rejim qilindi.
 - [ ] Detektor topilmalari (79): glow-shadow, status-dot, emoji-icon, clickable-div (6), focus-removed (4), img-no-alt (mobile), unvirtualized-list (mobile). Hech biri tuzatilmagan.
