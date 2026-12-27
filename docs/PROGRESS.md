@@ -49,3 +49,5 @@ Bu raqamlar tuzatishdan keyin qayta o‘lchanadi; hozircha yaxshilanish da’vo 
 - [ ] Uzun ro‘yxatlar uchun virtualizatsiya, polling o‘rniga SSE — keyingi bosqich.
 - [x] Ishlash: Topics avtomatik yangilash 15 s oraliqqa cheklandi (`refresh-gate.ts`, test `tests/refresh-gate.test.ts`). O‘lchov: AUDIT.md 8-bo‘lim (4 → 1).
 - [x] Xabar menyusi vizual tekshiruvi: `docs/screenshots/topics-menu-{desktop,mobile}.png`.
+- [x] Topics qorong‘i mavzu: `--thread-*` qiymatlari `topics/src/styles.css` da bor; `.bubble-title` yorug‘ (rgb 228,237,246). Tekshiruv: `scripts/verify/topics-dark.mjs` (360/768/1440, konsol xatosi 0). Eski “qolgan” yozuvi noto‘g‘ri edi.
+- [ ] `.feed` selektori 1440 da topilmadi (natija null) — surat fon to‘g‘ri ko‘rinadi; selektor keyingi tekshiruvda aniqlanadi.
