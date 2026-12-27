@@ -24,6 +24,10 @@
   --on-accent: #ffffff;
   --primary: #2b3b30;
   --focus: #5f8a3a;
+  /* Soyalar: neytral va yumshoq (rang bilan emas, DESIGN_SYSTEM R17). */
+  --elev-1: 0 1px 2px rgb(20 30 20 / 0.06);
+  --elev-2: 0 4px 12px rgb(20 30 20 / 0.08);
+  --elev-3: 0 12px 32px rgb(20 30 20 / 0.14);
   --chart-green: #63826d;
   --chart-sand: #c8a05a;
   --chart-lime: #96ba66;
@@ -59,6 +63,9 @@
   --on-accent: #ffffff;
   --primary: #3d5a2c;
   --focus: #a6d17a;
+  --elev-1: 0 1px 2px rgb(0 0 0 / 0.35);
+  --elev-2: 0 4px 12px rgb(0 0 0 / 0.4);
+  --elev-3: 0 12px 32px rgb(0 0 0 / 0.5);
   --chart-green: #7fa48a;
   --chart-sand: #d9b77a;
   --chart-lime: #b6d98a;
@@ -447,7 +454,7 @@ textarea::placeholder {
   height: var(--app-header-height);
   padding: 0 31px;
   background: var(--surface);
-  box-shadow: 0 3px 12px #26332c04;
+  box-shadow: var(--elev-2);
   border-bottom: 1px solid var(--border);
   display: flex;
   align-items: center;
@@ -593,7 +600,7 @@ textarea::placeholder {
 .button-primary {
   background: var(--primary);
   color: white;
-  box-shadow: 0 1px 2px #26332c0a;
+  box-shadow: var(--elev-1);
 }
 .button-primary:hover:not(:disabled) {
   background: var(--primary);
@@ -602,7 +609,7 @@ textarea::placeholder {
   background: var(--surface);
   color: var(--muted);
   border-color: var(--border);
-  box-shadow: 0 1px 2px #26332c03;
+  box-shadow: var(--elev-1);
 }
 .button-secondary:hover:not(:disabled) {
   background: var(--surface-subtle);
@@ -639,14 +646,14 @@ textarea::placeholder {
   border-radius: 11px;
   background: var(--surface);
   min-width: 0;
-  box-shadow: 0 2px 2px #293d1702;
+  box-shadow: var(--elev-1);
   transition:
     box-shadow 0.15s,
     border-color 0.15s;
 }
 .stat-card:hover {
   border-color: var(--border-strong);
-  box-shadow: 0 3px 12px #2b3b3005;
+  box-shadow: var(--elev-2);
 }
 .stat-top {
   display: flex;
@@ -737,7 +744,7 @@ textarea::placeholder {
   border: 1px solid var(--border);
   border-radius: 11px;
   overflow: hidden;
-  box-shadow: 0 2px 2px #293d1702;
+  box-shadow: var(--elev-1);
 }
 .charts-grid {
   display: grid;
@@ -911,7 +918,7 @@ textarea::placeholder {
   border-radius: 5px;
   z-index: 5;
   text-align: center;
-  box-shadow: 0 3px 14px #1b321322;
+  box-shadow: var(--elev-2);
   line-height: 1.5;
 }
 .chart-tooltip strong {
@@ -1096,7 +1103,7 @@ textarea::placeholder {
   border-color: var(--border);
   color: var(--muted);
   font-weight: 550;
-  box-shadow: 0 1px 3px #2a411008;
+  box-shadow: var(--elev-1);
 }
 .status-tabs button > span {
   font-size: calc(8px * var(--text-scale, 1));
@@ -1177,7 +1184,7 @@ textarea::placeholder {
   right: 0;
   top: calc(100% + 7px);
   background: var(--surface);
-  box-shadow: 0 8px 30px #25351a14;
+  box-shadow: var(--elev-3);
   border: 1px solid var(--border);
   border-radius: 8px;
   min-width: 165px;
@@ -1878,7 +1885,7 @@ textarea::placeholder {
   background: var(--surface);
   padding: 15px;
   border-radius: 12px;
-  box-shadow: 0 10px 20px #80936014;
+  box-shadow: var(--elev-3);
   border: 1px solid var(--accent-border);
 }
 .reports-art:before {
@@ -1935,7 +1942,7 @@ textarea::placeholder {
   max-height: calc(100dvh - 56px);
   border-radius: 15px;
   background: var(--surface);
-  box-shadow: 0 16px 80px #21301826;
+  box-shadow: var(--elev-3);
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -2384,7 +2391,7 @@ textarea::placeholder {
   border: 1px solid var(--accent-border);
   background: var(--surface);
   border-radius: 9px;
-  box-shadow: 0 8px 22px #2d421315;
+  box-shadow: var(--elev-3);
   z-index: 25;
   max-height: 275px;
   overflow: auto;
@@ -2979,7 +2986,7 @@ textarea::placeholder {
   top: 50%;
   height: 1px;
   background: var(--accent-soft);
-  box-shadow: 0 0 10px #d2efb7;
+  box-shadow: var(--elev-2);
 }
 .scan-status {
   position: absolute;
@@ -3267,7 +3274,7 @@ textarea::placeholder {
   gap: 9px;
   background: var(--surface);
   border: 1px solid var(--accent-border);
-  box-shadow: 0 5px 30px #34442114;
+  box-shadow: var(--elev-3);
   color: var(--muted);
   border-radius: 10px;
   padding: 12px 13px;
@@ -3337,7 +3344,7 @@ textarea::placeholder {
   padding: 22px;
   margin-top: 40px;
   max-width: 350px;
-  box-shadow: 0 15px 60px #8ba0650c;
+  box-shadow: var(--elev-3);
   transform: rotate(-3deg);
 }
 .login-illustration-top {
@@ -3582,7 +3589,7 @@ textarea::placeholder {
   border: 1px solid var(--accent-border);
   background: var(--surface);
   border-radius: 16px;
-  box-shadow: 0 12px 35px #798d5810;
+  box-shadow: var(--elev-3);
   overflow: hidden;
 }
 .public-card-heading {
@@ -3663,7 +3670,7 @@ textarea::placeholder {
   background: var(--surface);
   color: var(--muted);
   border: 1px solid var(--accent-border);
-  box-shadow: 0 2px 6px #798d5830;
+  box-shadow: var(--elev-1);
 }
 .public-accepted {
   margin: 0 var(--public-inset) 24px;
@@ -5708,7 +5715,7 @@ html {
   object-fit: contain;
   border-radius: 10px;
   background: var(--surface);
-  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.18);
+  box-shadow: var(--elev-3);
   cursor: default;
 }
 .image-viewer-close {
@@ -5832,7 +5839,7 @@ html {
   border-radius: 50%;
   color: var(--on-accent);
   background: rgba(48, 56, 43, 0.72);
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.1);
+  box-shadow: var(--elev-1);
 }
 .upload-preview-remove:hover {
   background: rgba(139, 75, 60, 0.9);
@@ -6869,7 +6876,7 @@ a,
     border-radius: 50%;
     background: var(--chart-green);
     color: var(--on-accent);
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
+    box-shadow: var(--elev-2);
   }
   .mobile-tab-add:active {
     transform: translateY(-13px) scale(0.94);
@@ -7259,7 +7266,7 @@ html[data-motion='reduced'] .spin {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 12px;
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.1);
+  box-shadow: var(--elev-3);
   z-index: 60;
 }
 .tools-popover-hint {
@@ -7353,7 +7360,7 @@ html[data-motion='reduced'] .spin {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 10px;
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.1);
+  box-shadow: var(--elev-3);
   z-index: 80;
   outline: none;
 }

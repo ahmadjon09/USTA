@@ -76,3 +76,10 @@ Topilma: build paytida `skills/` klonidagi `.tsx` fayllar TypeScript loyihasiga 
 | Jami | 79 | 70 | |
 
 Qolgan asosiy topilmalar (keyingi bosqich): glow-shadow 17, status-dot 10, keyboard-cover 4, unvirtualized-list 4 (mobil), template-punctuation 5, default-font 3, icon-tile 4.
+
+## 5. Soyalar (glow-shadow) — 2026-12-27
+
+- `app/globals.css`: 22 ta rangli/yumshoq soya neytral elevation tokenlariga (`--elev-1..3`) o‘tkazildi. Yorug‘: rgb(20 30 20) asosida; qorong‘i: qora, kuchliroq.
+- Halqa (`0 0 0 Npx`) va `inset` soyalar (fokus, tanlangan holat) o‘zgarmadi.
+- Qolgan glow: `components/settings-view.module.css` (5) va `topics/src/styles.css` (8) — keyingi bosqichda.
+- Ekran tekshiruvi: overview va equipment, 1440/360 px, light/dark — konsol xatosi yo‘q.
