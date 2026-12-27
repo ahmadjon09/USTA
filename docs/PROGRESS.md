@@ -69,3 +69,5 @@ Bu raqamlar tuzatishdan keyin qayta o‘lchanadi; hozircha yaxshilanish da’vo 
 - [x] Nishonlar: breadcrumb 360 px da yashirildi (sarlavha bilan takrorlanardi); jamoa havolalari, o‘chirish, avatar, CRM havolalari va filtrlar, “Qurilmalarni ko‘rish”, tashkilot kartasi tugmasi, bildirishnoma, eksport va filtr chiplari 44 px. CRM moduli: `#426638` va `--lime-light` tokenlarga o‘tkazildi. Natija: 146 → 3 (AUDIT.md 10).
 - [x] Nishonlar: qolgan 3 ta tuzatildi (logotip tugmasi, kirish tugmasi, jamoa tahrirlash eni). Natija: 146 → 0 (14 o‘lchov). AUDIT.md 10.
 - [x] Kirish sahifasi (`/login`): anonim tekshiruv `scripts/verify/login-check.mjs` (360/768/1440 × açık/tun). Tuzatildi: til tanlash 34 → 44 px; telefon ichki maydoni va davlat tanlash 44 px; demo-kirish tugmasi 44 px; telefon ichki maydonida ikkinchi fokus ramkasi olib tashlandi (ikki chegara ko‘rinardi). Natija: 44 px dan kichik 0, gorizontal siljish 0, konsol xatosi 0.
+- [x] Qoralama PR ochildi: #65 (`main` ga, draft). Birlashtirilmagan.
+- [ ] Forma xatolari: qurilma formasida faqat brauzer bubble’i bor, matnli xato yo‘q (`docs/STATES.md`). Keyingi ish: `Field` ga `checkValidity` asosidagi xato.

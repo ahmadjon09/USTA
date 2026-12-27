@@ -16,3 +16,10 @@ Qolgan bo‘shliqlar: xato holatlari (tashkilotlar, dashboard, sozlamalar) va mo
 Yangilik: tahrirlash modali xatosi endi aniq xabar va “qayta urinish” bilan (`scripts/verify/edit-error.mjs`, 1440 px, xato 0).
 
 Eslatma: ehtiyot qismlar bo‘limi “Ish joyi” (`?view=settings&tab=workspace`) yorlig‘ida. Tekshiruv: 360 va 1440 px da ko‘rinadi, xato 0 (`scripts/verify/settings-parts.mjs`).
+
+## Forma xatolari (tekshiruv: `scripts/verify/form-errors.mjs`)
+
+Qurilma qo‘shish formasi bo‘sh yuborilganda (360 va 1440 px):
+- Faqat brauzerning o‘rnatilgan majburiy-maydon tekshiruvi ishlaydi; fokus birinchi maydonga o‘tadi.
+- Matnli xato (`.field-error`) chiqmaydi, `aria-invalid` qo‘yilmaydi, `role=alert` yo‘q, toast yo‘q.
+- Xulosa: WCAG 3.3.1 bo‘yicha xato matn bilan aniqlanmagan. Tuzatish rejasi: forma yuborilganda `checkValidity` natijasini `Field` xatosiga aylantirish (`validationMessage`), `noValidate` bilan; avval qurilma formasida, keyin boshqa 33 ta formada.
