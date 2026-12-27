@@ -2256,7 +2256,7 @@ textarea::placeholder {
 .phone-field .PhoneInputInput {
   width: 100%;
   min-width: 0;
-  min-height: 42px;
+  min-height: 44px;
   margin: 0;
   padding: 10px 0;
   border: 0;
@@ -7524,7 +7524,7 @@ html[data-motion='reduced'] .spin {
   z-index: 5;
 }
 .login-language .lang-select-trigger {
-  height: 34px;
+  height: 44px;
   padding: 0 12px 0 10px;
   border-color: transparent;
   background: transparent;
@@ -7586,4 +7586,22 @@ html[data-motion='reduced'] .spin {
 }
 .status-tabs button {
   font-size: calc(11px * var(--text-scale, 1));
+}
+
+/* Telefon maydoni: davlat tanlash va taklif tugmalari 44 px. */
+.phone-field .PhoneInputCountrySelect,
+.phone-field .PhoneInputCountry {
+  min-width: 44px;
+  min-height: 44px;
+}
+.phone-suggestions button {
+  min-height: 44px;
+}
+.demo-credentials button {
+  min-height: 44px;
+}
+/* Telefon ichki maydoni: fokus halqasi o‘rab turgan maydonda ko‘rinadi, ichkarida emas. */
+.phone-field .PhoneInputInput:focus-visible,
+.phone-field .PhoneInputInput:focus {
+  outline: none;
 }
