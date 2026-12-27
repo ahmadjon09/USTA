@@ -128,10 +128,12 @@ a:focus-visible,
 ::selection {
   background: var(--accent);
 }
-input,
-textarea,
-select {
-  outline: none;
+/* Maydonlarda fokus halqasi saqlanadi (WCAG 2.4.7); chegara o‘zgarishi kifoya emas. */
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
 }
 input::placeholder,
 textarea::placeholder {
@@ -7285,7 +7287,10 @@ html[data-motion='reduced'] .spin {
 .tools-popover-item:hover,
 .tools-popover-item:focus-visible {
   background: var(--surface-subtle);
-  outline: none;
+}
+.tools-popover-item:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
 }
 .tools-popover-item.is-current {
   color: var(--info);
