@@ -547,6 +547,10 @@ textarea::placeholder {
   padding: 0;
   display: flex;
   align-items: center;
+  /* Avatar tugmasi: 44 px ushlash maydoni. */
+  min-width: 44px;
+  min-height: 44px;
+  justify-content: center;
 }
 .mobile-menu-button {
   display: none !important;
@@ -1557,6 +1561,7 @@ textarea::placeholder {
   display: flex;
   align-items: center;
   gap: 5px;
+  min-height: 44px;
   color: var(--muted);
   font-size: calc(10px * var(--text-scale, 1));
   background: none;
@@ -1743,6 +1748,7 @@ textarea::placeholder {
   display: flex;
   gap: 7px;
   align-items: center;
+  min-height: 44px;
   background: transparent;
   color: var(--muted);
   font-size: calc(11px * var(--text-scale, 1));
@@ -1806,6 +1812,7 @@ textarea::placeholder {
   display: flex;
   align-items: center;
   gap: 6px;
+  min-height: 44px;
   font-size: calc(11px * var(--text-scale, 1));
   color: var(--muted);
   margin-top: 18px;
@@ -5787,6 +5794,7 @@ html {
   display: inline-flex;
   align-items: center;
   gap: 4px;
+  min-height: 44px;
 }
 .team-footer .team-delete {
   color: var(--danger-ink);
@@ -7543,4 +7551,36 @@ html[data-motion='reduced'] .spin {
 }
 .theme-switch:hover {
   color: var(--ink);
+}
+
+/* Telefonda sarlavha allaqachon sahifa nomini ko‘rsatadi: “ish maydoni › …” yo‘lini yashiramiz. */
+@media (max-width: 620px) {
+  .breadcrumb {
+    display: none;
+  }
+}
+
+/* Yakuniy qoida: tugmalar 44 px dan past bo‘lmasin (oldingi media qoidalarni bekor qiladi). */
+.button,
+.page-actions .button,
+.equipment-title-row .button,
+.status-tabs button,
+.refresh-button {
+  min-height: 44px;
+}
+.refresh-button {
+  min-width: 44px;
+}
+.team-edit,
+.ready-notice,
+.sort-button,
+.button-secondary {
+  min-height: 44px;
+  height: auto;
+}
+.sort-button {
+  height: 44px;
+}
+.status-tabs button {
+  font-size: calc(11px * var(--text-scale, 1));
 }

@@ -120,3 +120,16 @@ Usul: `measure.mjs`, dev server (`npm run demo`), anonim emas, bir yugurish.
 Xulosa: asosiy ilovada so‘rovlar soni oldingi dev baseline bilan bir xil. Haqiqiy “oldin/keyin” ishlab chiqarish (production) o‘lchovi uchun production build kerak, lekin u demo rejimida kirishga ruxsat bermaydi (`isDemo()` false). Shu sababli bu bosqichda yaxshilanish da’vo qilinmaydi.
 
 Ma’lumot: avtomatik yangilash allaqachon 120 s va faqat ko‘rinadigan tabda (`components/providers.tsx`). Jadval qidiruvi 280 ms debounce qilingan (`components/equipment-table.tsx`).
+
+## 10. Nishonlar (44 px) — o‘lchangan natija
+
+Usul: `scripts/verify/targets-scan.mjs` — 7 sahifa × 2 o‘lcham, ko‘rinadigan tugma/havolalar.
+
+| Bosqich | 44 px dan kichik elementlar (jami) |
+|---|---|
+| Oldin | 146 |
+| Umumiy tugma/ikonka/til/qator (`92262fc`) | taxminan 40 |
+| Breadcrumb, jamoa, avatar, CRM, “Qurilmalarni ko‘rish”, filtr chiplari (shu bosqich) | 3 |
+
+Qolgan 3 ta: ish joyi “Logotip yuklash” tugmasi (43 px, aniq balandlik qoidasi bor), va 1440 px da jamoa sahifasidagi bitta tugma. Keyingi tekshiruvda aniqlanadi.
+Gorizontal siljish: `scripts/verify/overflow-check.mjs` — 12 o‘lchov, hammasi 0.

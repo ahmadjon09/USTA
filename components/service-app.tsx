@@ -553,7 +553,7 @@ export default function ServiceApp({
                         </button>
                       </div>
                     ) : (
-                      <button onClick={() => modalRouter.open('profile')}>{t('edit')}</button>
+                      <button className="team-edit" onClick={() => modalRouter.open('profile')}>{t('edit')}</button>
                     )}
                   </div>
                 </article>
