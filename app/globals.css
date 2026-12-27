@@ -3407,10 +3407,14 @@ textarea::placeholder {
   padding: 70px 50px;
   position: relative;
 }
-.login-language {
+.login-tools {
   position: absolute;
   top: 30px;
   right: 37px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  z-index: 2;
 }
 .login-form-wrap {
   width: 100%;
@@ -4628,7 +4632,7 @@ textarea::placeholder {
   .login-form-wrap h2 {
     font-size: calc(29px * var(--text-scale, 1));
   }
-  .login-language {
+  .login-tools {
     top: 28px;
     right: 26px;
   }
@@ -7489,9 +7493,6 @@ html[data-motion='reduced'] .spin {
   position: relative;
 }
 .lang-select.login-language {
-  position: absolute;
-  top: 28px;
-  right: 36px;
   z-index: 5;
 }
 .login-language .lang-select-trigger {
@@ -7512,7 +7513,14 @@ html[data-motion='reduced'] .spin {
 }
 @media (max-width: 760px) {
   .lang-select.login-language {
-    top: 16px;
-    right: 16px;
+    z-index: 5;
   }
+}
+
+/* Mavzu almashtirgich: sarlavha va kirish sahifasida bir xil ko‘rinish. */
+.theme-switch {
+  color: var(--muted);
+}
+.theme-switch:hover {
+  color: var(--ink);
 }
