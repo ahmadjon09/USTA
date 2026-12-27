@@ -324,6 +324,7 @@ export const ruWords: Record<string, string> = {
   addSparePart: 'Добавить запчасть',
   sparePartPlaceholder: 'Например, кабель ЭКГ',
   sparePartsEmpty: 'Запчастей пока нет. Добавьте первую.',
+  sparePartsLoadError: 'Не удалось загрузить список запчастей.',
   sparePartAdded: 'Запчасть добавлена',
   sparePartRemoved: 'Запчасть удалена',
   sparePartUsage: 'раз использовано',

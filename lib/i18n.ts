@@ -393,6 +393,7 @@ export const words: Record<string, string> = {
   addSparePart: 'Ehtiyot qism qo‘shish',
   sparePartPlaceholder: 'Masalan, EKG kabeli',
   sparePartsEmpty: 'Hali ehtiyot qism yo‘q. Birinchisini qo‘shing.',
+  sparePartsLoadError: 'Ehtiyot qismlar ro‘yxatini yuklab bo‘lmadi.',
   sparePartAdded: 'Ehtiyot qism qo‘shildi',
   sparePartRemoved: 'Ehtiyot qism o‘chirildi',
   sparePartUsage: 'marta ishlatilgan',

@@ -82,6 +82,8 @@ export const useImageViewer = () => useContext(ImageViewerContext);
 interface SparePartsContextValue {
   parts: SparePart[];
   loaded: boolean;
+  /** Oxirgi yuklash xato bergan bo‘lsa true. */
+  loadFailed: boolean;
   hydrate: (parts: SparePart[]) => void;
   ensureLoaded: () => Promise<void>;
   /** Persist typed part names, optimistically cached. */
@@ -92,6 +94,7 @@ interface SparePartsContextValue {
 const SparePartsContext = createContext<SparePartsContextValue>({
   parts: [],
   loaded: false,
+  loadFailed: false,
   hydrate: () => {},
   ensureLoaded: async () => {},
   remember: async () => {},
@@ -223,6 +226,7 @@ export function Providers({
   const [toasts, setToasts] = useState<{ id: number; message: string; error: boolean }[]>([]);
   const [viewing, setViewing] = useState<{ url: string; alt: string } | null>(null);
   const [parts, setParts] = useState<SparePart[]>([]);
+  const [loadFailed, setLoadFailed] = useState(false);
   const partsRef = useRef<SparePart[]>([]);
   const partsLoaded = useRef(false);
   const partsRequest = useRef<Promise<void> | null>(null);
@@ -240,9 +244,11 @@ export function Providers({
         .then((items) => {
           setParts(items);
           partsLoaded.current = true;
+          setLoadFailed(false);
         })
         .catch(() => {
-          /* Built-in suggestions still work; the next bootstrap re-syncs. */
+          // Xato holatini saqlaymiz: ro‘yxat bo‘sh deb ko‘rinmasin.
+          setLoadFailed(true);
         })
         .finally(() => {
           partsRequest.current = null;
@@ -287,12 +293,13 @@ export function Providers({
     () => ({
       parts,
       loaded: partsLoaded.current,
+      loadFailed,
       hydrate: hydrateSpareParts,
       ensureLoaded: ensureSpareParts,
       remember: rememberParts,
       forget: forgetSparePart,
     }),
-    [parts, hydrateSpareParts, ensureSpareParts, rememberParts, forgetSparePart],
+    [parts, loadFailed, hydrateSpareParts, ensureSpareParts, rememberParts, forgetSparePart],
   );
   const viewImage = useCallback((url: string, alt = '') => setViewing({ url, alt }), []);
   useEffect(() => {

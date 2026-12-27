@@ -9,8 +9,10 @@ Usul: kod o‘qish + brauzer tekshiruvi. “Bor” — kodda alohida ko‘rinish
 | Tashkilotlar bo‘sh (ota, `service-app.tsx`) | — | bor (qo‘shish) | — | to‘liq |
 | Tahrirlash modali (`app-modals.tsx` EditEquipment) | bor | — | bor: xabar + qayta urinish (`role=alert`), tekshirildi | to‘liq |
 | Dashboard faoliyati (`dashboard-charts.tsx`) | — | bor (`emptyActivity`) | tekshirilmagan | qisman |
-| Sozlamalar: ehtiyot qismlar (`settings-spare-parts.tsx`) | tekshirilmagan | bor (matn) | tekshirilmagan | qisman |
+| Sozlamalar: ehtiyot qismlar (`settings-spare-parts.tsx`) | bootstrap orqali (alohida yuklanish yo‘q) | bor (matn) | yuklash xatosi endi saqlanadi va “qayta urinish” bilan ko‘rinadi, lekin hozir UI dan chaqirilmaydi (yashirin yo‘l) | qisman |
 
 Qolgan bo‘shliqlar: xato holatlari (tashkilotlar, dashboard, sozlamalar) va modallardagi xato ko‘rinishi hali tekshirilmagan.
 
 Yangilik: tahrirlash modali xatosi endi aniq xabar va “qayta urinish” bilan (`scripts/verify/edit-error.mjs`, 1440 px, xato 0).
+
+Eslatma: ehtiyot qismlar bo‘limi sozlamalarda standart holatda ko‘rinmadi (`scripts/verify/settings-parts.mjs` 0 blok). Bo‘limni qanday ochishni keyingi tekshiruvda aniqlash kerak.
