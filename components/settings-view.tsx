@@ -48,6 +48,7 @@ import {
 import { useLocationParams, updateQuery } from '@/lib/client/navigation';
 import { useI18n, useToast, usePreferences } from './providers';
 import { Button, Field, Brand, StatusBadge } from './ui/primitives';
+import { LanguageSelect } from './ui/language-select';
 import { PasswordForm } from './forms/password-form';
 import { SettingsSpareParts } from './settings-spare-parts';
 import { PublicStatusView } from './public-status-view';
@@ -445,16 +446,7 @@ export function SettingsView({
                   </select>
                 </Field>
                 <Field label={t('language')}>
-                  <select
-                    value={preferences.locale}
-                    onChange={(event) =>
-                      updatePreferences({ locale: event.target.value as 'latn' | 'cyrl' })
-                    }
-                    data-testid="settings-language"
-                  >
-                    <option value="latn">O‘zbekcha (lotin)</option>
-                    <option value="cyrl">Ўзбекча (кирилл)</option>
-                  </select>
+                  <LanguageSelect variant="compact" />
                 </Field>
               </div>
             </div>

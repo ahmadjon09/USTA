@@ -14,7 +14,7 @@ import {
   type TopicReadResult,
   type TopicsOverview,
 } from '@/lib/topics';
-import { EQUIPMENT_STATUSES, type Equipment, type User } from '@/lib/types';
+import { EQUIPMENT_STATUSES, type Equipment, type Locale, type User } from '@/lib/types';
 import { equipmentUpdateSchema } from '@/lib/validation';
 import type { Repository } from './repository';
 import { AppError, assert } from './errors';
@@ -143,9 +143,7 @@ export async function handleTopicsRequest(
         viewer: { id, workspaceId, fullName, role, avatarUrl },
         workspaceName: workspace.name,
         requireHandoverPhoto: workspace.requireHandoverPhoto,
-        locale: /(?:^|;\s*)xolt_locale=cyrl(?:;|$)/.test(request.headers.get('cookie') ?? '')
-          ? 'cyrl'
-          : 'latn',
+        locale: topicsLocale(request.headers.get('cookie') ?? ''),
         demo: isDemo(),
         districts,
         recent: recent.items,
@@ -258,4 +256,9 @@ export async function handleTopicsRequest(
       );
     throw error;
   }
+}
+
+function topicsLocale(cookie: string): Locale {
+  const value = /(?:^|;\s*)xolt_locale=(cyrl|ru)(?:;|$)/.exec(cookie)?.[1];
+  return value === 'cyrl' || value === 'ru' ? value : 'latn';
 }

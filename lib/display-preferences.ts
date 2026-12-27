@@ -54,7 +54,7 @@ export function normalizePreferences(
       ? (input[key] as T)
       : defaultValue;
   return {
-    locale: pick('locale', ['latn', 'cyrl'], fallback.locale),
+    locale: pick('locale', ['latn', 'cyrl', 'ru'], fallback.locale),
     dateFormat: pick('dateFormat', DATE_FORMATS, fallback.dateFormat),
     timeFormat: pick('timeFormat', ['24h', '12h'], fallback.timeFormat),
     showSeconds: typeof input.showSeconds === 'boolean' ? input.showSeconds : fallback.showSeconds,

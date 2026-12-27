@@ -141,7 +141,7 @@ export function salvagePartialExtraction(text: string): Extraction {
   return parsed.success ? parsed.data : {};
 }
 
-function assertVoiceReady(workspace: { voiceAssistantEnabled: boolean }) {
+export function assertVoiceReady(workspace: { voiceAssistantEnabled: boolean }) {
   assert(
     workspace.voiceAssistantEnabled,
     403,

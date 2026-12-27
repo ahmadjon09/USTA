@@ -229,7 +229,11 @@ export function gateApiRequest(request: ApiRequest, extraOrigins: readonly strin
   } else if (
     needsOrigin &&
     !isNativeAppRequest(request) &&
-    !(method === 'POST' && normalizePath(new URL(request.url).pathname) === '/api/telegram/forum')
+    !(method === 'POST' && normalizePath(new URL(request.url).pathname) === '/api/telegram/forum') &&
+    // Some browsers omit Origin on same-origin POSTs (seen in the demo preview),
+    // but still send Sec-Fetch-Site. Only a same-origin page can produce that,
+    // so accept it in dev/demo. Production keeps requiring Origin.
+    !(!production && request.headers.get('sec-fetch-site') === 'same-origin')
   )
     return MISSING_ORIGIN;
   const site = request.headers.get('sec-fetch-site');

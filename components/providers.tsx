@@ -33,6 +33,7 @@ interface LocaleContextValue {
   locale: Locale;
   t: (key: string) => string;
   toggleLocale: () => void;
+  setLocale: (locale: Locale) => void;
   date: (value: string, withTime?: boolean) => string;
   time: (value: string) => string;
   dayOfWeek: (value: string) => string;
@@ -41,6 +42,7 @@ const LocaleContext = createContext<LocaleContextValue>({
   locale: 'latn',
   t: (k) => k,
   toggleLocale: () => {},
+  setLocale: () => {},
   date: (value) => formatDate(value),
   time: (value) => formatTime(value),
   dayOfWeek: (value) => weekDay(value),
@@ -321,7 +323,7 @@ export function Providers({
       } else {
         // One-time migration from the original demo's locale key.
         const locale = readLocal('xolt-locale') ?? readLocal('ustax-locale');
-        if (locale === 'latn' || locale === 'cyrl') {
+        if (locale === 'latn' || locale === 'cyrl' || locale === 'ru') {
           const loaded: DisplayPreferences = { ...preferencesRef.current, locale };
           preferencesRef.current = loaded;
           setPreferences(loaded);
@@ -342,7 +344,8 @@ export function Providers({
     setStorageAvailable(writeLocal(PREFERENCES_KEY, JSON.stringify(preferences)));
     setLocaleCookie(preferences.locale);
     const root = document.documentElement;
-    root.lang = preferences.locale === 'cyrl' ? 'uz-Cyrl' : 'uz';
+    root.lang =
+      preferences.locale === 'cyrl' ? 'uz-Cyrl' : preferences.locale === 'ru' ? 'ru' : 'uz';
     root.dataset.density = preferences.density;
     root.dataset.textSize = preferences.textSize;
     root.dataset.motion = preferences.motion;
@@ -390,7 +393,11 @@ export function Providers({
       locale: preferences.locale,
       t: (key) => translate(preferences.locale, key),
       toggleLocale: () =>
-        updatePreferences({ locale: preferences.locale === 'latn' ? 'cyrl' : 'latn' }),
+        updatePreferences({
+          locale:
+            preferences.locale === 'latn' ? 'cyrl' : preferences.locale === 'cyrl' ? 'ru' : 'latn',
+        }),
+      setLocale: (locale) => updatePreferences({ locale }),
       date: (value, withTime = false) =>
         formatDate(value, preferences.locale, withTime, preferences),
       time: (value) => formatTime(value, preferences),

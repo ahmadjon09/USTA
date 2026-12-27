@@ -1,15 +1,15 @@
 /* Private-by-design: never cache authenticated HTML, RSC, API responses, photos,
    customer data, or mutations. Offline mode is a static, non-sensitive shell. */
-const VERSION = 'ustaxona-static-v5';
-const OFFLINE = '/offline.html?v=ustaxona';
+const VERSION = 'ustaxona-static-v6';
+const OFFLINE = '/offline.html?v=ustaxona-2';
 const CORE = [
   OFFLINE,
-  '/manifest.json?v=ustaxona',
-  '/icons/icon-192.png?v=ustaxona',
-  '/icons/icon-512.png?v=ustaxona',
-  '/icons/maskable-512.png?v=ustaxona',
-  '/icons/apple-touch-icon.png?v=ustaxona',
-  '/icons/icon.svg?v=ustaxona',
+  '/manifest.json?v=ustaxona-2',
+  '/icons/icon-192.png?v=ustaxona-2',
+  '/icons/icon-512.png?v=ustaxona-2',
+  '/icons/maskable-512.png?v=ustaxona-2',
+  '/icons/apple-touch-icon.png?v=ustaxona-2',
+  '/icons/icon.svg?v=ustaxona-2',
 ];
 const CORE_PATHS = new Set(CORE.map((path) => new URL(path, self.location.origin).pathname));
 self.addEventListener('install', (event) =>

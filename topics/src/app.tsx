@@ -164,7 +164,8 @@ export function App() {
     };
   }, [refresh]);
   useEffect(() => {
-    document.documentElement.lang = data?.locale === 'cyrl' ? 'uz-Cyrl' : 'uz';
+    document.documentElement.lang =
+      data?.locale === 'cyrl' ? 'uz-Cyrl' : data?.locale === 'ru' ? 'ru' : 'uz';
     document.title = `${t('topicFeed')} · Ustaxona`;
   }, [data?.locale]);
   const install = async () => {

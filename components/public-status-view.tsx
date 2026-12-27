@@ -18,6 +18,7 @@ import type { PublicEquipment } from '@/lib/types';
 import { formatPhone, inferKind, initials } from '@/lib/utils';
 import { useI18n, useImageViewer } from './providers';
 import { Brand, StatusBadge, DeviceArtwork } from './ui/primitives';
+import { LanguageSelect } from './ui/language-select';
 /** Shared customer page. Without a token this is a visual preview: there are
  * no active links or controls, and live updates are owned by the route. */
 export function PublicStatusView({
@@ -28,7 +29,7 @@ export function PublicStatusView({
   token?: string;
 }) {
   const viewImage = useImageViewer();
-  const { t, locale, date: displayDate, toggleLocale } = useI18n();
+  const { t, locale, date: displayDate } = useI18n();
   // A photo can become unreachable. Show the usual artwork instead.
   const [brokenPhotoUrl, setBrokenPhotoUrl] = useState<string | null>(null);
   const { qrSettings, acceptedBy } = equipment;
@@ -67,14 +68,7 @@ export function PublicStatusView({
         <a href={token ? '/' : undefined} aria-label="Ustaxona">
           <Brand />
         </a>
-        <VisualControl
-          className="language-button"
-          {...(token && { type: 'button', onClick: toggleLocale, 'aria-label': t('language') })}
-        >
-          <Globe2 size={14} />
-          {locale === 'latn' ? 'O‘zbekcha' : 'Ўзбекча'}
-          <ChevronDown size={11} />
-        </VisualControl>
+        <LanguageSelect variant="compact" />
       </header>
       <Card className="public-card">
         <div className="public-card-heading">

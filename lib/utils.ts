@@ -42,7 +42,7 @@ export function formatDate(
   const d = new Date(new Date(value).getTime() + 5 * 3600000);
   if (Number.isNaN(d.getTime())) return translate(locale, 'notAvailable');
   const months =
-    locale === 'cyrl'
+    locale === 'cyrl' || locale === 'ru'
       ? ['янв', 'фев', 'мар', 'апр', 'май', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек']
       : ['yan', 'fev', 'mar', 'apr', 'may', 'iyn', 'iyl', 'avg', 'sen', 'okt', 'noy', 'dek'];
   const day = String(d.getUTCDate()).padStart(2, '0');
@@ -60,9 +60,11 @@ export function formatDate(
 export function weekDay(value: string, locale: Locale = 'latn') {
   const d = new Date(new Date(value).getTime() + 5 * 3600000);
   const labels =
-    locale === 'cyrl'
-      ? ['Якш', 'Душ', 'Сеш', 'Чор', 'Пай', 'Жум', 'Шан']
-      : ['Yak', 'Dush', 'Sesh', 'Chor', 'Pay', 'Jum', 'Shan'];
+    locale === 'ru'
+      ? ['Вс', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб']
+      : locale === 'cyrl'
+        ? ['Якш', 'Душ', 'Сеш', 'Чор', 'Пай', 'Жум', 'Шан']
+        : ['Yak', 'Dush', 'Sesh', 'Chor', 'Pay', 'Jum', 'Shan'];
   return labels[d.getUTCDay()];
 }
 export function formatDuration(

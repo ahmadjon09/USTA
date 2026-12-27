@@ -8,8 +8,9 @@ import { safeLoginDestination } from '@/lib/return-to';
 import { useI18n } from '@/components/providers';
 import { Brand, Button, Field, DeviceArtwork, StatusBadge } from '@/components/ui/primitives';
 import { PhoneField } from '@/components/forms/phone-field';
+import { LanguageSelect } from '@/components/ui/language-select';
 export default function LoginForm({ demo }: { demo: boolean }) {
-  const { t, locale, toggleLocale } = useI18n(),
+  const { t, locale } = useI18n(),
     params = useSearchParams();
   const [phone, setPhone] = useState(''),
     [password, setPassword] = useState(''),
@@ -62,15 +63,7 @@ export default function LoginForm({ demo }: { demo: boolean }) {
         <span className="login-story-footer">© {new Date().getFullYear()} Ustaxona</span>
       </section>
       <main className="login-form-side">
-        <button
-          className="language-button login-language"
-          onClick={toggleLocale}
-          aria-label={t('language')}
-        >
-          <Globe2 size={15} />
-          {locale === 'latn' ? 'O‘zbekcha' : 'Ўзбекча'}
-          <ChevronDown size={12} />
-        </button>
+        <LanguageSelect variant="login" className="login-language" />
         <div className="login-form-wrap">
           <Brand />
           <h2>{t('loginTitle')}</h2>

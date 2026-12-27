@@ -1,4 +1,4 @@
-export type Locale = 'latn' | 'cyrl';
+export type Locale = 'latn' | 'cyrl' | 'ru';
 export type Role = 'admin' | 'worker';
 /**
  * Lifecycle of one device.

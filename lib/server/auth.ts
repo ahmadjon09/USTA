@@ -14,6 +14,18 @@ const PRODUCTION = process.env.NODE_ENV === 'production';
 const COOKIE = PRODUCTION ? PRODUCTION_SESSION_COOKIE : DEVELOPMENT_SESSION_COOKIE;
 
 /**
+ * Demo and local development run inside the Arena live preview, an iframe on
+ * another site. A `SameSite=lax` cookie set there is silently dropped, so the
+ * login returns 200 but the next page load is anonymous and bounces back to
+ * /login. Demo therefore uses `SameSite=None; Secure` (browsers accept Secure
+ * cookies on https and on http://localhost). Production keeps `lax`.
+ */
+function sessionCookieAttributes(): { secure: boolean; sameSite: 'lax' | 'none' } {
+  if (!PRODUCTION && isDemo()) return { secure: true, sameSite: 'none' };
+  return { secure: PRODUCTION, sameSite: 'lax' };
+}
+
+/**
  * Expire the retired pre-v2 cookie names. They are never read, but leaving
  * them in the browser would keep a stale token around (and on a shared PC the
  * next person would carry it). `__Host-` cookies are only accepted - and only
@@ -112,8 +124,7 @@ export async function issueSession(user: User, repo: Repository) {
   const response = NextResponse.json({ user });
   response.cookies.set(COOKIE, token, {
     httpOnly: true,
-    secure: PRODUCTION,
-    sameSite: 'lax',
+    ...sessionCookieAttributes(),
     path: '/',
     expires,
     maxAge: Math.floor((expires.getTime() - now.getTime()) / 1000),
@@ -126,8 +137,7 @@ export function signedOutResponse() {
   const response = NextResponse.json({ ok: true });
   response.cookies.set(COOKIE, '', {
     httpOnly: true,
-    secure: PRODUCTION,
-    sameSite: 'lax',
+    ...sessionCookieAttributes(),
     path: '/',
     maxAge: 0,
   });
