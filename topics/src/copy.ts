@@ -18,6 +18,8 @@ export const strings = {
   deviceCount: 'qurilma',
   all: 'Barchasi',
   unread: 'O‘qilmagan',
+  read: 'O‘qildi',
+  newMessages: 'Yangi xabarlar',
   searchDistricts: 'Tumanlarni qidirish',
   districtDevices: 'Tumandagi barcha qurilmalar',
   searchOrganizations: 'Tashkilotlarni qidirish',

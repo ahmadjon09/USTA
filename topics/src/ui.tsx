@@ -4,10 +4,28 @@ import type { EquipmentStatus } from '@/lib/types';
 import type { Copy } from './copy';
 import { goParent } from './location';
 
+// Ustaxona mark: a chat bubble (the feed) carrying a "U" (Ustaxona).
 export function BrandMark() {
   return (
     <span className="brand-mark" aria-hidden="true">
-      <Activity size={25} strokeWidth={2.4} />
+      <svg viewBox="0 0 512 512" focusable="false">
+        <defs>
+          <linearGradient id="ustaxona-mark" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stopColor="#5ccbff" />
+            <stop offset="1" stopColor="#1769cc" />
+          </linearGradient>
+        </defs>
+        <rect width="512" height="512" rx="124" fill="url(#ustaxona-mark)" />
+        <path d="M150 318 L132 402 L238 336 Z" fill="#fff" />
+        <rect x="108" y="108" width="296" height="232" rx="78" fill="#fff" />
+        <path
+          d="M196 166 V226 a60 60 0 0 0 120 0 V166"
+          fill="none"
+          stroke="#1769cc"
+          strokeWidth="32"
+          strokeLinecap="round"
+        />
+      </svg>
     </span>
   );
 }

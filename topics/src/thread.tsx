@@ -1,12 +1,21 @@
-import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import {
+  Fragment,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from 'react';
 import {
   ArrowDown,
   ArrowLeft,
   Camera,
+  Check,
   CheckCheck,
-  FileCheck2,
   ChevronRight,
   Clock3,
+  FileCheck2,
   FolderOpen,
   RefreshCw,
   Search,
@@ -39,7 +48,25 @@ import {
 import { DevicePhoto, makePhoto, PhotoThumb } from './photo';
 import { goParent, openDevice, type TopicRoute } from './location';
 import { rememberedView, rememberView, useListScroll, useViewState } from './view-state';
-import { EmptyState, IconButton, RetryNotice, SearchBox, Skeletons, StatusPill } from './ui';
+import {
+  EmptyState,
+  IconButton,
+  RetryNotice,
+  SearchBox,
+  Skeletons,
+  StatusPill,
+  TopicAvatar,
+} from './ui';
+
+// Telegram's fixed name-colour palette. Each organization keeps one colour, so
+// a sender is recognisable at a glance in the mixed district feed.
+const NAME_TONES = ['#e17076', '#faa774', '#a695e7', '#7bc862', '#6ec9cb', '#65aadd', '#ee7aae'];
+
+function nameTone(key: string) {
+  let hash = 0;
+  for (const char of key) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
+  return NAME_TONES[hash % NAME_TONES.length];
+}
 
 export function MessageCard({
   message,
@@ -47,6 +74,7 @@ export function MessageCard({
   demo,
   recent,
   eager,
+  grouped,
   locale,
   districtWide,
 }: {
@@ -55,6 +83,7 @@ export function MessageCard({
   demo: boolean;
   recent: boolean;
   eager?: boolean;
+  grouped?: boolean;
   districtWide?: boolean;
   locale: TopicsOverview['locale'];
 }) {
@@ -67,93 +96,94 @@ export function MessageCard({
       device: message.id,
     });
   const receipt = makePhoto(message.receiptUrl, `${t('handoverPhoto')} · #${message.orderNumber}`);
+  const sender = message.organizationName || t('noOrganization');
+  const showSender = recent || districtWide;
+  const tone = nameTone(message.organizationId ?? sender);
+  const read = !message.unread;
   return (
-    <article className={`message-card${message.contract ? ' contract-issued' : ''}`}>
-      {(recent || districtWide) && (
-        <p className="message-sender">
-          <span className="sender-dot" aria-hidden="true" />
-          {message.organizationName || t('noOrganization')}
-        </p>
-      )}
-      <div className="message-main">
-        <DevicePhoto url={message.photoUrl} name={message.name} t={t} demo={demo} eager={eager} />
-        <div className="message-copy">
-          <div className="message-meta">
-            <span className="order-id">#{message.orderNumber}</span>
-            <StatusPill status={message.status} t={t} />
-          </div>
-          <h3 className="message-name">{message.name}</h3>
-          {message.serialNumber && (
-            <p className="message-serial">
-              {t('serial')}: {message.serialNumber}
-            </p>
-          )}
-          <p className="issue-preview">
-            <b>{t('fault')}:</b> {message.issue || t('noFault')}
+    <article
+      className={`message-card${message.contract ? ' is-contract' : ''}${grouped ? ' is-grouped' : ''}`}
+      style={{ '--name': tone } as CSSProperties}
+    >
+      <DevicePhoto url={message.photoUrl} name={message.name} t={t} demo={demo} eager={eager} />
+      <div className="bubble-body">
+        {showSender && !grouped && <p className="bubble-sender">{sender}</p>}
+        <div className="bubble-head">
+          <span className="order-id">#{message.orderNumber}</span>
+          <StatusPill status={message.status} t={t} />
+        </div>
+        <h3 className="bubble-title">{message.name}</h3>
+        {message.serialNumber && (
+          <p className="bubble-serial">
+            {t('serial')}: {message.serialNumber}
           </p>
+        )}
+        <p className="bubble-text">
+          <b>{t('fault')}:</b> {message.issue || t('noFault')}
+        </p>
+        {message.contract && (
+          <div className="bubble-quote is-contract">
+            <FileCheck2 size={15} aria-hidden="true" />
+            <div>
+              <strong>{t('contractIssued')}</strong>
+              <time dateTime={message.contract.issuedAt}>
+                {displayDate(message.contract.issuedAt, locale)}
+              </time>
+              {message.contract.note && <p>{message.contract.note}</p>}
+            </div>
+          </div>
+        )}
+        {message.repairNote && (
+          <blockquote className="bubble-quote">
+            <Wrench size={14} aria-hidden="true" />
+            <p>
+              <b>{t('repair')}:</b> {message.repairNote}
+            </p>
+          </blockquote>
+        )}
+        {message.status === 'returned' && (receipt || message.returnedAt) && (
+          <div className="bubble-quote is-handover">
+            {receipt && <PhotoThumb photos={[receipt]} t={t} />}
+            <div>
+              <strong>
+                {receipt ? (
+                  <Camera size={14} aria-hidden="true" />
+                ) : (
+                  <CheckCheck size={15} aria-hidden="true" />
+                )}
+                {t(receipt ? 'handoverPhoto' : 'handedAt')}
+              </strong>
+              {message.returnedAt && (
+                <time dateTime={message.returnedAt}>
+                  {displayDate(message.returnedAt, locale)} · {shortTime(message.returnedAt)}
+                </time>
+              )}
+            </div>
+          </div>
+        )}
+        <div className="bubble-foot">
+          <time dateTime={message.createdAt}>{shortTime(message.createdAt)}</time>
+          <span
+            className={`bubble-ticks${read ? ' is-read' : ''}`}
+            title={read ? t('read') : t('unread')}
+          >
+            {read ? <CheckCheck size={15} aria-hidden="true" /> : <Check size={15} aria-hidden="true" />}
+            <span className="sr-only">{read ? t('read') : t('unread')}</span>
+          </span>
         </div>
       </div>
-      {message.contract && (
-        <div className="message-contract">
-          <span className="contract-label">
-            <FileCheck2 size={15} aria-hidden="true" />
-            {t('contractIssued')}
-          </span>
-          <time dateTime={message.contract.issuedAt}>
-            {displayDate(message.contract.issuedAt, locale)}
-          </time>
-          {message.contract.note && <p>{message.contract.note}</p>}
-        </div>
-      )}
-      {message.repairNote && (
-        <div className="message-note">
-          <Wrench size={14} aria-hidden="true" />
-          <p>
-            <b>{t('repair')}:</b> {message.repairNote}
-          </p>
-        </div>
-      )}
-      {message.status === 'returned' && (receipt || message.returnedAt) && (
-        <div className="message-handover">
-          {receipt && <PhotoThumb photos={[receipt]} t={t} />}
-          <div>
-            <strong>
-              {receipt ? (
-                <Camera size={14} aria-hidden="true" />
-              ) : (
-                <CheckCheck size={15} aria-hidden="true" />
-              )}
-              {t(receipt ? 'handoverPhoto' : 'handedAt')}
-            </strong>
-            {message.returnedAt && (
-              <time dateTime={message.returnedAt}>
-                {displayDate(message.returnedAt, locale)} · {shortTime(message.returnedAt)}
-              </time>
-            )}
-          </div>
-        </div>
-      )}
-      <footer className="message-footer">
-        <button
-          className="message-link"
-          type="button"
-          onClick={open}
-          aria-label={`${message.name} · ${t('record')} #${message.orderNumber}`}
-          aria-description={
-            message.unread ? `${t(message.status)} · ${t('unread')}` : t(message.status)
-          }
-        >
-          {t('details')} <ChevronRight size={15} aria-hidden="true" />
-        </button>
-        <span className="message-time">
-          <time dateTime={message.createdAt}>{shortTime(message.createdAt)}</time>
-          {message.unread ? (
-            <span className="unread-dot" title={t('unread')} />
-          ) : (
-            <CheckCheck size={15} aria-hidden="true" />
-          )}
-        </span>
-      </footer>
+      <button
+        className="bubble-action"
+        type="button"
+        onClick={open}
+        aria-label={`${message.name} · ${t('record')} #${message.orderNumber}`}
+        aria-description={
+          message.unread ? `${t(message.status)} · ${t('unread')}` : t(message.status)
+        }
+      >
+        {t('details')}
+        <ChevronRight size={15} aria-hidden="true" />
+      </button>
     </article>
   );
 }
@@ -161,43 +191,50 @@ export function MessageCard({
 function ThreadBar({
   area,
   name,
+  subtitle,
   t,
   locale,
   online,
   busy,
+  kind,
   onRefresh,
   onSearch,
   searching,
+  actions,
 }: {
   area?: TopicDistrict;
   name: string;
+  subtitle?: string;
   t: Copy;
   locale: TopicsOverview['locale'];
   online: boolean;
   busy: boolean;
+  kind: 'organization' | 'feed';
   onRefresh: () => void;
   onSearch?: () => void;
   searching?: boolean;
+  actions?: ReactNode;
 }) {
+  const line = [area && districtLabel(area.name, locale), subtitle].filter(Boolean).join(' · ');
   return (
-    <header className="thread-header">
-      {onSearch && (
-        <IconButton description={t('previous')} onClick={goParent} className="pane-back">
-          <ArrowLeft size={21} />
-        </IconButton>
-      )}
-      <div className="thread-heading">
-        {area && <p className="eyebrow">{districtLabel(area.name, locale)}</p>}
+    <header className="feed-bar">
+      <IconButton description={t('previous')} onClick={goParent} className="pane-back">
+        <ArrowLeft size={21} />
+      </IconButton>
+      <TopicAvatar kind={kind} />
+      <div className="feed-bar-copy">
         <h2 tabIndex={-1} data-pane-heading title={name}>
           {name}
         </h2>
+        {line && <p>{line}</p>}
       </div>
-      <div className="thread-controls">
+      <div className="feed-bar-actions">
         {onSearch && (
           <IconButton description={t('search')} onClick={onSearch} pressed={searching}>
             <Search size={19} />
           </IconButton>
         )}
+        {actions}
         <IconButton description={t('refresh')} onClick={onRefresh} disabled={!online}>
           <RefreshCw size={18} className={busy ? 'spin' : ''} />
         </IconButton>
@@ -219,28 +256,47 @@ function Timeline({
   recent: boolean;
   districtWide?: boolean;
 }) {
+  // Oldest first, so the unread boundary is the first unread item in order.
+  const firstUnread = items.findIndex((item) => item.unread);
+  const grouping = recent || !!districtWide;
   return (
-    <div className="timeline" aria-label={t(recent ? 'overview' : 'records')}>
-      {items.map((message, index) => (
-        <Fragment key={message.id}>
-          {(index === 0 || dayKey(message.createdAt) !== dayKey(items[index - 1].createdAt)) && (
-            <div className="day-tag">
-              <time dateTime={dayKey(message.createdAt)}>
-                {dayLabel(message.createdAt, t, overview.locale)}
-              </time>
-            </div>
-          )}
-          <MessageCard
-            message={message}
-            t={t}
-            demo={overview.demo}
-            recent={recent}
-            districtWide={districtWide}
-            eager={index === 0}
-            locale={overview.locale}
-          />
-        </Fragment>
-      ))}
+    <div className="feed-timeline" aria-label={t(recent ? 'overview' : 'records')}>
+      {items.map((message, index) => {
+        const previous = items[index - 1];
+        const newDay = index === 0 || dayKey(message.createdAt) !== dayKey(previous.createdAt);
+        // Consecutive messages from one organization are grouped like a chat burst.
+        const grouped =
+          grouping &&
+          !newDay &&
+          message.organizationId === previous.organizationId &&
+          message.organizationName === previous.organizationName;
+        return (
+          <Fragment key={message.id}>
+            {newDay && (
+              <div className="feed-day">
+                <time dateTime={dayKey(message.createdAt)}>
+                  {dayLabel(message.createdAt, t, overview.locale)}
+                </time>
+              </div>
+            )}
+            {index === firstUnread && (
+              <div className="feed-unread" role="separator">
+                <span>{t('newMessages')}</span>
+              </div>
+            )}
+            <MessageCard
+              message={message}
+              t={t}
+              demo={overview.demo}
+              recent={recent}
+              districtWide={districtWide}
+              grouped={grouped}
+              eager={index === 0}
+              locale={overview.locale}
+            />
+          </Fragment>
+        );
+      })}
     </div>
   );
 }
@@ -257,6 +313,25 @@ interface ThreadProps {
   epoch: number;
   viewer: string;
   refresh: () => void;
+}
+
+function FilterChip({
+  active,
+  onClick,
+  dot,
+  children,
+}: {
+  active: boolean;
+  onClick: () => void;
+  dot?: EquipmentStatus;
+  children: ReactNode;
+}) {
+  return (
+    <button type="button" className="feed-chip" aria-pressed={active} onClick={onClick}>
+      {dot && <i className={`feed-dot status-${dot}`} aria-hidden="true" />}
+      {children}
+    </button>
+  );
 }
 
 function Conversation({
@@ -320,6 +395,7 @@ function Conversation({
         (!contract || Boolean(item.contract) === (contract === 'issued')),
     )
     .sort((a, b) => Number(a.orderNumber) - Number(b.orderNumber));
+  const unreadCount = items.filter((item) => item.unread).length;
   const before = pages.length ? pages.at(-1)?.before : head.value?.before;
   const name = districtWide
     ? t('districtDevices')
@@ -407,74 +483,84 @@ function Conversation({
       setReadPending(false);
     }
   };
+  const countLine = head.value
+    ? [
+        `${items.length}${before ? '+' : ''} ${t(filtered ? 'searchResults' : 'deviceCount')}`,
+        unreadCount > 0 && `${unreadCount} ${t('unread').toLowerCase()}`,
+      ]
+        .filter(Boolean)
+        .join(' · ')
+    : t('records');
   return (
     <>
       <ThreadBar
         area={area}
         name={name}
+        subtitle={countLine}
         t={t}
         online={online}
         busy={busy || head.pending}
+        kind="organization"
         onRefresh={refresh}
         onSearch={toggleSearch}
         searching={searching}
         locale={overview.locale}
+        actions={
+          !districtWide && (
+            <IconButton
+              description={t(readPending ? 'markingRead' : 'markAllRead')}
+              onClick={() => void markAll()}
+              disabled={readPending || !online}
+            >
+              <CheckCheck size={19} />
+            </IconButton>
+          )
+        }
       />
-      <div className="thread-tools">
-        <p>
-          {head.value
-            ? `${items.length}${before ? '+' : ''} ${t(filtered ? 'searchResults' : 'deviceCount')}`
-            : t('records')}
-        </p>
-        {!districtWide && (
-          <button
-            className="read-all"
-            type="button"
-            disabled={readPending || !online}
-            onClick={() => void markAll()}
+      <div className="feed-chips" role="group" aria-label={t('statusFilter')}>
+        <FilterChip
+          active={!status && !contract}
+          onClick={() => {
+            setStatus('');
+            setContract('');
+          }}
+        >
+          {t('all')}
+        </FilterChip>
+        {EQUIPMENT_STATUSES.map((value) => (
+          <FilterChip
+            key={value}
+            dot={value}
+            active={status === value}
+            onClick={() => setStatus(status === value ? '' : value)}
           >
-            <CheckCheck size={18} aria-hidden="true" />
-            {t(readPending ? 'markingRead' : 'markAllRead')}
-          </button>
-        )}
+            {t(value)}
+          </FilterChip>
+        ))}
+        <span className="feed-chip-sep" aria-hidden="true" />
+        <FilterChip
+          active={contract === 'issued'}
+          onClick={() => setContract(contract === 'issued' ? '' : 'issued')}
+        >
+          {t('contractIssued')}
+        </FilterChip>
+        <FilterChip
+          active={contract === 'pending'}
+          onClick={() => setContract(contract === 'pending' ? '' : 'pending')}
+        >
+          {t('contractPending')}
+        </FilterChip>
       </div>
       {readFeedback && (
         <p
-          className={`read-feedback${readFeedback.error ? ' is-error' : ''}`}
+          className={`feed-notice${readFeedback.error ? ' is-error' : ''}`}
           role={readFeedback.error ? 'alert' : 'status'}
         >
           {readFeedback.text}
         </p>
       )}
-      <div className="thread-filters">
-        <label>
-          {t('statusFilter')}
-          <select
-            value={status}
-            onChange={(event) => setStatus(event.currentTarget.value as typeof status)}
-          >
-            <option value="">{t('all')}</option>
-            {EQUIPMENT_STATUSES.map((value) => (
-              <option key={value} value={value}>
-                {t(value)}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          {t('contract')}
-          <select
-            value={contract}
-            onChange={(event) => setContract(event.currentTarget.value as typeof contract)}
-          >
-            <option value="">{t('all')}</option>
-            <option value="issued">{t('contractIssued')}</option>
-            <option value="pending">{t('contractPending')}</option>
-          </select>
-        </label>
-      </div>
       {searching && (
-        <div className="thread-search">
+        <div className="feed-search">
           <SearchBox
             label={t('searchDevices')}
             value={input}
@@ -485,7 +571,7 @@ function Conversation({
         </div>
       )}
       <div
-        className="messages-scroll"
+        className="feed-scroll"
         ref={scroll}
         onScroll={() => {
           const node = scroll.current!;
@@ -498,7 +584,7 @@ function Conversation({
         {head.error && <RetryNotice message={head.error.message} t={t} retry={refresh} />}
         {!head.value && !head.error && <Skeletons count={3} type="message" label={t('loading')} />}
         {before && (
-          <div className="earlier">
+          <div className="feed-earlier">
             <button
               type="button"
               onClick={() => void earlier()}
@@ -525,7 +611,7 @@ function Conversation({
         />
       </div>
       {(!nearBottom || pages.length > 0) && (
-        <IconButton className="jump-latest" description={t('toLatest')} onClick={jumpLatest}>
+        <IconButton className="feed-jump" description={t('toLatest')} onClick={jumpLatest}>
           <ArrowDown size={22} />
         </IconButton>
       )}
@@ -571,30 +657,32 @@ function RecentFeed({
         t={t}
         online={online}
         busy={busy}
+        kind="feed"
         onRefresh={refresh}
         locale={overview.locale}
       />
-      <div
-        className={`messages-scroll ${route.district ? 'thread-welcome' : ''}`}
-        {...(!route.district ? scroll : {})}
-      >
-        {route.district ? (
+      {route.district ? (
+        <div className="feed-scroll feed-welcome">
           <div className="welcome-card">
             <FolderOpen size={40} strokeWidth={1.35} />
             <h2>{t('chooseOrganization')}</h2>
             <p>{t('pickHint')}</p>
           </div>
-        ) : overview.recent.length ? (
-          <Timeline
-            items={overview.recent.map((item) => presentMessage(item, viewer, overviewStarted))}
-            overview={overview}
-            t={t}
-            recent
-          />
-        ) : (
-          <EmptyState title={t('emptyFeed')} description={t('emptyHint')} />
-        )}
-      </div>
+        </div>
+      ) : (
+        <div className="feed-scroll" {...scroll}>
+          {overview.recent.length ? (
+            <Timeline
+              items={overview.recent.map((item) => presentMessage(item, viewer, overviewStarted))}
+              overview={overview}
+              t={t}
+              recent
+            />
+          ) : (
+            <EmptyState title={t('emptyFeed')} description={t('emptyHint')} />
+          )}
+        </div>
+      )}
     </>
   );
 }
