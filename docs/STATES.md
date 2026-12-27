@@ -22,4 +22,4 @@ Eslatma: ehtiyot qismlar bo‘limi “Ish joyi” (`?view=settings&tab=workspace
 Qurilma qo‘shish formasi bo‘sh yuborilganda (360 va 1440 px):
 - Faqat brauzerning o‘rnatilgan majburiy-maydon tekshiruvi ishlaydi; fokus birinchi maydonga o‘tadi.
 - Matnli xato (`.field-error`) chiqmaydi, `aria-invalid` qo‘yilmaydi, `role=alert` yo‘q, toast yo‘q.
-- Xulosa: WCAG 3.3.1 bo‘yicha xato matn bilan aniqlanmagan. Holat: xodim formasi (`Field` native maydoni) tuzatildi va `scripts/verify/worker-form.mjs` bilan tekshirildi. Qurilma formasidagi nomi va tashkilot maydonlari `Field` ga ulanmagan maxsus komponentlar; ularda hali xato matn yo‘q (keyingi ish).
+- Xulosa: WCAG 3.3.1 bo‘yicha xato matn bilan aniqlanmagan. Holat: xodim formasi (`Field` native maydoni) tuzatildi va `scripts/verify/worker-form.mjs` bilan tekshirildi. Qurilma formasidagi nom va tashkilot maydonlari maxsus komponentlar; ularga ham `invalid` ushlash va matnli xato qo‘shildi (fokus birinchi xato maydoniga o‘tadi).

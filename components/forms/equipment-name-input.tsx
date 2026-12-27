@@ -23,6 +23,9 @@ export function EquipmentNameInput({
     listId = `${id}-catalog`;
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
+  // Brauzer `required` xatosi (forma yuborilganda) matn sifatida ko‘rsatiladi.
+  const [nativeError, setNativeError] = useState<string | null>(null);
+  const shownError = error ?? nativeError ?? undefined;
   const options = useMemo(() => catalog?.suggest(value) ?? [], [catalog, value]);
   const visible = open && options.length > 0;
   const select = (name: string) => {
@@ -61,8 +64,14 @@ export function EquipmentNameInput({
         <input
           id={id}
           value={value}
+          onInvalid={(event) => {
+            event.preventDefault();
+            event.currentTarget.focus();
+            setNativeError(t('fieldRequired'));
+          }}
           onChange={(event) => {
             onChange(event.target.value);
+            setNativeError(null);
             setOpen(true);
             setActive(-1);
           }}
@@ -104,8 +113,8 @@ export function EquipmentNameInput({
           aria-expanded={visible}
           aria-controls={visible ? listId : undefined}
           aria-activedescendant={visible && options[active] ? `${listId}-${active}` : undefined}
-          aria-invalid={error ? true : undefined}
-          aria-describedby={error ? `${id}-error` : undefined}
+          aria-invalid={shownError ? true : undefined}
+          aria-describedby={shownError ? `${id}-error` : undefined}
         />
         {visible && (
           <div
@@ -144,9 +153,9 @@ export function EquipmentNameInput({
           </div>
         )}
       </div>
-      {error && (
-        <span className="field-error" id={`${id}-error`}>
-          {error}
+      {shownError && (
+        <span className="field-error" id={`${id}-error`} role="alert">
+          {shownError}
         </span>
       )}
     </div>

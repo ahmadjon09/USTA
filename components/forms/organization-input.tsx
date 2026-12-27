@@ -31,6 +31,9 @@ export function OrganizationInput({
   status?: 'empty' | 'ai' | 'manual';
 }) {
   const { t } = useI18n();
+  // Brauzer `required` xatosi (forma yuborilganda) matn sifatida ko‘rsatiladi.
+  const [nativeError, setNativeError] = useState<string | null>(null);
+  const shownError = error ?? nativeError ?? undefined;
   const id = useId(),
     listId = `${id}-options`;
   const list = useRef<HTMLDivElement>(null);
@@ -125,10 +128,16 @@ export function OrganizationInput({
             aria-controls={visible ? listId : undefined}
             aria-autocomplete="list"
             aria-activedescendant={visible && items[active] ? `${listId}-${active}` : undefined}
-            aria-invalid={error ? true : undefined}
-            aria-describedby={error ? `${id}-error` : hint ? `${id}-hint` : undefined}
+            aria-invalid={shownError ? true : undefined}
+            aria-describedby={shownError ? `${id}-error` : hint ? `${id}-hint` : undefined}
+            onInvalid={(event) => {
+              event.preventDefault();
+              event.currentTarget.focus();
+              setNativeError(t('fieldRequired'));
+            }}
             onChange={(event) => {
               onChange(event.target.value);
+              setNativeError(null);
               if (editingOrganization) setFiltering(true);
               setOpen(true);
               setActive(-1);
@@ -196,9 +205,9 @@ export function OrganizationInput({
           </div>
         )}
       </div>
-      {error ? (
-        <span className="field-error" id={`${id}-error`}>
-          {error}
+      {shownError ? (
+        <span className="field-error" id={`${id}-error`} role="alert">
+          {shownError}
         </span>
       ) : (
         hint && (
