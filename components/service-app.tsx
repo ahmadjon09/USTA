@@ -208,7 +208,8 @@ export default function ServiceApp({
   return (
     <div className={`app-shell ${sidebarCollapsed ? 'sidebar-collapsed' : ''}`}>
       {modalRouter.modal === 'menu' && (
-        <div className="mobile-nav-backdrop" onClick={modalRouter.close} />
+        // Ekran o‘quvchi uchun yopish tugmasi bor; bu fon faqat sichqoncha uchun.
+        <div className="mobile-nav-backdrop" onClick={modalRouter.close} aria-hidden="true" />
       )}
       <aside
         className={`sidebar ${modalRouter.modal === 'menu' ? 'open' : ''}`}

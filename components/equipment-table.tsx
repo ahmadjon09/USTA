@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import useSWR from 'swr';
 import { useLocationParams, updateQuery } from '@/lib/client/navigation';
+import { isActivationKey } from '@/lib/keyboard';
 import {
   Search,
   SlidersHorizontal,
@@ -368,7 +369,11 @@ export function EquipmentTable({
                     onClick={() => onOpen(e.id)}
                     tabIndex={0}
                     onKeyDown={(event) => {
-                      if (event.key === 'Enter') onOpen(e.id);
+                      // Enter va Space: klaviatura bilan ochish (tugma kabi).
+                      if (isActivationKey(event.key)) {
+                        event.preventDefault();
+                        onOpen(e.id);
+                      }
                     }}
                     aria-label={`${e.name}, ${e.orderNumber}`}
                   >
