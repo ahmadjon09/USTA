@@ -8,3 +8,7 @@
 6. **Retired modal `csv-analysis`**: foydalanuvchi uchun yo‘q qilinmaydi; `?modal=csv-analysis` yopiladi. Kod olib tashlash alohida commitda.
 7. **Ma’lumot**: hech qanday migratsiya o‘chirish yoki qayta yozish qilmaydi. Indeks faqat qo‘shiladi.
 8. **Mobil (Expo)**: bu ishda faqat detektor topilmalari hal qilinadi; to‘liq redizayn keyingi bosqich.
+9. **Mavzu standarti**: `system` (qurilma sozlamasi). Sabab: foydalanuvchi qorong‘i telefonda qorong‘i ko‘rishi kerak; yorug‘ rejim o‘zgarmaydi.
+10. **Tokenlash usuli**: hex qiymatlar mavjud ranglarga eng yaqin token bo‘yicha xususiyat turiga qarab (matn, yuzа, chegara) almashtirildi. Gradient va soyalar tegilmadi. Natija ekran suratlari bilan tekshirildi; teskari ta’sirlar (chart, tugma) tuzatildi.
+11. **Dev server bilan o‘lchov**: demo rejim `NODE_ENV=production` da o‘chiriladi, shuning uchun autentifikatsiyalangan sahifalar faqat dev serverda o‘lchandi. JS hajmi production build’dan olindi.
+12. **Brauzer**: Playwright’ning standart brauzeri CDN’dan yuklanmadi; `@sparticuz/chromium` (npm) binari va al2023 kutubxonalari ishlatildi. Repoga qo‘shilmagan; `CHROME_PATH` orqali beriladi.

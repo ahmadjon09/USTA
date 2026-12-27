@@ -2,27 +2,36 @@
 
 Oxirgi yangilanish: 2026-12-27. Branch: `arena/653951ac-usta`.
 
-## Bajarildi
+Foydalanuvchi “hammasini bir yurishda” so‘radi. Bu yurishda hamma bo‘limlar tugallanmadi.
+Quyida aniq holat: nima tekshirilgan, nima yo‘q.
 
-- [x] 2-bosqich: `skills/unslop` va `skills/unslop-anything` o‘rnatildi va o‘qildi.
-- [x] NN/G, Material 3, Apple HIG, WCAG 2.2 manbalari o‘rganildi.
-- [x] `docs/DESIGN_SYSTEM.md` — manbali qoidalar (R1–R19).
+## Bajarildi (tekshirilgan)
+
+- [x] 2-bosqich: unslop va unslop-anything o‘rnatildi va o‘qildi; `docs/DESIGN_SYSTEM.md` (R1–R19, manbalar).
 - [x] 3-bosqich (hujjat): `docs/PAGES.md`, `docs/AUDIT.md`, `docs/PLAN.md`.
-- [x] Detektor baseline: 79 topilma (`docs/AUDIT.md` 1-bo‘lim).
-- [x] `docs/DECISIONS.md`.
-- [x] 1-bosqich (baseline): build, testlar, typecheck, bundle o‘lchovi (AUDIT.md 2-bo‘lim).
-- [x] `tsconfig.json`: `skills/` chiqarildi (build buzilgan edi).
+- [x] Build tuzatildi (`tsconfig.json` da `skills/` chiqarildi).
+- [x] Baseline o‘lchovlari (AUDIT.md 2-bo‘lim): bundle, testlar, typecheck, sahifa so‘rovlari (dev server).
+- [x] Dizayn tokenlari: 775 ta rang qiymati semantik tokenlarga ulandi; `:root` va `[data-theme='dark']` (yorug‘/qorong‘i). Eski nomlar (`--bg`, `--lime`) saqlangan.
+- [x] Qorong‘i rejim: sozlamalarda “Mavzu” (tizim / yorug‘ / qorong‘i). Hujjat yuklanishidan oldin qo‘llanadi (flash yo‘q). Tizim mavzusi o‘zgarsa darhol moslashadi.
+- [x] Tuzatish: `.stat-card` va bir necha joy `background: white` (qorong‘i rejimda oq qolgan) → `var(--surface)`.
+- [x] Tuzatish: qorong‘i rejimda asosiy tugma o‘chib qolgan (`--ink` teskarilanardi) → `--primary` token.
+- [x] Tuzatish: diagramma ustunlari bir xil qora rangga tushib qolgan → `--chart-*` tokenlar.
+- [x] Tuzatish: hydration ogohlantirishi (theme skripti) → `suppressHydrationWarning`.
+- [x] Testlar: `tests/theme.test.ts` (4 ta), umumiy 365 test o‘tdi; typecheck o‘tdi.
+- [x] Ekran suratlari: 8 sahifa × 360/768/1440 × light/dark = 48 ta (`docs/screenshots/`), konsol xatosi 0, gorizontal siljish 0 (`docs/screenshots/results.json`).
 
-## Keyingi qadamlar
+## Tekshirilmagan / bajarilmagan
 
-- [ ] Baseline: sahifa bo‘yicha so‘rovlar soni va yuklanish vaqti (Playwright o‘rnatilgach).
-- [ ] 2-bosqich: dizayn tokenlari.
-- [ ] 3-bosqich: umumiy komponentlar.
-- [ ] 4–5-bosqichlar: navigatsiya va sahifalar.
-- [ ] 6-bosqich: Topics (Telegram uslubi).
-- [ ] 7-bosqich: ishlash.
-- [ ] 8-bosqich: Playwright 360/768/1440, light/dark; detektor qayta; yakuniy hisobot.
+- [ ] Sahifa-bo‘yicha qayta dizayn (komponentlar, navigatsiya, formalar, modallar). Faqat tokenlar va qorong‘i rejim qilindi.
+- [ ] Detektor topilmalari (79): glow-shadow, status-dot, emoji-icon, clickable-div (6), focus-removed (4), img-no-alt (mobile), unvirtualized-list (mobile). Hech biri tuzatilmagan.
+- [ ] Topics (Telegram uslubi) qayta qurilmagan. Yangi tugmalar, kontekst menyu, swipe, drafts, kompozitor qo‘shilmagan.
+- [ ] Ishlash: polling (30 s), cursor pagination, debounce, indekslar, takroriy so‘rovlarni birlashtirish — bajarilmagan. Faqat baseline o‘lchangan.
+- [ ] Modal `csv-analysis` nafaqaga chiqarilgan kod olib tashlanmagan.
+- [ ] Har sahifada ko‘rsatkichlar (klik, forma yuborish, ruxsat tekshiruvi) PAGES.md bo‘yicha tekshirilmagan; faqat ko‘rinish va konsol.
+- [ ] Mobil (Expo) ilova: detektor topilmalari tuzatilmagan.
+- [ ] Xavfsizlik to‘liq auditi o‘tkazilmagan.
 
-## Eslatma
+## Baseline (AUDIT.md 2-bo‘lim ga qarang)
 
-Bu ish katta. Hozirgi holat: hujjat, baseline va build tuzatildi. Dizayn kodi hali o‘zgarmagan. Kod o‘zgarishlari keyingi commitlarda, har bosqich tekshirilgan holda.
+Sahifa-so‘rovlari (dev server, demo admin): `/` 27, `/?view=equipment` 27, `/?view=settings` 30, `/crm` 26, `/login` 54, `/topics/` 8.
+Bu raqamlar tuzatishdan keyin qayta o‘lchanadi; hozircha yaxshilanish da’vo qilinmaydi.
