@@ -27,6 +27,7 @@ import { useDistrictName } from './organization-directory-provider';
 import { Avatar, Button, DeviceArtwork, Field, StatusBadge } from './ui/primitives';
 import { UploadField } from './forms/upload-field';
 import { QRLabel } from './qr-label';
+import { AiField } from '@/components/ai/ai-field';
 
 /** The repair note recorded in a status-change log entry, if any. */
 function repairNoteFromLog(log: RepairLog) {
@@ -494,22 +495,36 @@ export function EquipmentDetails({
               </span>
             </label>
             {(repaired || unrepaired) && (
-              <Field
-                label={unrepaired ? t('unrepairedReason') : t('repairNote')}
-                optional={t('optional')}
-                hint={unrepaired ? t('unrepairedReasonHint') : t('repairNoteHint')}
+              <AiField
                 className={`repair-note-field ${unrepaired ? 'is-unrepaired' : ''}`}
+                ai={{
+                  field: unrepaired ? t('unrepairedReason') : t('repairNote'),
+                  mode: 'long',
+                  value: repairNote,
+                  onFill: (text) => setRepairNote(text),
+                  context: () => ({
+                    'Qurilma nomi': record.name,
+                    Muammo: record.issue ?? '',
+                    Tashkilot: record.organizationName ?? '',
+                  }),
+                }}
               >
-                <textarea
-                  rows={3}
-                  maxLength={2000}
-                  placeholder={
-                    unrepaired ? t('unrepairedReasonPlaceholder') : t('repairNotePlaceholder')
-                  }
-                  value={repairNote}
-                  onChange={(e) => setRepairNote(e.target.value)}
-                />
-              </Field>
+                <Field
+                  label={unrepaired ? t('unrepairedReason') : t('repairNote')}
+                  optional={t('optional')}
+                  hint={unrepaired ? t('unrepairedReasonHint') : t('repairNoteHint')}
+                >
+                  <textarea
+                    rows={3}
+                    maxLength={2000}
+                    placeholder={
+                      unrepaired ? t('unrepairedReasonPlaceholder') : t('repairNotePlaceholder')
+                    }
+                    value={repairNote}
+                    onChange={(e) => setRepairNote(e.target.value)}
+                  />
+                </Field>
+              </AiField>
             )}
             <label className={`check-option ${returned ? 'checked' : ''}`}>
               <input

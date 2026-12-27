@@ -167,7 +167,7 @@ export function Brand({ compact = false }: { compact?: boolean }) {
   return (
     <span className={cn('brand', compact && 'brand-compact')}>
       <span className="brand-mark">
-        <img src="/icons/icon.svg?v=ustaxona" alt="" aria-hidden="true" />
+        <img src="/icons/icon.svg?v=ustaxona-2" alt="" aria-hidden="true" />
       </span>
       <span className={compact ? 'sr-only' : undefined}>Ustaxona</span>
     </span>

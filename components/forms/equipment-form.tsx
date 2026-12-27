@@ -18,6 +18,7 @@ import { OrganizationInput } from './organization-input';
 import { UploadField } from './upload-field';
 import { isValidPhoneNumber, PhoneField } from './phone-field';
 import { EquipmentVoiceAssistant, type VoiceToolEvent } from './equipment-voice-assistant';
+import { AiField } from '@/components/ai/ai-field';
 
 type TrackedField =
   | 'name'
@@ -29,6 +30,22 @@ type TrackedField =
   | 'issue'
   | 'accessories';
 type FieldOrigin = 'ai' | 'manual';
+
+/** Other filled fields, so the AI draft matches this record. Never includes the field itself. */
+function equipmentContext(values: EquipmentInput, except: keyof EquipmentInput) {
+  const labels: Partial<Record<keyof EquipmentInput, string>> = {
+    name: 'Qurilma nomi',
+    organizationName: 'Tashkilot',
+    serialNumber: 'Seriya raqami',
+    ownerName: 'Egasi',
+    issue: 'Muammo',
+  };
+  return Object.fromEntries(
+    (Object.keys(labels) as Array<keyof typeof labels>)
+      .filter((key) => key !== except)
+      .map((key) => [labels[key]!, String(values[key] ?? '')]),
+  );
+}
 
 export function EquipmentForm({
   record,
@@ -285,41 +302,59 @@ export function EquipmentForm({
             error={fields.name}
             status={displayFieldStatus('name', values.name)}
           />
-          <Field
-            label={t('serialNumber')}
-            optional={t('optional')}
-            error={fields.serialNumber}
-            status={displayFieldStatus('serialNumber', values.serialNumber)}
+          <AiField
             className="span-2"
+            ai={{
+              field: t('serialNumber'),
+              value: values.serialNumber ?? '',
+              onFill: (text) => set('serialNumber', text, 'ai'),
+              context: () => equipmentContext(values, 'serialNumber'),
+            }}
           >
-            <input
-              maxLength={120}
-              placeholder={t('serialPlaceholder')}
-              value={values.serialNumber}
-              onChange={(e) => set('serialNumber', e.target.value)}
-              autoComplete="off"
-              autoCapitalize="characters"
-              spellCheck={false}
-              enterKeyHint="next"
-              className="mono-input"
-            />
-          </Field>
-          <Field
-            label={t('ownerName')}
-            optional={t('optional')}
-            error={fields.ownerName}
-            status={displayFieldStatus('ownerName', values.ownerName)}
+            <Field
+              label={t('serialNumber')}
+              optional={t('optional')}
+              error={fields.serialNumber}
+              status={displayFieldStatus('serialNumber', values.serialNumber)}
+            >
+              <input
+                maxLength={120}
+                placeholder={t('serialPlaceholder')}
+                value={values.serialNumber}
+                onChange={(e) => set('serialNumber', e.target.value)}
+                autoComplete="off"
+                autoCapitalize="characters"
+                spellCheck={false}
+                enterKeyHint="next"
+                className="mono-input"
+              />
+            </Field>
+          </AiField>
+          <AiField
+            ai={{
+              field: t('ownerName'),
+              value: values.ownerName ?? '',
+              onFill: (text) => set('ownerName', text, 'ai'),
+              context: () => equipmentContext(values, 'ownerName'),
+            }}
           >
-            <input
-              maxLength={120}
-              placeholder={t('ownerPlaceholder')}
-              value={values.ownerName}
-              onChange={(e) => set('ownerName', e.target.value)}
-              autoComplete="name"
-              autoCapitalize="words"
-              enterKeyHint="next"
-            />
-          </Field>
+            <Field
+              label={t('ownerName')}
+              optional={t('optional')}
+              error={fields.ownerName}
+              status={displayFieldStatus('ownerName', values.ownerName)}
+            >
+              <input
+                maxLength={120}
+                placeholder={t('ownerPlaceholder')}
+                value={values.ownerName}
+                onChange={(e) => set('ownerName', e.target.value)}
+                autoComplete="name"
+                autoCapitalize="words"
+                enterKeyHint="next"
+              />
+            </Field>
+          </AiField>
           <Field
             label={t('phone')}
             required
@@ -384,20 +419,30 @@ export function EquipmentForm({
           <span>02</span>
           {t('issue')}
         </div>
-        <Field
-          label={t('issue')}
-          optional={t('optional')}
-          status={displayFieldStatus('issue', values.issue)}
+        <AiField
+          ai={{
+            field: t('issue'),
+            mode: 'long',
+            value: values.issue,
+            onFill: (text) => set('issue', text, 'ai'),
+            context: () => equipmentContext(values, 'issue'),
+          }}
         >
-          <textarea
-            rows={3}
-            maxLength={2000}
-            placeholder={t('issuePlaceholder')}
-            value={values.issue}
-            onChange={(e) => set('issue', e.target.value)}
-            enterKeyHint="done"
-          />
-        </Field>
+          <Field
+            label={t('issue')}
+            optional={t('optional')}
+            status={displayFieldStatus('issue', values.issue)}
+          >
+            <textarea
+              rows={3}
+              maxLength={2000}
+              placeholder={t('issuePlaceholder')}
+              value={values.issue}
+              onChange={(e) => set('issue', e.target.value)}
+              enterKeyHint="done"
+            />
+          </Field>
+        </AiField>
         <div className="form-section-label">
           <span>03</span>
           {t('accessories')}

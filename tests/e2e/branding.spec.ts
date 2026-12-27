@@ -17,7 +17,7 @@ test('shows Ustaxona branding on login, the application and public QR pages', as
     await expect(login.locator('.login-story .brand')).toContainText('Ustaxona');
     await expect(login.locator('.login-story .brand img')).toHaveAttribute(
       'src',
-      '/icons/icon.svg?v=ustaxona',
+      '/icons/icon.svg?v=ustaxona-2',
     );
     expect(
       await login
@@ -34,7 +34,7 @@ test('shows Ustaxona branding on login, the application and public QR pages', as
   await expect(page.locator('.sidebar-logo .brand')).toContainText('Ustaxona');
   await expect(page.locator('link[rel="manifest"]')).toHaveAttribute(
     'href',
-    '/manifest.json?v=ustaxona',
+    '/manifest.json?v=ustaxona-2',
   );
   await page.goto('/?view=reports', { waitUntil: 'networkidle' });
   await expect(page.getByText('USTAXONA TAHLILI')).toBeVisible();
@@ -136,8 +136,8 @@ test('versioned PWA assets replace the old cache and work offline', async ({ pag
   });
   expect(cached.cacheNames).toContain('ustaxona-static-v5');
   expect(cached.cacheNames).not.toContain('xolt-static-v2');
-  expect(cached.paths).toContain('/offline.html?v=ustaxona');
-  expect(cached.paths).toContain('/icons/icon.svg?v=ustaxona');
+  expect(cached.paths).toContain('/offline.html?v=ustaxona-2');
+  expect(cached.paths).toContain('/icons/icon.svg?v=ustaxona-2');
   expect(cached.paths.some((path) => path.startsWith('/api/'))).toBe(false);
 
   try {
@@ -145,7 +145,7 @@ test('versioned PWA assets replace the old cache and work offline', async ({ pag
     await page.goto('/offline-check');
     await expect(page).toHaveTitle('Internet aloqasi yo‘q · Ustaxona');
     await expect(page.getByRole('heading', { name: 'Internet aloqasi yo‘q' })).toBeVisible();
-    await expect(page.locator('.logo img')).toHaveAttribute('src', '/icons/icon.svg?v=ustaxona');
+    await expect(page.locator('.logo img')).toHaveAttribute('src', '/icons/icon.svg?v=ustaxona-2');
     expect(
       await page.locator('.logo img').evaluate((img: HTMLImageElement) => img.naturalWidth),
     ).toBeGreaterThan(0);

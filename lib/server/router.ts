@@ -34,6 +34,7 @@ import { handleTopicsRequest } from './topics';
 import { notifyTelegramOfIntake } from './telegram';
 import { extractFieldsFromTranscript } from './voice-assistant';
 import { streamFillFromTranscript } from './voice-fill';
+import { draftFieldText } from './ai-text';
 import { looksLikeAudioPayload } from '@/lib/voice-fill';
 import { isPublicApi, normalizePath } from '@/lib/security-policy';
 const uuid = z.string().uuid();
@@ -168,12 +169,14 @@ async function dispatch(request: Request, repo: Repository): Promise<Response> {
   // transcript text reaches this server. `/api/ai/fill` (alias `/api/fill`)
   // streams Gemini field updates as SSE while the user speaks; the legacy
   // `/api/ai/voice` returns the same extraction as one JSON document.
-  if (
-    (path === '/api/ai/fill' || path === '/api/fill') &&
-    method === 'POST'
-  ) {
+  if ((path === '/api/ai/fill' || path === '/api/fill') && method === 'POST') {
     await rateLimit(request, 'PUBLIC_LIMITER', 'ai-fill:' + user.id);
     return streamFillFromTranscript(repo, wid, request);
+  }
+  // One-shot text drafting for a single form field (the AI button next to an input).
+  if (path === '/api/ai/text' && method === 'POST') {
+    await rateLimit(request, 'PUBLIC_LIMITER', 'ai-text:' + user.id);
+    return NextResponse.json(await draftFieldText(repo, wid, await readJson(request)));
   }
   if (path === '/api/ai/voice' && method === 'POST') {
     await rateLimit(request, 'PUBLIC_LIMITER', 'ai-voice:' + user.id);

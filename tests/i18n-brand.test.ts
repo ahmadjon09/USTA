@@ -45,7 +45,7 @@ describe('Ustaxona identity', () => {
     const compact = renderToStaticMarkup(createElement(Brand, { compact: true }));
     for (const html of [regular, compact]) {
       expect(html).toContain('Ustaxona');
-      expect(html).toContain('/icons/icon.svg?v=ustaxona');
+      expect(html).toContain('/icons/icon.svg?v=ustaxona-2');
       expect(html).not.toMatch(/\bxolt\b/i);
     }
     expect(compact).toContain('sr-only');
@@ -56,7 +56,7 @@ describe('Ustaxona identity', () => {
     expect(manifest.name).toBe('Ustaxona');
     expect(manifest.short_name).toBe('Ustaxona');
     expect(manifest.icons).toHaveLength(3);
-    for (const icon of manifest.icons) expect(icon.src).toMatch(/\?v=ustaxona$/);
+    for (const icon of manifest.icons) expect(icon.src).toMatch(/\?v=ustaxona-2$/);
     expect(
       manifest.icons.find((icon: { purpose: string }) => icon.purpose === 'maskable'),
     ).toBeTruthy();
@@ -73,6 +73,6 @@ describe('Ustaxona identity', () => {
     }
     const svg = read('public/icons/icon.svg').toString('utf8');
     expect(svg).toContain('viewBox="0 0 512 512"');
-    expect(svg).toContain('#27402d');
+    expect(svg).toContain('#1769cc');
   });
 });
