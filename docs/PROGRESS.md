@@ -50,5 +50,8 @@ Bu raqamlar tuzatishdan keyin qayta o‘lchanadi; hozircha yaxshilanish da’vo 
 - [x] Ishlash: Topics avtomatik yangilash 15 s oraliqqa cheklandi (`refresh-gate.ts`, test `tests/refresh-gate.test.ts`). O‘lchov: AUDIT.md 8-bo‘lim (4 → 1).
 - [x] Xabar menyusi vizual tekshiruvi: `docs/screenshots/topics-menu-{desktop,mobile}.png`.
 - [x] Topics qorong‘i mavzu: `--thread-*` qiymatlari `topics/src/styles.css` da bor; `.bubble-title` yorug‘ (rgb 228,237,246). Tekshiruv: `scripts/verify/topics-dark.mjs` (360/768/1440, konsol xatosi 0). Eski “qolgan” yozuvi noto‘g‘ri edi.
-- [ ] `.feed` selektori 1440 da topilmadi (natija null) — surat fon to‘g‘ri ko‘rinadi; selektor keyingi tekshiruvda aniqlanadi.
+- [x] `.feed` emas, `.thread` fonni boshqaradi. Tekshiruv natijasi: fon rgb(14,22,32) = #0e1620 (360/768/1440), konsol xatosi 0.
 - [x] Asosiy ilova so‘rovlari o‘lchandi (dev): AUDIT.md 9-bo‘lim. Yaxshilanish yo‘q, chunki o‘zgarish qilinmadi; production o‘lchovi demo rejimida mumkin emas.
+
+- [x] uz cyrl: mavzu yorliqlari (`Мавзу`, `Тизим созламаси`, `Ёруғ`, `Қоронғи`) test bilan qulflandi (`tests/theme.test.ts`).
+- [x] Tekshiruv: `tsc --noEmit` 0; `vitest` 377 test, 33 fayl, hammasi o‘tdi.

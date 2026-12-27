@@ -31,3 +31,14 @@ describe('mavzu almashtirgich', () => {
     expect(nextTheme('dark')).toBe('system');
   });
 });
+
+import { translate as translateCyrl } from '../lib/i18n';
+describe('mavzu yorliqlari kirill (uz cyrl)', () => {
+  it('theme kalitlari bo‘sh emas va lotin emas', () => {
+    for (const k of ['theme', 'themeSystem', 'themeLight', 'themeDark']) {
+      const v = translateCyrl('cyrl' as never, k);
+      expect(v).not.toBe(k);
+      expect(v).not.toMatch(/[A-Za-z]/);
+    }
+  });
+});

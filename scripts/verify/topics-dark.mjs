@@ -14,7 +14,7 @@ for (const w of [360, 768, 1440]) {
   await page.goto(BASE + '/topics/?district=namangan-shahri&organization=050eef91-6043-478e-8c22-c0769e9c42cd', { waitUntil: 'load', timeout: 90000 });
   await page.waitForTimeout(4000);
   const info = await page.evaluate(() => {
-    const feed = document.querySelector('.feed');
+    const feed = document.querySelector('.thread');
     const title = document.querySelector('.bubble-title');
     const bg = feed ? getComputedStyle(feed).backgroundColor : null;
     const color = title ? getComputedStyle(title).color : null;
