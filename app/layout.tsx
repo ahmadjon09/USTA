@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from 'next';
 import { cookies } from 'next/headers';
 import { Providers } from '@/components/providers';
 import { PWARegistration } from '@/components/pwa';
+import { PREFERENCES_KEY } from '@/lib/display-preferences';
 import './globals.css';
 import './print.css';
 export const metadata: Metadata = {
@@ -26,15 +27,29 @@ export const viewport: Viewport = {
   // Draw under the notch when installed; the stylesheet adds the safe-area
   // padding only in standalone mode.
   viewportFit: 'cover',
-  themeColor: '#f7f8f5',
-  colorScheme: 'light',
+  themeColor: [
+    { media: '(prefers-color-scheme: light)', color: '#f7f8f5' },
+    { media: '(prefers-color-scheme: dark)', color: '#121512' },
+  ],
+  colorScheme: 'light dark',
   interactiveWidget: 'resizes-content',
 };
+// Faqat konstantalar: foydalanuvchi ma’lumoti bu skriptga kiritilmaydi.
+const THEME_SCRIPT = `(function(){try{var p=JSON.parse(localStorage.getItem(${JSON.stringify(PREFERENCES_KEY)})||'{}');var t=p.theme;var d=t==='dark'||(t!=='light'&&matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.dataset.theme=d?'dark':'light';}catch(e){}})();`;
+
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const cookie = (await cookies()).get('xolt_locale')?.value;
   const locale = cookie === 'cyrl' || cookie === 'ru' ? cookie : 'latn';
   return (
-    <html lang={locale === 'cyrl' ? 'uz-Cyrl' : locale === 'ru' ? 'ru' : 'uz'}>
+    // data-theme hujjat yuklanishidan oldin skript bilan qo‘yiladi: React farqini e’tiborsiz qoldiradi.
+    <html
+      lang={locale === 'cyrl' ? 'uz-Cyrl' : locale === 'ru' ? 'ru' : 'uz'}
+      suppressHydrationWarning
+    >
+      <head>
+        {/* Mavzu sahifa chizilishidan oldin qo‘yiladi: qorong‘i rejimda oq chaqnash bo‘lmasin. */}
+        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+      </head>
       <body>
         <Providers initialLocale={locale}>
           {children}

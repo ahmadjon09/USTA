@@ -20,6 +20,7 @@ import {
   DEFAULT_PREFERENCES,
   PREFERENCES_KEY,
   normalizePreferences,
+  resolveTheme,
   type DisplayPreferences,
 } from '@/lib/display-preferences';
 import {
@@ -338,6 +339,16 @@ export function Providers({
     window.addEventListener('storage', change);
     return () => window.removeEventListener('storage', change);
   }, [initialLocale]);
+  // Tizim mavzusi o‘zgarsa (kechqurun, qo‘lda almashtirish), ilova darhol moslashadi.
+  useEffect(() => {
+    if (!hydrated || preferences.theme !== 'system') return;
+    const media = matchMedia('(prefers-color-scheme: dark)');
+    const follow = () => {
+      document.documentElement.dataset.theme = media.matches ? 'dark' : 'light';
+    };
+    media.addEventListener('change', follow);
+    return () => media.removeEventListener('change', follow);
+  }, [hydrated, preferences.theme]);
   useEffect(() => {
     if (!hydrated) return;
     preferencesRef.current = preferences;
@@ -347,6 +358,10 @@ export function Providers({
     root.lang =
       preferences.locale === 'cyrl' ? 'uz-Cyrl' : preferences.locale === 'ru' ? 'ru' : 'uz';
     root.dataset.density = preferences.density;
+    root.dataset.theme = resolveTheme(
+      preferences.theme,
+      matchMedia('(prefers-color-scheme: dark)').matches,
+    );
     root.dataset.textSize = preferences.textSize;
     root.dataset.motion = preferences.motion;
     const families = {

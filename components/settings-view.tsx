@@ -431,6 +431,21 @@ export function SettingsView({
                     ))}
                   </select>
                 </Field>
+                <Field label={t('theme')}>
+                  <select
+                    value={preferences.theme}
+                    onChange={(event) =>
+                      updatePreferences({
+                        theme: event.target.value as 'system' | 'light' | 'dark',
+                      })
+                    }
+                    data-testid="theme"
+                  >
+                    <option value="system">{t('themeSystem')}</option>
+                    <option value="light">{t('themeLight')}</option>
+                    <option value="dark">{t('themeDark')}</option>
+                  </select>
+                </Field>
                 <Field label={t('density')}>
                   <select
                     value={preferences.density}
