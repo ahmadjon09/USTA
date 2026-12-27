@@ -2171,7 +2171,8 @@ textarea::placeholder {
   border: 1px solid var(--border);
   background: var(--surface);
   border-radius: 7px;
-  min-height: 41px;
+  /* Sensorli ekran uchun 44 px nishon (Apple HIG / Material). */
+  min-height: 44px;
   padding: 10px 12px;
   font-size: calc(11px * var(--text-scale, 1));
   color: var(--muted);
@@ -2183,12 +2184,11 @@ textarea::placeholder {
 .field input::placeholder,
 .field textarea::placeholder {
   color: var(--muted);
-  font-size: calc(10px * var(--text-scale, 1));
 }
 .field input:focus,
 .field textarea:focus {
   border-color: var(--muted);
-  box-shadow: 0 0 0 3px #d6e6bf3d;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--focus) 35%, transparent);
 }
 .field textarea {
   resize: vertical;
@@ -2236,15 +2236,15 @@ textarea::placeholder {
 .phone-field .PhoneInputInput {
   width: 100%;
   min-width: 0;
-  min-height: 39px;
+  min-height: 42px;
   margin: 0;
   padding: 10px 0;
   border: 0;
   border-radius: 0;
   background: transparent;
   box-shadow: none;
-  color: var(--muted);
-  font-size: calc(11px * var(--text-scale, 1));
+  color: var(--ink);
+  font-size: calc(14px * var(--text-scale, 1));
   line-height: 1.6;
 }
 .phone-field .PhoneInputInput:focus {
@@ -2253,7 +2253,6 @@ textarea::placeholder {
 }
 .phone-field .PhoneInputInput::placeholder {
   color: var(--muted);
-  font-size: calc(10px * var(--text-scale, 1));
 }
 .phone-field .PhoneInputCountry {
   display: flex;
@@ -5327,7 +5326,7 @@ textarea::placeholder {
   min-height: 34px;
 }
 .field select {
-  min-height: 41px;
+  min-height: 44px;
   border: 1px solid var(--border);
   border-radius: 7px;
   background: var(--surface);
