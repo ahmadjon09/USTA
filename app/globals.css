@@ -518,8 +518,8 @@ textarea::placeholder {
   align-items: center;
   justify-content: center;
   background: transparent;
-  min-width: 30px;
-  height: 30px;
+  min-width: 44px;
+  height: 44px;
   border-radius: 6px;
   color: var(--muted);
   transition: background 0.15s;
@@ -588,7 +588,7 @@ textarea::placeholder {
   justify-content: center;
   gap: 7px;
   border-radius: 7px;
-  min-height: 37px;
+  min-height: 44px;
   padding: 9px 13px;
   font-size: calc(11px * var(--text-scale, 1));
   font-weight: 550;
@@ -1446,8 +1446,9 @@ textarea::placeholder {
 }
 .row-more {
   color: var(--muted);
-  width: 24px;
-  min-width: 24px;
+  width: 44px;
+  min-width: 44px;
+  height: 44px;
 }
 .table-pagination {
   border-top: 1px solid var(--border);
@@ -5567,8 +5568,8 @@ textarea::placeholder {
     padding-right: 12px;
   }
   .icon-button {
-    height: 34px;
-    min-width: 34px;
+    height: 44px;
+    min-width: 44px;
   }
   .row-more {
     min-width: 25px;
@@ -6954,8 +6955,8 @@ a,
     font-size: calc(12px * var(--text-scale, 1));
   }
   .icon-button {
-    min-width: 40px;
-    min-height: 40px;
+    min-width: 44px;
+    min-height: 44px;
   }
   .mobile-equipment-item {
     min-height: 64px;
@@ -7329,7 +7330,7 @@ html[data-motion='reduced'] .spin {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 32px;
+  height: 44px;
   padding: 0 10px;
   border: 1px solid var(--border);
   border-radius: 8px;
