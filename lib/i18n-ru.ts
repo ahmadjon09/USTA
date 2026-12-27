@@ -506,6 +506,7 @@ export const ruWords: Record<string, string> = {
   returnedByStaff: 'Выдал сотрудник',
   recentActionsTitle: 'Последние действия (24 часа)',
   missingRequired: 'Заполните обязательные поля',
+  fieldRequired: 'Заполните это поле',
   invalidPhone: 'Проверьте номер телефона',
   emptyActivity: 'Новые действия будут появляться здесь.',
   displaySubtitle: 'Задайте дату, время и текст. Изменения сразу применяются ко всем страницам.',

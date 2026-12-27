@@ -1,5 +1,5 @@
 'use client';
-import { cloneElement, isValidElement, useId, type ButtonHTMLAttributes, type ReactElement, type ReactNode } from 'react';
+import { cloneElement, isValidElement, useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type ReactElement, type ReactNode } from 'react';
 import {
   LoaderCircle,
   Check,
@@ -132,15 +132,18 @@ export function Field({
   const { t } = useI18n();
   const reactId = useId();
   const msgId = `${reactId}-msg`;
+  // Brauzer tekshiruvi xatosi matn sifatida ko‘rsatiladi (bubble emas).
+  const [nativeError, setNativeError] = useState<string | null>(null);
+  const shownError = error ?? nativeError ?? undefined;
   // Yerli maydon bo‘lsa: label va xato xabari unga bog‘lanadi (ekran o‘qish dasturi uchun).
   const native =
     isValidElement<{ id?: string; 'aria-describedby'?: string }>(children) &&
     typeof children.type === 'string' &&
     ['input', 'select', 'textarea'].includes(children.type);
   const fieldId = native ? (children.props.id ?? reactId) : undefined;
-  const message = error ? (
+  const message = shownError ? (
     <span id={msgId} className="field-error" role="alert">
-      {error}
+      {shownError}
     </span>
   ) : hint ? (
     <span id={msgId} className="field-hint">
@@ -151,7 +154,7 @@ export function Field({
     native && isValidElement<Record<string, unknown>>(children)
       ? cloneElement(children as ReactElement<Record<string, unknown>>, {
           id: fieldId,
-          'aria-invalid': error ? true : undefined,
+          'aria-invalid': shownError ? true : undefined,
           'aria-describedby':
             [children.props['aria-describedby'], message ? msgId : null].filter(Boolean).join(' ') ||
             undefined,
@@ -179,9 +182,32 @@ export function Field({
       {origin}
     </>
   );
+  // Xato ushlash: `invalid` hodisasi bubble qilmaydi, shuning uchun root’da native capture listener.
+  // Maxsus komponent ichidagi input (autocomplete, telefon) uchun ham ishlaydi.
+  const rootRef = useRef<HTMLDivElement & HTMLLabelElement>(null);
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!root) return;
+    const onInvalid = (event: Event) => {
+      const el = event.target as HTMLInputElement;
+      if (!el || typeof el.validity !== 'object') return;
+      event.preventDefault();
+      setNativeError(el.validity.valueMissing ? t('fieldRequired') : el.validationMessage);
+    };
+    const onInput = (event: Event) => {
+      const el = event.target as HTMLInputElement;
+      if (el && typeof el.validity === 'object' && el.validity.valid) setNativeError(null);
+    };
+    root.addEventListener('invalid', onInvalid, true);
+    root.addEventListener('input', onInput, true);
+    return () => {
+      root.removeEventListener('invalid', onInvalid, true);
+      root.removeEventListener('input', onInput, true);
+    };
+  }, [t, native]);
   if (native) {
     return (
-      <div className={cn('field', status && `voice-field-${status}`, className)}>
+      <div ref={rootRef} className={cn('field', status && `voice-field-${status}`, className)}>
         <span className="field-label">
           <label htmlFor={fieldId}>{labelText}</label>
         </span>
@@ -192,7 +218,7 @@ export function Field({
   }
   // Yerli bo‘lmagan boshqaruv (komponent): eski tuzilma saqlanadi.
   return (
-    <label className={cn('field', status && `voice-field-${status}`, className)}>
+    <label ref={rootRef} className={cn('field', status && `voice-field-${status}`, className)}>
       <span className="field-label">{labelText}</span>
       {children}
       {message}

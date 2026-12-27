@@ -605,6 +605,7 @@ export const words: Record<string, string> = {
   returnedByStaff: 'Topshirgan xodim',
   recentActionsTitle: 'So‘nggi harakatlar (24 soat)',
   missingRequired: 'Majburiy maydonlarni to‘ldiring',
+  fieldRequired: 'Bu maydonni to‘ldiring',
   invalidPhone: 'Telefon raqamini tekshiring',
   emptyActivity: 'Yangi harakatlar shu yerda ko‘rinadi.',
 };

@@ -70,4 +70,5 @@ Bu raqamlar tuzatishdan keyin qayta o‘lchanadi; hozircha yaxshilanish da’vo 
 - [x] Nishonlar: qolgan 3 ta tuzatildi (logotip tugmasi, kirish tugmasi, jamoa tahrirlash eni). Natija: 146 → 0 (14 o‘lchov). AUDIT.md 10.
 - [x] Kirish sahifasi (`/login`): anonim tekshiruv `scripts/verify/login-check.mjs` (360/768/1440 × açık/tun). Tuzatildi: til tanlash 34 → 44 px; telefon ichki maydoni va davlat tanlash 44 px; demo-kirish tugmasi 44 px; telefon ichki maydonida ikkinchi fokus ramkasi olib tashlandi (ikki chegara ko‘rinardi). Natija: 44 px dan kichik 0, gorizontal siljish 0, konsol xatosi 0.
 - [x] Qoralama PR ochildi: #65 (`main` ga, draft). Birlashtirilmagan.
-- [ ] Forma xatolari: qurilma formasida faqat brauzer bubble’i bor, matnli xato yo‘q (`docs/STATES.md`). Keyingi ish: `Field` ga `checkValidity` asosidagi xato.
+- [x] Forma xatolari (xodim formasi, `Field` native maydoni): bo‘sh yuborishda har bir majburiy maydonda matnli xato, `aria-invalid`, `role="alert"` (360 va 1440 px; `scripts/verify/worker-form.mjs`).
+- [ ] Forma xatolari (qurilma qo‘shish formasi): maydonlar `components/forms/equipment-name-input.tsx` va `organization-input.tsx` da maxsus komponent; `Field` bu yo‘lga ulanmagan. Matnli xato hali yo‘q (`docs/STATES.md`). Keyingi ish: shu komponentlarda `invalid` ushlash yoki `Field` ga o‘tkazish.
