@@ -194,14 +194,15 @@
 .page :global(.field input) {
   width: 100%;
   min-width: 0;
-  min-height: 46px;
+  box-sizing: border-box;
+  min-height: 44px;
   border: 1px solid #dce3d5;
   border-radius: 8px;
   background-color: #fdfefb;
   color: #33472e;
-  padding: 11px 13px;
+  padding: 10px 12px;
   font-size: calc(13px * var(--text-scale, 1));
-  line-height: 1.5;
+  line-height: 1.25;
   transition:
     border-color 0.15s,
     box-shadow 0.15s;
@@ -350,7 +351,8 @@
 .page :global(.size-options) {
   display: flex;
   align-items: stretch;
-  padding: 4px;
+  box-sizing: border-box;
+  padding: 0;
   gap: 4px;
   min-height: 46px;
   border: 1px solid #e1e7d9;
@@ -360,6 +362,7 @@
 .page :global(.size-options button) {
   flex: 1;
   min-width: 0;
+  min-height: 44px;
   padding: 7px 5px;
   color: #6d7b61;
   background: transparent;
@@ -1062,7 +1065,7 @@
   }
   .page :global(.field select),
   .page :global(.field input) {
-    min-height: 46px;
+    min-height: 44px;
     font-size: calc(13px * var(--text-scale, 1));
   }
   .page :global(.preferences-toggles) {

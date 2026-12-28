@@ -1507,6 +1507,21 @@ textarea::placeholder {
 .pagination-arrow:disabled {
   opacity: 0.35;
 }
+/* Ko‘rinadigan kvadrat 26 px; bosiladigan soha markazda 44 px (layout o‘zgarmaydi). */
+.pagination-arrow,
+.pagination-page {
+  position: relative;
+}
+.pagination-arrow::after,
+.pagination-page::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 44px;
+  height: 44px;
+  transform: translate(-50%, -50%);
+}
 .table-error {
   text-align: center;
   padding: 35px;
@@ -3485,16 +3500,27 @@ textarea::placeholder {
   gap: 6px;
   margin-top: 14px;
 }
+/* Parol maydoni: ko‘z tugmasi maydon balandligi bo‘ylab markazda (top/bottom 0 + flex). */
 .login-password {
   position: relative;
+  display: block;
 }
 .login-password input {
-  padding-right: 40px;
+  padding-right: 44px;
 }
 .login-password button {
   position: absolute;
-  right: 8px;
-  top: 5px;
+  top: 0;
+  bottom: 0;
+  right: 0;
+  width: 44px;
+  height: auto;
+  min-height: 44px;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   color: var(--muted);
 }
 .login-remember {
@@ -5538,11 +5564,11 @@ textarea::placeholder {
   .table-pagination > div {
     gap: 1px;
   }
+  /* Balandlik umumiy qoidada (44 px); bu yerda faqat shrift (iOS zoom uchun 16 px). */
   .field input,
   .field textarea,
   .field select {
     font-size: calc(16px * var(--text-scale, 1));
-    min-height: 45px;
   }
   .field input::placeholder,
   .field textarea::placeholder {
@@ -6588,6 +6614,19 @@ html {
   font-size: calc(10px * var(--text-scale, 1));
   cursor: pointer;
 }
+/* Taklif chipi ko‘rinishi 28 px; bosiladigan soha 44 px balandlikda markazda. */
+.accessory-suggestion {
+  position: relative;
+}
+.accessory-suggestion::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 44px;
+  transform: translateY(-50%);
+}
 .accessory-suggestion:hover:not(:disabled) {
   border-style: solid;
   border-color: var(--muted);
@@ -7063,10 +7102,8 @@ a,
   .input-with-icon input {
     font-size: max(16px, calc(13px * var(--text-scale, 1)));
   }
-  .field input,
-  .field select,
   .spare-part-add input {
-    min-height: 46px;
+    min-height: 44px;
   }
   .modal-body {
     padding-bottom: 4px;
@@ -7607,4 +7644,27 @@ html[data-motion='reduced'] .spin {
 .phone-field .PhoneInputInput:focus-visible,
 .phone-field .PhoneInputInput:focus {
   outline: none;
+}
+
+/* Yakuniy qoida: barcha matnli maydon va tanlash ro‘yxati 44 px, ichki masofa bir xil.
+   line-height qat’iy (1.25): shrift kattalashganda balandlik 45–48 px ga sakramasin. */
+input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='hidden']):not([type='file']),
+select,
+textarea {
+  box-sizing: border-box;
+  min-height: 44px;
+  line-height: 1.25;
+}
+.login-password button {
+  box-sizing: border-box;
+  height: auto;
+  min-height: 44px;
+}
+/* Tanlash ro‘yxati (ui-select): aniq 44 px, o‘ng tomonda chevron uchun joy. */
+.ui-select {
+  box-sizing: border-box;
+  height: 44px;
+  min-height: 44px;
+  padding: 0 36px 0 12px;
+  line-height: 1.25;
 }
