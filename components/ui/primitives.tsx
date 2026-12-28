@@ -12,6 +12,7 @@ import {
   type ReactElement,
   type ReactNode,
   type SelectHTMLAttributes,
+  type TableHTMLAttributes,
 } from 'react';
 import {
   AlertCircle,
@@ -110,6 +111,26 @@ export function Toast({
       <button type="button" className="icon-button" onClick={onClose} aria-label={closeLabel}>
         <X size={15} aria-hidden="true" />
       </button>
+    </div>
+  );
+}
+
+/** Jadval: gorizontal siljish konteyneri ichida. `loading` yuklanish holatini ko‘rsatadi. */
+export function Table({
+  loading = false,
+  wrapClassName,
+  className,
+  children,
+  ...props
+}: TableHTMLAttributes<HTMLTableElement> & {
+  loading?: boolean;
+  wrapClassName?: string;
+}) {
+  return (
+    <div className={cn('table-scroll', loading && 'is-loading', wrapClassName)}>
+      <table {...props} className={className} aria-busy={loading || undefined}>
+        {children}
+      </table>
     </div>
   );
 }
