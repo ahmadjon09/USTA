@@ -196,6 +196,11 @@ export const ruWords: Record<string, string> = {
   voicePermissionDenied: 'Доступ к микрофону не разрешён. Разрешите его в настройках браузера.',
   voiceNoMicrophone: 'Микрофон не найден или не работает.',
   voiceUnsupported: 'В этом браузере ввод с микрофона не работает.',
+  voiceMicSilent:
+    'Голос не слышен. Микрофон молчит или его заняла другая программа.',
+  voiceEngineSilent:
+    'Микрофон слышен, но модель не отвечает. Обновите страницу и попробуйте снова.',
+  voiceModelFailed: 'Не удалось загрузить голосовую модель.',
   equipmentName: 'Название устройства',
   equipmentPlaceholder: 'Например, Mindray DP-10 UTT',
   serialNumber: 'Серийный номер',

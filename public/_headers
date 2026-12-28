@@ -6,6 +6,12 @@
 /asr/*
   Cache-Control: public, max-age=31536000, immutable
   X-Content-Type-Options: nosniff
+# On-device voice: the recognizer worker and the capture worklet are static so
+# that what ships is exactly what runs. They are versioned by query string, and
+# a stale copy is a protocol mismatch, so never cache them.
+/voice/*
+  Cache-Control: no-cache, must-revalidate
+  X-Content-Type-Options: nosniff
 /icons/*
   Cache-Control: public, max-age=86400
   X-Content-Type-Options: nosniff

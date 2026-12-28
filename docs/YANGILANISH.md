@@ -1,3 +1,58 @@
+# Ustaxona · 1.15 - mikrofon yo‘li tuzatildi: AudioWorklet, statik worker va «nima ishlamayapti» javobi
+
+2026-12-28.
+
+**Uch narsa buzilgan edi.**
+
+1. **Ovoz hech narsa qaytarmasdi va konsolda xato ham yo‘q edi.** Ikki sabab
+   bir-birini yashirgan:
+   - ishchi (worker) kodi `Function.prototype.toString()` bilan yig‘ilib, blob
+     URL dan ishga tushardi — ya’ni brauzerda ishlaydigan kod bundler nima
+     yozsa, o‘sha bo‘lardi. Bundler bitta yordamchi funksiya qo‘shsa, ishchi
+     umuman ishlamay qolardi;
+   - model yuklanishida xato bo‘lsa, xabar **hech kimga yuborilmasdi**
+     (`reported` bayrog‘i butun xabarni yutib yuborardi). Natija: «tugma
+     bosiladi, hech narsa bo‘lmaydi», konsol toza.
+   Endi ishchi — oddiy statik fayl: `public/voice/asr-worker.js`,
+   `worker-src 'self'` ruxsat beradi, blob ham, `toString()` ham yo‘q. Xato
+   bo‘lsa, sababi panelda va `console.error` da ko‘rinadi.
+
+2. **`ScriptProcessorNode` eskirgan** (konsoldagi deprecation ogohlantirish
+   shundan). U asosiy oqimda ishlaydi, ya’ni uzoq render yoki Gemini javobi
+   ovozdan bo‘laklarni yeb qo‘yardi. Endi ovoz **AudioWorklet** ichida
+   yig‘iladi (`public/voice/capture-worklet.js`, 2048 kadr = ~43 ms), asosiy
+   oqim faqat 16 kHz ga keltiradi. AudioWorklet bo‘lmagan brauzerda avtomatik
+   eski usulga qaytadi — jimlikdan ko‘ra eski usul yaxshi.
+
+3. **Sozlamalar sahifasi mavzuga bo‘ysunmasdi.** `settings-view.module.css`
+   butunlay hex bilan yozilgan edi (170 ta qiymat), shuning uchun qorong‘i
+   mavzuda katta bloklar oqligicha qolardi. Endi sahifaning o‘z tokenlari bor
+   (`--settings-surface`, `--settings-ink`, `--settings-line`, …), ular yorug‘
+   va qorong‘i rejim uchun ikki marta e’lon qilinadi, va `app/globals.css` dagi
+   23 ta adashgan hex ham tokenlarga o‘girildi. `tests/settings-theme.test.ts`
+   qoidani ushlab turadi: sahifa CSS’ida hex faqat token ta’rifida bo‘lishi
+   mumkin.
+
+**Ikkinchi va keyingi yozuvlar umuman ishlamasdi.** Ishchi `stop` dan keyin
+seansni bo‘shatadi, klient esa yangi seans so‘ramasdi (`start` xabari hech
+qachon yuborilmasdi). Natijada ikkinchi bosishdan boshlab audio bor joyga
+ketardi: xato yo‘q, matn yo‘q. Endi har bir yozuv boshida `start` yuboriladi
+(`tests/on-device-asr.test.ts` shuni qo‘riqlaydi), va seanssiz audio kelsa
+ishchi konsolga ogohlantirish yozadi.
+
+**«Nima ishlamayapti?» degan savolga javob.** Yozuv paytida panel endi ikki
+narsani ajratadi: agar 2.5 soniya ichida mikrofon umuman ovoz eshitmasa —
+«Ovoz eshitilmayapti…», agar mikrofondan ovoz kelsa-yu model javob bermasa —
+«Model javob bermayapti…». Ishchi xatosi bo‘lsa, xabar oxirida texnik sabab
+ham ko‘rsatiladi. Bu — «ishlamayapti» degan xabarni tekshirsa bo‘ladigan
+xabarga aylantiradi.
+
+**Tekshiruv.** `tests/tinyasr-capture.test.ts` (AudioWorklet oqimi, 16 kHz ga
+keltirish, ScriptProcessor zaxirasi, mikrofon darajasi) va statik ishchi
+protokoli; `tests/settings-theme.test.ts` (qorong‘i rejim qamrovi, hex
+qoidasi). Ishchi fayli Node’da haqiqiy wasm + model bilan uchidan-uchiga
+yurgizildi: `init` → `ready` ~1.1 s, `audio` → hodisalar, `stop` → `finished`.
+
 # Ustaxona · 1.14 - ovoz endi haqiqiy real vaqtda: tinyasr (WebAssembly) va Gemini'ga barqaror matn
 
 2026-12-28.

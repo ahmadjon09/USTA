@@ -20,8 +20,8 @@ import {
   type TinyAsrTranscript,
 } from './tinyasr-transcript';
 import { voiceBiasVocabulary } from '@/lib/accessories';
-import { pcmLevel, resampleTo16k } from '@/lib/voice-asr';
 import { VOICE_MAX_MS } from '@/lib/voice-assistant';
+import { startMicCapture, type CaptureEngine, type MicCapture } from '@/lib/client/voice-capture';
 
 export type AsrStatus = 'loading-model' | 'ready' | 'recording' | 'error';
 
@@ -37,6 +37,8 @@ export interface OnDeviceAsrCallbacks {
   onEndOfTurn?: (text: string) => void;
   /** Microphone level in [0, 1], throttled to ~8/s, for waveform UI. */
   onLevel?: (level: number) => void;
+  /** `worklet` normally; `script` when the browser fell back to the old node. */
+  onEngine?: (engine: CaptureEngine) => void;
   onStatus?: (status: AsrStatus, detail?: number) => void;
   onError?: (message: string) => void;
 }
@@ -66,11 +68,7 @@ export class OnDeviceAsr {
   private lastLive = '';
   private lastStable = '';
 
-  private stream: MediaStream | null = null;
-  private audioCtx: AudioContext | null = null;
-  private source: AudioNode | null = null;
-  private processor: ScriptProcessorNode | null = null;
-  private lastLevelAt = 0;
+  private capture: MicCapture | null = null;
   private startedAt = 0;
   private timer: number | undefined;
   private running = false;
@@ -191,36 +189,26 @@ export class OnDeviceAsr {
     void this.ensureModel().catch((error) => {
       this.callbacks.onError?.(error instanceof Error ? error.message : 'ASR unavailable');
     });
-    this.stream = await navigator.mediaDevices.getUserMedia({
-      audio: { echoCancellation: true, noiseSuppression: true, channelCount: 1 },
-    });
-    const AudioCtor: typeof AudioContext =
-      window.AudioContext ??
-      (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    // A session per recording, always: the worker frees it on `stop`, so
+    // without this message the second hold feeds audio into nothing — no
+    // error, no text, exactly like a dead microphone.
+    this.worker?.postMessage({ type: 'start', language: this.language() });
     // Capture at the device rate and resample ourselves: a 16 kHz
     // AudioContext gives silence on some Android/Chrome combinations.
-    this.audioCtx = new AudioCtor();
-    if (this.audioCtx.state === 'suspended') await this.audioCtx.resume();
-    this.source = this.audioCtx.createMediaStreamSource(this.stream);
-    this.processor = this.audioCtx.createScriptProcessor(4096, 1, 1);
-    this.processor.onaudioprocess = (event) => {
-      if (!this.running) return;
-      const inputRate = this.audioCtx?.sampleRate ?? 16_000;
-      const pcm = resampleTo16k(new Float32Array(event.inputBuffer.getChannelData(0)), inputRate);
-      const now = performance.now();
-      if (now - this.lastLevelAt >= 120) {
-        this.lastLevelAt = now;
-        this.callbacks.onLevel?.(pcmLevel(pcm));
-      }
-      // The buffer is ours alone (resampleTo16k allocates), so transfer it.
-      this.worker?.postMessage({ type: 'audio', samples: pcm }, [pcm.buffer]);
-      if (now - this.startedAt > VOICE_MAX_MS) {
-        void this.stop().catch(() => {});
-        this.callbacks.onError?.('too-long');
-      }
-    };
-    this.source.connect(this.processor);
-    this.processor.connect(this.audioCtx.destination);
+    this.capture = await startMicCapture({
+      onSamples: (pcm) => {
+        // The buffer is ours alone (resampleTo16k allocates), so transfer it.
+        this.worker?.postMessage({ type: 'audio', samples: pcm }, [pcm.buffer]);
+        if (performance.now() - this.startedAt > VOICE_MAX_MS) {
+          void this.stop().catch(() => {});
+          this.callbacks.onError?.('too-long');
+        }
+      },
+      onLevel: (level) => {
+        if (this.running) this.callbacks.onLevel?.(level);
+      },
+      onEngine: (engine) => this.callbacks.onEngine?.(engine),
+    });
     this.transcript = EMPTY_TRANSCRIPT;
     this.lastLive = '';
     this.lastStable = '';
@@ -282,17 +270,7 @@ export class OnDeviceAsr {
   }
 
   private teardownCapture() {
-    try {
-      this.processor?.disconnect();
-      this.source?.disconnect();
-    } catch {
-      /* Already disconnected. */
-    }
-    this.processor = null;
-    this.source = null;
-    this.stream?.getTracks().forEach((track) => track.stop());
-    this.stream = null;
-    void this.audioCtx?.close().catch(() => {});
-    this.audioCtx = null;
+    this.capture?.stop();
+    this.capture = null;
   }
 }
