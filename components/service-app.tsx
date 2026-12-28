@@ -4,28 +4,14 @@ import { readLocal, writeLocal } from '@/lib/client/storage';
 import dynamic from 'next/dynamic';
 import { useLocationParams, navigateUrl } from '@/lib/client/navigation';
 import {
-  LayoutDashboard,
-  Package,
-  Building2,
-  UsersRound,
   QrCode,
-  ChartNoAxesCombined,
-  BarChart3,
-  Newspaper,
-  Send,
-  ScanQrCode,
-  PanelLeftClose,
-  PanelLeftOpen,
   Settings,
-  ChevronsUpDown,
   ChevronRight,
   ChevronDown,
   Globe2,
   Bell,
   Menu,
-  X,
   Plus,
-  ArrowUpRight,
   ArrowRight,
   LifeBuoy,
   Heart,
@@ -42,17 +28,16 @@ import {
 } from 'lucide-react';
 import type { Bootstrap, EquipmentReference } from '@/lib/types';
 import { ACTIVITY_WINDOW_MS } from '@/lib/date-range';
-import { TOPICS_PATH } from '@/lib/topics';
 import { api, errorMessage } from '@/lib/client/api';
 import { announceSessionChange } from '@/lib/client/session-sync';
 import { formatPhone } from '@/lib/utils';
 import { useI18n, useRefresh, useSpareParts, useToast } from './providers';
 import { useOrganizationDirectory } from './organization-directory-provider';
 import { toCyrillic } from '@/lib/i18n';
-import { Avatar, Brand, Button, SectionHeading, EmptyState, ArrowLink } from './ui/primitives';
+import { Avatar, Button, SectionHeading, EmptyState, ArrowLink } from './ui/primitives';
 import { LanguageSelect } from './ui/language-select';
 import { ThemeSwitch } from './ui/theme-switch';
-import { ToolsMenu } from './sidebar-tools';
+import { AppSidebar, adminItems } from './sidebar';
 import { OrganizationsDirectory } from './organizations-directory';
 import { useModalRouter } from './url-modal';
 import { StatCards, ReceiptChart, StatusChart, ActivityList } from './dashboard-charts';
@@ -74,7 +59,6 @@ const StatisticsView = dynamic(
   () => import('./admin/statistics-view').then((mod) => mod.StatisticsView),
   { ssr: false },
 );
-const adminItems = [{ key: 'statistics', Icon: BarChart3 }] as const;
 const AppModals = dynamic(() => import('./app-modals'), { ssr: false });
 export default function ServiceApp({
   initialData,
@@ -189,13 +173,6 @@ export default function ServiceApp({
       return !value;
     });
   };
-  const navItems = [
-    { key: 'overview', Icon: LayoutDashboard },
-    { key: 'equipment', Icon: Package },
-    { key: 'organizations', Icon: Building2 },
-    ...(data.user.role === 'admin' ? [{ key: 'team', Icon: UsersRound }] : []),
-    { key: 'settings', Icon: Settings },
-  ];
   const subTitles: Record<string, string> = {
     overview: 'dashboardSubtitle',
     equipment: 'equipmentSubtitle',
@@ -211,134 +188,19 @@ export default function ServiceApp({
         // Ekran o‘quvchi uchun yopish tugmasi bor; bu fon faqat sichqoncha uchun.
         <div className="mobile-nav-backdrop" onClick={modalRouter.close} aria-hidden="true" />
       )}
-      <aside
-        className={`sidebar ${modalRouter.modal === 'menu' ? 'open' : ''}`}
-        aria-label={t('mainMenu')}
-      >
-        <div className="sidebar-logo">
-          <a
-            href="/"
-            aria-label="Ustaxona"
-            onClick={(e) => {
-              e.preventDefault();
-              navigate('overview');
-            }}
-          >
-            <Brand />
-          </a>
-          <button
-            type="button"
-            className="icon-button sidebar-collapse"
-            onClick={toggleSidebar}
-            aria-label={sidebarCollapsed ? t('expandSidebar') : t('collapseSidebar')}
-            aria-expanded={!sidebarCollapsed}
-            title={sidebarCollapsed ? t('expandSidebar') : t('collapseSidebar')}
-          >
-            {sidebarCollapsed ? <PanelLeftOpen size={17} /> : <PanelLeftClose size={17} />}
-          </button>
-          <button
-            className="icon-button sidebar-mobile-close"
-            onClick={modalRouter.close}
-            aria-label={t('close')}
-          >
-            <X size={18} />
-          </button>
-        </div>
-        <span className="workspace-copy sr-only">
-          <strong>{data.workspace.name}</strong>
-          <small>
-            {data.workspace.city} · {t('workspace')}
-          </small>
-        </span>
-        <div className="nav-group-label">{t('mainMenu')}</div>
-        <nav className="sidebar-nav" aria-label={t('mainMenu')}>
-          {navItems.map(({ key, Icon }) => (
-            <button
-              key={key}
-              onClick={() => navigate(key)}
-              className={`nav-item ${view === key ? 'active' : ''}`}
-              aria-current={view === key ? 'page' : undefined}
-            >
-              <Icon size={18} />
-              <span>{t(key)}</span>
-              {key === 'equipment' && <span className="nav-count">{data.summary.total}</span>}
-            </button>
-          ))}
-        </nav>
-        <nav className="sidebar-nav sidebar-tools" aria-label={t('tools')}>
-          <ToolsMenu
-            label={t('tools')}
-            hint={t('toolsHint')}
-            collapsed={sidebarCollapsed}
-            items={[
-              ...(isAdmin
-                ? [{ key: 'topics', label: t('topicsFeed'), Icon: Newspaper, href: TOPICS_PATH }]
-                : []),
-              { key: 'crm', label: 'Telegram CRM', Icon: Send, href: '/crm' },
-              {
-                key: 'scan',
-                label: t('qrScanner'),
-                Icon: ScanQrCode,
-                onSelect: () => modalRouter.open('scan'),
-              },
-              {
-                key: 'reports',
-                label: t('reports'),
-                Icon: ChartNoAxesCombined,
-                onSelect: () => navigate('reports'),
-                current: view === 'reports',
-              },
-            ]}
-          />
-        </nav>
-        {isAdmin && (
-          <>
-            <div className="nav-group-label nav-tools-label">{t('adminMenu')}</div>
-            <nav className="sidebar-nav" aria-label={t('adminMenu')}>
-              {adminItems.map(({ key, Icon }) => (
-                <button
-                  key={key}
-                  type="button"
-                  onClick={() => navigate(key)}
-                  className={`nav-item ${view === key ? 'active' : ''}`}
-                  aria-current={view === key ? 'page' : undefined}
-                >
-                  <Icon size={18} aria-hidden="true" />
-                  <span>{t(key)}</span>
-                </button>
-              ))}
-            </nav>
-          </>
-        )}
-        <div className="sidebar-bottom">
-          <div className="help-card">
-            <div className="help-card-top">
-              <span>Ustaxona</span>
-            </div>
-            <QrCode size={100} className="help-card-art" />
-            <h3>{t('supportTitle')}</h3>
-            <p>{t('supportText')}</p>
-            <button onClick={() => modalRouter.open('help')}>
-              {t('help')}
-              <ArrowUpRight size={13} />
-            </button>
-          </div>
-          <button className="sidebar-user" onClick={() => modalRouter.open('profile')}>
-            <Avatar name={data.user.fullName} url={data.user.avatarUrl} />
-            <span className="sidebar-user-copy">
-              <strong>{data.user.fullName}</strong>
-              <small>{t(data.user.role)}</small>
-            </span>
-            <ChevronsUpDown size={12} />
-          </button>
-          <div className="sidebar-demo">
-            <span>
-              {data.demo ? t('demo') : 'Ustaxona'}
-            </span>
-            <span>v1.6</span>
-          </div>
-        </div>
-      </aside>
+      <AppSidebar
+        user={data.user}
+        workspace={data.workspace}
+        demo={data.demo}
+        totalEquipment={data.summary.total}
+        view={view}
+        menuOpen={modalRouter.modal === 'menu'}
+        collapsed={sidebarCollapsed}
+        onToggleCollapsed={toggleSidebar}
+        navigate={navigate}
+        onOpenModal={(modal) => modalRouter.open(modal)}
+        onCloseMenu={modalRouter.close}
+      />
       <div className="main-area">
         <header className="topbar" data-testid="app-header">
           <button
