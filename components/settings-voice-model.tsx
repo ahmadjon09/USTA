@@ -20,7 +20,7 @@ import styles from './settings-view.module.css';
 
 export function SettingsVoiceModel() {
   const { locale } = useI18n();
-  const { toast } = useToast();
+  const toast = useToast();
   const isCyrl = locale === 'cyrl';
 
   const [script, setScript] = useState<UzbekScriptMode>('latn');
