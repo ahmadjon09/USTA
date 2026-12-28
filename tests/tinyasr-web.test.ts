@@ -2,9 +2,11 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import {
+  TINYASR_HELPER_URL,
   TINYASR_LANGS,
   TINYASR_MODEL_URL,
   TINYASR_RAW_BASE,
+  TINYASR_THREADED_WASM_URL,
   TINYASR_VAD_URL,
   TINYASR_WASM_URL,
   tinyasrLanguage,
@@ -35,6 +37,12 @@ describe('tinyasr assets', () => {
     // The model path is unchanged since the settings download shipped: devices
     // that already hold it in the Cache API must not download it again.
     expect(TINYASR_MODEL_URL).toBe(`${TINYASR_RAW_BASE}/models/uz.tzf.gz`);
+  });
+
+  it('keeps the optional threaded engine pinned and its helper same-origin', () => {
+    expect(TINYASR_THREADED_WASM_URL).toBe(`${TINYASR_RAW_BASE}/web/tinyasr-mt.wasm`);
+    expect(new URL(TINYASR_THREADED_WASM_URL).origin).toBe(VOICE_MODEL_ORIGIN);
+    expect(TINYASR_HELPER_URL.startsWith('/voice/')).toBe(true);
   });
 
   it('maps the script picked in Settings to a language of the model', () => {

@@ -19,11 +19,12 @@ import { VOICE_ASR_MODEL_ID } from '@/lib/voice-assistant';
 const read = (relative: string) => readFileSync(new URL(relative, import.meta.url), 'utf8');
 const repoPath = (file: string) => `${ASR_MODEL_REPO}/${file}`.split('/');
 
-describe('on-device ASR runs entirely from our own origin', () => {
-  it('never points the browser at huggingface.co or a CDN', () => {
+describe('legacy Transformers.js asset policy (not the active TinyASR worker)', () => {
+  it('keeps the legacy runtime and model proxy on our origin', () => {
     // Regression: the old worker imported Transformers.js from
     // cdn.jsdelivr.net and the model from huggingface.co. The CSP blocks both,
-    // so every voice hold failed with `Refused to connect`.
+    // so every legacy voice hold failed with `Refused to connect`. TinyASR has
+    // a separate pinned raw-GitHub asset catalog in tinyasr-store.ts.
     const thirdPartyUrl = /['"`]https:\/\/[^'"`\s]*(?:huggingface\.co|jsdelivr)/;
     for (const file of [
       '../lib/client/tinyasr-worker.ts',
@@ -39,9 +40,10 @@ describe('on-device ASR runs entirely from our own origin', () => {
     expect(ASR_WASM_FILES).toEqual([`${ASR_WASM_BASENAME}.wasm`, `${ASR_WASM_BASENAME}.mjs`]);
   });
 
-  it('uses a repo-shaped model id so the worker resolves the local path', () => {
-    // Transformers.js only joins `env.localModelPath` for valid HF ids
-    // (`owner/name`); a bare folder name would fall back to the remote host.
+  it('uses a repo-shaped legacy model id so the old worker resolves the local path', () => {
+    // The legacy Transformers.js worker only joins `env.localModelPath` for
+    // valid HF ids (`owner/name`); a bare folder name would fall back to the
+    // remote host. This constant is not used by the TinyASR worker.
     expect(VOICE_ASR_MODEL_ID).toBe(ASR_MODEL_REPO);
     expect(VOICE_ASR_MODEL_ID).toMatch(/^[\w.-]+\/[\w.-]+$/);
   });

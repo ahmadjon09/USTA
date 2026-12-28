@@ -25,12 +25,12 @@ export const VOICE_MODEL_ORIGIN = 'https://raw.githubusercontent.com';
  * Next's own bundles trusted through it); the inline theme bootstrap in
  * `app/layout.tsx` carries the same nonce via the `x-nonce` request header.
  *
- * `'wasm-unsafe-eval'` is required by the on-device ASR worker: ONNX Runtime
- * compiles its self-hosted wasm module (`/asr/<version>/ort-wasm-*.wasm`,
- * see `lib/asr-model.ts`) and every browser refuses WebAssembly compilation
- * without it. It is the narrow form of `'unsafe-eval'` — it allows wasm
- * compilation only, never string-to-JavaScript evaluation. Dev already has
- * `'unsafe-eval'`, which covers it.
+ * `'wasm-unsafe-eval'` is required by the on-device ASR workers: TinyASR
+ * compiles its pinned WASM module, and the legacy fallback's ONNX Runtime
+ * compiles `/asr/<version>/ort-wasm-*.wasm` (see `lib/asr-model.ts`). Browsers
+ * refuse WebAssembly compilation without it. It is the narrow form of
+ * `'unsafe-eval'` — it allows wasm compilation only, never string-to-JavaScript
+ * evaluation. Dev already has `'unsafe-eval'`, which covers it.
  */
 export function buildContentSecurityPolicy(nonce: string, dev: boolean) {
   return [

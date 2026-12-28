@@ -90,8 +90,11 @@ export function EquipmentVoiceAssistant({
   const asrRef = useRef<OnDeviceAsr | null>(null);
   const holdRef = useRef<Capture | null>(null);
   const fillAbortRef = useRef<AbortController | null>(null);
+  const fillRequestRef = useRef(0);
   const debounceRef = useRef<number | undefined>(undefined);
   const lastSentRef = useRef('');
+  const lastSentPartialRef = useRef<boolean | null>(null);
+  const lastEouTextRef = useRef('');
   /** Newest committed transcript (what forms fill from). */
   const lastStableRef = useRef('');
   const lastSentWordsRef = useRef(0);
@@ -148,8 +151,12 @@ export function EquipmentVoiceAssistant({
         onStable: (text) => scheduleFill(text, true),
         onEndOfTurn: () => {
           // The speaker finished a thought: extract now, not on the next tick.
+          // Send once per distinct committed text, rather than once per EOU tick.
+          const text = lastStableRef.current.trim();
+          if (!text || lastEouTextRef.current === text) return;
+          lastEouTextRef.current = text;
           window.clearTimeout(debounceRef.current);
-          void sendFill(lastStableRef.current, true, runRef.current);
+          void sendFill(text, true, runRef.current, true);
         },
         onEngine: (engine) => {
           // Not a user-facing message: it tells whoever reads the console
@@ -179,12 +186,17 @@ export function EquipmentVoiceAssistant({
         },
         onError: (detail) => {
           if (detail === 'too-long') {
+            cancelSession();
             notify(t('voiceTooLong'), true);
             return;
           }
           // Keep the engine's own reason on screen: "it does not work" with no
           // text is the one report nobody can act on.
           const reason = detail && detail !== 'ASR unavailable' ? ` (${detail.slice(0, 120)})` : '';
+          // The recognizer has already torn down its worker/capture on a
+          // fatal error. Reset the hold as well, otherwise the button remains
+          // stuck in recording/locked state with no microphone left to stop.
+          cancelSession();
           notify(`${t('voiceAsrUnavailable')}${reason}`, true);
         },
       });
@@ -224,14 +236,28 @@ export function EquipmentVoiceAssistant({
     if (event.needsReview) needsReviewRef.current = true;
   }
 
-  async function sendFill(transcript: string, partial: boolean, run: number): Promise<void> {
+  async function sendFill(
+    transcript: string,
+    partial: boolean,
+    run: number,
+    force = false,
+  ): Promise<boolean> {
     const text = transcript.trim();
-    if (!text || text === lastSentRef.current) return;
-    lastSentRef.current = text;
-    lastSentWordsRef.current = text.split(/\s+/).filter(Boolean).length;
+    if (!text || runRef.current !== run) return false;
+    // A repeated partial is redundant, but a final request with the same text
+    // must still run: it is what flushes the last open words and closes the
+    // extraction stream. `force` is used once for an explicit end-of-turn flush.
+    const duplicate =
+      text === lastSentRef.current && lastSentPartialRef.current === partial;
+    if (duplicate && !force) return true;
+
+    const request = ++fillRequestRef.current;
     fillAbortRef.current?.abort();
     const controller = new AbortController();
     fillAbortRef.current = controller;
+    lastSentRef.current = text;
+    lastSentPartialRef.current = partial;
+    lastSentWordsRef.current = text.split(/\s+/).filter(Boolean).length;
     try {
       await streamVoiceFill(
         {
@@ -242,15 +268,43 @@ export function EquipmentVoiceAssistant({
         {
           signal: controller.signal,
           onEvent: (event) => {
-            if (runRef.current !== run) return;
+            // Aborting a fetch does not retract SSE events already queued in
+            // the browser. Check both recording and request generations before
+            // applying them so an older transcript cannot overwrite newer fields.
+            if (
+              runRef.current !== run ||
+              fillRequestRef.current !== request ||
+              controller.signal.aborted
+            )
+              return;
             if (event.type === 'fields') applyFillEvent(event);
           },
         },
       );
+      const current = fillRequestRef.current === request;
+      if (current && fillAbortRef.current === controller) fillAbortRef.current = null;
+      return current;
     } catch (cause) {
-      if (runRef.current !== run || controller.signal.aborted) return;
-      if (cause instanceof DOMException && cause.name === 'AbortError') return;
+      if (
+        runRef.current !== run ||
+        fillRequestRef.current !== request ||
+        controller.signal.aborted
+      )
+        return false;
+      if (cause instanceof DOMException && cause.name === 'AbortError') {
+        if (fillAbortRef.current === controller) fillAbortRef.current = null;
+        return false;
+      }
+      // A failed request must be retryable with the same transcript. Do not
+      // roll back a newer request that may have started meanwhile.
+      if (fillRequestRef.current === request) {
+        lastSentRef.current = '';
+        lastSentPartialRef.current = null;
+        lastSentWordsRef.current = 0;
+        if (fillAbortRef.current === controller) fillAbortRef.current = null;
+      }
       notify(cause instanceof VoiceFillError ? cause.message : t('voiceAsrUnavailable'), true);
+      return false;
     }
   }
 
@@ -261,14 +315,29 @@ export function EquipmentVoiceAssistant({
    * flush cover that.
    */
   function scheduleFill(text: string, partial: boolean) {
-    lastStableRef.current = text;
+    const next = text.trim();
+    if (next !== lastStableRef.current) {
+      // Invalidate the old request as soon as the transcript changes, not only
+      // when the debounce expires; otherwise stale fields can paint meanwhile.
+      // Clear the duplicate marker too: if the speaker changes back to an earlier
+      // text, the aborted request must not be mistaken for a successful one.
+      lastEouTextRef.current = '';
+      lastSentRef.current = '';
+      lastSentPartialRef.current = null;
+      lastSentWordsRef.current = 0;
+      fillRequestRef.current++;
+      fillAbortRef.current?.abort();
+      fillAbortRef.current = null;
+    }
+    lastStableRef.current = next;
     window.clearTimeout(debounceRef.current);
-    const words = text.trim().split(/\s+/).filter(Boolean).length;
+    if (!next) return;
+    const words = next.split(/\s+/).filter(Boolean).length;
     if (words < 2) return;
     const delay = words - lastSentWordsRef.current >= 4 ? 120 : PARTIAL_DEBOUNCE_MS;
     const run = runRef.current;
     debounceRef.current = window.setTimeout(() => {
-      void sendFill(text, partial, run);
+      void sendFill(next, partial, run);
     }, delay);
   }
 
@@ -289,6 +358,7 @@ export function EquipmentVoiceAssistant({
     setLevel(0);
     setElapsed(0);
     window.clearTimeout(debounceRef.current);
+    fillRequestRef.current++;
     fillAbortRef.current?.abort();
     fillAbortRef.current = null;
     asrRef.current?.cancel();
@@ -297,6 +367,8 @@ export function EquipmentVoiceAssistant({
     signalRef.current = { lastHeardAt: 0, lastEventAt: 0 };
     clearHint();
     lastSentRef.current = '';
+    lastSentPartialRef.current = null;
+    lastEouTextRef.current = '';
     lastStableRef.current = '';
     lastSentWordsRef.current = 0;
     setStatus('idle');
@@ -312,6 +384,7 @@ export function EquipmentVoiceAssistant({
     return () => {
       window.removeEventListener('blur', blur);
       runRef.current++;
+      fillRequestRef.current++;
       fillAbortRef.current?.abort();
       asrRef.current?.dispose();
       asrRef.current = null;
@@ -347,6 +420,10 @@ export function EquipmentVoiceAssistant({
       return;
     }
     const run = ++runRef.current;
+    window.clearTimeout(debounceRef.current);
+    fillRequestRef.current++;
+    fillAbortRef.current?.abort();
+    fillAbortRef.current = null;
     holdRef.current = { source, startedAt: performance.now(), mode, startX, startY };
     if (mode === 'locked') suppressClickUntilRef.current = performance.now() + 600;
     setLocked(mode === 'locked');
@@ -357,6 +434,8 @@ export function EquipmentVoiceAssistant({
     signalRef.current = { lastHeardAt: 0, lastEventAt: 0 };
     clearHint();
     lastSentRef.current = '';
+    lastSentPartialRef.current = null;
+    lastEouTextRef.current = '';
     lastStableRef.current = '';
     lastSentWordsRef.current = 0;
     liveTextRef.current = '';
@@ -365,26 +444,30 @@ export function EquipmentVoiceAssistant({
     setStatus('permission');
     try {
       await getAsr().start();
-      if (runRef.current !== run || !holdRef.current) {
+      if (runRef.current !== run) {
         asrRef.current?.cancel();
         return;
       }
+      // stopAndSend() may have released the button while getUserMedia/model
+      // initialization was still pending. In that case stop() owns the final
+      // drain; cancelling here would throw away the transcript just collected.
+      if (!holdRef.current) return;
       setStatus('recording');
     } catch (cause) {
-      if (runRef.current !== run) return;
+      if (runRef.current !== run || !holdRef.current) return;
       holdRef.current = null;
       setLocked(false);
       setStatus('idle');
-      notify(
-        t(
-          cause instanceof DOMException && cause.name === 'NotAllowedError'
-            ? 'voicePermissionDenied'
-            : cause instanceof DOMException && cause.name === 'NotSupportedError'
-              ? 'voiceUnsupported'
-              : 'voiceNoMicrophone',
-        ),
-        true,
-      );
+      if (cause instanceof DOMException && cause.name === 'NotAllowedError') {
+        notify(t('voicePermissionDenied'), true);
+      } else if (cause instanceof DOMException && cause.name === 'NotSupportedError') {
+        notify(t('voiceUnsupported'), true);
+      } else if (cause instanceof DOMException && cause.name === 'NotFoundError') {
+        notify(t('voiceNoMicrophone'), true);
+      } else {
+        const detail = cause instanceof Error ? cause.message.slice(0, 120) : '';
+        notify(`${t('voiceAsrUnavailable')}${detail ? ` (${detail})` : ''}`, true);
+      }
     }
   }
 
@@ -394,6 +477,10 @@ export function EquipmentVoiceAssistant({
     if (!capture) return;
     const run = runRef.current;
     window.clearTimeout(debounceRef.current);
+    // Stop partial updates immediately; the final request below supersedes them.
+    fillRequestRef.current++;
+    fillAbortRef.current?.abort();
+    fillAbortRef.current = null;
     holdRef.current = null;
     setLocked(false);
     setLevel(0);
@@ -416,10 +503,13 @@ export function EquipmentVoiceAssistant({
       notify(t('voiceTooShort'), true);
       return;
     }
-    await sendFill(finalText, false, run);
+    const sent = await sendFill(finalText, false, run, true);
     if (runRef.current !== run) return;
     dismissHints();
     setStatus('idle');
+    // sendFill has already shown a transport/extraction error. Do not replace
+    // it with a misleading "nothing found" or "applied" success message.
+    if (!sent) return;
     notify(
       needsReviewRef.current
         ? t('voiceCheckFields')

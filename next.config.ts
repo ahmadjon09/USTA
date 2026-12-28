@@ -1,4 +1,5 @@
 import type { NextConfig } from 'next';
+import { crossOriginIsolationHeaders } from './lib/cross-origin';
 // Static Vite shell has no Next.js nonce. Restrict it to its existing origin
 // instead of weakening the CSP on authenticated Next pages or API routes.
 const topicsCsp = [
@@ -15,6 +16,10 @@ const topicsCsp = [
   "form-action 'self'",
   ...(process.env.NODE_ENV === 'production' ? ["frame-ancestors 'none'"] : []),
 ].join('; ');
+const isolationHeaders = Object.entries(crossOriginIsolationHeaders()).map(([key, value]) => ({
+  key,
+  value,
+}));
 const config: NextConfig = {
   // Keep /topics/ inside the installable app's scope in Next dev/Node too.
   // Workers Assets serves the same index.html directly in production.
@@ -35,6 +40,43 @@ const config: NextConfig = {
           { key: 'X-Content-Type-Options', value: 'nosniff' },
           { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
           { key: 'Permissions-Policy', value: 'camera=(self), microphone=(self), geolocation=()' },
+          ...isolationHeaders,
+        ],
+      },
+      {
+        source: '/voice/asr-worker.js',
+        headers: [
+          { key: 'Content-Type', value: 'text/javascript; charset=utf-8' },
+          { key: 'Cache-Control', value: 'no-cache' },
+          { key: 'X-Content-Type-Options', value: 'nosniff' },
+          ...isolationHeaders,
+        ],
+      },
+      {
+        source: '/voice/asr-helper.js',
+        headers: [
+          { key: 'Content-Type', value: 'text/javascript; charset=utf-8' },
+          { key: 'Cache-Control', value: 'no-cache' },
+          { key: 'X-Content-Type-Options', value: 'nosniff' },
+          ...isolationHeaders,
+        ],
+      },
+      {
+        source: '/voice/capture-worklet.js',
+        headers: [
+          { key: 'Content-Type', value: 'text/javascript; charset=utf-8' },
+          { key: 'Cache-Control', value: 'no-cache' },
+          { key: 'X-Content-Type-Options', value: 'nosniff' },
+          ...isolationHeaders,
+        ],
+      },
+      {
+        source: '/voice/:path*.wasm',
+        headers: [
+          { key: 'Content-Type', value: 'application/wasm' },
+          { key: 'Cache-Control', value: 'public, max-age=31536000, immutable' },
+          { key: 'X-Content-Type-Options', value: 'nosniff' },
+          ...isolationHeaders,
         ],
       },
       {

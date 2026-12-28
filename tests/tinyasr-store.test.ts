@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   TINYASR_CACHE_NAME,
   TINYASR_ENGINE_CACHE_NAME,
+  TINYASR_LEGACY_MODEL_URL,
   TINYASR_MODEL_URL,
   TINYASR_VAD_URL,
   TINYASR_WASM_URL,
@@ -41,13 +42,17 @@ describe('tinyasr settings: one button, a whole offline recognizer', () => {
   const body = (bytes: number) => new Response(new Uint8Array(bytes));
   // The store talks to `window.caches`; there is no `window` in a node test,
   // so the test *is* the window for the duration of one case.
-  const withGlobals = async (run: (caches: FakeCaches) => Promise<void>) => {
+  const withGlobals = async (
+    run: (caches: FakeCaches) => Promise<void>,
+    fetchImpl?: (url: string) => Promise<Response>,
+  ) => {
     const caches = new FakeCaches();
     const scope = globalThis as unknown as { window?: unknown };
     const previousWindow = scope.window;
     scope.window = { caches };
     const realFetch = globalThis.fetch;
-    globalThis.fetch = (async (url: string) => body(String(url).endsWith('.gz') ? 64 : 32)) as never;
+    globalThis.fetch = (fetchImpl ??
+      (async (url: string) => body(String(url).endsWith('.gz') ? 64 : 32))) as never;
     try {
       await run(caches);
     } finally {
@@ -84,5 +89,38 @@ describe('tinyasr settings: one button, a whole offline recognizer', () => {
       expect(caches.caches.has(TINYASR_ENGINE_CACHE_NAME)).toBe(false);
       expect((await getTinyAsrCacheStatus()).cached).toBe(false);
     });
+  });
+
+  it('finishes a cached model without downloading the archive again', async () => {
+    const requested: string[] = [];
+    await withGlobals(
+      async (caches) => {
+        const models = (await caches.open(TINYASR_CACHE_NAME))!;
+        await models.put(TINYASR_MODEL_URL, body(64));
+        const status = await downloadTinyAsrModel();
+        expect(status.cached).toBe(true);
+        expect(status.sizeBytes).toBe(160);
+      },
+      async (url) => {
+        requested.push(String(url));
+        return body(String(url).endsWith('.gz') ? 64 : 32);
+      },
+    );
+    expect(requested).toEqual([TINYASR_WASM_URL, TINYASR_VAD_URL]);
+  });
+
+  it('does not turn a pinned URL failure into a mutable main-branch download', async () => {
+    const requested: string[] = [];
+    await withGlobals(
+      async () => {
+        await expect(downloadTinyAsrModel()).rejects.toThrow('HTTP 404');
+      },
+      async (url) => {
+        requested.push(String(url));
+        if (String(url) === TINYASR_LEGACY_MODEL_URL) return body(64);
+        return new Response('missing', { status: 404 });
+      },
+    );
+    expect(requested).toEqual([TINYASR_MODEL_URL]);
   });
 });

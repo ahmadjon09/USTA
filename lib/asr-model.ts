@@ -1,33 +1,21 @@
 /**
- * On-device Uzbek speech-recognition assets, served from this app's own origin.
+ * Legacy Transformers.js/Whisper asset policy, kept for older clients and the
+ * permissive fallback. The current web recognizer is TinyASR; its pinned model,
+ * VAD and WASM URLs live in `lib/client/tinyasr-store.ts` and are fetched from
+ * `VOICE_MODEL_ORIGIN`, not through these routes.
  *
- * The browser never talks to a third-party host for voice input:
+ * The routes below remain useful independently:
  *
- * - **Model files** — `davron112/whisper-tiny-uz-onnx` is reachable for the
- *   browser as `/api/ai/model/<repo>/<file>` (`app/api/ai/model/[...file]`),
- *   a small same-origin proxy of the public Hugging Face repository. The proxy
- *   answers with long-lived cache headers and Transformers.js keeps every file
- *   in the browser Cache API, so the ~60 MB is downloaded once per device and
- *   later sessions (including offline ones) never fetch it again.
- * - **Runtime** — Transformers.js and the ONNX Runtime wasm binary are served
- *   as `/asr/<version>/<file>` (`app/asr/[version]/[...file]`), the same kind
- *   of proxy for the pinned npm package on jsDelivr. Because the files are
- *   requested from our own origin, the strict CSP keeps working; because the
- *   version is part of the path, they are cached for a year.
+ * - **Legacy model files** — `davron112/whisper-tiny-uz-onnx` is reachable as
+ *   `/api/ai/model/<repo>/<file>`, an allowlisted same-origin proxy of the
+ *   public Hugging Face repository.
+ * - **Legacy runtime** — Transformers.js and ONNX Runtime WASM are served as
+ *   `/asr/<version>/<file>` from the pinned npm package. `npm run
+ *   asr:prepare` can vendor those files into `public/asr/<version>/` instead.
  *
- * Optional hardening: `npm run asr:prepare` vendors those two runtime files
- * into `public/asr/<version>/`. Static assets are served before the proxy
- * route, so a deployment that should not call jsDelivr at all (or that wants
- * to serve the wasm from our own storage) just runs that script before the
- * build; nothing else changes.
- *
- * Consequence for the security policy: `connect-src 'self'` is enough for
- * voice (`lib/security-policy.ts`). The CSP never has to allow huggingface.co
- * or a CDN — both were blocked there, which broke voice input entirely.
- *
- * Keep `ASR_TRANSFORMERS_VERSION` in sync with `scripts/prepare-asr.mjs`; the
- * version is part of the asset path, so a bump also drops every cached copy.
- * A test pins the two together.
+ * Do not use this module to describe or validate the active TinyASR asset
+ * flow. Keep `ASR_TRANSFORMERS_VERSION` in sync with `scripts/prepare-asr.mjs`
+ * only because the legacy runtime path includes that version.
  */
 export const ASR_TRANSFORMERS_VERSION = '3.5.2';
 

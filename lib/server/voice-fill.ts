@@ -156,9 +156,10 @@ export async function streamFillFromTranscript(
           if (done) break;
           buffer += decoder.decode(value, { stream: true });
           let boundary: number;
-          while ((boundary = buffer.indexOf('\n\n')) >= 0) {
+          while ((boundary = buffer.search(/\r?\n\r?\n/)) >= 0) {
             const block = buffer.slice(0, boundary);
-            buffer = buffer.slice(boundary + 2);
+            const separator = buffer.slice(boundary).match(/^\r?\n\r?\n/)?.[0] ?? '\n\n';
+            buffer = buffer.slice(boundary + separator.length);
             for (const line of block.split(/\r?\n/)) {
               if (!line.startsWith('data:')) continue;
               const chunk = streamChunkSchema.safeParse(
@@ -189,7 +190,10 @@ export async function streamFillFromTranscript(
           selectedDistrict,
         );
         needsReview = resolved.needsReview;
-        send({ type: 'fields', events: resolved.events, needsReview, partial: false });
+        // `done` closes this HTTP response; it does not make a partial
+        // transcript final. Preserve the request's flag so a newer partial can
+        // still replace fields while the technician continues speaking.
+        send({ type: 'fields', events: resolved.events, needsReview, partial });
         send({ type: 'done', needsReview });
       } catch (error) {
         if (request.signal.aborted) {

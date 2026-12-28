@@ -179,15 +179,16 @@ describe('content security policy', () => {
     expect(directive(csp, 'script-src')).not.toContain('unsafe-inline');
     expect(csp).toContain("frame-ancestors 'none'");
   });
-  it('lets the on-device wasm runtime compile without unsafe-eval', () => {
-    // ONNX Runtime compiles /asr/<version>/ort-wasm-*.wasm in the ASR worker.
-    // Without 'wasm-unsafe-eval' the browser refuses WebAssembly compilation,
-    // and the narrow form keeps string evaluation blocked.
+  it('lets TinyASR and the legacy ONNX runtime compile WASM without unsafe-eval', () => {
+    // TinyASR compiles its pinned module; the legacy ONNX Runtime compiles
+    // /asr/<version>/ort-wasm-*.wasm. Without 'wasm-unsafe-eval' the browser
+    // refuses WebAssembly compilation, and the narrow form keeps string
+    // evaluation blocked.
     const scriptSrc = directive(buildContentSecurityPolicy('testnonce123', false), 'script-src');
     expect(scriptSrc.split(' ')).toContain("'wasm-unsafe-eval'");
     expect(scriptSrc.split(' ')).not.toContain("'unsafe-eval'");
   });
-  it('allows the voice model download from its own origin only', () => {
+  it('allows only the pinned TinyASR asset origin, not a general GitHub proxy', () => {
     // The settings download fetches TINYASR_MODEL_URL; the CSP allowlist and
     // the model URL must name the same origin or the download is blocked.
     expect(new URL(TINYASR_MODEL_URL).origin).toBe(VOICE_MODEL_ORIGIN);
