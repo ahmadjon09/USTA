@@ -78,3 +78,4 @@ Bu raqamlar tuzatishdan keyin qayta o‘lchanadi; hozircha yaxshilanish da’vo 
 - [x] Nishonlar: 6 marshrut × 360/1440 px skan: 44 px dan kichik 0, nomsiz tugma 0. Kirish sahifasi: 6 kombinatsiya, 0.
 - [~] Dashboard va tashkilotlar xato holati: ota yo‘l `app/error.tsx` (birlik testi `tests/error-page.test.ts`); brauzerda in’ektsiya hali yo‘q.
 - [x] `Table` primitivi (`table-scroll` konteyneri, `loading` → `is-loading` + `aria-busy`); qurilmalar jadvali va statistika jadvali unga o‘tkazildi. Testlar: `tests/table.test.ts` (3). Tekshiruv: `scripts/verify/table-rows.mjs` — 8 qator, 360/1440, xato 0.
+- [x] `Modal` (marshrut asosida): `URLDrivenModal` `components/ui/modal.tsx` ga ko‘chirildi; `components/url-modal.tsx` eski import uchun qayta eksport. Tekshiruv: `modal-a11y.mjs` (360/1440, xato 0), `modal-back.mjs`. `Sidebar` hali inline (`service-app.tsx`), 4-bosqichda ajratiladi.
