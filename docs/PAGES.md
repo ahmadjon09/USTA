@@ -22,7 +22,7 @@ Rollar: **admin**, **xodim** (staff). Ruxsat tekshiruvi serverda (`lib/server/ro
 
 Yon panel (desktop) va pastki tab-bar (mobil) bir xil bandlarni ko‘rsatadi.
 
-- [x] `overview` — Boshqaruv paneli (xodim va admin). Statistika kartalari, grafiklar, faollik ro‘yxati. Bo‘sh va yuklanmoqda holatlari.
+- [x] `overview` (marshrut va jadval holatlari; faollik “bo‘sh” holati demo ma’lumotda chiqmaydi — [!]) — Boshqaruv paneli (xodim va admin). Statistika kartalari, grafiklar, faollik ro‘yxati. Bo‘sh va yuklanmoqda holatlari.
 - [x] `equipment` — Qurilmalar jadvali. Qidiruv, filtr, saralash, qator bosilganda tafsilot modali. Bo‘sh holat.
 - [x] `organizations` — Tashkilotlar ro‘yxati (admin va xodim). Tahrirlash modali (`organization`).
 - [x] `team` — Xodimlar (faqat admin). Qo‘shish, holat, o‘chirish modallari.
