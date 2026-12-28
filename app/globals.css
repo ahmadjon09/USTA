@@ -2020,7 +2020,7 @@ textarea::placeholder {
 }
 .modal-footer .button {
   font-size: calc(11px * var(--text-scale, 1));
-  min-height: 39px;
+  min-height: 44px;
 }
 .modal-footer .button-primary {
   min-width: 130px;
@@ -2534,6 +2534,7 @@ textarea::placeholder {
   color: var(--muted);
 }
 .text-button {
+  min-height: 44px;
   background: transparent;
   color: var(--muted);
   text-align: left;
@@ -4205,7 +4206,7 @@ textarea::placeholder {
     display: none;
   }
   .page-actions .scan-button {
-    width: 35px;
+    width: 44px;
     padding: 8px;
   }
   .stats-grid {
@@ -5054,7 +5055,7 @@ textarea::placeholder {
   }
   .modal-footer .button {
     flex: 1;
-    min-height: 41px;
+    min-height: 44px;
   }
   .modal-drawer {
     padding: 0;
@@ -6427,6 +6428,7 @@ html {
   gap: 7px;
 }
 .export-chip {
+  min-height: 44px;
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -6539,7 +6541,7 @@ html {
   align-items: center;
   gap: 5px;
   padding: 0 13px;
-  height: 38px;
+  height: 44px;
   border: 1px solid var(--accent-border);
   border-radius: 8px;
   background: var(--surface-subtle);
@@ -7119,12 +7121,12 @@ html[data-motion='reduced'] .spin {
 }
 .ai-field-button {
   position: absolute;
-  top: -2px;
-  right: 0;
+  top: -11px;
+  right: -9px;
   display: inline-grid;
   place-items: center;
-  width: 26px;
-  height: 26px;
+  width: 44px;
+  height: 44px;
   border-radius: 999px;
   color: var(--muted);
   background: transparent;
