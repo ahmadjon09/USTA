@@ -1,5 +1,18 @@
 'use client';
-import { cloneElement, isValidElement, useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type ReactElement, type ReactNode } from 'react';
+import {
+  cloneElement,
+  forwardRef,
+  isValidElement,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type ButtonHTMLAttributes,
+  type InputHTMLAttributes,
+  type ReactElement,
+  type ReactNode,
+  type SelectHTMLAttributes,
+} from 'react';
 import {
   LoaderCircle,
   Check,
@@ -40,6 +53,38 @@ export function Button({
     </button>
   );
 }
+/** Yagona matnli maydon. `invalid` aria-invalid qo‘yadi; xato matnini `Field` ko‘rsatadi. */
+export const Input = forwardRef<
+  HTMLInputElement,
+  InputHTMLAttributes<HTMLInputElement> & { invalid?: boolean }
+>(function Input({ invalid, className, ...props }, ref) {
+  return (
+    <input
+      ref={ref}
+      {...props}
+      aria-invalid={invalid || undefined}
+      className={cn('ui-input', className)}
+    />
+  );
+});
+
+/** Yagona tanlash maydoni (native select). Stil ota qoidalardan keladi. */
+export const Select = forwardRef<
+  HTMLSelectElement,
+  SelectHTMLAttributes<HTMLSelectElement> & { invalid?: boolean }
+>(function Select({ invalid, className, children, ...props }, ref) {
+  return (
+    <select
+      ref={ref}
+      {...props}
+      aria-invalid={invalid || undefined}
+      className={cn('ui-select', className)}
+    >
+      {children}
+    </select>
+  );
+});
+
 export function StatusBadge({ status }: { status: EquipmentStatus }) {
   const { t } = useI18n();
   return (
