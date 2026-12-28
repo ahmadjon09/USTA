@@ -75,3 +75,5 @@ Bu raqamlar tuzatishdan keyin qayta o‘lchanadi; hozircha yaxshilanish da’vo 
 - [x] Redizayn 3-bosqich (qisman): `Input` va `Select` primitivlari (`129f6ff`), 15 ta native `<select>` ularga o‘tkazildi (`fbbdd03`). Testlar: `tests/controls.test.ts`. Hali: native `<input>` lar hali `Input` ga o‘tkazilmagan; `Table`, `Toast`, `Modal`, `Sidebar` yo‘q.
 - [x] Native `<input>` lar `Input` ga o‘tkazildi (31 joy, 17 fayl). `Field` endi `Input`/`Select` ni native deb tanaydi; `aria-invalid` saqlanadi. Testlar: 388.
 - [x] `Toast` primitivi: xato `role="alert"`, muvaffaqiyat `role="status"`; yopish tugmasi 44 px (oldin 21 px). Testlar: `tests/toast.test.ts` (3). `Table` hali yo‘q.
+- [x] Nishonlar: 6 marshrut × 360/1440 px skan: 44 px dan kichik 0, nomsiz tugma 0. Kirish sahifasi: 6 kombinatsiya, 0.
+- [~] Dashboard va tashkilotlar xato holati: ota yo‘l `app/error.tsx` (birlik testi `tests/error-page.test.ts`); brauzerda in’ektsiya hali yo‘q.

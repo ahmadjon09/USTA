@@ -5,13 +5,13 @@ Usul: kod o‘qish + brauzer tekshiruvi. “Bor” — kodda alohida ko‘rinish
 | Ekran | Yuklanish | Bo‘sh | Xato | Holat |
 |---|---|---|---|---|
 | Qurilmalar jadvali (`equipment-table.tsx`) | bor (`loading-panel`) | bor (qo‘shish / tiklash) | bor (qayta urinish) | to‘liq |
-| Tashkilotlar (`organizations-directory.tsx`) | yo‘q (ma’lumot ro‘yxatdan keladi) | filtrdan keyin bor: **tuzatildi** (EmptyState + tiklash) | yo‘q (ota komponent) | qisman |
+| Tashkilotlar (`organizations-directory.tsx`) | yo‘q (ma’lumot server snapshot’idan keladi, client so‘rovi yo‘q) | filtrdan keyin bor: **tuzatildi** (EmptyState + tiklash) | ota yo‘l: `app/error.tsx` (qayta urinish), birlik testi `tests/error-page.test.ts` | qisman |
 | Tashkilotlar bo‘sh (ota, `service-app.tsx`) | — | bor (qo‘shish) | — | to‘liq |
 | Tahrirlash modali (`app-modals.tsx` EditEquipment) | bor | — | bor: xabar + qayta urinish (`role=alert`), tekshirildi | to‘liq |
-| Dashboard faoliyati (`dashboard-charts.tsx`) | — | bor (`emptyActivity`) | tekshirilmagan | qisman |
+| Dashboard (`service-app.tsx` overview) | yuklash: `loading.tsx` va `Suspense` (matn tarjima qilinmagan) | bor (`emptyActivity`) | ota yo‘l: `app/error.tsx` (qayta urinish); birlik testi bor, brauzerda xato in’ektsiyasi hali yo‘q | qisman |
 | Sozlamalar: ehtiyot qismlar (`settings-spare-parts.tsx`) | bootstrap orqali (alohida yuklanish yo‘q) | bor (matn) | yuklash xatosi endi saqlanadi va “qayta urinish” bilan ko‘rinadi, lekin hozir UI dan chaqirilmaydi (yashirin yo‘l) | qisman |
 
-Qolgan bo‘shliqlar: xato holatlari (tashkilotlar, dashboard, sozlamalar) va modallardagi xato ko‘rinishi hali tekshirilmagan.
+Qolgan bo‘shliqlar: dashboard va tashkilotlar uchun server xatosini brauzerda in’ektsiya qilib tekshirish (hozir faqat birlik testi); modallardagi xato ko‘rinishi; `Suspense` fallback matni (“Yuklanmoqda…”) server tomonida tarjima qilinmagan.
 
 Yangilik: tahrirlash modali xatosi endi aniq xabar va “qayta urinish” bilan (`scripts/verify/edit-error.mjs`, 1440 px, xato 0).
 
