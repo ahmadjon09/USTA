@@ -3466,11 +3466,12 @@ textarea::placeholder {
   line-height: 1.8;
   margin: 11px 0 30px;
 }
+/* Maydonlar orasidagi masofa: 18 px (modal formalari bilan bir xil; DECISIONS 21). */
 .login-form .field {
-  margin-bottom: 19px;
+  margin-bottom: 18px;
 }
 .password-form .field {
-  margin-bottom: 15px;
+  margin-bottom: 18px;
 }
 .password-input {
   position: relative;
