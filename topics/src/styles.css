@@ -906,6 +906,9 @@ svg {
   display: inline-flex;
   align-items: center;
   gap: 5px;
+  /* Telefon havolasi: sensorli ekran uchun 44 px teginish maydoni (ko‘rinish o‘zgarmaydi). */
+  min-height: 44px;
+  padding-block: 8px;
   color: var(--blue);
 }
 .detail-section {
