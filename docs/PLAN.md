@@ -17,3 +17,16 @@ Har bosqich tugagach tekshiriladi va commit qilinadi. Bir fayl refaktori va redi
 
 Har bosqich uchun test: jiddiy xato tuzatilsa, unit yoki e2e test qo‘shiladi.
 Tekshirib bo‘lmagan band `[!]` bilan sabab bilan belgilanadi.
+
+## Holat (bu ishlash oxiri)
+
+| # | Holat | Izoh |
+|---|---|---|
+| 0–1 | Tugallangan | Hujjat va baseline (`AUDIT.md` §9). |
+| 2 | Tugallangan | Tokenlar; elevatsiya va status tokenlari. |
+| 3 | Tugallangan | `Button`, `Field`, `Input`, `Select`, `Table`, `Toast`, `Modal` (`components/ui/modal.tsx`), `AppSidebar`. Telefon maydoni `Field` bilan bog‘langan (`aa42ea9`). |
+| 4 | Qisman | Yon panel va pastki tab-bar tekshirildi; `?view=`/`?modal=` URL lari saqlangan. Ilova tuzilmasining qolgan bo‘laklari (`service-app.tsx`) hali katta. |
+| 5 | Qisman | Login, overview, equipment, organizations, team, reports, settings, statistics, CRM: 360/768/1440 × light/dark tutun tekshiruvi 0 xato, 0 siljish, 44 px dan kichik 0. Har bir forma va tugma alohida ko‘rib chiqilmagan (34 forma). |
+| 6 | Qisman | Topics: telefon va 1440 qurilma paneli, ofllayn banner va launch kartasi tekshirildi. Kompozitor, qoralamalar, javob yuborish: backend yo‘q (DECISIONS 17). Rasm ko‘ruvchi: demo qurilmada bosiladigan rasm yo‘q. |
+| 7 | Bajarilmagan | Ishlash: sahifalash, indekslar, dedup, jonli yangilanish. Prod o‘lchovi demo rejimida mumkin emas (403 `FORBIDDEN_HOST`). |
+| 8 | Bajarilmagan | Yakuniy tekshiruv: detektor topilmalari (51 ta qoldi), Expo, xavfsizlik audit, to‘liq e2e. |
