@@ -5,7 +5,8 @@ Usul: kod o‘qish + brauzer tekshiruvi. “Bor” — kodda alohida ko‘rinish
 | Ekran | Yuklanish | Bo‘sh | Xato | Holat |
 |---|---|---|---|---|
 | Qurilmalar jadvali (`equipment-table.tsx`) | bor (`loading-panel`, `is-loading`); tekshirildi: `scripts/verify/equipment-states.mjs` | bor (qidiruv natijasi yo‘q → tiklash qatorlarni qaytaradi) | bor (qayta urinish qatorlarni qaytaradi) | to‘liq |
-| Tashkilotlar (`organizations-directory.tsx`) | yo‘q (ma’lumot server snapshot’idan keladi, client so‘rovi yo‘q) | filtrdan keyin bor: **tuzatildi** (EmptyState + tiklash) | ota yo‘l: `app/error.tsx` (qayta urinish), birlik testi `tests/error-page.test.ts` | qisman |
+| Tashkilotlar (`organizations-directory.tsx`) | yo‘q (server snapshot, client so‘rovi yo‘q) | bor: EmptyState + tiklash; tekshirildi `scripts/verify/org-empty.mjs` (360/1440) | ota yo‘l: `app/error.tsx` (qayta urinish), birlik testi `tests/error-page.test.ts` | to‘liq (ma’lumot snapshot) |
+| Eksport (`export-form.tsx`, hisobotlar) | bor (`busy` holati) | ma’lumot bo‘lmasa xabar | bor: toast + qayta yoqiladigan tugma; tekshirildi `scripts/verify/export-error.mjs` (360/1440) | to‘liq |
 | Tashkilotlar bo‘sh (ota, `service-app.tsx`) | — | bor (qo‘shish) | — | to‘liq |
 | Tahrirlash modali (`app-modals.tsx` EditEquipment) | bor | — | bor: xabar + qayta urinish (`role=alert`), tekshirildi | to‘liq |
 | Dashboard (`service-app.tsx` overview) | yuklash: `loading.tsx` va `Suspense` (matn tarjima qilinmagan) | bor (`emptyActivity`) | ota yo‘l: `app/error.tsx` (qayta urinish); birlik testi bor, brauzerda xato in’ektsiyasi hali yo‘q | qisman |
