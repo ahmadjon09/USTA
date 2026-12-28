@@ -59,7 +59,7 @@ Ma’lumot ierarxiyasi: tuman → tashkilot → mavzu (qurilma). Marshrut: `?dis
 - [x] Tumanlar ro‘yxati (`topics/src/sidebar.tsx`, `DistrictPane`). Qidiruv, o‘qilmagan belgisi, oxirgi xabar, vaqt. Bo‘sh holat.
 - [x] Tashkilotlar ro‘yxati (`OrganizationPane`). Tuman ichida. Qaytish tugmasi.
 - [ ] Mavzu lentasi (`topics/src/thread.tsx`). Xabarlar, sana ajratgichlari, javob, pastga tugmasi, qoralama (draft), yuklash (cursor).
-- [x] Qurilma paneli (`topics/src/device.tsx`, lazy) — 1440 px: xabardagi “Batafsil” bilan ochiladi, forma maydonlari (3) va saqlash bor, yopiladi, 44 px dan kichik 0 (telefon havolasi tuzatildi). `scripts/verify/topics-device.mjs`. [!] 360 px da xabar tugmasi ko‘rinmaydi/bosilmaydi — mobil yo‘l tekshirilmadi; demo qurilmada rasm yo‘q.
+- [x] Qurilma paneli (`topics/src/device.tsx`, lazy) — 1440 px: xabardagi “Batafsil” bilan ochiladi, forma maydonlari (3) va saqlash bor, yopiladi, 44 px dan kichik 0 (telefon havolasi tuzatildi). `scripts/verify/topics-device.mjs`. 360 px: tuman → tashkilot → xabar → qurilma paneli ochiladi, yopiladi, URL qaytadi, 44 px dan kichik 0 (`scripts/verify/topics-phone.mjs`). Demo qurilmada rasm yo‘q.
 - [!] Rasm ko‘ruvchi (`topics/src/image-viewer.tsx`). Sabab: demo qurilmada bosiladigan rasm miniatyurasi yo‘q; kod tekshirildi, brauzerda ochilmadi.
 - [ ] Ofllayn holat (`cache-banner`), xato (`RetryNotice`), o‘rnatish (`promptInstall`), chiqish.
 - [ ] Kirish ekrani (`launch-screen`), sessiya o‘zgarishi, admin bo‘lmagan kirish (qayta yo‘naltirish).
