@@ -62,7 +62,7 @@ export const Input = forwardRef<
     <input
       ref={ref}
       {...props}
-      aria-invalid={invalid || undefined}
+      aria-invalid={invalid ? true : props['aria-invalid']}
       className={cn('ui-input', className)}
     />
   );
@@ -77,7 +77,7 @@ export const Select = forwardRef<
     <select
       ref={ref}
       {...props}
-      aria-invalid={invalid || undefined}
+      aria-invalid={invalid ? true : props['aria-invalid']}
       className={cn('ui-select', className)}
     >
       {children}
@@ -183,8 +183,9 @@ export function Field({
   // Yerli maydon bo‘lsa: label va xato xabari unga bog‘lanadi (ekran o‘qish dasturi uchun).
   const native =
     isValidElement<{ id?: string; 'aria-describedby'?: string }>(children) &&
-    typeof children.type === 'string' &&
-    ['input', 'select', 'textarea'].includes(children.type);
+    (children.type === Input ||
+      children.type === Select ||
+      (typeof children.type === 'string' && ['input', 'select', 'textarea'].includes(children.type)));
   const fieldId = native ? (children.props.id ?? reactId) : undefined;
   const message = shownError ? (
     <span id={msgId} className="field-error" role="alert">

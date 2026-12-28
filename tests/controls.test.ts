@@ -39,3 +39,19 @@ describe('Select', () => {
     expect(html).toContain('aria-invalid="true"');
   });
 });
+
+import { Field } from '../components/ui/primitives';
+describe('Field + Input', () => {
+  it('xato bo‘lsa Input ga aria-invalid va aria-describedby uzatiladi', () => {
+    const html = renderToStaticMarkup(
+      createElement(Field, {
+        label: 'Ism',
+        error: 'Xato',
+        children: createElement(Input, { id: 'n' }),
+      }),
+    );
+    expect(html).toContain('aria-invalid="true"');
+    expect(html).toContain('for="n"');
+    expect(html).toContain('aria-describedby=');
+  });
+});
