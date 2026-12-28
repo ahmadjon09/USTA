@@ -92,3 +92,4 @@ Bu raqamlar tuzatishdan keyin qayta o‘lchanadi; hozircha yaxshilanish da’vo 
 - [x] Qolgan `equip-clear-debug.mjs` o‘chirildi. `vitest`: 396 test o‘tdi, `tsc --noEmit` 0.
 - [x] Ish daraxti toza; barcha o‘zgarishlar pushed, PR #65 qoralama holatida (birlashtirilmagan).
 - [ ] Bajarilmagan (sabab bilan): Topics rasm ko‘ruvchisi (demo qurilmada rasm yo‘q); Topics kompozitor/qoralama/javob (backend yo‘q); ishlash o‘lchovi (demo rejim 403); Expo; xavfsizlik audit; 34 formaning har birining qo‘lda tekshiruvi; detektor topilmalari (51).
+- [~] Dashboard va tashkilotlar server xatosi (in’ektsiya): `scripts/verify/server-error-inject.mjs` — /api/ GET 500, 360/1440. Natija: 0 client so‘rovi, xato yo‘q, sahifa odatdagidek. Sabab: ma’lumot server render qilinadi; `app/error.tsx` ni tashqi tarmoq in’ektsiyasi bilan ishga tushirib bo‘lmaydi. Faqat birlik testi (`tests/error-page.test.ts`) bilan tasdiqlangan. Skrinshotlar: `docs/screenshots/server-error-*.png`.

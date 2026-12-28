@@ -12,7 +12,7 @@ Usul: kod o‘qish + brauzer tekshiruvi. “Bor” — kodda alohida ko‘rinish
 | Dashboard (`service-app.tsx` overview) | yuklash: `loading.tsx` va `Suspense` (matn tarjima qilinmagan) | bor (`emptyActivity`) | ota yo‘l: `app/error.tsx` (qayta urinish); birlik testi bor, brauzerda xato in’ektsiyasi hali yo‘q | qisman |
 | Sozlamalar: ehtiyot qismlar (`settings-spare-parts.tsx`) | bootstrap orqali (alohida yuklanish yo‘q) | bor (matn) | yuklash xatosi endi saqlanadi va “qayta urinish” bilan ko‘rinadi, lekin hozir UI dan chaqirilmaydi (yashirin yo‘l) | qisman |
 
-Qolgan bo‘shliqlar: dashboard va tashkilotlar uchun server xatosini brauzerda in’ektsiya qilib tekshirish (hozir faqat birlik testi); modallardagi xato ko‘rinishi; `Suspense` fallback matni (“Yuklanmoqda…”) server tomonida tarjima qilinmagan.
+Qolgan bo‘shliqlar: dashboard va tashkilotlar uchun server xatosini brauzerda in’ektsiya qilib tekshirish — `scripts/verify/server-error-inject.mjs` bajarildi: /api/ GET 500 qilindi, lekin bu sahifalar ma’lumotni server render qiladi va client API so‘rovi yubormaydi (0 ta so‘rov), shuning uchun in’ektsiya xatoni keltirib chiqarmadi; sahifa 360/1440 da odatdagidek ochildi. Hujjat tugmasi 500 qilish `app/error.tsx` ni ishga tushirmaydi (Next xato sahifasi chiqadi), shuning uchun bu yo‘l faqat birlik testi bilan tekshirilgan; modallardagi xato ko‘rinishi; `Suspense` fallback matni (“Yuklanmoqda…”) server tomonida tarjima qilinmagan.
 
 Yangilik: tahrirlash modali xatosi endi aniq xabar va “qayta urinish” bilan (`scripts/verify/edit-error.mjs`, 1440 px, xato 0).
 
