@@ -1,3 +1,71 @@
+# Ustaxona · 1.14 - ovoz endi haqiqiy real vaqtda: tinyasr (WebAssembly) va Gemini'ga barqaror matn
+
+2026-12-28.
+
+**Nega «lokal model» ishlamayotgan edi?** Sozlamalardagi kartada o‘zbek modeli
+(`ahmadjon09/tinyasr`, `models/uz.tzf.gz`) yuklab olinardi, lekin **hech qanday
+kod uni ishlatmasdi**: mikrofon eski Whisper yo‘lida qolgan edi. Whisper esa har
+bir bo‘lakni alohida transkripsiya qilardi — 3–6 soniyalik kechikish, takror
+so‘zlar va «model yuklanmadi» xatolari. Endi haqiqiy dvigatel ulandi.
+
+**Tinyasr — oqim (streaming) bilan ishlaydi.** `lib/client/tinyasr-worker.ts`
+WebAssembly modulini yuklaydi (`web/tinyasr.wasm`, ~0.9 MB) va 16 kHz mono PCM
+ni to‘g‘ridan-to‘g‘ri modelga uzatadi. Model ichida Silero VAD va «gap tugadi»
+(eou) kallasi bor, shuning uchun:
+
+- so‘zlar **~300 ms** ichida ko‘rinadi (avval 3–6 s kutish bor edi);
+- tugallangan so‘z bir marta `commit` bo‘ladi va boshqa o‘zgarmaydi, ochiq
+  qolgan so‘zlar esa `partial` bo‘lib yangilanadi — shu sababli jonli matn
+  «sakrab» ketmaydi;
+- `eou` signali (p > 0.5) fikr tugaganini aytadi — formani aynan shu paytda
+  to‘ldirish uchun ishlatiladi;
+- VAD tufayli jimlik va shovqin modelga umuman yetib bormaydi.
+
+**Uch yozuv varianti.** Sozlamalarda tanlangan yozuv endi haqiqatan ham
+natijaga ta’sir qiladi: lotin → `uz-Latn`, kirill → `uz-Cyrl`, aralash →
+`uz-Latin-Russian` (ruscha texnik atamalar saqlanadi). Modelning o‘zi 39 MB
+xotiraga ochiladi, ~33 MB yuklab olinadi va Cache API’da saqlanadi; dvigatel va
+VAD ham shu keshda, shuning uchun keyingi seanslar **oflayn** ishlaydi. Birinchi
+yuklab olish paytida aytilgan gap yo‘qolmaydi: ishchi oqim 120 soniyagacha
+audioni buferlaydi va model tayyor bo‘lishi bilan tanidiradi.
+
+**Gemini’ga matn yuborish ham o‘zgardi.** Ilgari har bir `partial` (yarim
+so‘zlar bilan) `/api/ai/fill` ga ketardi. Endi faqat **commit qilingan** matn
+yuboriladi: 550 ms debounce, 4 ta yangi so‘z bo‘lsa 120 ms, va model «gap
+tugadi» desa darhol. Ya’ni forma jonli to‘ldiriladi, lekin keyin o‘zgarib
+ketadigan so‘z maydonga tushmaydi.
+
+**Lug‘at biasing.** Model endi texnikaning o‘z so‘zlarini kutadi:
+`lib/accessories.ts` dagi qurilma va aksessuar lug‘ati (`EKG kabeli`, `ЭКГ`,
+`elektrokardiograf`, `USI datchigi`, `Ultrafon gel`, `kartridj`, `220V kabel`)
+`session_set_context` orqali dekodlashga beriladi — shu so‘zlar oddiy o‘zbek
+modelida eng ko‘p buziladigan so‘zlar edi.
+
+**Sozlamalar kartasi.** «Yuklab olish» tugmasi endi model bilan birga dvigatel
+(wasm) va VAD ni ham keshlaydi, kesh hajmi ular bilan birga hisoblanadi va
+«O‘chirish» ikkala keshni ham tozalaydi. Ya’ni tugma «qurilma tayyor, oflayn
+ishlaydi» degani — ilgari faqat 33 MB model yuklanib, dvigatel keyin
+kerak bo‘lardi.
+
+**Gemini’ga matn yuborish bo‘yicha tadqiqot.** Live API (`BidiGenerateContent`)
+imkoniyatlari, `realtimeInput.text` va `clientContent.turnComplete` farqi,
+120 soniyalik jimlik qoidasi va bu loyihaga qaysi biri mos kelishi
+`docs/GEMINI-LIVE-MATN.md` da yozildi.
+
+**Tekshiruv.** `tests/tinyasr-web.test.ts` hodisalarni matnga aylantirish,
+til kodlari va «audio qurilmadan chiqmaydi» qoidalarini qamraydi. Dvigatelning
+o‘zi Node’da haqiqiy wasm + model bilan uchidan-uchiga tekshirildi: model
+~270 ms da yuklandi, seans ochildi, 3.2 s jimlik `events: []` qaytardi.
+`tests/tinyasr-store.test.ts` esa «bitta tugma — butun oflayn tanigich»
+va’dasini ushlab turadi.
+
+**Litsenziya.** tinyasr — dvigatel ham, model fayllari ham **GPL-3.0-or-later**
+(Silero VAD — MIT). Ya’ni tarqatiladigan build GPL-3.0 bo‘lishi va manba kodi
+ochiq bo‘lishi kerak. Repozitoriy ochiq, lekin `LICENSE` fayli yo‘q — agar bu
+yo‘l tanlansa, GPL-3.0 matnini qo‘shish kerak. Muqobil sifatida MIT litsenziyali
+eski Whisper yo‘li (`lib/asr-model.ts`, `/api/ai/model/...`) kodda saqlanib
+qoldirildi.
+
 # Ustaxona · 1.13 - barcha selectlar matn maydoni kabi, mikrofonni vaqtincha yashirish
 
 2026-12-28.

@@ -36,25 +36,33 @@ tokens are far cheaper than audio tokens and the response streams back in
 real time:
 
 - **Web** (this app, repo root is the Next.js web app): `lib/client/on-device-asr.ts`
-  captures 16 kHz mono PCM via Web Audio, cuts it at speech pauses with a VAD
-  segmenter (`lib/voice-asr.ts`), and transcribes in a Web Worker with
-  Transformers.js running [`davron112/whisper-tiny-uz-onnx`](https://huggingface.co/davron112/whisper-tiny-uz-onnx)
-  (~60 MB int8, downloaded once and cached by the browser, then fully offline).
-  Inference stays off the main thread; partial windows are dropped under
-  backpressure on weak devices. Everything the worker loads is served by this
-  app itself (`lib/asr-model.ts`): the model through `/api/ai/model/...` and the
-  runtime through `/asr/<version>/...`, both same-origin proxies with a
-  year-long immutable cache, so `connect-src 'self'` is enough and no third
-  party is contacted — neither huggingface.co (the model) nor a CDN (the wasm).
-  The browser only calls `POST /api/ai/fill` itself (JSON text) besides those
-  two cached asset prefixes. `npm run asr:prepare` optionally vendors the
-  runtime into `public/asr/` for deployments that should not proxy jsDelivr.
+  captures 16 kHz mono PCM via Web Audio and streams it to
+  [`ahmadjon09/tinyasr`](https://github.com/ahmadjon09/tinyasr) — an INT4
+  streaming recognizer (WebAssembly, in a Worker) with Silero VAD and an
+  end-of-turn head built in. Recognition is *streaming*, not window-by-window:
+  words appear every ~300 ms while the technician speaks, a finished word is
+  committed once (and never re-written), and the end-of-turn signal says when a
+  thought is over. The Uzbek model (`models/uz.tzf.gz`, ~33 MB) decodes into
+  the script picked in Settings — **lotin** (`uz-Latn`), **kirill** (`uz-Cyrl`)
+  or **aralash** (`uz-Latin-Russian`, Russian loanwords kept) — downloaded once
+  through Settings, kept in the Cache API, and reused offline, together with the
+  wasm engine and the VAD. Speech that happens during the one-time download is
+  buffered, not lost. Audio never leaves the device: only the committed text
+  goes to `POST /api/ai/fill`, and it is sent debounced plus once more when the
+  model reports a finished thought, so the form fills live without half-words
+  landing in a field.
   The intake mic is push-to-talk with a Telegram-style lock (tap or slide up
   to lock hands-free, slide left to discard; Enter/Space toggles from the
   keyboard, Escape cancels), the voice panel stays sticky while the modal
-  scrolls, partial transcripts stream to `/api/ai/fill` while speaking so
-  fields fill live (each AI-touched field pulses once), and hovering the
-  mic warms the on-device model up before the first word.
+  scrolls, each AI-touched field pulses once, and hovering the mic warms the
+  model up before the first word.
+- **Licence note.** tinyasr (engine *and* model files) is **GPL-3.0-or-later**;
+  Silero VAD is MIT. Shipping it in a distributed build therefore means
+  releasing that build's source under GPL-3.0 (this repository is public; add a
+  `LICENSE` file if the GPL route is the one you want). The previous
+  MIT-licensed pipeline (Transformers.js + `whisper-tiny-uz-onnx`, served by
+  `lib/asr-model.ts` through `/api/ai/model/...` and `/asr/<version>/...`) is
+  still in the tree as the permissive fallback if GPL is not acceptable.
 - **Mobile** (`mobile/`, Expo SDK 54 / RN 0.81): identical UI (same tokens as
   `app/globals.css`, see `mobile/src/theme.ts`). Primary engine is TinyASR
   (pure C99, ~7 MB RAM, `modules/usta-tinyasr`: AudioRecord → JNI → C ABI,

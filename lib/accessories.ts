@@ -148,6 +148,24 @@ export function normalizeAccessoryList(values: readonly string[] | null | undefi
 }
 
 /**
+ * The device and accessory words the on-device recognizer should expect.
+ *
+ * tinyasr's `session_set_context` biases decoding towards a bag of words, and
+ * the words a technician says here are exactly the ones plain Uzbek speech
+ * models get wrong: `EKG`, `elektrokardiograf`, `ЭКГ`, `USI datchigi`,
+ * `Ultrafon gel`, `kartridj`. Both scripts are listed because the technician
+ * may dictate in either. Kept short on purpose — a long list dilutes the bias.
+ */
+export function voiceBiasVocabulary(): string {
+  const words = new Set<string>([DEFAULT_ACCESSORY]);
+  for (const rule of RULES) {
+    for (const keyword of rule.keywords) words.add(keyword);
+    for (const item of rule.items) words.add(item);
+  }
+  return [...words].join(', ');
+}
+
+/**
  * Accessory suggestions for a device name, in display order. `220V kabel` is
  * always offered first (requirement: every device has at least this option).
  */

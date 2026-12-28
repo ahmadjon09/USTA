@@ -159,7 +159,9 @@ describe('settings voice model card', () => {
     for (const label of ['Lotin (uz-latn)', 'Kirill (uz-cyrl)', 'Aralash (uz-mixed)'])
       expect(html).toContain(label);
     expect(html.match(/name="tinyasr-script"/g)).toHaveLength(3);
-    expect(html).toContain('Modelni yuklab olish (32.6 MB)');
+    // The button promises the whole recognizer (model + wasm + VAD), so the
+    // size comes from the store instead of a hard-coded string.
+    expect(html).toContain('Modelni yuklab olish (35.3 MB)');
     // No leftover inline design styles: the card is class-driven like the rest.
     expect(html).not.toContain('border:1px solid var(--accent');
     expect(html).not.toContain('#2563eb');

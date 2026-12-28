@@ -8,12 +8,14 @@ import { TOPICS_BACKEND, TOPICS_CONTEXT_HEADER, TOPICS_ORIGIN, TOPICS_UUID } fro
 export const PRODUCTION_ORIGINS = ['https://xolt.uz', 'https://www.xolt.uz'] as const;
 export const PRODUCTION_HOSTS = ['xolt.uz', 'www.xolt.uz'] as const;
 /**
- * The one third-party origin a page may fetch from: the on-device Uzbek
- * voice model archive (`TINYASR_MODEL_URL` in `lib/client/tinyasr-store.ts`),
- * downloaded only when the user asks for it in Settings and then cached on
- * the device. `connect-src` only governs `fetch`, never script execution,
- * so allowing this origin cannot run upstream code. A test pins this
- * constant to the model's actual origin so the two cannot drift apart.
+ * The one third-party origin a page may fetch from: the on-device Uzbek voice
+ * recognizer assets (`lib/client/tinyasr-store.ts`) — the model archive, the
+ * WebAssembly engine and the Silero VAD it loads with. They are fetched once
+ * (Settings, or the first microphone hold) and then live in the Cache API, so
+ * later sessions are offline. `connect-src` only governs `fetch`, never script
+ * execution: the wasm is instantiated under `'wasm-unsafe-eval'` (above) and
+ * cannot become JavaScript. A test pins this constant to the assets' actual
+ * origin so the two cannot drift apart.
  */
 export const VOICE_MODEL_ORIGIN = 'https://raw.githubusercontent.com';
 

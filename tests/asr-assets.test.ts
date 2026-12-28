@@ -21,11 +21,15 @@ const repoPath = (file: string) => `${ASR_MODEL_REPO}/${file}`.split('/');
 
 describe('on-device ASR runs entirely from our own origin', () => {
   it('never points the browser at huggingface.co or a CDN', () => {
-    // Regression: the worker imported Transformers.js from cdn.jsdelivr.net and
-    // the model from huggingface.co. The CSP blocks both, so every voice hold
-    // failed with `Refused to connect` / `ERR_BLOCKED_BY_CLIENT`.
+    // Regression: the old worker imported Transformers.js from
+    // cdn.jsdelivr.net and the model from huggingface.co. The CSP blocks both,
+    // so every voice hold failed with `Refused to connect`.
     const thirdPartyUrl = /['"`]https:\/\/[^'"`\s]*(?:huggingface\.co|jsdelivr)/;
-    for (const file of ['../lib/client/asr-worker.ts', '../lib/client/on-device-asr.ts']) {
+    for (const file of [
+      '../lib/client/tinyasr-worker.ts',
+      '../lib/client/on-device-asr.ts',
+      '../lib/client/tinyasr-store.ts',
+    ]) {
       expect(read(file)).not.toMatch(thirdPartyUrl);
     }
     for (const asset of [ASR_MODEL_PATH, ASR_RUNTIME_DIR, ASR_RUNTIME_URL]) {

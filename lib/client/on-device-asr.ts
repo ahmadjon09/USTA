@@ -1,61 +1,81 @@
-import { createAsrWorker } from './asr-worker';
-import { AsrSegmenter, pcmLevel, resampleTo16k, type SegmenterAction } from '@/lib/voice-asr';
-import { ASR_MODEL_PATH, ASR_RUNTIME_DIR, ASR_RUNTIME_URL } from '@/lib/asr-model';
-import { VOICE_ASR_MODEL_ID, VOICE_MAX_MS } from '@/lib/voice-assistant';
-import { mergeTranscript } from '@/lib/voice-fill';
+import {
+  createTinyAsrWorker,
+  type TinyAsrReply,
+} from './tinyasr-worker';
+import {
+  TINYASR_ENGINE_CACHE_NAME,
+  TINYASR_MODEL_URL,
+  TINYASR_VAD_URL,
+  TINYASR_WASM_URL,
+  readTinyAsrScript,
+  tinyasrLanguage,
+  TINYASR_CACHE_NAME,
+} from './tinyasr-store';
+import {
+  EMPTY_TRANSCRIPT,
+  applyTinyAsrEvents,
+  stableText,
+  transcriptText,
+  type TinyAsrEvent,
+  type TinyAsrTranscript,
+} from './tinyasr-transcript';
+import { voiceBiasVocabulary } from '@/lib/accessories';
+import { pcmLevel, resampleTo16k } from '@/lib/voice-asr';
+import { VOICE_MAX_MS } from '@/lib/voice-assistant';
 
 export type AsrStatus = 'loading-model' | 'ready' | 'recording' | 'error';
 
 export interface OnDeviceAsrCallbacks {
-  /** Live transcript while holding the button: committed text + open window. */
+  /** Live transcript while the user speaks: committed text + the open sentence. */
   onPartial: (text: string) => void;
+  /**
+   * Only the words the model will not change any more. Forms fill from this,
+   * so a half-recognized word never lands in the form and then flips back.
+   */
+  onStable?: (text: string) => void;
+  /** The speaker paused long enough that the model considers the sentence over. */
+  onEndOfTurn?: (text: string) => void;
   /** Microphone level in [0, 1], throttled to ~8/s, for waveform UI. */
   onLevel?: (level: number) => void;
   onStatus?: (status: AsrStatus, detail?: number) => void;
   onError?: (message: string) => void;
 }
 
-interface PendingResult {
-  resolve: (text: string) => void;
-  reject: (error: Error) => void;
-  final: boolean;
-}
-
-type WorkerReply =
-  | { type: 'ready' }
-  | { type: 'progress'; progress: number }
-  | { type: 'result'; id: number; text: string }
-  | { type: 'error'; id?: number; message: string };
-
 /**
- * Browser on-device ASR: microphone → 16 kHz mono PCM (Web Audio) → VAD
- * segmentation → Uzbek Whisper in a Worker → partial/final Uzbek Latin text.
- * No audio leaves the device; only transcript text is handed to the caller.
+ * Browser on-device ASR: microphone → 16 kHz mono PCM → tinyasr (WebAssembly,
+ * in a Worker) → live Uzbek text, word by word, while the technician speaks.
  *
- * The ~60 MB model is streamed from our own origin (`/api/ai/model/...`,
- * first hold) and kept in the browser Cache API, so later holds work fully
- * offline. Inference runs off the main thread; partial windows are dropped
- * under backpressure rather than queued.
+ * The engine (`ahmadjon09/tinyasr`) streams instead of transcribing windows:
+ * Silero VAD and an end-of-turn head run inside the model, so partial words
+ * appear every ~300 ms and every finished word is committed once. That is what
+ * makes the ~3–6 s wait of the old window-by-window Whisper pipeline go away.
+ *
+ * Audio never leaves the device; only the recognised text is handed to the
+ * caller. The ~35 MB recognizer (model, VAD, wasm) is downloaded once,
+ * stored in the Cache API (`lib/client/tinyasr-store.ts`) and reused offline;
+ * speech that happens during the first download is buffered, not lost.
+ *
+ * The recognition language follows the script picked in Settings
+ * (lotin/kirill/aralash → `uz-Latn` / `uz-Cyrl` / `uz-Latin-Russian`).
  */
 export class OnDeviceAsr {
   private worker: Worker | null = null;
   private readyPromise: Promise<void> | null = null;
-  private nextId = 1;
-  private pending = new Map<number, PendingResult>();
-  private queue: Promise<void> = Promise.resolve();
-  private droppedPartials = 0;
+  private modelReady = false;
+  private transcript: TinyAsrTranscript = EMPTY_TRANSCRIPT;
+  private lastLive = '';
+  private lastStable = '';
 
   private stream: MediaStream | null = null;
   private audioCtx: AudioContext | null = null;
   private source: AudioNode | null = null;
   private processor: ScriptProcessorNode | null = null;
-  private segmenter = new AsrSegmenter();
-  private committed = '';
-  private currentPartial = '';
   private lastLevelAt = 0;
   private startedAt = 0;
   private timer: number | undefined;
   private running = false;
+  /** Resolver of the pending `finished` reply (see `stop()`). */
+  private finishWaiter: ((events: TinyAsrEvent[]) => void) | null = null;
 
   constructor(private callbacks: OnDeviceAsrCallbacks) {}
 
@@ -68,64 +88,94 @@ export class OnDeviceAsr {
     if (this.readyPromise) return this.readyPromise;
     this.callbacks.onStatus?.('loading-model', 0);
     this.readyPromise = new Promise<void>((resolve, reject) => {
+      let worker: Worker;
       try {
-        this.worker = createAsrWorker();
+        worker = createTinyAsrWorker();
       } catch (error) {
         this.readyPromise = null;
         reject(error instanceof Error ? error : new Error('ASR worker unavailable'));
         return;
       }
-      const onMessage = (event: MessageEvent<WorkerReply>) => {
+      this.worker = worker;
+      const onMessage = (event: MessageEvent<TinyAsrReply>) => {
         const message = event.data;
         if (message.type === 'progress') {
           this.callbacks.onStatus?.('loading-model', message.progress);
         } else if (message.type === 'ready') {
-          this.worker?.removeEventListener('message', onMessage);
-          this.attachWorker();
+          this.modelReady = true;
           this.callbacks.onStatus?.('ready');
           resolve();
-        } else if (message.type === 'error') {
-          this.worker?.removeEventListener('message', onMessage);
+        } else if (message.type === 'error' && !this.modelReady) {
           this.readyPromise = null;
           reject(new Error(message.message));
         }
       };
-      this.worker.addEventListener('message', onMessage);
-      this.worker.addEventListener('error', () => {
-        this.worker?.removeEventListener('message', onMessage);
+      worker.addEventListener('message', onMessage);
+      worker.addEventListener('error', () => {
         this.readyPromise = null;
         reject(new Error('ASR worker failed to start'));
       });
-      // All three are this app's own origin (see `lib/asr-model.ts`). They are
-      // made absolute here because the worker runs from a `blob:` URL, so a
-      // relative path would depend on the blob base resolving to our origin.
-      const origin = window.location.origin;
-      this.worker.postMessage({
+      worker.postMessage({
         type: 'init',
-        model: VOICE_ASR_MODEL_ID,
-        runtimeUrl: origin + ASR_RUNTIME_URL,
-        wasmPath: origin + ASR_RUNTIME_DIR,
-        modelPath: origin + ASR_MODEL_PATH,
+        wasmUrl: TINYASR_WASM_URL,
+        vadUrl: TINYASR_VAD_URL,
+        modelUrl: TINYASR_MODEL_URL,
+        language: this.language(),
+        context: voiceBiasVocabulary(),
+        modelCacheName: TINYASR_CACHE_NAME,
+        engineCacheName: TINYASR_ENGINE_CACHE_NAME,
       });
+      this.attachWorker(worker);
     });
     return this.readyPromise;
   }
 
-  private attachWorker() {
-    this.worker?.addEventListener('message', (event: MessageEvent<WorkerReply>) => {
+  private language(): string {
+    try {
+      return tinyasrLanguage(readTinyAsrScript());
+    } catch {
+      return tinyasrLanguage('latn');
+    }
+  }
+
+  private attachWorker(worker: Worker) {
+    worker.addEventListener('message', (event: MessageEvent<TinyAsrReply>) => {
       const message = event.data;
-      if (message.type === 'result') {
-        const pending = this.pending.get(message.id);
-        if (!pending) return;
-        this.pending.delete(message.id);
-        pending.resolve(message.text);
-      } else if (message.type === 'error' && message.id !== undefined) {
-        const pending = this.pending.get(message.id);
-        if (!pending) return;
-        this.pending.delete(message.id);
-        pending.reject(new Error(message.message));
+      if (message.type === 'events') {
+        this.applyEvents(message.events as TinyAsrEvent[]);
+      } else if (message.type === 'finished') {
+        const waiter = this.finishWaiter;
+        this.finishWaiter = null;
+        this.applyEvents(message.events as TinyAsrEvent[]);
+        waiter?.(message.events as TinyAsrEvent[]);
+      } else if (message.type === 'error') {
+        this.callbacks.onError?.(message.message);
       }
     });
+  }
+
+  private applyEvents(events: TinyAsrEvent[]) {
+    if (!events.length) return;
+    const previousEou = this.transcript.eou;
+    this.transcript = applyTinyAsrEvents(this.transcript, events);
+    const live = transcriptText(this.transcript);
+    if (live && live !== this.lastLive) {
+      this.lastLive = live;
+      this.callbacks.onPartial(live);
+    }
+    const stable = stableText(this.transcript);
+    if (stable && stable !== this.lastStable) {
+      this.lastStable = stable;
+      this.callbacks.onStable?.(stable);
+    }
+    if (
+      this.transcript.eou !== null &&
+      this.transcript.eou !== previousEou &&
+      this.transcript.eou > 0.5 &&
+      stable
+    ) {
+      this.callbacks.onEndOfTurn?.(stable);
+    }
   }
 
   async start(): Promise<void> {
@@ -136,9 +186,8 @@ export class OnDeviceAsr {
         'NotSupportedError',
       );
     }
-    // Start capturing immediately and load the model in the background: the
-    // worker queues transcription requests until initialization finishes, so
-    // speech during the first (~60 MB) download is not lost.
+    // Downloading starts on intent (hover/focus); if it is still running the
+    // worker keeps the audio and recognises it as soon as the model is there.
     void this.ensureModel().catch((error) => {
       this.callbacks.onError?.(error instanceof Error ? error.message : 'ASR unavailable');
     });
@@ -148,54 +197,66 @@ export class OnDeviceAsr {
     const AudioCtor: typeof AudioContext =
       window.AudioContext ??
       (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-    this.audioCtx = new AudioCtor({ sampleRate: 16_000 });
+    // Capture at the device rate and resample ourselves: a 16 kHz
+    // AudioContext gives silence on some Android/Chrome combinations.
+    this.audioCtx = new AudioCtor();
     if (this.audioCtx.state === 'suspended') await this.audioCtx.resume();
     this.source = this.audioCtx.createMediaStreamSource(this.stream);
-    // ScriptProcessor is deprecated but universally available and adequate for
-    // 20–250 ms buffers; an AudioWorklet would need a separately served module.
     this.processor = this.audioCtx.createScriptProcessor(4096, 1, 1);
     this.processor.onaudioprocess = (event) => {
       if (!this.running) return;
       const inputRate = this.audioCtx?.sampleRate ?? 16_000;
-      const downmixed = event.inputBuffer.getChannelData(0);
-      const pcm = resampleTo16k(new Float32Array(downmixed), inputRate);
-      // Waveform level, throttled: onaudioprocess fires every ~256 ms at
-      // 4096 samples/16 kHz, and the UI only needs a lively few updates/s.
+      const pcm = resampleTo16k(new Float32Array(event.inputBuffer.getChannelData(0)), inputRate);
       const now = performance.now();
       if (now - this.lastLevelAt >= 120) {
         this.lastLevelAt = now;
         this.callbacks.onLevel?.(pcmLevel(pcm));
       }
-      const actions = this.segmenter.push(pcm);
-      for (const action of actions) this.handleAction(action);
-      if (performance.now() - this.startedAt > VOICE_MAX_MS) {
+      // The buffer is ours alone (resampleTo16k allocates), so transfer it.
+      this.worker?.postMessage({ type: 'audio', samples: pcm }, [pcm.buffer]);
+      if (now - this.startedAt > VOICE_MAX_MS) {
         void this.stop().catch(() => {});
         this.callbacks.onError?.('too-long');
       }
     };
     this.source.connect(this.processor);
     this.processor.connect(this.audioCtx.destination);
-    this.segmenter.reset();
-    this.committed = '';
-    this.currentPartial = '';
-    this.droppedPartials = 0;
+    this.transcript = EMPTY_TRANSCRIPT;
+    this.lastLive = '';
+    this.lastStable = '';
     this.startedAt = performance.now();
     this.running = true;
     this.callbacks.onStatus?.('recording');
   }
 
-  /** Stops capture, flushes the open segment and returns the final transcript. */
+  /**
+   * Stops capture, flushes the open words and returns the final transcript.
+   * If the very first download is still running, it waits for it (bounded)
+   * instead of throwing away the speech the model has buffered.
+   */
   async stop(): Promise<string> {
-    if (!this.running) return this.committed;
+    if (!this.running) return this.lastStable;
     this.running = false;
     this.callbacks.onLevel?.(0);
     window.clearTimeout(this.timer);
-    const actions = this.segmenter.flush();
     this.teardownCapture();
-    for (const action of actions) this.handleAction(action);
-    await this.queue;
+    if (!this.modelReady && this.readyPromise) {
+      await Promise.race([
+        this.readyPromise.catch(() => {}),
+        new Promise((resolve) => window.setTimeout(resolve, 15_000)),
+      ]);
+    }
+    const finished = new Promise<void>((resolve) => {
+      const settle = () => resolve();
+      this.finishWaiter = () => settle();
+      this.timer = window.setTimeout(settle, 8_000);
+    });
+    this.worker?.postMessage({ type: 'stop' });
+    await finished;
+    window.clearTimeout(this.timer);
+    this.finishWaiter = null;
     this.callbacks.onStatus?.('ready');
-    return this.committed.trim();
+    return this.lastStable.trim();
   }
 
   /** Aborts without sending anything anywhere; partials are discarded. */
@@ -204,17 +265,20 @@ export class OnDeviceAsr {
     this.callbacks.onLevel?.(0);
     window.clearTimeout(this.timer);
     this.teardownCapture();
-    this.segmenter.reset();
-    this.committed = '';
-    this.currentPartial = '';
+    this.worker?.postMessage({ type: 'cancel' });
+    this.transcript = EMPTY_TRANSCRIPT;
+    this.lastLive = '';
+    this.lastStable = '';
+    this.finishWaiter = null;
   }
 
   dispose() {
     this.cancel();
+    this.worker?.postMessage({ type: 'dispose' });
     this.worker?.terminate();
     this.worker = null;
     this.readyPromise = null;
-    this.pending.clear();
+    this.modelReady = false;
   }
 
   private teardownCapture() {
@@ -230,49 +294,5 @@ export class OnDeviceAsr {
     this.stream = null;
     void this.audioCtx?.close().catch(() => {});
     this.audioCtx = null;
-  }
-
-  private handleAction(action: SegmenterAction) {
-    // Serialize inference: one window at a time keeps weak CPUs responsive.
-    // Partials arriving while the worker is busy are dropped (the next window
-    // supersedes them); finals are never dropped.
-    if (action.type === 'partial' && this.pending.size > 0) {
-      this.droppedPartials++;
-      return;
-    }
-    const samples = action.samples;
-    const final = action.type === 'final';
-    this.queue = this.queue.then(async () => {
-      try {
-        const text = await this.transcribe(samples);
-        if (final) {
-          this.currentPartial = '';
-          this.committed = mergeTranscript(this.committed, text);
-        } else {
-          this.currentPartial = text;
-        }
-        this.emitPartial();
-      } catch (error) {
-        this.callbacks.onError?.(error instanceof Error ? error.message : 'ASR failed');
-      }
-    });
-  }
-
-  private emitPartial() {
-    const text = this.currentPartial
-      ? mergeTranscript(this.committed, this.currentPartial)
-      : this.committed;
-    if (text) this.callbacks.onPartial(text);
-  }
-
-  private transcribe(samples: Float32Array): Promise<string> {
-    if (!this.worker) return Promise.reject(new Error('ASR worker is not available'));
-    const id = this.nextId++;
-    return new Promise<string>((resolve, reject) => {
-      this.pending.set(id, { resolve, reject, final: false });
-      // Transfer a copy so the segmenter's buffers stay reusable.
-      const copy = new Float32Array(samples);
-      this.worker?.postMessage({ type: 'transcribe', id, samples: copy }, [copy.buffer]);
-    });
   }
 }
