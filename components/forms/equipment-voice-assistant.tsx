@@ -74,6 +74,8 @@ export function EquipmentVoiceAssistant({
   const [error, setError] = useState(false);
   const [liveText, setLiveText] = useState('');
   const [modelProgress, setModelProgress] = useState<number | null>(null);
+  /** A live hint while recording (microphone silent / model silent). */
+  const [hint, setHint] = useState('');
   const [locked, setLocked] = useState(false);
   const [level, setLevel] = useState(0);
   const [elapsed, setElapsed] = useState(0);
@@ -97,6 +99,10 @@ export function EquipmentVoiceAssistant({
   const needsReviewRef = useRef(false);
   const runRef = useRef(0);
   const liveTextRef = useRef('');
+  // Watchdog: when did the microphone last carry signal, and when did the model
+  // last answer? Without these two timestamps "it doesn't work" is unfalsifiable.
+  const signalRef = useRef({ lastHeardAt: 0, lastEventAt: 0 });
+  const hintRef = useRef('');
   // The click that follows a lock gesture must not stop the recording.
   const suppressClickUntilRef = useRef(0);
   const latest = useRef({ getDraft, onToolEvent, disabled });
@@ -108,6 +114,18 @@ export function EquipmentVoiceAssistant({
       writeLocal(VOICE_HINTS_SEEN_KEY, '1');
       return true;
     });
+  }
+
+  function clearHint() {
+    if (!hintRef.current) return;
+    hintRef.current = '';
+    setHint('');
+  }
+
+  function showHint(text: string) {
+    if (hintRef.current === text) return;
+    hintRef.current = text;
+    setHint(text);
   }
 
   function notify(text: string, failed = false) {
@@ -122,6 +140,10 @@ export function EquipmentVoiceAssistant({
           // Live transcript over the button: committed words + the open sentence.
           liveTextRef.current = text;
           setLiveText(text);
+          if (text) {
+            signalRef.current.lastEventAt = performance.now();
+            clearHint();
+          }
         },
         onStable: (text) => scheduleFill(text, true),
         onEndOfTurn: () => {
@@ -129,7 +151,18 @@ export function EquipmentVoiceAssistant({
           window.clearTimeout(debounceRef.current);
           void sendFill(lastStableRef.current, true, runRef.current);
         },
-        onLevel: (next) => setLevel(next),
+        onEngine: (engine) => {
+          // Not a user-facing message: it tells whoever reads the console
+          // which capture engine this browser and CSP actually allowed.
+          if (engine === 'script')
+            console.warn(
+              '[voice] AudioWorklet unavailable (CSP or browser) — using the deprecated ScriptProcessorNode',
+            );
+        },
+        onLevel: (next) => {
+          setLevel(next);
+          if (next > 0.02) signalRef.current.lastHeardAt = performance.now();
+        },
         onStatus: (next, detail) => {
           if (next === 'loading-model') {
             setModelProgress(detail ?? 0);
@@ -149,7 +182,10 @@ export function EquipmentVoiceAssistant({
             notify(t('voiceTooLong'), true);
             return;
           }
-          notify(t('voiceAsrUnavailable'), true);
+          // Keep the engine's own reason on screen: "it does not work" with no
+          // text is the one report nobody can act on.
+          const reason = detail && detail !== 'ASR unavailable' ? ` (${detail.slice(0, 120)})` : '';
+          notify(`${t('voiceAsrUnavailable')}${reason}`, true);
         },
       });
     }
@@ -258,6 +294,8 @@ export function EquipmentVoiceAssistant({
     asrRef.current?.cancel();
     liveTextRef.current = '';
     setLiveText('');
+    signalRef.current = { lastHeardAt: 0, lastEventAt: 0 };
+    clearHint();
     lastSentRef.current = '';
     lastStableRef.current = '';
     lastSentWordsRef.current = 0;
@@ -316,6 +354,8 @@ export function EquipmentVoiceAssistant({
     setLevel(0);
     appliedCountRef.current = 0;
     needsReviewRef.current = false;
+    signalRef.current = { lastHeardAt: 0, lastEventAt: 0 };
+    clearHint();
     lastSentRef.current = '';
     lastStableRef.current = '';
     lastSentWordsRef.current = 0;
@@ -358,6 +398,7 @@ export function EquipmentVoiceAssistant({
     setLocked(false);
     setLevel(0);
     setElapsed(0);
+    clearHint();
     setStatus('processing');
     buzz(18);
     let finalText = '';
@@ -401,6 +442,23 @@ export function EquipmentVoiceAssistant({
   }
 
   const capturing = locked || status === 'recording' || status === 'loading' || status === 'permission';
+  // While recording, say *where* it stalls: a silent microphone and a silent
+  // model look identical on screen otherwise (both: nothing happens, no error).
+  useEffect(() => {
+    if (!capturing) return;
+    const timer = window.setInterval(() => {
+      const startedAt = holdRef.current?.startedAt;
+      if (!startedAt) return;
+      const now = performance.now();
+      const { lastHeardAt, lastEventAt } = signalRef.current;
+      if (now - startedAt < 2500) return;
+      if (lastHeardAt < startedAt) showHint(t('voiceMicSilent'));
+      else if (now - startedAt > 8000 && lastEventAt < startedAt) showHint(t('voiceEngineSilent'));
+    }, 600);
+    return () => window.clearInterval(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [capturing, t]);
+
   const busy = capturing || status === 'processing';
   const statusText =
     status === 'permission'
@@ -408,7 +466,7 @@ export function EquipmentVoiceAssistant({
       : status === 'loading'
         ? `${t('voiceModelLoading')}${modelProgress !== null ? ` ${Math.round(modelProgress * 100)}%` : ''}`
         : status === 'recording'
-          ? t('voiceRecording')
+          ? hint || t('voiceRecording')
           : status === 'processing'
             ? t('voiceProcessing')
             : message;
@@ -576,7 +634,11 @@ export function EquipmentVoiceAssistant({
           <span className="voice-caret" aria-hidden="true" />
         </p>
       )}
-      <p className={error ? 'voice-assistant-error' : undefined} role="status">
+      <p
+        className={error || hint ? 'voice-assistant-error' : undefined}
+        data-hint={hint ? 'true' : undefined}
+        role="status"
+      >
         {statusText}
       </p>
       <button

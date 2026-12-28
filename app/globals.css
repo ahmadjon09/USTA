@@ -1138,7 +1138,7 @@ textarea::placeholder {
 }
 .search-input:focus-within {
   border-color: var(--muted);
-  box-shadow: 0 0 0 2px #b8d9901a;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--focus) 12%, transparent);
 }
 .search-input input {
   border: 0;
@@ -1270,7 +1270,7 @@ textarea::placeholder {
 .equipment-table .select-col input[type='checkbox'] {
   width: 16px;
   height: 16px;
-  accent-color: #2b3b30;
+  accent-color: var(--primary);
   cursor: pointer;
   vertical-align: middle;
 }
@@ -1674,7 +1674,7 @@ textarea::placeholder {
   flex-shrink: 0;
   overflow: hidden;
   border: 2px solid var(--surface);
-  box-shadow: 0 0 0 1px #edf0e7;
+  box-shadow: 0 0 0 1px var(--border);
   letter-spacing: -0.2px;
 }
 .avatar img {
@@ -1957,7 +1957,7 @@ textarea::placeholder {
 .modal-overlay {
   position: fixed;
   inset: 0;
-  background: #1f2d2140;
+  background: color-mix(in srgb, var(--ink) 25%, transparent);
   backdrop-filter: blur(3px);
   display: flex;
   align-items: center;
@@ -2367,7 +2367,7 @@ textarea::placeholder {
 .voice-field-ai select,
 .voice-field-ai .phone-field {
   border-color: var(--muted);
-  box-shadow: 0 0 0 2px #e7f3e8;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 40%, transparent);
 }
 .voice-just-filled {
   border-radius: 9px;
@@ -2376,7 +2376,7 @@ textarea::placeholder {
 .voice-just-filled textarea,
 .voice-just-filled select,
 .voice-just-filled .phone-field {
-  border-color: #63894a;
+  border-color: var(--accent-ink);
 }
 .required {
   color: var(--muted);
@@ -2442,7 +2442,7 @@ textarea::placeholder {
 }
 .phone-field:focus-within {
   border-color: var(--muted);
-  box-shadow: 0 0 0 3px #d6e6bf3d;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 30%, transparent);
 }
 .phone-field.phone-field-invalid {
   border-color: var(--border-strong);
@@ -2507,7 +2507,7 @@ textarea::placeholder {
 }
 .phone-field .PhoneInputCountryIcon--border {
   background: transparent;
-  box-shadow: 0 0 0 1px #dfe6d5;
+  box-shadow: 0 0 0 1px var(--border);
 }
 .phone-field .PhoneInputCountrySelectArrow {
   width: 5px;
@@ -3040,13 +3040,13 @@ textarea::placeholder {
   border-color: var(--danger-border);
 }
 .check-option.is-unrepaired input {
-  accent-color: #b0776a;
+  accent-color: var(--chart-rose);
 }
 .check-option.is-unrepaired.checked strong {
   color: var(--danger-ink);
 }
 .check-option input {
-  accent-color: #8eb563;
+  accent-color: var(--focus);
   width: 16px;
   height: 16px;
   margin: 2px 0 0;
@@ -3198,7 +3198,7 @@ textarea::placeholder {
   border-radius: 100%;
   background: var(--accent);
   border: 2px solid var(--surface);
-  box-shadow: 0 0 0 1px #e1ebd4;
+  box-shadow: 0 0 0 1px var(--border);
 }
 .history-item h4 {
   font-size: calc(11px * var(--text-scale, 1));
@@ -3280,8 +3280,8 @@ textarea::placeholder {
   position: absolute;
   width: 170px;
   height: 170px;
-  border: 1px solid #e7ffce80;
-  box-shadow: 0 0 0 100px #16240c38;
+  border: 1px solid color-mix(in srgb, var(--accent) 60%, transparent);
+  box-shadow: 0 0 0 100px color-mix(in srgb, var(--ink) 22%, transparent);
   border-radius: 12px;
 }
 .scanner-line {
@@ -3370,10 +3370,10 @@ textarea::placeholder {
 .export-option.selected {
   border-color: var(--border-strong);
   background: var(--canvas);
-  box-shadow: 0 0 0 1px #d7e7c3;
+  box-shadow: 0 0 0 1px var(--accent-border);
 }
 .export-option input {
-  accent-color: #9cbf76;
+  accent-color: var(--focus);
   height: 15px;
   width: 15px;
   flex-shrink: 0;
@@ -3646,7 +3646,7 @@ textarea::placeholder {
 .login-illustration {
   border-radius: 15px;
   border: 1px solid var(--border-strong);
-  background: #ffffffc9;
+  background: color-mix(in srgb, var(--surface) 79%, transparent);
   padding: 22px;
   margin-top: 40px;
   max-width: 350px;
@@ -4111,7 +4111,7 @@ textarea::placeholder {
   color: var(--muted);
   border: 1px solid var(--border);
   border-radius: 50%;
-  box-shadow: 0 0 0 4px #fff;
+  box-shadow: 0 0 0 4px var(--surface);
 }
 .public-timeline .completed .timeline-check {
   background: var(--surface-sunk);
@@ -4779,7 +4779,7 @@ textarea::placeholder {
     display: block;
     position: fixed;
     inset: 0;
-    background: #1d2f1d3b;
+    background: color-mix(in srgb, var(--ink) 23%, transparent);
     backdrop-filter: blur(2px);
     z-index: 79;
   }
@@ -5332,7 +5332,7 @@ textarea::placeholder {
   .modal-overlay {
     padding: 12px;
     align-items: center;
-    background: #23322054;
+    background: color-mix(in srgb, var(--ink) 33%, transparent);
     backdrop-filter: blur(2px);
   }
   .modal-card {
@@ -5925,7 +5925,7 @@ body {
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
-  scrollbar-color: #dfe5d7 transparent;
+  scrollbar-color: var(--border-strong) transparent;
 }
 .sidebar-logo,
 .workspace-switcher,
@@ -6465,7 +6465,7 @@ html {
   background: var(--surface-tint);
   border: 1px solid var(--accent-border);
   color: var(--muted);
-  box-shadow: 0 0 0 3px #fff;
+  box-shadow: 0 0 0 3px var(--surface);
 }
 .history-marker.is-done {
   background: var(--surface-sunk);
@@ -6772,7 +6772,7 @@ html {
   border-color: var(--muted);
   background: var(--surface-tint);
   color: var(--accent-ink);
-  box-shadow: 0 0 0 1px #d7e7c3;
+  box-shadow: 0 0 0 1px var(--accent-border);
 }
 .export-chip.selected > span {
   background: var(--accent-soft);
@@ -7473,7 +7473,7 @@ html[data-motion='reduced'] .spin {
 }
 .ai-field-button.is-locked {
   background: var(--accent-ink);
-  color: #fff;
+  color: var(--on-accent);
 }
 .ai-field-button:focus-visible {
   outline: 2px solid var(--focus, var(--info));
@@ -7500,7 +7500,7 @@ html[data-motion='reduced'] .spin {
 /* ---------- Turn 4: scrollbars, sidebar collapse, tools popover, language select, organizations ---------- */
 * {
   scrollbar-width: thin;
-  scrollbar-color: #c7cec1 transparent;
+  scrollbar-color: var(--border-strong) transparent;
 }
 ::-webkit-scrollbar {
   width: 10px;

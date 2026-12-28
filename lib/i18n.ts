@@ -247,6 +247,11 @@ export const words: Record<string, string> = {
   voicePermissionDenied: 'Mikrofon ruxsati berilmadi. Brauzer sozlamalaridan ruxsat bering.',
   voiceNoMicrophone: 'Mikrofon topilmadi yoki ishlamayapti.',
   voiceUnsupported: 'Bu brauzerda mikrofon orqali kiritish ishlamaydi.',
+  voiceMicSilent:
+    'Ovoz eshitilmayapti. Mikrofon jim yoki boshqa dastur uni egallab turgan bo‘lishi mumkin.',
+  voiceEngineSilent:
+    'Mikrofon eshitilyapti, lekin model javob bermayapti. Sahifani yangilab qayta urinib ko‘ring.',
+  voiceModelFailed: 'Ovoz modelini yuklab bo‘lmadi.',
   selectNoMatches: 'Mos variant topilmadi',
   equipmentName: 'Qurilma nomi',
   equipmentPlaceholder: 'Masalan, Mindray DP-10 UTT apparati',

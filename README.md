@@ -35,11 +35,14 @@ save a record.
 tokens are far cheaper than audio tokens and the response streams back in
 real time:
 
-- **Web** (this app, repo root is the Next.js web app): `lib/client/on-device-asr.ts`
-  captures 16 kHz mono PCM via Web Audio and streams it to
+- **Web** (this app, repo root is the Next.js web app): `lib/client/voice-capture.ts`
+  captures the microphone in an **AudioWorklet** (`public/voice/capture-worklet.js`,
+  ~43 ms chunks, so a long render cannot punch holes in the audio) and streams
+  16 kHz mono PCM to
   [`ahmadjon09/tinyasr`](https://github.com/ahmadjon09/tinyasr) — an INT4
-  streaming recognizer (WebAssembly, in a Worker) with Silero VAD and an
-  end-of-turn head built in. Recognition is *streaming*, not window-by-window:
+  streaming recognizer (WebAssembly, in `public/voice/asr-worker.js`, a plain
+  static worker the bundler cannot alter) with Silero VAD and an end-of-turn
+  head built in. Recognition is *streaming*, not window-by-window:
   words appear every ~300 ms while the technician speaks, a finished word is
   committed once (and never re-written), and the end-of-turn signal says when a
   thought is over. The Uzbek model (`models/uz.tzf.gz`, ~33 MB) decodes into
