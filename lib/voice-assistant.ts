@@ -1,3 +1,5 @@
+import { ASR_MODEL_REPO } from './asr-model';
+
 export const VOICE_PATH = '/api/ai/voice';
 /**
  * The district already chosen in the form, if any. It lets a bare "22 o.p."
@@ -18,11 +20,12 @@ export const VOICE_AUDIO_TYPES = {
   'audio/mp4': 'audio/m4a',
 } as const;
 
-/** On-device Uzbek Whisper (ONNX, int8) run in a Web Worker via Transformers.js. */
-export const VOICE_ASR_MODEL_ID = 'davron112/whisper-tiny-uz-onnx';
-/** Transformers.js runtime loaded inside the ASR worker (kept out of the main bundle). */
-export const VOICE_ASR_RUNTIME_URL =
-  'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.5.2';
+/**
+ * On-device Uzbek Whisper (ONNX, int8) run in a Web Worker via Transformers.js.
+ * Both the model files and the runtime are served by this app itself — see
+ * `lib/asr-model.ts` — so no request ever leaves for huggingface.co or a CDN.
+ */
+export const VOICE_ASR_MODEL_ID = ASR_MODEL_REPO;
 
 export type VoiceField =
   | 'name'

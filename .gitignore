@@ -15,6 +15,10 @@ test-results/
 # Generated standalone Vite shell (built before Next/OpenNext).
 /public/topics/
 
+# Self-hosted on-device ASR runtime, copied by `npm run asr:prepare`
+# (Transformers.js + ONNX Runtime wasm, ~22 MB — never committed).
+/public/asr/
+
 # Mobile (Expo) generated projects and downloaded ASR models (CI fetches these)
 mobile/node_modules/
 mobile/.expo/

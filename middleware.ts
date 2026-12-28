@@ -8,6 +8,7 @@ import {
   PRODUCTION_SESSION_COOKIE,
 } from '@/lib/security-policy';
 import { TOPICS_ORIGIN } from '@/lib/topics';
+import { ASR_MODEL_PATH } from '@/lib/asr-model';
 
 function apiDenied(request: NextRequest, message: string, code: string) {
   const response = NextResponse.json(
@@ -78,7 +79,9 @@ export function middleware(request: NextRequest) {
   if (cacheableImage) {
     response.headers.set('Cache-Control', 'private, max-age=300');
     response.headers.set('Cloudflare-CDN-Cache-Control', 'private, max-age=300');
-  } else {
+  } else if (!pathname.startsWith(ASR_MODEL_PATH)) {
+    // The ASR model proxy sets its own immutable cache headers; the API default
+    // would make every device re-download ~60 MB on every visit.
     response.headers.set('Cache-Control', 'private, no-store');
     response.headers.set('Cloudflare-CDN-Cache-Control', 'no-store');
   }
@@ -88,6 +91,6 @@ export function middleware(request: NextRequest) {
 }
 export const config = {
   matcher: [
-    '/((?!_next/static|_next/image|topics(?:/|$)|icons/|manifest.json|sw.js|offline.html|favicon.ico|.*\\.woff2$).*)',
+    '/((?!_next/static|_next/image|asr/|topics(?:/|$)|icons/|manifest.json|sw.js|offline.html|favicon.ico|.*\\.woff2$).*)',
   ],
 };

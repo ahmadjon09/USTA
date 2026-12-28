@@ -1,3 +1,33 @@
+# Ustaxona · 1.12 - ovoz modeli endi to‘liq o‘z serverimizdan (CSP tuzatildi)
+
+2026-12-28.
+
+**Nega «qurilmadagi» model Hugging Face’ga so‘rov yuborardi?** Modelning o‘zi
+qurilmada hisoblaydi (audio hech qayerga ketmaydi), lekin uning *fayllari* va
+Transformers.js kutubxonasi ilova ichida emas edi: ishchi oqim ularni birinchi
+bosishda `cdn.jsdelivr.net` va `huggingface.co` dan yuklab olardi. Ilovaning
+qat’iy CSP’si (`connect-src 'self'`) buni to‘g‘ri bloklaydi, shuning uchun
+mikrofon umuman ishlamay, konsolda `Refused to connect` / `ERR_BLOCKED_BY_CLIENT`
+xatolari ko‘rinardi. Endi bu ikki manba ham **o‘z domenimizdan** beriladi:
+
+- model fayllari — `/api/ai/model/<repo>/<fayl>` (`app/api/ai/model/[...file]`),
+  faqat `davron112/whisper-tiny-uz-onnx` repo’sining ruxsat etilgan fayllari;
+- Transformers.js va ONNX Runtime wasm — `/asr/<versiya>/<fayl>`
+  (`app/asr/[version]/[...file]`), faqat qotirilgan bitta versiya.
+
+Ikkalasi ham bir yillik `immutable` kesh bilan qaytadi, Cloudflare chekkasida
+keshlanadi va brauzer ularni Cache API’da saqlaydi — shuning uchun 60 MB’lik
+model qurilmaga bir marta tushadi, keyingi safar (internet bo‘lmasa ham)
+qaytadan yuklanmaydi. Yorliqda faqat ilovaning o‘z manzillari ko‘rinadi,
+CSP esa kengaytirilmadi: `connect-src 'self'` o‘z holida qoldi. WebAssembly
+uchun `script-src`ga faqat `'wasm-unsafe-eval'` qo‘shildi (u satr-eval’ga
+ruxsat bermaydi, faqat wasm kompilyatsiyasini ochadi) — usiz brauzer ONNX
+Runtime’ni umuman ishga tushirmasdi.
+
+Qo‘shimcha: `npm run asr:prepare` bilan runtime fayllarini `public/asr/`
+ichiga ko‘chirib qo‘yish mumkin — u holda statik fayllar proxy o‘rniga
+javob beradi va jsDelivr’ga umuman murojaat qilinmaydi.
+
 # Ustaxona · 1.11 - ovozli kiritish: qulflash, sticky panel, jonli animatsiyalar va tezroq pagination
 
 2026-12-28.

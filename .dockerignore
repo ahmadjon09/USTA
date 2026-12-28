@@ -10,3 +10,4 @@ node_modules
 .*preview*
 playwright-report
 test-results
+public/asr

@@ -61,8 +61,12 @@ describe('origin checks in production', () => {
       new Request('https://xolt.uz/api/equipment', { method: 'POST', headers });
     expect(() => checkOrigin(fromApp({ 'x-usta-app': '1' }))).not.toThrow();
     expect(() => checkOrigin(fromApp({ 'x-usta-app': 'android' }))).toThrow();
-    expect(() => checkOrigin(fromApp({ 'x-usta-app': '1', Origin: 'https://evil.example' }))).toThrow();
-    expect(() => checkOrigin(fromApp({ 'x-usta-app': '1', 'sec-fetch-site': 'cross-site' }))).toThrow();
+    expect(() =>
+      checkOrigin(fromApp({ 'x-usta-app': '1', Origin: 'https://evil.example' })),
+    ).toThrow();
+    expect(() =>
+      checkOrigin(fromApp({ 'x-usta-app': '1', 'sec-fetch-site': 'cross-site' })),
+    ).toThrow();
   });
   it('allows a same-origin GET without Origin, but not a foreign Origin or host', () => {
     production();
@@ -174,6 +178,14 @@ describe('content security policy', () => {
     expect(directive(csp, 'script-src')).toContain("'strict-dynamic'");
     expect(directive(csp, 'script-src')).not.toContain('unsafe-inline');
     expect(csp).toContain("frame-ancestors 'none'");
+  });
+  it('lets the on-device wasm runtime compile without unsafe-eval', () => {
+    // ONNX Runtime compiles /asr/<version>/ort-wasm-*.wasm in the ASR worker.
+    // Without 'wasm-unsafe-eval' the browser refuses WebAssembly compilation,
+    // and the narrow form keeps string evaluation blocked.
+    const scriptSrc = directive(buildContentSecurityPolicy('testnonce123', false), 'script-src');
+    expect(scriptSrc.split(' ')).toContain("'wasm-unsafe-eval'");
+    expect(scriptSrc.split(' ')).not.toContain("'unsafe-eval'");
   });
   it('allows the voice model download from its own origin only', () => {
     // The settings download fetches TINYASR_MODEL_URL; the CSP allowlist and
