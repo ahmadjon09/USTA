@@ -235,7 +235,10 @@ export function Field({
     isValidElement<{ id?: string; 'aria-describedby'?: string }>(children) &&
     (children.type === Input ||
       children.type === Select ||
-      (typeof children.type === 'string' && ['input', 'select', 'textarea'].includes(children.type)));
+      (typeof children.type === 'string' && ['input', 'select', 'textarea'].includes(children.type)) ||
+      // Maxsus komponent (telefon) o‘z ichki inputiga id/aria uzatadi: `nativeControl` belgisi.
+      (typeof children.type === 'function' &&
+        (children.type as { nativeControl?: boolean }).nativeControl === true));
   const fieldId = native ? (children.props.id ?? reactId) : undefined;
   const message = shownError ? (
     <span id={msgId} className="field-error" role="alert">

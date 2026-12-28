@@ -49,6 +49,8 @@ export function PhoneField({
   invalid = false,
   suggestions = [],
   ariaLabel,
+  'aria-invalid': ariaInvalid,
+  'aria-describedby': ariaDescribedBy,
 }: {
   value: string;
   onChange: (value: string) => void;
@@ -65,6 +67,9 @@ export function PhoneField({
   suggestions?: string[];
   /** Tashqi label bo‘lmasa ekran o‘qish dasturi uchun nom. */
   ariaLabel?: string;
+  /** `Field` tomonidan uzatiladi: xato holati va xato matni ichki inputga bog‘lanadi. */
+  'aria-invalid'?: boolean | 'true';
+  'aria-describedby'?: string;
 }) {
   const generatedId = useId(),
     inputId = id ?? generatedId,
@@ -112,7 +117,11 @@ export function PhoneField({
   };
   return (
     <div
-      className={cn('phone-field', invalid && 'phone-field-invalid', className)}
+      className={cn(
+        'phone-field',
+        (invalid || ariaInvalid) && 'phone-field-invalid',
+        className,
+      )}
       onPasteCapture={paste}
     >
       <PhoneInput
@@ -127,6 +136,8 @@ export function PhoneField({
         countryCallingCodeEditable={false}
         placeholder={placeholder ?? '+998 90 123 45 67'}
         aria-label={ariaLabel ?? t('phone')}
+        aria-invalid={ariaInvalid ? true : undefined}
+        aria-describedby={ariaDescribedBy}
         autoComplete={autoComplete}
         autoFocus={autoFocus}
         required={required}
@@ -163,3 +174,6 @@ export function PhoneField({
     </div>
   );
 }
+
+// `Field` bu komponentni yerli boshqaruv sifatida bog‘laydi (label, aria-invalid, aria-describedby).
+PhoneField.nativeControl = true;

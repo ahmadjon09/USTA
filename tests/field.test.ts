@@ -32,3 +32,19 @@ describe('Field: label va xato bog‘lanishi', () => {
     expect(html).not.toContain('aria-invalid');
   });
 });
+
+describe('Field: telefon maydoni (PhoneField) bog‘lanishi', () => {
+  it('xato bo‘lsa telefon inputi aria-invalid va xato matni bilan bog‘lanadi', async () => {
+    const { PhoneField } = await import('../components/forms/phone-field');
+    const html = render({
+      label: 'Telefon',
+      error: 'Telefon raqami noto‘g‘ri',
+      children: createElement(PhoneField, { value: '', onChange: () => {}, id: 'ph' }),
+    });
+    expect(html).toContain('aria-invalid="true"');
+    const describedBy = /aria-describedby="([^"]+)"/.exec(html)?.[1];
+    expect(describedBy).toBeTruthy();
+    expect(html).toContain(`id="${describedBy}"`);
+    expect(html).toContain('Telefon raqami noto‘g‘ri');
+  });
+});
