@@ -25,7 +25,7 @@ import { toCyrillic } from '@/lib/i18n';
 import { useI18n, useToast } from './providers';
 import { useOrganizationDirectory } from './organization-directory-provider';
 import { URLDrivenModal, useModalRouter } from './url-modal';
-import { Avatar, Button, Field } from './ui/primitives';
+import { Avatar, Button, Field, Select } from './ui/primitives';
 import { EquipmentForm } from './forms/equipment-form';
 import { OrganizationInput } from './forms/organization-input';
 import { isValidPhoneNumber, PhoneField } from './forms/phone-field';
@@ -129,10 +129,10 @@ function WorkerForm({ onSaved, onCancel }: { onSaved: () => void; onCancel: () =
             />
           </Field>
           <Field label={t('role')}>
-            <select value={role} onChange={(e) => setRole(e.target.value)}>
+            <Select value={role} onChange={(e) => setRole(e.target.value)}>
               <option value="worker">{t('worker')}</option>
               <option value="admin">{t('admin')}</option>
-            </select>
+            </Select>
           </Field>
         </div>
         {error && (
@@ -222,7 +222,7 @@ function EditOrganization({
         <div className="profile-fields">
           {districts.length > 0 ? (
             <Field label={t('district')} hint={t('organizationDistrictHint')}>
-              <select
+              <Select
                 aria-label={t('district')}
                 value={district}
                 onChange={(e) => {
@@ -237,7 +237,7 @@ function EditOrganization({
                     {locale === 'cyrl' ? toCyrillic(name) : name}
                   </option>
                 ))}
-              </select>
+              </Select>
             </Field>
           ) : (
             <p className="field-hint">{t('organizationDistrictUnavailable')}</p>

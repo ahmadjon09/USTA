@@ -5,7 +5,7 @@ import { ArrowUpRight, Building2, ChevronLeft, ChevronRight, Pencil, Search } fr
 import { useI18n } from '@/components/providers';
 import { Organization } from '@/lib/types';
 import { toCyrillic } from '@/lib/i18n';
-import { Button, EmptyState } from '@/components/ui/primitives';
+import { Button, EmptyState, Select } from '@/components/ui/primitives';
 
 const PAGE_SIZE = 12;
 type SortKey = 'name' | 'devices';
@@ -86,7 +86,7 @@ export function OrganizationsDirectory({
             onChange={(e) => update(setQuery)(e.target.value)}
           />
         </label>
-        <select
+        <Select
           aria-label={t('filterDistrict')}
           value={district}
           onChange={(e) => update(setDistrict)(e.target.value)}
@@ -98,15 +98,15 @@ export function OrganizationsDirectory({
               {locale === 'cyrl' ? toCyrillic(d.name) : d.name}
             </option>
           ))}
-        </select>
-        <select
+        </Select>
+        <Select
           aria-label={t('sortBy')}
           value={sort}
           onChange={(e) => update(setSort)(e.target.value as SortKey)}
         >
           <option value="name">{t('sortName')}</option>
           <option value="devices">{t('sortDevices')}</option>
-        </select>
+        </Select>
         {filtersActive && (
           <button type="button" className="org-reset" onClick={resetFilters}>
             {t('resetFilters')}

@@ -11,7 +11,7 @@ import { useI18n, useSpareParts, useToast } from '../providers';
 import { useOrganizationDirectory } from '../organization-directory-provider';
 import { normalizeOrganizationName, OTHER_DISTRICT } from '@/lib/organization-directory';
 import { toCyrillic } from '@/lib/i18n';
-import { Button, Field } from '../ui/primitives';
+import { Button, Field, Select } from '../ui/primitives';
 import { AccessoriesInput } from './accessories-input';
 import { EquipmentNameInput } from './equipment-name-input';
 import { OrganizationInput } from './organization-input';
@@ -376,7 +376,7 @@ export function EquipmentForm({
               status={displayFieldStatus('district', district)}
               className="span-2"
             >
-              <select
+              <Select
                 aria-label={t('district')}
                 aria-invalid={fields.organizationDistrictId ? true : undefined}
                 value={district}
@@ -399,7 +399,7 @@ export function EquipmentForm({
                   </option>
                 ))}
                 <option value={OTHER_DISTRICT}>{t('otherDistrict')}</option>
-              </select>
+              </Select>
             </Field>
           )}
           <OrganizationInput
