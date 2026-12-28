@@ -72,3 +72,4 @@ Bu raqamlar tuzatishdan keyin qayta o‘lchanadi; hozircha yaxshilanish da’vo 
 - [x] Qoralama PR ochildi: #65 (`main` ga, draft). Birlashtirilmagan.
 - [x] Forma xatolari (xodim formasi, `Field` native maydoni): bo‘sh yuborishda har bir majburiy maydonda matnli xato, `aria-invalid`, `role="alert"` (360 va 1440 px; `scripts/verify/worker-form.mjs`).
 - [x] Forma xatolari (qurilma qo‘shish formasi): nom maydoni (`equipment-name-input.tsx`) va tashkilot maydoni (`organization-input.tsx`) bo‘sh yuborilganda matnli xato, `aria-invalid`, `role="alert"` va fokus oladi. Tekshiruv: `scripts/verify/form-errors.mjs` (360 va 1440: 1 xato, fokus `_r_1_`, sahifa xatosi 0).
+- [x] Redizayn 3-bosqich (qisman): `Input` va `Select` primitivlari (`129f6ff`), 15 ta native `<select>` ularga o‘tkazildi (`fbbdd03`). Testlar: `tests/controls.test.ts`. Hali: native `<input>` lar hali `Input` ga o‘tkazilmagan; `Table`, `Toast`, `Modal`, `Sidebar` yo‘q.
