@@ -1,17 +1,19 @@
 #!/usr/bin/env node
 /**
- * Optional: vendors the on-device ASR runtime into `public/asr/<version>/`.
+ * Optional: vendors the *legacy* Transformers.js/Whisper runtime into
+ * `public/asr/<version>/`. This is not the active TinyASR web worker: TinyASR's
+ * pinned model/VAD/WASM URLs are defined in `lib/client/tinyasr-store.ts`.
  *
- * Voice input already works without this step. The browser loads Transformers.js
- * and the ONNX Runtime wasm from our own origin either way:
+ * The legacy browser worker loads Transformers.js and ONNX Runtime WASM from
+ * our own origin either way:
  *
  *   /asr/<version>/<file>  →  app/asr/[version]/[...file]/route.ts
  *                          →  jsDelivr, streamed + edge cached, immutable
  *
- * Running this script instead puts the same URLs in `public/asr/`, which the
- * asset layer answers *before* the route. Use it when the deployment should
- * not depend on jsDelivr at all, or when the runtime should live in our own
- * storage (R2/Workers assets) rather than be proxied on first use:
+ * Running this script instead puts the same legacy URLs in `public/asr/`,
+ * which the asset layer answers *before* the route. Use it only when that
+ * fallback must not depend on jsDelivr, or when the runtime should live in our
+ * own storage (R2/Workers assets) rather than be proxied on first use:
  *
  *   public/asr/3.5.2/transformers.min.js               (~830 KB)
  *   public/asr/3.5.2/ort-wasm-simd-threaded.jsep.wasm  (~21 MB, < 25 MiB
@@ -176,7 +178,7 @@ async function main() {
 
   const message =
     `[asr] could not prepare the on-device ASR runtime.\n` +
-    `      Voice input needs public/asr/${VERSION}/ (Transformers.js ${PACKAGE}@${VERSION}).\n` +
+    `      The legacy ASR fallback needs public/asr/${VERSION}/ (Transformers.js ${PACKAGE}@${VERSION}).\n` +
     `      Either allow the build to reach cdn.jsdelivr.net / registry.npmjs.org,\n` +
     `      or run: ASR_RUNTIME_DIR=/path/to/${PACKAGE}/dist npm run asr:prepare`;
   if (strict) {

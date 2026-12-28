@@ -1,19 +1,9 @@
 /**
- * The tinyasr worker: types and the one factory that starts it.
+ * The tinyasr worker protocol and its same-origin static-file factory.
  *
- * The worker itself is a plain static file (`public/voice/asr-worker.js`), not
- * a bundled module: what ships is exactly what runs, and `worker-src 'self'`
- * allows it without a blob URL or `Function.prototype.toString()`. The engine
- * (`ahmadjon09/tinyasr`, GPL-3.0) streams 16 kHz PCM in and JSON events out,
- * so the main thread keeps painting the form while inference runs.
- *
- * Assets (all fetched once by the worker, then cached on the device):
- * - `web/tinyasr.wasm` — the engine (~0.9 MB);
- * - `models/silero_vad.onnx.gz` — speech detector it loads with the model;
- * - `models/uz.tzf.gz` — the Uzbek model (~33 MB, the bulk of the download).
- * They come from the one third-party origin the CSP allows for voice
- * (`VOICE_MODEL_ORIGIN`), and they are stored in the Cache API, so a session
- * after the first download is fully offline.
+ * The worker is intentionally not bundled: what ships is exactly what runs.
+ * It is a classic script (it has no imports), which also avoids module-worker
+ * differences in older Safari. Inference stays off the main thread.
  */
 
 /** Message the main thread sends to the worker. */
@@ -22,6 +12,14 @@ export interface TinyAsrInitMessage {
   wasmUrl: string;
   vadUrl: string;
   modelUrl: string;
+  /** Previous URLs used only as offline cache aliases, never as mutable downloads. */
+  fallbackWasmUrl?: string;
+  fallbackVadUrl?: string;
+  fallbackModelUrl?: string;
+  /** Optional threaded engine/helper; the worker falls back to wasmUrl on failure. */
+  threadedWasmUrl?: string;
+  helperUrl?: string;
+  preferThreads?: boolean;
   /** Which of the model's languages to recognize (`uz-Latn`, `uz-Cyrl`, …). */
   language: string;
   /** Domain words to bias decoding towards (device and accessory names). */
@@ -32,30 +30,36 @@ export interface TinyAsrInitMessage {
 export interface TinyAsrAudioMessage {
   type: 'audio';
   samples: Float32Array;
+  /** Identifies the recording; stale audio/events are ignored by both sides. */
+  sessionId?: number;
 }
 export type TinyAsrRequest =
   | TinyAsrInitMessage
   | TinyAsrAudioMessage
-  | { type: 'start'; language: string }
-  | { type: 'stop' }
-  | { type: 'cancel' }
+  | { type: 'start'; language: string; sessionId?: number }
+  | { type: 'stop'; sessionId?: number }
+  | { type: 'cancel'; sessionId?: number }
   | { type: 'dispose' };
 
 /** Message the worker sends back. */
 export type TinyAsrReply =
   | { type: 'progress'; progress: number }
-  | { type: 'ready' }
-  | { type: 'events'; events: unknown[] }
-  | { type: 'finished'; events: unknown[] }
-  | { type: 'error'; message: string; code?: string };
+  | {
+      type: 'ready';
+      apiVersion?: number;
+      chunkMs?: number;
+      threaded?: boolean;
+    }
+  | { type: 'events'; events: unknown[]; sessionId?: number }
+  | { type: 'finished'; events: unknown[]; sessionId?: number }
+  | { type: 'error'; message: string; code?: string; sessionId?: number };
 
 export const TINYASR_WORKER_PATH = '/voice/asr-worker.js';
 /** Bumped together with the file: a stale worker in the HTTP cache is a bug that looks like "nothing happens". */
-export const TINYASR_WORKER_URL = `${TINYASR_WORKER_PATH}?v=11`;
+export const TINYASR_WORKER_URL = `${TINYASR_WORKER_PATH}?v=12`;
 
 export function createTinyAsrWorker(): Worker {
-  // A module worker: the file is plain ES2020 and must not be parsed as a
-  // classic script (it uses `??=`, optional chaining and top-level awaits in
-  // spirit, even though it stays inside async functions).
-  return new Worker(TINYASR_WORKER_URL, { type: 'module', name: 'tinyasr' });
+  // No import/export or top-level await is used by the static worker, so a
+  // classic worker is the most compatible and CSP-friendly choice.
+  return new Worker(TINYASR_WORKER_URL, { name: 'tinyasr' });
 }

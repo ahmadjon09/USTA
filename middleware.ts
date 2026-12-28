@@ -9,6 +9,7 @@ import {
 } from '@/lib/security-policy';
 import { TOPICS_ORIGIN } from '@/lib/topics';
 import { ASR_MODEL_PATH } from '@/lib/asr-model';
+import { crossOriginIsolationHeaders } from '@/lib/cross-origin';
 
 function apiDenied(request: NextRequest, message: string, code: string) {
   const response = NextResponse.json(
@@ -58,6 +59,9 @@ export function middleware(request: NextRequest) {
   headers.set('Content-Security-Policy', csp);
   const response = NextResponse.next({ request: { headers } });
   response.headers.set('Content-Security-Policy', csp);
+  for (const [name, value] of Object.entries(crossOriginIsolationHeaders())) {
+    response.headers.set(name, value);
+  }
   // Retired session cookie names are never trusted; drop them as soon as we
   // see them so an old login cannot linger on a shared computer.
   for (const name of LEGACY_SESSION_COOKIES) {

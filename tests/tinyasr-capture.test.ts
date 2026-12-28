@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { CAPTURE_WORKLET_URL, startMicCapture } from '@/lib/client/voice-capture';
 import { TINYASR_WORKER_PATH, TINYASR_WORKER_URL } from '@/lib/client/tinyasr-worker';
@@ -62,11 +62,13 @@ describe('voice files are static, so what ships is what runs', () => {
     processor.port = {
       postMessage: (data, transfer) => posted.push({ data, transfer }),
     };
-    // One render quantum is 128 frames; a chunk must come out every 2048.
+    // 2048 device-rate frames at 48 kHz become about 683 samples at 16 kHz;
+    // the worklet emits the first fixed 640-sample (40 ms) chunk and retains
+    // the remainder for the next one.
     for (let i = 0; i < 16; i++) processor.process([[new Float32Array(128).fill(0.5)]]);
     expect(posted).toHaveLength(1);
-    expect(posted[0].data).toHaveLength(2048);
-    expect(posted[0].data[0]).toBeCloseTo(0.5, 5);
+    expect(posted[0].data).toHaveLength(640);
+    expect(posted[0].data.at(-1)).toBeCloseTo(0.5, 5);
     // Transferred, not copied: the audio thread must not keep the buffer.
     expect(posted[0].transfer).toHaveLength(1);
   });
@@ -123,7 +125,7 @@ interface Harness {
   worklets: { port: { onmessage: ((event: { data: Float32Array }) => void) | null } }[];
 }
 
-function installBrowser(options: { worklet: boolean }) {
+function installBrowser(options: { worklet: boolean; trackStop?: () => void }) {
   const harness: Harness = { context: new FakeContext(), worklets: [] };
   if (options.worklet) {
     harness.context.audioWorklet = { addModule: async () => {} };
@@ -145,7 +147,11 @@ function installBrowser(options: { worklet: boolean }) {
   };
   stub('window', { AudioContext: function () { return harness.context; } });
   stub('navigator', {
-    mediaDevices: { getUserMedia: async () => ({ getTracks: () => [{ stop() {} }] }) },
+    mediaDevices: {
+      getUserMedia: async () => ({
+        getTracks: () => [{ stop: options.trackStop ?? (() => {}) }],
+      }),
+    },
   });
   stub('AudioWorkletNode', FakeWorkletNode);
   return {
@@ -166,10 +172,12 @@ describe('microphone capture', () => {
       const frames: Float32Array[] = [];
       const capture = await startMicCapture({ onSamples: (pcm) => frames.push(pcm) });
       expect(capture.engine).toBe('worklet');
-      // 2048 frames at 48 kHz is 682 samples at 16 kHz (floor of 682.67).
-      harness.worklets[0].port.onmessage?.({ data: new Float32Array(2048).fill(0.25) });
+      // The worklet has already resampled: the main thread must not resample
+      // this 640-sample (40 ms) chunk a second time.
+      harness.worklets[0].port.onmessage?.({ data: new Float32Array(640).fill(0.25) });
       expect(frames).toHaveLength(1);
-      expect(frames[0]).toHaveLength(682);
+      expect(frames[0]).toHaveLength(640);
+      expect(frames[0][0]).toBeCloseTo(0.25, 5);
       capture.stop();
     } finally {
       restore();
@@ -205,10 +213,27 @@ describe('microphone capture', () => {
     try {
       const levels: number[] = [];
       const capture = await startMicCapture({ onSamples: () => {}, onLevel: (l) => levels.push(l) });
-      harness.worklets[0].port.onmessage?.({ data: new Float32Array(2048).fill(0.5) });
+      harness.worklets[0].port.onmessage?.({ data: new Float32Array(640).fill(0.5) });
       expect(levels).toHaveLength(1);
       expect(levels[0]).toBeGreaterThan(0);
       capture.stop();
+    } finally {
+      restore();
+    }
+  });
+
+  it('releases the microphone and context when audio graph setup fails', async () => {
+    const trackStop = vi.fn();
+    const { harness, restore } = installBrowser({ worklet: true, trackStop });
+    const close = vi.fn(() => Promise.resolve());
+    harness.context.close = close;
+    harness.context.createMediaStreamSource = () => {
+      throw new Error('graph failed');
+    };
+    try {
+      await expect(startMicCapture({ onSamples: () => {} })).rejects.toThrow('graph failed');
+      expect(trackStop).toHaveBeenCalledOnce();
+      expect(close).toHaveBeenCalledOnce();
     } finally {
       restore();
     }

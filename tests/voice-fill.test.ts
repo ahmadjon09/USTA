@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { streamFillFromTranscript } from '@/lib/server/voice-fill';
+import { streamVoiceFill } from '@/lib/client/voice-fill-stream';
 import { salvagePartialExtraction } from '@/lib/server/voice-assistant';
 import type { Repository } from '@/lib/server/repository';
 import {
@@ -150,6 +151,58 @@ describe('shared transcript helpers', () => {
     const wire = formatFillSse({ type: 'done', needsReview: true });
     expect(parser.push(wire.slice(0, 10))).toEqual([]);
     expect(parser.push(wire.slice(10))).toEqual([{ type: 'done', needsReview: true }]);
+  });
+
+  it('accepts CRLF boundaries even when a chunk splits the separator', () => {
+    const parser = new FillSseParser();
+    const event = { type: 'done', needsReview: false } as const;
+    const wire = `event: done\r\ndata: ${JSON.stringify(event)}\r\n\r\n`;
+    expect(parser.push(wire.slice(0, -3))).toEqual([]);
+    expect(parser.push(wire.slice(-3))).toEqual([event]);
+  });
+});
+
+describe('voice fill stream cancellation', () => {
+  it('cancels a pending response reader when the request is aborted', async () => {
+    const controller = new AbortController();
+    const cancel = vi.fn();
+    const stream = new ReadableStream<Uint8Array>({
+      start() {},
+      cancel,
+    });
+    const fetch = vi.fn(async () => new Response(stream));
+    vi.stubGlobal('fetch', fetch);
+    const pending = streamVoiceFill(
+      { transcript: 'salom' },
+      { signal: controller.signal, onEvent: () => {} },
+    );
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledOnce());
+    controller.abort();
+    await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
+    expect(cancel).toHaveBeenCalledOnce();
+  });
+
+  it('stops delivering a chunk as soon as its callback supersedes the request', async () => {
+    const controller = new AbortController();
+    const event = { type: 'done', needsReview: false } as const;
+    const wire = `${formatFillSse(event)}${formatFillSse(event)}`;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(wire, { headers: { 'content-type': 'text/event-stream' } })),
+    );
+    const received: unknown[] = [];
+    const pending = streamVoiceFill(
+      { transcript: 'salom' },
+      {
+        signal: controller.signal,
+        onEvent: (next) => {
+          received.push(next);
+          controller.abort();
+        },
+      },
+    );
+    await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
+    expect(received).toHaveLength(1);
   });
 });
 

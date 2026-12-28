@@ -21,9 +21,9 @@ export const VOICE_AUDIO_TYPES = {
 } as const;
 
 /**
- * On-device Uzbek Whisper (ONNX, int8) run in a Web Worker via Transformers.js.
- * Both the model files and the runtime are served by this app itself — see
- * `lib/asr-model.ts` — so no request ever leaves for huggingface.co or a CDN.
+ * @deprecated Legacy Transformers.js/Whisper model id retained for older
+ * clients and the permissive fallback. The current web recognizer is TinyASR;
+ * see `lib/client/tinyasr-store.ts` for its pinned assets.
  */
 export const VOICE_ASR_MODEL_ID = ASR_MODEL_REPO;
 

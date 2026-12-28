@@ -3,8 +3,8 @@ import type { VoiceResult, VoiceToolEvent } from './voice-assistant';
 /**
  * Shared contract for the text-only voice fill pipeline.
  *
- * Audio never leaves the device: on-device ASR (web: Uzbek Whisper in a
- * Worker; mobile: TinyASR/Vosk native module) produces transcript text, and
+ * Audio never leaves the device: on-device ASR (web: TinyASR in a Worker;
+ * mobile: TinyASR/Vosk native module) produces transcript text, and
  * only that text is streamed to the backend proxy (`POST /api/ai/fill`,
  * alias `/api/fill`), which forwards it to Gemini and streams field updates
  * back as SSE. This module is importable from the browser, the server and
@@ -62,9 +62,10 @@ export class FillSseParser {
     this.buffer += chunk;
     const events: VoiceFillStreamEvent[] = [];
     let boundary: number;
-    while ((boundary = this.buffer.indexOf('\n\n')) >= 0) {
+    while ((boundary = this.buffer.search(/\r?\n\r?\n/)) >= 0) {
       const block = this.buffer.slice(0, boundary);
-      this.buffer = this.buffer.slice(boundary + 2);
+      const separator = this.buffer.slice(boundary).match(/^\r?\n\r?\n/)?.[0] ?? '\n\n';
+      this.buffer = this.buffer.slice(boundary + separator.length);
       const event = parseSseBlock(block);
       if (event) events.push(event);
     }
