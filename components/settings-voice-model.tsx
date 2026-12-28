@@ -8,7 +8,7 @@ import {
   formatModelBytes,
   getTinyAsrCacheStatus,
   readTinyAsrScript,
-  TINYASR_MODEL_SIZE_LABEL,
+  TINYASR_TOTAL_SIZE_LABEL,
   TINYASR_SCRIPT_OPTIONS,
   writeTinyAsrScript,
   type TinyAsrCacheStatus,
@@ -184,8 +184,8 @@ export function SettingsVoiceModel() {
           <Button type="button" onClick={() => void handleDownload()} disabled={checking}>
             <Download size={14} aria-hidden />{' '}
             {isCyrl
-              ? `Моделни юклаб олиш (${TINYASR_MODEL_SIZE_LABEL})`
-              : `Modelni yuklab olish (${TINYASR_MODEL_SIZE_LABEL})`}
+              ? `Моделни юклаб олиш (${TINYASR_TOTAL_SIZE_LABEL})`
+              : `Modelni yuklab olish (${TINYASR_TOTAL_SIZE_LABEL})`}
           </Button>
         )}
       </div>

@@ -8,7 +8,7 @@ import {
   mergeTranscript,
   slidingWindowWords,
 } from '@/lib/voice-fill';
-import { AsrSegmenter, ASR_FRAME_SAMPLES, frameRms, resampleTo16k } from '@/lib/voice-asr';
+import { frameRms, resampleTo16k } from '@/lib/voice-asr';
 
 function repository(enabled = true) {
   return {
@@ -153,32 +153,7 @@ describe('shared transcript helpers', () => {
   });
 });
 
-describe('on-device segmentation helpers', () => {
-  const speechFrame = () => new Float32Array(ASR_FRAME_SAMPLES).fill(0.2);
-  const silenceFrame = () => new Float32Array(ASR_FRAME_SAMPLES);
-
-  it('closes a segment at a speech pause and drops silence-only audio', () => {
-    const segmenter = new AsrSegmenter();
-    const actions: string[] = [];
-    for (let i = 0; i < 50; i++) actions.push(...segmenter.push(speechFrame()).map((a) => a.type));
-    for (let i = 0; i < 40; i++) actions.push(...segmenter.push(silenceFrame()).map((a) => a.type));
-    expect(actions).toContain('final');
-    const silent = new AsrSegmenter();
-    for (let i = 0; i < 60; i++) silent.push(silenceFrame());
-    expect(silent.flush()).toEqual([]);
-  });
-
-  it('emits partial windows while speech continues', () => {
-    const segmenter = new AsrSegmenter();
-    let partials = 0;
-    for (let i = 0; i < 160; i++) {
-      for (const action of segmenter.push(speechFrame())) {
-        if (action.type === 'partial') partials++;
-      }
-    }
-    expect(partials).toBeGreaterThanOrEqual(1);
-  });
-
+describe('on-device audio helpers', () => {
   it('measures RMS and resamples to 16 kHz', () => {
     expect(frameRms(new Float32Array([0.3, 0.4]))).toBeCloseTo(Math.sqrt(0.125));
     expect(resampleTo16k(new Float32Array(48000), 48000).length).toBe(16000);

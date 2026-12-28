@@ -47,11 +47,17 @@ function formatElapsed(totalSeconds: number) {
  * Push-to-talk intake with a Telegram-style lock: hold the button and speak,
  * tap (or slide up) to lock the recording and keep talking hands-free, slide
  * left to discard. While speaking, the on-device transcript streams to the
- * `/api/ai/fill` proxy in debounced partials and Gemini's field updates fill
- * the form live; releasing (or tapping when locked) sends the final text.
+ * `/api/ai/fill` proxy and Gemini's field updates fill the form live;
+ * releasing (or tapping when locked) sends the final text.
  *
- * Transcription runs fully on-device (Uzbek Whisper in a Worker — see
+ * Transcription runs fully on-device (tinyasr in a Worker — see
  * `lib/client/on-device-asr.ts`); only transcript text ever leaves the device.
+ *
+ * Only *committed* words go to Gemini (the `onStable` callback), never the
+ * half-recognized tail that is still on screen: the recognizer appends final
+ * words every few hundred milliseconds, so the form fills while the technician
+ * speaks, but a word that later changes cannot land in a field and then flip.
+ * A finished thought (the model's end-of-turn signal) flushes immediately.
  */
 export function EquipmentVoiceAssistant({
   disabled,
@@ -84,6 +90,8 @@ export function EquipmentVoiceAssistant({
   const fillAbortRef = useRef<AbortController | null>(null);
   const debounceRef = useRef<number | undefined>(undefined);
   const lastSentRef = useRef('');
+  /** Newest committed transcript (what forms fill from). */
+  const lastStableRef = useRef('');
   const lastSentWordsRef = useRef(0);
   const appliedCountRef = useRef(0);
   const needsReviewRef = useRef(false);
@@ -111,9 +119,15 @@ export function EquipmentVoiceAssistant({
     if (!asrRef.current) {
       asrRef.current = new OnDeviceAsr({
         onPartial: (text) => {
+          // Live transcript over the button: committed words + the open sentence.
           liveTextRef.current = text;
           setLiveText(text);
-          schedulePartialFill(text);
+        },
+        onStable: (text) => scheduleFill(text, true),
+        onEndOfTurn: () => {
+          // The speaker finished a thought: extract now, not on the next tick.
+          window.clearTimeout(debounceRef.current);
+          void sendFill(lastStableRef.current, true, runRef.current);
         },
         onLevel: (next) => setLevel(next),
         onStatus: (next, detail) => {
@@ -142,7 +156,7 @@ export function EquipmentVoiceAssistant({
     return asrRef.current;
   }
 
-  /** Start downloading the ~60 MB model on intent (hover/focus), not on speak. */
+  /** Start the one-time ~35 MB recognizer download on intent (hover/focus), not on speak. */
   function warmUp() {
     if (typeof Worker === 'undefined' || modelReady) return;
     void getAsr()
@@ -204,17 +218,21 @@ export function EquipmentVoiceAssistant({
     }
   }
 
-  function schedulePartialFill(text: string) {
-    // Cost guard: partials are debounced and only sent once the transcript
-    // holds a couple of words; a chunk of new words flushes sooner, and the
-    // newest text supersedes any in-flight call.
+  /**
+   * Gemini sees committed text only, debounced: a burst of new words flushes
+   * sooner, and the newest text supersedes any in-flight request. Nothing is
+   * sent for the still-open tail — the end-of-turn signal and the release
+   * flush cover that.
+   */
+  function scheduleFill(text: string, partial: boolean) {
+    lastStableRef.current = text;
     window.clearTimeout(debounceRef.current);
     const words = text.trim().split(/\s+/).filter(Boolean).length;
     if (words < 2) return;
     const delay = words - lastSentWordsRef.current >= 4 ? 120 : PARTIAL_DEBOUNCE_MS;
     const run = runRef.current;
     debounceRef.current = window.setTimeout(() => {
-      void sendFill(text, true, run);
+      void sendFill(text, partial, run);
     }, delay);
   }
 
@@ -241,6 +259,7 @@ export function EquipmentVoiceAssistant({
     liveTextRef.current = '';
     setLiveText('');
     lastSentRef.current = '';
+    lastStableRef.current = '';
     lastSentWordsRef.current = 0;
     setStatus('idle');
   }
@@ -298,6 +317,7 @@ export function EquipmentVoiceAssistant({
     appliedCountRef.current = 0;
     needsReviewRef.current = false;
     lastSentRef.current = '';
+    lastStableRef.current = '';
     lastSentWordsRef.current = 0;
     liveTextRef.current = '';
     setLiveText('');

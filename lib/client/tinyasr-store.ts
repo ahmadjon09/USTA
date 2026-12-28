@@ -30,6 +30,8 @@ export interface TinyAsrModelOption {
 }
 
 export const TINYASR_CACHE_NAME = 'usta-tinyasr-models-v1';
+/** Wasm module + Silero VAD live here (small, versioned, purgeable). */
+export const TINYASR_ENGINE_CACHE_NAME = 'usta-tinyasr-engine-v1';
 export const TINYASR_SCRIPT_KEY = 'usta_tinyasr_script';
 /**
  * Direct raw URL (no redirect through github.com). Its origin is the single
@@ -37,14 +39,44 @@ export const TINYASR_SCRIPT_KEY = 'usta_tinyasr_script';
  * `lib/security-policy.ts`); the old github.com URL redirected here and was
  * blocked by CSP on both hops. Keep the two in sync — a test checks that
  * this URL's origin matches the CSP allowlist.
+ *
+ * Everything the recognizer needs comes from this one place: the model below,
+ * the WebAssembly engine (`lib/client/tinyasr-worker.ts`) and the Silero VAD
+ * it pairs with. All three are cached on the device, so a session after the
+ * first download never touches the network again.
  */
-export const TINYASR_MODEL_URL =
-  'https://raw.githubusercontent.com/ahmadjon09/tinyasr/main/models/uz.tzf.gz';
+export const TINYASR_RAW_BASE = 'https://raw.githubusercontent.com/ahmadjon09/tinyasr/main';
+export const TINYASR_MODEL_URL = `${TINYASR_RAW_BASE}/models/uz.tzf.gz`;
+/** The WebAssembly build of the engine (same module the upstream demo runs). */
+export const TINYASR_WASM_URL = `${TINYASR_RAW_BASE}/web/tinyasr.wasm`;
+/** Silero VAD (MIT), required by `tinyasr_load`: it finds the speech in the audio. */
+export const TINYASR_VAD_URL = `${TINYASR_RAW_BASE}/models/silero_vad.onnx.gz`;
+
+/**
+ * Language codes of the Uzbek model (`tinyasr_lang`): one recognition runs in
+ * exactly one of them, and picking the right one is what makes the transcript
+ * come out in the script the office actually types in.
+ */
+export const TINYASR_LANGS = {
+  latn: 'uz-Latn',
+  cyrl: 'uz-Cyrl',
+  mixed: 'uz-Latin-Russian',
+} as const;
+
+/** The tinyasr language code for the script chosen in Settings. */
+export function tinyasrLanguage(script: UzbekScriptMode): string {
+  return TINYASR_LANGS[script] ?? TINYASR_LANGS.latn;
+}
 /** Pre-CSP-fix download URL; devices that cached the model under it keep working. */
 export const TINYASR_LEGACY_MODEL_URL =
   'https://github.com/ahmadjon09/tinyasr/raw/main/models/uz.tzf.gz';
 export const TINYASR_MODEL_SIZE_BYTES = 34_192_850;
 export const TINYASR_MODEL_SIZE_LABEL = '32.6 MB';
+/** Engine + VAD (`usta-tinyasr-engine-v1`): the wasm module and Silero VAD. */
+export const TINYASR_ENGINE_SIZE_BYTES = 885_977 + 1_936_861;
+export const TINYASR_ENGINE_SIZE_LABEL = '2.7 MB';
+/** What the settings button really downloads: the model, the engine and the VAD. */
+export const TINYASR_TOTAL_SIZE_LABEL = '35.3 MB';
 
 export const TINYASR_SCRIPT_OPTIONS: TinyAsrModelOption[] = [
   {
@@ -55,7 +87,7 @@ export const TINYASR_SCRIPT_OPTIONS: TinyAsrModelOption[] = [
     descriptionCyrl: 'Стандарт ўзбек лотин ёзуви — шакллар ва каталог учун тавсия этилади.',
     url: TINYASR_MODEL_URL,
     sizeBytes: TINYASR_MODEL_SIZE_BYTES,
-    sizeLabel: TINYASR_MODEL_SIZE_LABEL,
+    sizeLabel: TINYASR_TOTAL_SIZE_LABEL,
   },
   {
     id: 'cyrl',
@@ -65,7 +97,7 @@ export const TINYASR_SCRIPT_OPTIONS: TinyAsrModelOption[] = [
     descriptionCyrl: 'Ўзбек кирилл ёзувида матн чиқаради.',
     url: TINYASR_MODEL_URL,
     sizeBytes: TINYASR_MODEL_SIZE_BYTES,
-    sizeLabel: TINYASR_MODEL_SIZE_LABEL,
+    sizeLabel: TINYASR_TOTAL_SIZE_LABEL,
   },
   {
     id: 'mixed',
@@ -75,7 +107,7 @@ export const TINYASR_SCRIPT_OPTIONS: TinyAsrModelOption[] = [
     descriptionCyrl: 'Лотин, кирилл ва русча техник атамалар аралаш нутқ учун.',
     url: TINYASR_MODEL_URL,
     sizeBytes: TINYASR_MODEL_SIZE_BYTES,
-    sizeLabel: TINYASR_MODEL_SIZE_LABEL,
+    sizeLabel: TINYASR_TOTAL_SIZE_LABEL,
   },
 ];
 
@@ -99,7 +131,19 @@ function cacheSupported(): boolean {
   return typeof window !== 'undefined' && typeof window.caches !== 'undefined';
 }
 
-/** Checks whether the Uzbek tinyasr model archive is already cached on device. */
+/** Size of one cache entry, from `content-length` when the browser kept it. */
+async function entrySize(entry: Response | undefined): Promise<number> {
+  if (!entry) return 0;
+  const headerLen = Number(entry.headers.get('content-length') ?? 0);
+  if (headerLen > 0) return headerLen;
+  return (await entry.clone().blob()).size;
+}
+
+/**
+ * How much of the recognizer is already on this device. `cached` means the
+ * model archive is there; `sizeBytes` also counts the engine and the VAD, so
+ * the number the settings card shows is what clearing it frees.
+ */
 export async function getTinyAsrCacheStatus(
   url: string = TINYASR_MODEL_URL,
 ): Promise<TinyAsrCacheStatus> {
@@ -108,24 +152,37 @@ export async function getTinyAsrCacheStatus(
   // it is the same archive, only the cache key changed.
   const candidates = url === TINYASR_MODEL_URL ? [url, TINYASR_LEGACY_MODEL_URL] : [url];
   try {
+    const engine = await window.caches.open(TINYASR_ENGINE_CACHE_NAME);
+    const engineBytes =
+      (await entrySize(await engine.match(TINYASR_WASM_URL))) +
+      (await entrySize(await engine.match(TINYASR_VAD_URL)));
     const cache = await window.caches.open(TINYASR_CACHE_NAME);
     for (const candidate of candidates) {
-      const match = await cache.match(candidate);
-      if (!match) continue;
-      const headerLen = Number(match.headers.get('content-length') ?? 0);
-      if (headerLen > 0) return { cached: true, sizeBytes: headerLen, url: candidate };
-      const blob = await match.clone().blob();
-      return { cached: true, sizeBytes: blob.size, url: candidate };
+      const bytes = await entrySize(await cache.match(candidate));
+      if (bytes > 0) return { cached: true, sizeBytes: bytes + engineBytes, url: candidate };
     }
-    return { cached: false, sizeBytes: 0, url };
+    return { cached: false, sizeBytes: engineBytes, url };
   } catch {
     return { cached: false, sizeBytes: 0, url };
   }
 }
 
+/** Fetches one engine file into the engine cache; a failure is not fatal. */
+async function cacheEngineAsset(cache: Cache, url: string): Promise<void> {
+  try {
+    if (await cache.match(url)) return;
+    const response = await fetch(url, { mode: 'cors', credentials: 'omit' });
+    if (!response.ok) return;
+    await cache.put(url, response.clone());
+  } catch {
+    // Offline or storage full: the worker downloads it on the first hold.
+  }
+}
+
 /**
- * Downloads the Uzbek tinyasr model once and stores it in the browser Cache API.
- * Reports progress in `[0, 1]`. Safe to abort via `signal`.
+ * Downloads the Uzbek tinyasr model once and stores it in the browser Cache API,
+ * together with the wasm engine and the VAD it runs with, so the first hold is
+ * offline too. Reports progress in `[0, 1]`. Safe to abort via `signal`.
  */
 export async function downloadTinyAsrModel(
   onProgress?: (progress: number) => void,
@@ -176,10 +233,22 @@ export async function downloadTinyAsrModel(
     }),
   );
   onProgress?.(1);
-  return { cached: true, sizeBytes: blob.size, url };
+  // The recognizer also needs its engine and VAD; fetching them here is what
+  // makes the settings button a promise of a working offline session.
+  try {
+    const engine = await window.caches.open(TINYASR_ENGINE_CACHE_NAME);
+    await cacheEngineAsset(engine, TINYASR_WASM_URL);
+    await cacheEngineAsset(engine, TINYASR_VAD_URL);
+  } catch {
+    /* The worker falls back to downloading them on the first hold. */
+  }
+  return { cached: true, sizeBytes: blob.size + TINYASR_ENGINE_SIZE_BYTES, url };
 }
 
-/** Removes the cached model from device storage (current and legacy keys). */
+/**
+ * Removes the recognizer from device storage: the model (current and legacy
+ * keys) and the engine cache, which together are what the card counts.
+ */
 export async function deleteTinyAsrModel(url: string = TINYASR_MODEL_URL): Promise<boolean> {
   if (!cacheSupported()) return false;
   try {
@@ -187,6 +256,7 @@ export async function deleteTinyAsrModel(url: string = TINYASR_MODEL_URL): Promi
     const candidates = url === TINYASR_MODEL_URL ? [url, TINYASR_LEGACY_MODEL_URL] : [url];
     let removed = false;
     for (const candidate of candidates) removed = (await cache.delete(candidate)) || removed;
+    if (await window.caches.delete(TINYASR_ENGINE_CACHE_NAME)) removed = true;
     return removed;
   } catch {
     return false;
