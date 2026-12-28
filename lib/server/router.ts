@@ -88,11 +88,24 @@ async function dispatch(request: Request, repo: Repository): Promise<Response> {
         ? await repo.publicAvatarUpload(token)
         : await repo.publicPhotoUpload(token);
     assert(upload, 404, 'Rasm topilmadi');
+    const etag = `"${upload.id}"`;
+    if (request.headers.get('if-none-match') === etag) {
+      return new Response(null, {
+        status: 304,
+        headers: {
+          ETag: etag,
+          'Cache-Control': 'public, max-age=300, stale-while-revalidate=3600',
+          'X-Content-Type-Options': 'nosniff',
+        },
+      });
+    }
     const stored = await readUploadImage(upload);
     assert(stored, 404, 'Rasm topilmadi');
     return new Response(stored.bytes as BodyInit, {
       headers: {
         'Content-Type': stored.mime,
+        ETag: etag,
+        'Cache-Control': 'public, max-age=300, stale-while-revalidate=3600',
         'X-Content-Type-Options': 'nosniff',
         'Content-Disposition': 'inline',
       },
@@ -439,10 +452,27 @@ async function dispatch(request: Request, repo: Repository): Promise<Response> {
   if (image && method === 'GET') {
     const upload = await repo.getUpload(wid, uuid.parse(image[1]));
     assert(upload, 404, 'Rasm topilmadi');
+    const etag = `"${upload.id}"`;
+    if (request.headers.get('if-none-match') === etag) {
+      return new Response(null, {
+        status: 304,
+        headers: {
+          ETag: etag,
+          'Cache-Control': 'private, max-age=31536000, immutable',
+          'X-Content-Type-Options': 'nosniff',
+        },
+      });
+    }
     const stored = await readUploadImage(upload);
     assert(stored, 502, 'Rasmni olib bo‘lmadi');
     return new Response(stored.bytes as BodyInit, {
-      headers: { 'Content-Type': stored.mime, 'X-Content-Type-Options': 'nosniff' },
+      headers: {
+        'Content-Type': stored.mime,
+        ETag: etag,
+        'Cache-Control': 'private, max-age=31536000, immutable',
+        'X-Content-Type-Options': 'nosniff',
+        'Content-Disposition': 'inline',
+      },
     });
   }
   throw new AppError(404, 'API yo‘li topilmadi', 'NOT_FOUND');
@@ -522,9 +552,11 @@ export async function handleRequest(request: Request): Promise<Response> {
       );
     }
   }
-  response.headers.set('Cache-Control', 'private, no-store, max-age=0');
-  response.headers.set('CDN-Cache-Control', 'no-store');
-  response.headers.set('Cloudflare-CDN-Cache-Control', 'no-store');
+  if (!response.headers.has('Cache-Control')) {
+    response.headers.set('Cache-Control', 'private, no-store, max-age=0');
+    response.headers.set('CDN-Cache-Control', 'no-store');
+    response.headers.set('Cloudflare-CDN-Cache-Control', 'no-store');
+  }
   response.headers.set('Vary', 'Cookie, Origin');
   response.headers.set('X-Request-ID', requestId);
   response.headers.set('X-Content-Type-Options', 'nosniff');
