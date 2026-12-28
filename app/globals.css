@@ -3186,7 +3186,7 @@ textarea::placeholder {
 .profile-fields {
   display: flex;
   flex-direction: column;
-  gap: 19px;
+  gap: 18px; /* DECISIONS 22: maydonlar orasi 18 px */
 }
 .avatar-crop-area {
   border: 1px solid var(--accent-border);
