@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { Brand } from '@/components/ui/primitives';
+import { Brand, PoweredBy } from '@/components/ui/primitives';
 import { toCyrillic, translate, words } from '@/lib/i18n';
 
 const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url));
@@ -49,6 +49,32 @@ describe('Ustaxona identity', () => {
       expect(html).not.toMatch(/\bxolt\b/i);
     }
     expect(compact).toContain('sr-only');
+  });
+
+  it('credits Vebox in the footer in every locale, with the brand as a link', () => {
+    expect(translate('latn', 'poweredBy')).toBe('Vebox tomonidan boshqariladi');
+    // Cyrillic keeps the Latin brand name instead of transliterating it.
+    expect(translate('cyrl', 'poweredBy')).toBe('Vebox томонидан бошқарилади');
+    expect(translate('ru', 'poweredBy')).toContain('Vebox');
+    const html = renderToStaticMarkup(
+      createElement(PoweredBy, { text: translate('latn', 'poweredBy') }),
+    );
+    expect(html).toContain('href="https://vebox.uz"');
+    expect(html).toContain('>Vebox</a>');
+    expect(html).toContain('tomonidan boshqariladi');
+    expect(renderToStaticMarkup(createElement(PoweredBy, { text: 'Ustaxona' }))).toBe('Ustaxona');
+  });
+
+  it('has the tap/lock voice hints in all three locales', () => {
+    for (const key of ['voiceGestureHint', 'voiceLockHint', 'voiceLockedHint', 'voiceSend']) {
+      expect(translate('latn', key), key).not.toBe(key);
+      expect(translate('ru', key), key).not.toBe(key);
+      expect(translate('ru', key), key).not.toMatch(/[A-Za-z‘’']/);
+      // Cyrillic Uzbek transliterates the hint fully (no Latin brand words here).
+      expect(translate('cyrl', key), key).not.toMatch(/[A-Za-z]/);
+    }
+    expect(translate('latn', 'voiceGestureHint')).toContain('chapga');
+    expect(translate('latn', 'voiceLockedHint')).toContain('qulflandi');
   });
 
   it('ships a matching PWA manifest and correctly sized PNG icons', () => {

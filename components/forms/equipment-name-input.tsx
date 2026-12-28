@@ -12,12 +12,14 @@ export function EquipmentNameInput({
   catalog,
   error,
   status,
+  className,
 }: {
   value: string;
   onChange: (name: string) => void;
   catalog?: EquipmentCatalog;
   error?: string;
   status?: 'empty' | 'ai' | 'manual';
+  className?: string;
 }) {
   const { t } = useI18n();
   const id = useId(),
@@ -36,7 +38,7 @@ export function EquipmentNameInput({
   };
 
   return (
-    <div className={`field span-2${status ? ` voice-field-${status}` : ''}`}>
+    <div className={`field span-2${status ? ` voice-field-${status}` : ''}${className ? ` ${className}` : ''}`}>
       <label className="field-label" htmlFor={id}>
         {t('equipmentName')}{' '}
         <span className="required" aria-hidden="true">

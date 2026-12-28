@@ -1,3 +1,74 @@
+# Ustaxona · 1.11 - ovozli kiritish: qulflash, sticky panel, jonli animatsiyalar va tezroq pagination
+
+2026-12-28.
+
+**Mikrofon endi Telegram’nikiga o‘xshab qulflanadi.** Tugmani bosib turish
+oldingidek ishlaydi, lekin endi yana uchta yo‘l bor: tez tegish yozuvni
+qulflaydi, yozib turgan holatda barmoqni tepaga surish ham qulflaydi (yoki
+yonidagi qulf tugmasi), chapga surish yozuvni tashlab yuboradi. Qulflanganda
+tugma «Yuborish» bo‘ladi va holati qulflangan ko‘rinishda ajralib turadi;
+klaviaturadan ham xuddi shunday — Enter/Space yozuvni qulflaydi, yana bosish
+yuboradi, Escape bekor qiladi. Har bir maydondagi kichik mikrofon ham shu
+tartibda ishlaydi, faqat chapga sursa maydon yozuv boshlanishidan oldingi
+qiymatiga qaytadi.
+
+**Panel formani aylantirganda ham ko‘rinib turadi.** Ovoz paneli modal
+ichida sticky bo‘ldi: pastga scroll qilinganda ham tepada qoladi, yozuvni
+yuborish uchun yuqoriga qaytish shart emas.
+
+**Jonli ta’sir.** Yozib turganda jonli yozuv oxirida miltillovchi kursor,
+ovoz darajasiga mos harakatlanadigan to‘lqin chiziqlari va o‘tgan vaqt
+hisoblagichi chiqadi; qulfga o‘tishda va yuborishda yengil tebranish
+(vibration) bor. Model endi tugmaga hover/fokus bo‘lganda oldindan
+yuklana boshlaydi — birinchi gapirishdagi kutish qisqaradi. Partial
+yozuvlar ham tezroq yuboriladi: yangi so‘zlar ko‘payganda Gemini’ga
+tekshirish uchun darhol, jim bo‘lganda 0,55 soniya debounce bilan.
+AI to‘ldirgan maydon bir zum yashil halo bilan yonganib, ko‘zga tashlanadi
+— qaysi maydonlar to‘ldirilgani qidirib o‘tirish shart emas. Ishora hintlari faqat birinchi marta ko‘rinadi: birinchi yozuvdan keyin (yoki × bilan yopilganda) shu qurilmada qayta chiqmaydi.
+
+**Pagination va SWR kesh.** Jadval sahifalari endi so‘ralgan sahifa
+o‘lchamini (8/16/32) to‘g‘ri hisoblaydi — oldin 8 qat’iy yozilgandi.
+Avval ko‘rilgan sahifa/filtrga qaytganda server so‘rovi ketmaydi (SWR
+kesh), tugma ustiga olib borilganda yoki fokuslanganda maqsad sahifa
+oldindan yuklanadi, sahifa almashtirish tugmalari esa fon yangilanishi
+tugashini kutmay turib bosiladi. Biror joyda o‘zgarish bo‘lganda (qo‘shish,
+tahrir, holat) ko‘rinib turgan sahifa yangilanadi va qolgan keshlangan
+sahifalar tashlab yuboriladi — eskirgan nusxa ko‘rinmaydi.
+
+# Ustaxona · 1.10 - CSP tuzatishlari, settings kartasi dizayni va Vebox footer havolasi
+
+2026-12-28.
+
+**Brauzer konsolidagi ikki CSP xatosi tuzatildi.** Birinchisi — mavzu
+skripti: ildiz layoutdagi inline skript middleware har so‘rovda chiqaradigan
+nonce’ni olmasdan qolgan, shu bois qat’iy production CSP uni bloklagan
+(«Executing inline script violates … script-src»). Endi layout `x-nonce`
+sarlavhasini o‘qib, skriptga shu nonce’ni beradi. Ikkinchisi — ovoz modeli:
+«Modelni yuklab olish» `github.com` manzilidan boshlanib, u yerdan
+`raw.githubusercontent.com` ga yo‘naltirilardi; ikkala qadam ham
+`connect-src` ga kirmagani uchun yuklash bloklangan. Model endi to‘g‘ridan-
+to‘g‘ri raw manzildan yuklanadi va aynan shu bitta manzil `connect-src` ga
+qo‘shildi (skript emas, faqat `fetch` — begona kod bajarilmaydi). Ilgari
+demo/sinovda shu modelni keshlab olgan qurilmalar uni qayta yuklamaydi.
+CSP’ning o‘zi `lib/security-policy.ts` dagi `buildContentSecurityPolicy`
+funksiyasiga chiqarildi va testlar model manzili bilan allowlist bir xil
+manzilni ko‘rsatishini ham, layout skripti nonce olishini ham tekshiradi.
+
+**Settingsdagi ovoz kartasi qolgan bo‘limlar bilan bir xil dizaynga
+keltirildi.** Kartochka ilgari mavjud bo‘lmagan CSS klasslariga tayanib,
+hammasi inline stillar va ko‘k rang bilan chizilgandi. Endi u «Ko‘rinish»
+bo‘limidagi kartochkalar bilan bir xil: oq panel, `settings-section-heading`
+sarlavhasi (ikonka qutisi, tavsif, «03» raqami), shrift variantlaridek
+tanlangan holati yashil radio-variantlar, yashil progress chizig‘i va umumiy
+`form-error` xatosi. Boshqa sahifalardagi kabi tugmalar ham umumiy
+`Button` orqali qoladi.
+
+**Footer Vebox’ga bog‘landi.** Asosiy footer endi «© 2026 Ustaxona. Vebox
+tomonidan boshqariladi» deb yoziladi, mijoz QR sahifasidagi footer ham
+shunday; «Vebox» so‘zi `https://vebox.uz` havolasiga aylandi (yangi
+oynada ochiladi). Matn uchala tilde ham yangilandi — kirill yozuvunda ham
+«Vebox» lotincha qoladi.
+
 # Ustaxona · 1.9 - ovozli kiritish: mavjud muassasani tanlash va tezroq javob
 
 2026-11-27.

@@ -334,6 +334,24 @@ export function Brand({ compact = false }: { compact?: boolean }) {
     </span>
   );
 }
+/**
+ * Footer credit ("Vebox tomonidan boshqariladi") with the Vebox brand itself
+ * linking to vebox.uz. The sentence stays a single translated string; only
+ * the brand token becomes the link, in every locale.
+ */
+export function PoweredBy({ text }: { text: string }) {
+  const at = text.indexOf('Vebox');
+  if (at < 0) return <>{text}</>;
+  return (
+    <>
+      {text.slice(0, at)}
+      <a href="https://vebox.uz" target="_blank" rel="noopener noreferrer">
+        Vebox
+      </a>
+      {text.slice(at + 'Vebox'.length)}
+    </>
+  );
+}
 export function SectionHeading({
   title,
   subtitle,

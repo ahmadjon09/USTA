@@ -32,6 +32,31 @@ export function frameRms(samples: Float32Array | ArrayLike<number>): number {
   return Math.sqrt(sum / samples.length);
 }
 
+/**
+ * Normalised microphone level in [0, 1] for live waveform UI. Speech RMS
+ * usually sits around 0.05–0.3 while silence is near `ASR_SILENCE_RMS`, so
+ * a fixed ×4 gain maps ordinary speech onto the visible range without
+ * per-device calibration.
+ */
+export function pcmLevel(samples: Float32Array | ArrayLike<number>): number {
+  return Math.min(1, frameRms(samples) * 4);
+}
+
+/** Pointer travel (px) that turns a hold into a lock / a cancel, Telegram-style. */
+export const VOICE_GESTURE_LOCK_DY = -64;
+export const VOICE_GESTURE_CANCEL_DX = -64;
+/** A press released faster than this reads as a tap: lock instead of stop. */
+export const VOICE_TAP_MAX_MS = 260;
+
+export type VoiceGesture = 'lock' | 'cancel' | null;
+
+/** Classifies drag travel during a hold: up locks, left cancels. */
+export function classifyVoiceGesture(dx: number, dy: number): VoiceGesture {
+  if (dy <= VOICE_GESTURE_LOCK_DY) return 'lock';
+  if (dx <= VOICE_GESTURE_CANCEL_DX) return 'cancel';
+  return null;
+}
+
 /** Linear-interpolation resample to 16 kHz mono float PCM. */
 export function resampleTo16k(samples: Float32Array, inputRate: number): Float32Array {
   if (inputRate === ASR_SAMPLE_RATE) return samples;

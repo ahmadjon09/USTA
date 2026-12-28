@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import {
   allowedCorsOrigin,
+  buildContentSecurityPolicy,
   gateApiRequest,
   isPublicApi,
   LEGACY_SESSION_COOKIES,
@@ -50,21 +51,7 @@ export function middleware(request: NextRequest) {
     }
   }
   const nonce = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16))));
-  const csp = [
-    "default-src 'self'",
-    dev
-      ? "script-src 'self' 'unsafe-inline' 'unsafe-eval'"
-      : `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'`,
-    "style-src 'self' 'unsafe-inline'",
-    "img-src 'self' data: blob: https://i.ibb.co",
-    "font-src 'self' data:",
-    `connect-src 'self'${dev ? ' ws: wss:' : ' wss://xolt.uz wss://www.xolt.uz'}`,
-    "worker-src 'self' blob:",
-    "object-src 'none'",
-    "base-uri 'self'",
-    "form-action 'self'",
-    ...(!dev ? ["frame-ancestors 'none'", 'upgrade-insecure-requests'] : []),
-  ].join('; ');
+  const csp = buildContentSecurityPolicy(nonce, dev);
   const headers = new Headers(request.headers);
   headers.set('x-nonce', nonce);
   headers.set('Content-Security-Policy', csp);

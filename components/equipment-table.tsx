@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import useSWR from 'swr';
+import useSWR, { preload, useSWRConfig } from 'swr';
 import { useLocationParams, updateQuery } from '@/lib/client/navigation';
 import { isActivationKey } from '@/lib/keyboard';
 import {
@@ -19,13 +19,36 @@ import {
   Building2,
 } from 'lucide-react';
 import type { Equipment, EquipmentPage, Summary, Workspace } from '@/lib/types';
-import { errorMessage } from '@/lib/client/api';
+import { errorMessage, fetcher } from '@/lib/client/api';
 import { printBrowserLabelSheet } from '@/lib/client/print';
 import { useI18n, useImageViewer, useToast, usePreferences } from './providers';
 import { useDistrictName, useOrganizationDirectory } from './organization-directory-provider';
 import { Button, DeviceArtwork, EmptyState, StatusBadge, Input, Table } from './ui/primitives';
 import { formatPhone } from '@/lib/utils';
 const setQuery = updateQuery;
+
+/** SWR key for one equipment list page; pure so prefetch/tests share it. */
+export function equipmentPageKey(params: {
+  page: number;
+  limit: number;
+  sort: string;
+  q?: string;
+  status?: string;
+  created?: string;
+  organizationId?: string;
+}) {
+  const query = new URLSearchParams({
+    page: String(params.page),
+    limit: String(params.limit),
+    sort: params.sort,
+  });
+  if (params.q) query.set('search', params.q);
+  if (params.status) query.set('status', params.status);
+  if (params.created) query.set('created', params.created);
+  if (params.organizationId) query.set('organizationId', params.organizationId);
+  return '/api/equipment?' + query.toString();
+}
+
 export function EquipmentTable({
   initialPage,
   summary,
@@ -71,19 +94,19 @@ export function EquipmentTable({
     const timeout = setTimeout(() => setQuery({ q: search || null, page: null }), 280);
     return () => clearTimeout(timeout);
   }, [search, q]);
-  const query = new URLSearchParams({
-    page: String(page),
-    limit: String(preferences.pageSize),
-    sort,
-  });
-  if (q) query.set('search', q);
-  if (status) query.set('status', status);
-  if (created) query.set('created', created);
-  if (organizationId) query.set('organizationId', organizationId);
   const isDefaultPage =
     !q && !status && !created && !organizationId && page === 1 && sort === 'newest';
   const filtered = !!(q || status || created || organizationId);
-  const equipmentKey = '/api/equipment?' + query.toString();
+  const equipmentKey = equipmentPageKey({
+    page,
+    limit: preferences.pageSize,
+    sort,
+    q,
+    status,
+    created,
+    organizationId,
+  });
+  const { mutate: globalMutate } = useSWRConfig();
   const {
     data,
     error: fetchError,
@@ -120,8 +143,16 @@ export function EquipmentTable({
   useEffect(() => {
     if (seenRefresh.current === refreshKey) return;
     seenRefresh.current = refreshKey;
+    // A mutation happened elsewhere: the visible page revalidates below,
+    // and every other cached page is dropped so revisiting it refetches
+    // instead of serving the pre-mutation copy (revalidateIfStale is off).
+    void globalMutate(
+      (key) => typeof key === 'string' && key.startsWith('/api/equipment?') && key !== equipmentKey,
+      undefined,
+      { revalidate: false },
+    );
     mutate();
-  }, [refreshKey, mutate]);
+  }, [refreshKey, mutate, globalMutate, equipmentKey]);
   const toggleSelected = (record: Equipment, checked: boolean) =>
     setSelected((prev) => {
       const next = new Map(prev);
@@ -177,7 +208,20 @@ export function EquipmentTable({
     { key: 'yesterday', label: 'addedYesterday' },
     { key: 'thisMonth', label: 'addedThisMonth' },
   ];
-  const pages = Math.max(1, Math.ceil(result.total / 8));
+  const pageSize = result.pageSize || preferences.pageSize;
+  const pages = Math.max(1, Math.ceil(result.total / pageSize));
+  // Navigation stays clickable while a background validation runs (the
+  // previous page stays on screen); only a first load with nothing to show
+  // blocks. Intent (hover/focus) warms the target page in the SWR cache,
+  // so the click itself usually needs no network at all.
+  const navDisabled = loading && !data;
+  const warmPage = (target: number) => {
+    if (target < 1 || target > pages || target === page) return;
+    preload(
+      equipmentPageKey({ page: target, limit: pageSize, sort, q, status, created, organizationId }),
+      fetcher,
+    );
+  };
   return (
     <section className="panel equipment-panel">
       <div className="equipment-title-row">
@@ -477,7 +521,7 @@ export function EquipmentTable({
           {loading ? <LoaderCircle size={14} className="spin" /> : null}
           <span>
             {result.total
-              ? `${(page - 1) * 8 + 1} ${t('of')} ${Math.min(page * 8, result.total)} ${t('upTo')}`
+              ? `${(page - 1) * pageSize + 1} ${t('of')} ${Math.min(page * pageSize, result.total)} ${t('upTo')}`
               : '0'}{' '}
             <span className="pagination-separator">/</span> {result.total} {t('devices')}
           </span>
@@ -485,9 +529,11 @@ export function EquipmentTable({
         <div>
           <button
             className="pagination-arrow"
-            disabled={page <= 1 || loading}
+            disabled={page <= 1 || navDisabled}
             aria-label={t('previous')}
             onClick={() => setQuery({ page: page === 2 ? null : String(page - 1) })}
+            onPointerEnter={() => warmPage(page - 1)}
+            onFocus={() => warmPage(page - 1)}
           >
             <ChevronLeft size={16} />
           </button>
@@ -498,8 +544,10 @@ export function EquipmentTable({
               <button
                 key={p}
                 className={`pagination-page ${page === p ? 'active' : ''}`}
-                disabled={loading}
+                disabled={navDisabled}
                 onClick={() => setQuery({ page: p === 1 ? null : String(p) })}
+                onPointerEnter={() => warmPage(p)}
+                onFocus={() => warmPage(p)}
               >
                 {p}
               </button>
@@ -507,9 +555,11 @@ export function EquipmentTable({
           })}
           <button
             className="pagination-arrow"
-            disabled={page >= pages || loading}
+            disabled={page >= pages || navDisabled}
             aria-label={t('next')}
             onClick={() => setQuery({ page: String(page + 1) })}
+            onPointerEnter={() => warmPage(page + 1)}
+            onFocus={() => warmPage(page + 1)}
           >
             <ChevronRight size={16} />
           </button>

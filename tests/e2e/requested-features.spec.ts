@@ -479,6 +479,8 @@ test('voice AI is off by default, is admin-toggleable, and is blocked server-sid
   await expect(assistant).toContainText('faqat yozuv matni yuboriladi');
   const mic = assistant.getByRole('button', { name: 'Mikrofonni bosib turing' });
   await expect(mic).toBeEnabled();
+  // Gesture hints teach once: visible before the first recording...
+  await expect(assistant).toContainText('chapga sursangiz bekor qilinadi');
   // A canceled hold must discard the recording and send nothing.
   await mic.focus();
   await page.keyboard.down('Space');
@@ -487,6 +489,8 @@ test('voice AI is off by default, is admin-toggleable, and is blocked server-sid
   await page.keyboard.up('Space');
   await expect(mic).toHaveAttribute('data-recording', 'false');
   expect(fillRequests).toBe(0);
+  // ...and never again after that first capture, on this device.
+  await expect(assistant).not.toContainText('chapga sursangiz bekor');
 
   await mic.hover();
   await page.mouse.down();
@@ -500,6 +504,17 @@ test('voice AI is off by default, is admin-toggleable, and is blocked server-sid
   );
   await expect(assistant.getByRole('status')).toContainText('Saqlashdan oldin tekshiring');
   expect(fillRequests).toBeGreaterThanOrEqual(1);
+
+  // Tap-to-lock: a quick tap keeps recording hands-free; tapping again sends.
+  await mic.click();
+  await expect(mic).toHaveAttribute('data-locked', 'true');
+  await expect(assistant.getByRole('button', { name: 'Yuborish' })).toBeVisible();
+  await page.waitForTimeout(700); // Let the lock-gesture click suppression lapse.
+  await assistant.getByRole('button', { name: 'Yuborish' }).click();
+  await expect(page.getByPlaceholder('Masalan, Mindray DP-10 UTT apparati')).toHaveValue(
+    'Ovozdan UTT',
+  );
+  await expect(assistant.getByRole('status')).toContainText('Saqlashdan oldin tekshiring');
 
   await page.goto('/?view=settings&tab=workspace');
   const enabledToggle = page.getByTestId('voice-assistant-setting');

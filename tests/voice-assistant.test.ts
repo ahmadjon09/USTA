@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { extractFieldsFromTranscript } from '@/lib/server/voice-assistant';
+import { classifyVoiceGesture, pcmLevel, VOICE_GESTURE_LOCK_DY } from '@/lib/voice-asr';
 import type { Repository } from '@/lib/server/repository';
 
 function repository(enabled = true) {
@@ -168,5 +169,26 @@ describe('on-device transcript extraction (text only, no audio)', () => {
     await expect(
       extractFieldsFromTranscript(repository(), 'workspace-a', speak('EKG apparati')),
     ).rejects.toMatchObject({ status: 502, code: 'GEMINI_INVALID_RESPONSE' });
+  });
+});
+
+describe('voice capture gestures and level', () => {
+  it('slides up to lock, slides left to cancel, small moves do nothing', () => {
+    expect(classifyVoiceGesture(0, VOICE_GESTURE_LOCK_DY)).toBe('lock');
+    expect(classifyVoiceGesture(0, VOICE_GESTURE_LOCK_DY - 40)).toBe('lock');
+    expect(classifyVoiceGesture(-64, 10)).toBe('cancel');
+    expect(classifyVoiceGesture(-120, 0)).toBe('cancel');
+    expect(classifyVoiceGesture(8, -12)).toBeNull();
+    expect(classifyVoiceGesture(0, 0)).toBeNull();
+    // Lock wins when both thresholds are crossed in one move.
+    expect(classifyVoiceGesture(-80, -80)).toBe('lock');
+  });
+
+  it('maps silence to 0 and loud speech into the visible range, clamped', () => {
+    expect(pcmLevel(new Float32Array(64))).toBe(0);
+    expect(pcmLevel(new Float32Array(64).fill(0.005))).toBeCloseTo(0.02, 5);
+    expect(pcmLevel(new Float32Array(64).fill(0.1))).toBeCloseTo(0.4, 5);
+    expect(pcmLevel(new Float32Array(64).fill(1))).toBe(1);
+    expect(pcmLevel([])).toBe(0);
   });
 });

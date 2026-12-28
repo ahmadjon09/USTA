@@ -43,6 +43,12 @@ real time:
   Inference stays off the main thread; partial windows are dropped under
   backpressure on weak devices. Verify in the browser Network tab: the only
   request that leaves the page is `POST /api/ai/fill` with JSON text.
+  The intake mic is push-to-talk with a Telegram-style lock (tap or slide up
+  to lock hands-free, slide left to discard; Enter/Space toggles from the
+  keyboard, Escape cancels), the voice panel stays sticky while the modal
+  scrolls, partial transcripts stream to `/api/ai/fill` while speaking so
+  fields fill live (each AI-touched field pulses once), and hovering the
+  mic warms the on-device model up before the first word.
 - **Mobile** (`mobile/`, Expo SDK 54 / RN 0.81): identical UI (same tokens as
   `app/globals.css`, see `mobile/src/theme.ts`). Primary engine is TinyASR
   (pure C99, ~7 MB RAM, `modules/usta-tinyasr`: AudioRecord → JNI → C ABI,

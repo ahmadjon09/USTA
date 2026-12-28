@@ -6,6 +6,8 @@ import { AccessoriesInput } from '@/components/forms/accessories-input';
 import { ExportForm } from '@/components/forms/export-form';
 import { EquipmentForm } from '@/components/forms/equipment-form';
 import { SettingsSpareParts } from '@/components/settings-spare-parts';
+import { SettingsVoiceModel } from '@/components/settings-voice-model';
+import { EquipmentVoiceAssistant } from '@/components/forms/equipment-voice-assistant';
 import { MobileTabBar } from '@/components/mobile-tabbar';
 
 /** Render a client component through the real providers (locale, toasts, SWR). */
@@ -141,6 +143,46 @@ describe('spare parts settings', () => {
     expect(html).toContain('Tavsiya etilganlar');
     expect(html).toContain('Ehtiyot qism qo‘shish');
     expect(html).toContain('Hali ehtiyot qism yo‘q');
+  });
+});
+
+describe('settings voice model card', () => {
+  it('uses the shared settings section pattern (heading, step, script radios)', () => {
+    const html = render(createElement(SettingsVoiceModel));
+    // Same building blocks as the neighbouring appearance sections.
+    expect(html).toContain('settings-section-heading');
+    expect(html).toContain('settings-section-icon');
+    expect(html).toContain('section-step');
+    expect(html).toContain('>03<');
+    expect(html).toContain('Ovozli kiritish (tinyasr — qurilmada)');
+    expect(html).toContain('Yozuv turini tanlang');
+    for (const label of ['Lotin (uz-latn)', 'Kirill (uz-cyrl)', 'Aralash (uz-mixed)'])
+      expect(html).toContain(label);
+    expect(html.match(/name="tinyasr-script"/g)).toHaveLength(3);
+    expect(html).toContain('Modelni yuklab olish (32.6 MB)');
+    // No leftover inline design styles: the card is class-driven like the rest.
+    expect(html).not.toContain('border:1px solid var(--accent');
+    expect(html).not.toContain('#2563eb');
+  });
+});
+
+describe('equipment voice assistant (idle)', () => {
+  it('offers hold-to-talk with the tap/lock gesture hint and no live text yet', () => {
+    const html = render(
+      createElement(EquipmentVoiceAssistant, {
+        disabled: false,
+        getDraft: () => ({}) as never,
+        onToolEvent: () => {},
+      }),
+    );
+    expect(html).toContain('voice-assistant');
+    expect(html).toContain('Mikrofonni bosib turing');
+    expect(html).toContain('Bosib turing yoki teging');
+    expect(html).toContain('chapga sursangiz bekor qilinadi');
+    // One-time hint: shown on first use, with a dismiss (x) button.
+    expect(html).toContain('aria-label="Yopish"');
+    expect(html).not.toContain('voice-live-transcript');
+    expect(html).not.toContain('voice-wave');
   });
 });
 

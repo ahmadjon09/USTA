@@ -50,7 +50,8 @@ test('shows Ustaxona branding on login, the application and public QR pages', as
   await page.goto(`/q/${repairing.publicToken}?public=1`, { waitUntil: 'networkidle' });
   await expect(page).toHaveTitle('Qurilma holati · Ustaxona');
   await expect(page.locator('.public-top a')).toHaveAccessibleName('Ustaxona');
-  await expect(page.locator('.public-footer')).toContainText('Ustaxona orqali boshqariladi');
+  await expect(page.locator('.public-footer')).toContainText('Vebox tomonidan boshqariladi');
+  await expect(page.locator('.public-footer a[href="https://vebox.uz"]')).toContainText('Vebox');
   await expect(page.locator('.public-timeline')).toContainText('Kutilmoqda');
 });
 

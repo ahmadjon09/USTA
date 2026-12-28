@@ -1,6 +1,13 @@
+import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it } from 'vitest';
 import { checkOrigin, safeImgbbUrl } from '@/lib/server/security';
-import { gateApiRequest, isPublicApi } from '@/lib/security-policy';
+import {
+  buildContentSecurityPolicy,
+  gateApiRequest,
+  isPublicApi,
+  VOICE_MODEL_ORIGIN,
+} from '@/lib/security-policy';
+import { TINYASR_MODEL_URL } from '@/lib/client/tinyasr-store';
 
 // `process.env.NODE_ENV` is typed read-only by @types/node; this test needs to
 // flip it to exercise the production branch of the origin check.
@@ -153,6 +160,42 @@ describe('public API classification', () => {
     expect(isPublicApi('/api/images/11111111-1111-4111-8111-111111111111', 'GET')).toBe(false);
     expect(isPublicApi('/api/public/short', 'GET')).toBe(false);
     expect(isPublicApi('/api/auth/login', 'GET')).toBe(false);
+  });
+});
+describe('content security policy', () => {
+  const directive = (csp: string, name: string) =>
+    csp
+      .split('; ')
+      .find((part) => part.startsWith(name + ' '))
+      ?.slice(name.length + 1) ?? '';
+  it('puts the per-request nonce on production scripts, with no unsafe-inline', () => {
+    const csp = buildContentSecurityPolicy('testnonce123', false);
+    expect(directive(csp, 'script-src')).toContain("'nonce-testnonce123'");
+    expect(directive(csp, 'script-src')).toContain("'strict-dynamic'");
+    expect(directive(csp, 'script-src')).not.toContain('unsafe-inline');
+    expect(csp).toContain("frame-ancestors 'none'");
+  });
+  it('allows the voice model download from its own origin only', () => {
+    // The settings download fetches TINYASR_MODEL_URL; the CSP allowlist and
+    // the model URL must name the same origin or the download is blocked.
+    expect(new URL(TINYASR_MODEL_URL).origin).toBe(VOICE_MODEL_ORIGIN);
+    for (const dev of [false, true]) {
+      const csp = buildContentSecurityPolicy('testnonce123', dev);
+      expect(directive(csp, 'connect-src')).toContain(VOICE_MODEL_ORIGIN);
+      expect(directive(csp, 'connect-src')).not.toContain('github.com');
+      expect(directive(csp, 'connect-src')).not.toContain('*');
+    }
+    expect(directive(buildContentSecurityPolicy('n', false), 'connect-src')).toContain(
+      'wss://xolt.uz',
+    );
+  });
+  it('gives the inline theme bootstrap in the root layout the middleware nonce', () => {
+    // Regression: the layout script had no nonce, so production CSP blocked
+    // it ("Executing inline script violates ... script-src"). The middleware
+    // already forwards its nonce as the `x-nonce` request header.
+    const layout = readFileSync(new URL('../app/layout.tsx', import.meta.url), 'utf8');
+    expect(layout).toContain("headers()).get('x-nonce')");
+    expect(layout).toMatch(/<script[^>]*nonce=\{nonce\}/);
   });
 });
 describe('image URL allowlist', () => {

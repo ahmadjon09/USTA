@@ -31,7 +31,17 @@ export interface TinyAsrModelOption {
 
 export const TINYASR_CACHE_NAME = 'usta-tinyasr-models-v1';
 export const TINYASR_SCRIPT_KEY = 'usta_tinyasr_script';
+/**
+ * Direct raw URL (no redirect through github.com). Its origin is the single
+ * third-party host allowed by `connect-src` (`VOICE_MODEL_ORIGIN` in
+ * `lib/security-policy.ts`); the old github.com URL redirected here and was
+ * blocked by CSP on both hops. Keep the two in sync — a test checks that
+ * this URL's origin matches the CSP allowlist.
+ */
 export const TINYASR_MODEL_URL =
+  'https://raw.githubusercontent.com/ahmadjon09/tinyasr/main/models/uz.tzf.gz';
+/** Pre-CSP-fix download URL; devices that cached the model under it keep working. */
+export const TINYASR_LEGACY_MODEL_URL =
   'https://github.com/ahmadjon09/tinyasr/raw/main/models/uz.tzf.gz';
 export const TINYASR_MODEL_SIZE_BYTES = 34_192_850;
 export const TINYASR_MODEL_SIZE_LABEL = '32.6 MB';
@@ -94,14 +104,20 @@ export async function getTinyAsrCacheStatus(
   url: string = TINYASR_MODEL_URL,
 ): Promise<TinyAsrCacheStatus> {
   if (!cacheSupported()) return { cached: false, sizeBytes: 0, url };
+  // A model downloaded before the URL moved to the raw host stays valid:
+  // it is the same archive, only the cache key changed.
+  const candidates = url === TINYASR_MODEL_URL ? [url, TINYASR_LEGACY_MODEL_URL] : [url];
   try {
     const cache = await window.caches.open(TINYASR_CACHE_NAME);
-    const match = await cache.match(url);
-    if (!match) return { cached: false, sizeBytes: 0, url };
-    const headerLen = Number(match.headers.get('content-length') ?? 0);
-    if (headerLen > 0) return { cached: true, sizeBytes: headerLen, url };
-    const blob = await match.clone().blob();
-    return { cached: true, sizeBytes: blob.size, url };
+    for (const candidate of candidates) {
+      const match = await cache.match(candidate);
+      if (!match) continue;
+      const headerLen = Number(match.headers.get('content-length') ?? 0);
+      if (headerLen > 0) return { cached: true, sizeBytes: headerLen, url: candidate };
+      const blob = await match.clone().blob();
+      return { cached: true, sizeBytes: blob.size, url: candidate };
+    }
+    return { cached: false, sizeBytes: 0, url };
   } catch {
     return { cached: false, sizeBytes: 0, url };
   }
@@ -163,12 +179,15 @@ export async function downloadTinyAsrModel(
   return { cached: true, sizeBytes: blob.size, url };
 }
 
-/** Removes the cached model from device storage. */
+/** Removes the cached model from device storage (current and legacy keys). */
 export async function deleteTinyAsrModel(url: string = TINYASR_MODEL_URL): Promise<boolean> {
   if (!cacheSupported()) return false;
   try {
     const cache = await window.caches.open(TINYASR_CACHE_NAME);
-    return await cache.delete(url);
+    const candidates = url === TINYASR_MODEL_URL ? [url, TINYASR_LEGACY_MODEL_URL] : [url];
+    let removed = false;
+    for (const candidate of candidates) removed = (await cache.delete(candidate)) || removed;
+    return removed;
   } catch {
     return false;
   }

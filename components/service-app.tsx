@@ -34,7 +34,7 @@ import { formatPhone } from '@/lib/utils';
 import { useI18n, useRefresh, useSpareParts, useToast } from './providers';
 import { useOrganizationDirectory } from './organization-directory-provider';
 import { toCyrillic } from '@/lib/i18n';
-import { Avatar, Button, SectionHeading, EmptyState, ArrowLink } from './ui/primitives';
+import { Avatar, Button, SectionHeading, EmptyState, ArrowLink, PoweredBy } from './ui/primitives';
 import { LanguageSelect } from './ui/language-select';
 import { ThemeSwitch } from './ui/theme-switch';
 import { AppSidebar, adminItems } from './sidebar';
@@ -488,7 +488,7 @@ export default function ServiceApp({
           )}
           <footer className="footer">
             <span>
-              © {new Date().getFullYear()} Ustaxona. {t('poweredBy')}
+              © {new Date().getFullYear()} Ustaxona. <PoweredBy text={t('poweredBy')} />
               <Heart size={10} className="footer-heart" />
             </span>
             <span>

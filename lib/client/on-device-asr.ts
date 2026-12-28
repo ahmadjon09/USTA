@@ -1,5 +1,10 @@
 import { createAsrWorker } from './asr-worker';
-import { AsrSegmenter, resampleTo16k, type SegmenterAction } from '@/lib/voice-asr';
+import {
+  AsrSegmenter,
+  pcmLevel,
+  resampleTo16k,
+  type SegmenterAction,
+} from '@/lib/voice-asr';
 import { VOICE_ASR_MODEL_ID, VOICE_ASR_RUNTIME_URL, VOICE_MAX_MS } from '@/lib/voice-assistant';
 import { mergeTranscript } from '@/lib/voice-fill';
 
@@ -8,6 +13,8 @@ export type AsrStatus = 'loading-model' | 'ready' | 'recording' | 'error';
 export interface OnDeviceAsrCallbacks {
   /** Live transcript while holding the button: committed text + open window. */
   onPartial: (text: string) => void;
+  /** Microphone level in [0, 1], throttled to ~8/s, for waveform UI. */
+  onLevel?: (level: number) => void;
   onStatus?: (status: AsrStatus, detail?: number) => void;
   onError?: (message: string) => void;
 }
@@ -48,6 +55,7 @@ export class OnDeviceAsr {
   private segmenter = new AsrSegmenter();
   private committed = '';
   private currentPartial = '';
+  private lastLevelAt = 0;
   private startedAt = 0;
   private timer: number | undefined;
   private running = false;
@@ -145,6 +153,13 @@ export class OnDeviceAsr {
       const inputRate = this.audioCtx?.sampleRate ?? 16_000;
       const downmixed = event.inputBuffer.getChannelData(0);
       const pcm = resampleTo16k(new Float32Array(downmixed), inputRate);
+      // Waveform level, throttled: onaudioprocess fires every ~256 ms at
+      // 4096 samples/16 kHz, and the UI only needs a lively few updates/s.
+      const now = performance.now();
+      if (now - this.lastLevelAt >= 120) {
+        this.lastLevelAt = now;
+        this.callbacks.onLevel?.(pcmLevel(pcm));
+      }
       const actions = this.segmenter.push(pcm);
       for (const action of actions) this.handleAction(action);
       if (performance.now() - this.startedAt > VOICE_MAX_MS) {
@@ -167,6 +182,7 @@ export class OnDeviceAsr {
   async stop(): Promise<string> {
     if (!this.running) return this.committed;
     this.running = false;
+    this.callbacks.onLevel?.(0);
     window.clearTimeout(this.timer);
     const actions = this.segmenter.flush();
     this.teardownCapture();
@@ -179,6 +195,7 @@ export class OnDeviceAsr {
   /** Aborts without sending anything anywhere; partials are discarded. */
   cancel() {
     this.running = false;
+    this.callbacks.onLevel?.(0);
     window.clearTimeout(this.timer);
     this.teardownCapture();
     this.segmenter.reset();

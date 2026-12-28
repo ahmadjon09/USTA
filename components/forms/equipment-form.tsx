@@ -94,6 +94,24 @@ export function EquipmentForm({
     // Suggested per device name; the technician can always add custom ones.
     [accessories, setAccessories] = useState<string[]>(normalizeAccessoryList(record?.accessories));
   const [fieldOrigins, setFieldOrigins] = useState<Partial<Record<TrackedField, FieldOrigin>>>({});
+  // The field the AI filled most recently gets a one-shot glow so the user
+  // can *see* where the spoken words landed without hunting for changes.
+  const [pulseField, setPulseField] = useState<TrackedField | null>(null);
+  const pulseTimer = useRef<number | undefined>(undefined);
+  const flashField = (field: TrackedField) => {
+    window.clearTimeout(pulseTimer.current);
+    setPulseField(null);
+    // Clear first, then apply next frame so repeated fills replay the glow.
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        setPulseField(field);
+        pulseTimer.current = window.setTimeout(() => setPulseField(null), 1400);
+      }),
+    );
+  };
+  useEffect(() => () => window.clearTimeout(pulseTimer.current), []);
+  const pulseClass = (field: TrackedField) =>
+    pulseField === field ? 'voice-just-filled' : undefined;
   const valuesRef = useRef(values);
   valuesRef.current = values;
   const busyRef = useRef(false);
@@ -135,17 +153,20 @@ export function EquipmentForm({
       key === 'issue'
     )
       markOrigin(key, origin === 'ai' && !value.trim() ? undefined : origin);
+    if (origin === 'ai' && value.trim()) flashField(key as TrackedField);
   };
   const setDistrictOption = (value: string, origin: FieldOrigin) => {
     districtRef.current = value;
     setDistrict(value);
     markOrigin('district', value ? origin : undefined);
+    if (origin === 'ai' && value) flashField('district');
   };
   const setAccessoryValues = (next: string[], origin: FieldOrigin = 'manual') => {
     const normalized = normalizeAccessoryList(next);
     accessoriesRef.current = normalized;
     setAccessories(normalized);
     markOrigin('accessories', origin === 'ai' && normalized.length === 0 ? undefined : origin);
+    if (origin === 'ai' && normalized.length) flashField('accessories');
   };
   const getVoiceDraft = (): EquipmentInput => ({
     ...valuesRef.current,
@@ -301,6 +322,7 @@ export function EquipmentForm({
             catalog={catalog}
             error={fields.name}
             status={displayFieldStatus('name', values.name)}
+            className={pulseClass('name')}
           />
           <AiField
             className="span-2"
@@ -316,6 +338,7 @@ export function EquipmentForm({
               optional={t('optional')}
               error={fields.serialNumber}
               status={displayFieldStatus('serialNumber', values.serialNumber)}
+              className={pulseClass('serialNumber')}
             >
               <Input
                 maxLength={120}
@@ -343,6 +366,7 @@ export function EquipmentForm({
               optional={t('optional')}
               error={fields.ownerName}
               status={displayFieldStatus('ownerName', values.ownerName)}
+              className={pulseClass('ownerName')}
             >
               <Input
                 maxLength={120}
@@ -360,6 +384,7 @@ export function EquipmentForm({
             required
             error={fields.phone}
             status={displayFieldStatus('phone', values.phone)}
+            className={pulseClass('phone')}
           >
             <PhoneField
               value={values.phone}
@@ -374,7 +399,7 @@ export function EquipmentForm({
               optional={t('optional')}
               error={fields.organizationDistrictId}
               status={displayFieldStatus('district', district)}
-              className="span-2"
+              className={`span-2${pulseField === 'district' ? ' voice-just-filled' : ''}`}
             >
               <Select
                 aria-label={t('district')}
@@ -412,6 +437,7 @@ export function EquipmentForm({
             disabled={chooseDistrictFirst}
             error={fields.organizationName}
             status={displayFieldStatus('organizationName', values.organizationName)}
+            className={pulseClass('organizationName')}
           />
         </div>
         <div className="form-divider" />
@@ -432,6 +458,7 @@ export function EquipmentForm({
             label={t('issue')}
             optional={t('optional')}
             status={displayFieldStatus('issue', values.issue)}
+            className={pulseClass('issue')}
           >
             <textarea
               rows={3}
@@ -449,7 +476,7 @@ export function EquipmentForm({
         </div>
         {/* Not wrapped in <Field>: the accessory chips/suggestions are
             interactive controls and a <label> may only wrap one. */}
-        <div className="field accessories-field">
+        <div className={`field accessories-field${pulseField === 'accessories' ? ' voice-just-filled' : ''}`}>
           <span className="field-label">
             {t('accessories')}
             <span className="optional">{t('optional')}</span>

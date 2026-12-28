@@ -221,6 +221,12 @@ export const words: Record<string, string> = {
     'Bu qurilmada ovoz tanib olish ishlamadi. Internetni tekshirib qayta urinib ko‘ring yoki qo‘lda kiriting.',
   voiceLiveTranscript: 'Jonli yozuv',
   voiceHold: 'Mikrofonni bosib turing',
+  voiceGestureHint:
+    'Bosib turing yoki teging. Tepaga sursangiz yozuv qulflanadi, chapga sursangiz bekor qilinadi.',
+  voiceLockHint: 'Qulflash uchun tepaga suring yoki qulf tugmasini bosing',
+  voiceLockedHint: 'Yozuv qulflandi. Yuborish uchun tugmani bosing',
+  voiceSend: 'Yuborish',
+  voiceLockRecording: 'Yozuvni qulflash',
   voicePermission: 'Mikrofon ruxsati kutilmoqda…',
   voiceRecording: 'Yozilmoqda… Yuborish uchun tugmani qo‘yib yuboring (30 soniyagacha).',
   voiceProcessing: 'To‘ldirilmoqda…',
@@ -531,7 +537,7 @@ export const words: Record<string, string> = {
     'Afsuski, qurilmangizni ta’mirlab bo‘lmadi. Ustaga murojaat qiling yoki qurilmangizni olib keting.',
   publicReturned: 'Qurilmangiz egasiga topshirildi. Ishonchingiz uchun rahmat.',
   staffLogin: 'Xodimlar uchun kirish',
-  poweredBy: 'Ustaxona orqali boshqariladi',
+  poweredBy: 'Vebox tomonidan boshqariladi',
   publicPrivacy: 'Shaxsiy ma’lumotlaringiz bu sahifada ko‘rsatilmaydi.',
   publicAcceptedBy: 'Qurilmani qabul qilgan mutaxassis',
   publicPhotoHint: 'Rasmni kattalashtirib ko‘rish uchun bosing',
@@ -633,7 +639,7 @@ const overrides: Record<string, string> = {
 // Product names, file formats, model numbers and keyboard shortcuts must stay
 // legible in both scripts rather than being transliterated letter by letter.
 const LATIN_TERMS =
-  /(docs\/XPRINTER-365B-SOZLASH\.md|XP-365B|\b[A-Z]{1,5}-?\d+[A-Z]?\b|(?:Ustaxona|USTAXONA|Mindray|Philips|Cardioline|Excel|Chrome|Edge|Adobe|Acrobat|Reader|Seagull|Cloudflare|Workers|Standard|imgbb)(?:[‘’'](?=[a-z]))?|\b(?:UTC|QR|ID|UTT|EKG|JPEG|PNG|WebP|HEIC|CSV|TSV|JSON|R2|D1|KV|GB|MB|ms|mm|AM|PM|Ctrl|Shift|P|HttpOnly|cookie)\b)/g;
+  /(docs\/XPRINTER-365B-SOZLASH\.md|XP-365B|\b[A-Z]{1,5}-?\d+[A-Z]?\b|(?:Ustaxona|USTAXONA|Vebox|Mindray|Philips|Cardioline|Excel|Chrome|Edge|Adobe|Acrobat|Reader|Seagull|Cloudflare|Workers|Standard|imgbb)(?:[‘’'](?=[a-z]))?|\b(?:UTC|QR|ID|UTT|EKG|JPEG|PNG|WebP|HEIC|CSV|TSV|JSON|R2|D1|KV|GB|MB|ms|mm|AM|PM|Ctrl|Shift|P|HttpOnly|cookie)\b)/g;
 
 export function toCyrillic(text: string) {
   const patterns: [RegExp, string][] = [
