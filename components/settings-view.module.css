@@ -175,7 +175,7 @@
 .page :global(.preferences-form-grid) {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 22px 18px;
+  gap: 18px 18px; /* qator masofasi: DECISIONS 22 (18 px) */
 }
 .page :global(.field),
 .page :global(.setting-control) {
@@ -1058,7 +1058,7 @@
     font-size: calc(10px * var(--text-scale, 1));
   }
   .page :global(.preferences-form-grid) {
-    gap: 20px 13px;
+    gap: 18px 13px;
   }
   .page :global(.date-format-controls) {
     grid-template-columns: minmax(0, 1fr);
