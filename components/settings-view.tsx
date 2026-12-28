@@ -51,6 +51,7 @@ import { Button, Field, Brand, StatusBadge, Select, Input } from './ui/primitive
 import { LanguageSelect } from './ui/language-select';
 import { PasswordForm } from './forms/password-form';
 import { SettingsSpareParts } from './settings-spare-parts';
+import { SettingsVoiceModel } from './settings-voice-model';
 import { PublicStatusView } from './public-status-view';
 import { installApp } from './pwa';
 import styles from './settings-view.module.css';
@@ -546,6 +547,7 @@ export function SettingsView({
               </div>
             </section>
           </aside>
+          <SettingsVoiceModel />
         </div>
       )}
       {tab === 'workspace' && (
