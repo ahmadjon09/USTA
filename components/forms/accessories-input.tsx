@@ -5,6 +5,7 @@ import { MAX_ACCESSORIES, accessorySuggestions, normalizeAccessoryList } from '@
 import { sortSpareParts } from '@/lib/spare-parts';
 import { normalizeSearch } from '@/lib/search-normalize';
 import { useI18n, useSpareParts } from '../providers';
+import { Input } from '../ui/primitives';
 
 /**
  * Accessories delivered with the device: suggested per device name, plus a
@@ -84,7 +85,7 @@ export function AccessoriesInput({
         </ul>
       )}
       <div className="accessory-add">
-        <input
+        <Input
           value={query}
           onChange={(event) => setQuery(event.target.value)}
           onKeyDown={onKeyDown}

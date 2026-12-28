@@ -3,7 +3,7 @@ import { useState, type FormEvent } from 'react';
 import { Eye, EyeOff, KeyRound, ShieldCheck } from 'lucide-react';
 import { api, errorMessage } from '@/lib/client/api';
 import { useI18n, useToast } from '../providers';
-import { Button, Field } from '../ui/primitives';
+import { Button, Field, Input } from '../ui/primitives';
 
 /**
  * Self-service password change for every signed-in user (administrators and
@@ -51,7 +51,7 @@ export function PasswordForm({ onDone }: { onDone?: () => void }) {
     <form className="password-form" onSubmit={submit}>
       <Field label={t('currentPassword')} required>
         <span className="password-input">
-          <input
+          <Input
             type={visible ? 'text' : 'password'}
             value={currentPassword}
             onChange={(event) => setCurrentPassword(event.target.value)}
@@ -63,7 +63,7 @@ export function PasswordForm({ onDone }: { onDone?: () => void }) {
       </Field>
       <Field label={t('newPassword')} required hint={t('passwordHint')}>
         <span className="password-input">
-          <input
+          <Input
             type={visible ? 'text' : 'password'}
             value={newPassword}
             onChange={(event) => setNewPassword(event.target.value)}
@@ -84,7 +84,7 @@ export function PasswordForm({ onDone }: { onDone?: () => void }) {
       </Field>
       <Field label={t('confirmPassword')} required error={error || undefined}>
         <span className="password-input">
-          <input
+          <Input
             type={visible ? 'text' : 'password'}
             value={confirmPassword}
             onChange={(event) => setConfirmPassword(event.target.value)}

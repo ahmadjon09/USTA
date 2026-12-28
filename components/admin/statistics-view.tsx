@@ -22,7 +22,7 @@ import { EQUIPMENT_STATUSES, type DeviceKind, type EquipmentStatus } from '@/lib
 import { toCyrillic } from '@/lib/i18n';
 import { useOrganizationDirectory } from '../organization-directory-provider';
 import { useI18n } from '../providers';
-import { Button, StatusBadge } from '../ui/primitives';
+import { Button, StatusBadge, Select, Table } from '../ui/primitives';
 import { AdminRequestState, countText, Meter, MetricCard, PanelHeading } from './dashboard-ui';
 import styles from './dashboard.module.css';
 
@@ -114,7 +114,7 @@ export function StatisticsView() {
         </div>
         <label className="field">
           <span className="field-label">{t('statsPeriod')}</span>
-          <select
+          <Select
             value={period}
             onChange={(e) => {
               setPeriod(e.target.value as StatisticsPeriod);
@@ -124,11 +124,11 @@ export function StatisticsView() {
             <option value="all">{t('exportAllTime')}</option>
             <option value="month">{t('exportThisMonth')}</option>
             <option value="year">{t('exportThisYear')}</option>
-          </select>
+          </Select>
         </label>
         <label className="field">
           <span className="field-label">{t('district')}</span>
-          <select value={district} onChange={(e) => selectDistrict(e.target.value)}>
+          <Select value={district} onChange={(e) => selectDistrict(e.target.value)}>
             <option value="">{t('statsAllDistricts')}</option>
             {areaOptions.map((id) => (
               <option key={id} value={id}>
@@ -136,7 +136,7 @@ export function StatisticsView() {
               </option>
             ))}
             <option value={NO_DISTRICT}>{t('statsNoDistrict')}</option>
-          </select>
+          </Select>
         </label>
       </section>
       {(!summary || error) && <AdminRequestState error={error} retry={() => void mutate()} />}
@@ -237,8 +237,7 @@ export function StatisticsView() {
                 {t(error ? 'notAvailable' : 'loading')}
               </p>
             ) : names.items.length ? (
-              <div className={styles.tableScroll}>
-                <table className={styles.table}>
+              <Table className={styles.table} wrapClassName={styles.tableScroll}>
                   <caption className="sr-only">{t('statsNames')}</caption>
                   <thead>
                     <tr>
@@ -254,8 +253,7 @@ export function StatisticsView() {
                       </tr>
                     ))}
                   </tbody>
-                </table>
-              </div>
+              </Table>
             ) : (
               <p className={styles.note}>{t(names.total ? 'noResults' : 'exportEmpty')}</p>
             )}

@@ -5,6 +5,7 @@ import { ArrowUpRight, Building2, ChevronLeft, ChevronRight, Pencil, Search } fr
 import { useI18n } from '@/components/providers';
 import { Organization } from '@/lib/types';
 import { toCyrillic } from '@/lib/i18n';
+import { Button, EmptyState, Select, Input } from '@/components/ui/primitives';
 
 const PAGE_SIZE = 12;
 type SortKey = 'name' | 'devices';
@@ -77,7 +78,7 @@ export function OrganizationsDirectory({
       <div className="org-toolbar">
         <label className="org-search">
           <Search size={15} aria-hidden="true" />
-          <input
+          <Input
             type="search"
             value={query}
             placeholder={t('orgSearch')}
@@ -85,7 +86,7 @@ export function OrganizationsDirectory({
             onChange={(e) => update(setQuery)(e.target.value)}
           />
         </label>
-        <select
+        <Select
           aria-label={t('filterDistrict')}
           value={district}
           onChange={(e) => update(setDistrict)(e.target.value)}
@@ -97,15 +98,15 @@ export function OrganizationsDirectory({
               {locale === 'cyrl' ? toCyrillic(d.name) : d.name}
             </option>
           ))}
-        </select>
-        <select
+        </Select>
+        <Select
           aria-label={t('sortBy')}
           value={sort}
           onChange={(e) => update(setSort)(e.target.value as SortKey)}
         >
           <option value="name">{t('sortName')}</option>
           <option value="devices">{t('sortDevices')}</option>
-        </select>
+        </Select>
         {filtersActive && (
           <button type="button" className="org-reset" onClick={resetFilters}>
             {t('resetFilters')}
@@ -114,7 +115,15 @@ export function OrganizationsDirectory({
       </div>
 
       {filtered.length === 0 ? (
-        <p className="org-empty">{t('noMatchingOrganizations')}</p>
+        <EmptyState
+          title={t('noMatchingOrganizations')}
+          description={t('resetFilters')}
+          action={
+            <Button variant="secondary" onClick={resetFilters}>
+              {t('resetFilters')}
+            </Button>
+          }
+        />
       ) : (
         <div className="card-grid">
           {pageItems.map((org, i) => {

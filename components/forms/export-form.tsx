@@ -13,7 +13,7 @@ import {
 } from 'lucide-react';
 import type { EquipmentStatus, ExportPeriod } from '@/lib/types';
 import { tashkentDay } from '@/lib/date-range';
-import { Button, Field } from '../ui/primitives';
+import { Button, Field, Input } from '../ui/primitives';
 import { useI18n, useToast, usePreferences } from '../providers';
 import { useOrganizationDirectory } from '../organization-directory-provider';
 import { errorMessage } from '@/lib/client/api';
@@ -139,7 +139,7 @@ export function ExportForm({ onCancel, onDone }: { onCancel: () => void; onDone:
           {period === 'custom' && (
             <div className="export-date-range">
               <Field label={t('fromDate')} required>
-                <input
+                <Input
                   type="date"
                   value={from}
                   max={to || undefined}
@@ -149,7 +149,7 @@ export function ExportForm({ onCancel, onDone }: { onCancel: () => void; onDone:
                 />
               </Field>
               <Field label={t('toDate')} required>
-                <input
+                <Input
                   type="date"
                   value={to}
                   min={from || undefined}
@@ -173,7 +173,7 @@ export function ExportForm({ onCancel, onDone }: { onCancel: () => void; onDone:
               className={`export-option ${images === withImages ? 'selected' : ''}`}
               key={String(withImages)}
             >
-              <input
+              <Input
                 type="radio"
                 name="export-images"
                 checked={images === withImages}
@@ -194,7 +194,7 @@ export function ExportForm({ onCancel, onDone }: { onCancel: () => void; onDone:
           ))}
         </div>
         <label className={`export-option export-qr-option ${qrCodes ? 'selected' : ''}`}>
-          <input
+          <Input
             type="checkbox"
             checked={qrCodes}
             onChange={(event) => setQrCodes(event.target.checked)}

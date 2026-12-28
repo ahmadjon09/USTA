@@ -47,7 +47,7 @@ import {
 } from '@/lib/client/print';
 import { useLocationParams, updateQuery } from '@/lib/client/navigation';
 import { useI18n, useToast, usePreferences } from './providers';
-import { Button, Field, Brand, StatusBadge } from './ui/primitives';
+import { Button, Field, Brand, StatusBadge, Select, Input } from './ui/primitives';
 import { LanguageSelect } from './ui/language-select';
 import { PasswordForm } from './forms/password-form';
 import { SettingsSpareParts } from './settings-spare-parts';
@@ -291,7 +291,7 @@ export function SettingsView({
               </div>
               <div className="preferences-form-grid date-format-controls">
                 <Field label={t('dateFormat')}>
-                  <select
+                  <Select
                     value={preferences.dateFormat}
                     onChange={(event) =>
                       updatePreferences({
@@ -308,10 +308,10 @@ export function SettingsView({
                         })}
                       </option>
                     ))}
-                  </select>
+                  </Select>
                 </Field>
                 <Field label={t('timeFormat')}>
-                  <select
+                  <Select
                     value={preferences.timeFormat}
                     onChange={(event) =>
                       updatePreferences({ timeFormat: event.target.value as '24h' | '12h' })
@@ -320,7 +320,7 @@ export function SettingsView({
                   >
                     <option value="24h">{t('clock24')}</option>
                     <option value="12h">{t('clock12')}</option>
-                  </select>
+                  </Select>
                 </Field>
               </div>
               <div className="preferences-toggles">
@@ -406,7 +406,7 @@ export function SettingsView({
                   </div>
                 </ControlGroup>
                 <Field label={t('textWeight')}>
-                  <select
+                  <Select
                     value={preferences.textWeight}
                     onChange={(event) =>
                       updatePreferences({ textWeight: event.target.value as 'regular' | 'medium' })
@@ -415,10 +415,10 @@ export function SettingsView({
                   >
                     <option value="regular">{t('regularWeight')}</option>
                     <option value="medium">{t('mediumWeight')}</option>
-                  </select>
+                  </Select>
                 </Field>
                 <Field label="Sahifadagi qurilmalar soni">
-                  <select
+                  <Select
                     value={preferences.pageSize}
                     onChange={(event) =>
                       updatePreferences({ pageSize: Number(event.target.value) as 8 | 16 | 32 })
@@ -429,10 +429,25 @@ export function SettingsView({
                         {count} ta
                       </option>
                     ))}
-                  </select>
+                  </Select>
+                </Field>
+                <Field label={t('theme')}>
+                  <Select
+                    value={preferences.theme}
+                    onChange={(event) =>
+                      updatePreferences({
+                        theme: event.target.value as 'system' | 'light' | 'dark',
+                      })
+                    }
+                    data-testid="theme"
+                  >
+                    <option value="system">{t('themeSystem')}</option>
+                    <option value="light">{t('themeLight')}</option>
+                    <option value="dark">{t('themeDark')}</option>
+                  </Select>
                 </Field>
                 <Field label={t('density')}>
-                  <select
+                  <Select
                     value={preferences.density}
                     onChange={(event) =>
                       updatePreferences({
@@ -443,7 +458,7 @@ export function SettingsView({
                   >
                     <option value="comfortable">{t('comfortableDensity')}</option>
                     <option value="compact">{t('compactDensity')}</option>
-                  </select>
+                  </Select>
                 </Field>
                 <Field label={t('language')}>
                   <LanguageSelect variant="compact" />
@@ -543,7 +558,7 @@ export function SettingsView({
                   {t('workspaceSettings')}
                 </h2>
                 <Field label={t('centerName')} required>
-                  <input
+                  <Input
                     required
                     value={name}
                     onChange={(event) => setName(event.target.value)}
@@ -552,7 +567,7 @@ export function SettingsView({
                   />
                 </Field>
                 <Field label={t('city')} required>
-                  <input
+                  <Input
                     required
                     value={city}
                     onChange={(event) => setCity(event.target.value)}
@@ -603,7 +618,7 @@ export function SettingsView({
                       </Button>
                     )}
                   </div>
-                  <input
+                  <Input
                     ref={logoInput}
                     type="file"
                     className="sr-only"
@@ -665,7 +680,7 @@ export function SettingsView({
                   </div>
                 </div>
                 <Field label={t('qrPageTheme')}>
-                  <select
+                  <Select
                     value={qrSettings.theme}
                     onChange={(event) =>
                       setQrSettings({
@@ -676,7 +691,7 @@ export function SettingsView({
                   >
                     <option value="clinical">{t('qrPageClinical')}</option>
                     <option value="minimal">{t('qrPageMinimal')}</option>
-                  </select>
+                  </Select>
                 </Field>
                 <div className="preferences-toggles">
                   {(
@@ -790,7 +805,7 @@ export function SettingsView({
               </h2>
               <p className="settings-panel-description">{t('localSettingsNote')}</p>
               <Field label={t('labelOrientation')} hint={t('labelOrientationHint')}>
-                <select
+                <Select
                   value={orientation}
                   data-testid="label-orientation"
                   onChange={(event) => {
@@ -804,7 +819,7 @@ export function SettingsView({
                       {t(option.key)}
                     </option>
                   ))}
-                </select>
+                </Select>
               </Field>
               <p className="settings-panel-description">{t('labelPrintSize')}</p>
               <div className="print-setup-hint" data-testid="print-setup-hint">

@@ -24,7 +24,7 @@ import { api, errorMessage } from '@/lib/client/api';
 import { formatDuration, formatPhone, initials } from '@/lib/utils';
 import { useI18n, useImageViewer, useToast } from './providers';
 import { useDistrictName } from './organization-directory-provider';
-import { Avatar, Button, DeviceArtwork, Field, StatusBadge } from './ui/primitives';
+import { Avatar, Button, DeviceArtwork, Field, StatusBadge, Input } from './ui/primitives';
 import { UploadField } from './forms/upload-field';
 import { QRLabel } from './qr-label';
 import { AiField } from '@/components/ai/ai-field';
@@ -463,7 +463,7 @@ export function EquipmentDetails({
           <section className="status-editor">
             <h3>{t('updateStatus')}</h3>
             <label className={`check-option ${repaired ? 'checked' : ''}`}>
-              <input
+              <Input
                 type="checkbox"
                 checked={repaired}
                 onChange={(e) => {
@@ -480,7 +480,7 @@ export function EquipmentDetails({
               </span>
             </label>
             <label className={`check-option is-unrepaired ${unrepaired ? 'checked' : ''}`}>
-              <input
+              <Input
                 type="checkbox"
                 checked={unrepaired}
                 onChange={(e) => {
@@ -527,7 +527,7 @@ export function EquipmentDetails({
               </AiField>
             )}
             <label className={`check-option ${returned ? 'checked' : ''}`}>
-              <input
+              <Input
                 type="checkbox"
                 checked={returned}
                 onChange={(e) => {

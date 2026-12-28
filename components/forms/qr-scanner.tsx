@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { QrCode, Camera, Search, Square } from 'lucide-react';
 import { api, errorMessage } from '@/lib/client/api';
 import { useI18n } from '../providers';
-import { Button, Field } from '../ui/primitives';
+import { Button, Field, Input } from '../ui/primitives';
 interface BarcodeDetectorType {
   detect: (source: HTMLVideoElement) => Promise<{ rawValue: string }[]>;
 }
@@ -199,7 +199,7 @@ export function QRScanner({ onFound }: { onFound: (id: string) => void }) {
       </div>
       <form onSubmit={submit} className="scanner-find">
         <Field label={t('manualCode')}>
-          <input
+          <Input
             placeholder={t('manualCodePlaceholder')}
             value={code}
             onChange={(e) => setCode(e.target.value)}

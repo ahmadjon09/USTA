@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import useSWR from 'swr';
 import { useLocationParams, updateQuery } from '@/lib/client/navigation';
+import { isActivationKey } from '@/lib/keyboard';
 import {
   Search,
   SlidersHorizontal,
@@ -22,7 +23,7 @@ import { errorMessage } from '@/lib/client/api';
 import { printBrowserLabelSheet } from '@/lib/client/print';
 import { useI18n, useImageViewer, useToast, usePreferences } from './providers';
 import { useDistrictName, useOrganizationDirectory } from './organization-directory-provider';
-import { Button, DeviceArtwork, EmptyState, StatusBadge } from './ui/primitives';
+import { Button, DeviceArtwork, EmptyState, StatusBadge, Input, Table } from './ui/primitives';
 import { formatPhone } from '@/lib/utils';
 const setQuery = updateQuery;
 export function EquipmentTable({
@@ -82,12 +83,13 @@ export function EquipmentTable({
   const isDefaultPage =
     !q && !status && !created && !organizationId && page === 1 && sort === 'newest';
   const filtered = !!(q || status || created || organizationId);
+  const equipmentKey = '/api/equipment?' + query.toString();
   const {
     data,
     error: fetchError,
     isValidating,
     mutate,
-  } = useSWR<EquipmentPage>('/api/equipment?' + query.toString(), {
+  } = useSWR<EquipmentPage>(equipmentKey, {
     // The first page arrives inside the bootstrap payload: render it
     // immediately instead of requesting it again on first paint. Later
     // visits to an already-seen page/filter come from the SWR cache as-is;
@@ -96,6 +98,15 @@ export function EquipmentTable({
     keepPreviousData: !organizationId,
     revalidateIfStale: false,
   });
+  // Boshlang‘ich sahifa fallbackData da: filtr bekor qilinib shu sahifaga qaytilganda SWR
+  // yangilamaydi (kesh yo‘q, fallback “yangi” hisoblanadi). Shu holatda qayta so‘rov qilinadi.
+  // Birinchi render bootstrap ma’lumotidan, qo‘shimcha so‘rovsiz.
+  const mountedKey = useRef(equipmentKey);
+  useEffect(() => {
+    if (mountedKey.current === equipmentKey) return;
+    mountedKey.current = equipmentKey;
+    if (isDefaultPage) void mutate();
+  }, [equipmentKey, isDefaultPage, mutate]);
   const result =
       data ??
       (organizationId
@@ -227,7 +238,7 @@ export function EquipmentTable({
         <div className="table-tools">
           <div className="search-input">
             <Search size={16} />
-            <input
+            <Input
               aria-label={t('search')}
               placeholder={t('searchEquipment')}
               value={search}
@@ -334,12 +345,11 @@ export function EquipmentTable({
         />
       ) : (
         <>
-          <div className={`table-scroll ${loading ? 'is-loading' : ''}`}>
-            <table className="equipment-table">
+          <Table className="equipment-table" loading={loading}>
               <thead>
                 <tr>
                   <th className="select-col">
-                    <input
+                    <Input
                       type="checkbox"
                       checked={pageAllSelected}
                       ref={(el) => {
@@ -368,12 +378,16 @@ export function EquipmentTable({
                     onClick={() => onOpen(e.id)}
                     tabIndex={0}
                     onKeyDown={(event) => {
-                      if (event.key === 'Enter') onOpen(e.id);
+                      // Enter va Space: klaviatura bilan ochish (tugma kabi).
+                      if (isActivationKey(event.key)) {
+                        event.preventDefault();
+                        onOpen(e.id);
+                      }
                     }}
                     aria-label={`${e.name}, ${e.orderNumber}`}
                   >
                     <td className="select-col" onClick={(event) => event.stopPropagation()}>
-                      <input
+                      <Input
                         type="checkbox"
                         checked={selected.has(e.id)}
                         onChange={(event) => toggleSelected(e, event.target.checked)}
@@ -440,8 +454,7 @@ export function EquipmentTable({
                   </tr>
                 ))}
               </tbody>
-            </table>
-          </div>
+          </Table>
           <div className={`mobile-equipment-list ${loading ? 'is-loading' : ''}`}>
             {result.items.map((e) => (
               <button key={e.id} onClick={() => onOpen(e.id)} className="mobile-equipment-item">

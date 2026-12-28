@@ -22,6 +22,8 @@ export interface DisplayPreferences {
   motion: 'auto' | 'reduced';
   /** Locally persisted list pagination; bounded again by the API. */
   pageSize: 8 | 16 | 32;
+  /** 'system' follows the device color scheme. */
+  theme: 'system' | 'light' | 'dark';
 }
 export const DEFAULT_PREFERENCES: DisplayPreferences = {
   locale: 'latn',
@@ -35,8 +37,23 @@ export const DEFAULT_PREFERENCES: DisplayPreferences = {
   relativeTime: true,
   motion: 'auto',
   pageSize: 8,
+  theme: 'system',
 };
 export const PREFERENCES_KEY = 'xolt.preferences.v1';
+
+/** Mavzu almashtirgichning keyingi qiymati: tizim -> yorug‘ -> qorong‘i -> tizim. */
+export function nextTheme(theme: DisplayPreferences['theme']): DisplayPreferences['theme'] {
+  return theme === 'system' ? 'light' : theme === 'light' ? 'dark' : 'system';
+}
+
+/** Mavzu tanlovi: tizim, yorug‘ yoki qorong‘i. Qiymat hujjatdan (layout) oldin o‘qiladi. */
+export function resolveTheme(
+  theme: DisplayPreferences['theme'],
+  systemDark: boolean,
+): 'light' | 'dark' {
+  if (theme === 'light' || theme === 'dark') return theme;
+  return systemDark ? 'dark' : 'light';
+}
 
 // Ignore corrupt/older/unknown values, rather than crashing the whole application.
 export function normalizePreferences(
@@ -68,6 +85,7 @@ export function normalizePreferences(
     pageSize: ([8, 16, 32] as unknown[]).includes(input.pageSize)
       ? (input.pageSize as 8 | 16 | 32)
       : fallback.pageSize,
+    theme: pick('theme', ['system', 'light', 'dark'], fallback.theme),
   };
 }
 

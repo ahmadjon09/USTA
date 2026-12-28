@@ -9,7 +9,8 @@ import {
   useRef,
   type ReactNode,
 } from 'react';
-import { CheckCircle2, AlertCircle, X } from 'lucide-react';
+import { X } from 'lucide-react';
+import { Toast } from './ui/primitives';
 import { SWRConfig, useSWRConfig } from 'swr';
 import type { Locale, SparePart } from '@/lib/types';
 import { api, fetcher } from '@/lib/client/api';
@@ -20,6 +21,7 @@ import {
   DEFAULT_PREFERENCES,
   PREFERENCES_KEY,
   normalizePreferences,
+  resolveTheme,
   type DisplayPreferences,
 } from '@/lib/display-preferences';
 import {
@@ -81,6 +83,8 @@ export const useImageViewer = () => useContext(ImageViewerContext);
 interface SparePartsContextValue {
   parts: SparePart[];
   loaded: boolean;
+  /** Oxirgi yuklash xato bergan bo‘lsa true. */
+  loadFailed: boolean;
   hydrate: (parts: SparePart[]) => void;
   ensureLoaded: () => Promise<void>;
   /** Persist typed part names, optimistically cached. */
@@ -91,6 +95,7 @@ interface SparePartsContextValue {
 const SparePartsContext = createContext<SparePartsContextValue>({
   parts: [],
   loaded: false,
+  loadFailed: false,
   hydrate: () => {},
   ensureLoaded: async () => {},
   remember: async () => {},
@@ -222,6 +227,7 @@ export function Providers({
   const [toasts, setToasts] = useState<{ id: number; message: string; error: boolean }[]>([]);
   const [viewing, setViewing] = useState<{ url: string; alt: string } | null>(null);
   const [parts, setParts] = useState<SparePart[]>([]);
+  const [loadFailed, setLoadFailed] = useState(false);
   const partsRef = useRef<SparePart[]>([]);
   const partsLoaded = useRef(false);
   const partsRequest = useRef<Promise<void> | null>(null);
@@ -239,9 +245,11 @@ export function Providers({
         .then((items) => {
           setParts(items);
           partsLoaded.current = true;
+          setLoadFailed(false);
         })
         .catch(() => {
-          /* Built-in suggestions still work; the next bootstrap re-syncs. */
+          // Xato holatini saqlaymiz: ro‘yxat bo‘sh deb ko‘rinmasin.
+          setLoadFailed(true);
         })
         .finally(() => {
           partsRequest.current = null;
@@ -286,12 +294,13 @@ export function Providers({
     () => ({
       parts,
       loaded: partsLoaded.current,
+      loadFailed,
       hydrate: hydrateSpareParts,
       ensureLoaded: ensureSpareParts,
       remember: rememberParts,
       forget: forgetSparePart,
     }),
-    [parts, hydrateSpareParts, ensureSpareParts, rememberParts, forgetSparePart],
+    [parts, loadFailed, hydrateSpareParts, ensureSpareParts, rememberParts, forgetSparePart],
   );
   const viewImage = useCallback((url: string, alt = '') => setViewing({ url, alt }), []);
   useEffect(() => {
@@ -338,6 +347,16 @@ export function Providers({
     window.addEventListener('storage', change);
     return () => window.removeEventListener('storage', change);
   }, [initialLocale]);
+  // Tizim mavzusi o‘zgarsa (kechqurun, qo‘lda almashtirish), ilova darhol moslashadi.
+  useEffect(() => {
+    if (!hydrated || preferences.theme !== 'system') return;
+    const media = matchMedia('(prefers-color-scheme: dark)');
+    const follow = () => {
+      document.documentElement.dataset.theme = media.matches ? 'dark' : 'light';
+    };
+    media.addEventListener('change', follow);
+    return () => media.removeEventListener('change', follow);
+  }, [hydrated, preferences.theme]);
   useEffect(() => {
     if (!hydrated) return;
     preferencesRef.current = preferences;
@@ -347,6 +366,10 @@ export function Providers({
     root.lang =
       preferences.locale === 'cyrl' ? 'uz-Cyrl' : preferences.locale === 'ru' ? 'ru' : 'uz';
     root.dataset.density = preferences.density;
+    root.dataset.theme = resolveTheme(
+      preferences.theme,
+      matchMedia('(prefers-color-scheme: dark)').matches,
+    );
     root.dataset.textSize = preferences.textSize;
     root.dataset.motion = preferences.motion;
     const families = {
@@ -458,18 +481,13 @@ export function Providers({
                 )}
                 <div className="toast-stack" aria-live="polite">
                   {toasts.map((item) => (
-                    <div key={item.id} className={`toast ${item.error ? 'toast-error' : ''}`}>
-                      {item.error ? <AlertCircle size={19} /> : <CheckCircle2 size={19} />}
-                      <span>{item.message}</span>
-                      <button
-                        type="button"
-                        className="icon-button"
-                        onClick={() => setToasts((old) => old.filter((t) => t.id !== item.id))}
-                        aria-label={translate(preferences.locale, 'close')}
-                      >
-                        <X size={15} />
-                      </button>
-                    </div>
+                    <Toast
+                      key={item.id}
+                      message={item.message}
+                      error={item.error}
+                      closeLabel={translate(preferences.locale, 'close')}
+                      onClose={() => setToasts((old) => old.filter((t) => t.id !== item.id))}
+                    />
                   ))}
                 </div>
               </ToastContext.Provider>

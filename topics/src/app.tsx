@@ -19,6 +19,7 @@ import {
   type TopicRoute,
 } from './location';
 import { clearViewState } from './view-state';
+import { shouldAutoRefresh } from './refresh-gate';
 import { promptInstall } from './pwa';
 import { DistrictPane, OrganizationPane } from './sidebar';
 import { backendUrl, dedicatedFeed } from './hosts';
@@ -124,8 +125,16 @@ export function App() {
       setOnline(navigator.onLine);
       if (navigator.onLine) refresh();
     }
+    // Avtomatik yangilash: fokus, ko‘rinish va taymer bir-biriga yaqin ishlasa, bitta so‘rov yetarli.
+    let lastRefresh = Date.now();
+    const refreshGated = () => {
+      if (!navigator.onLine || document.hidden) return;
+      if (!shouldAutoRefresh(lastRefresh, Date.now())) return;
+      lastRefresh = Date.now();
+      refresh();
+    };
     function visible() {
-      if (navigator.onLine && !document.hidden) refresh();
+      refreshGated();
     }
     // A bfcache restoration can follow a logout on a different page.
     function suspend(event: PageTransitionEvent) {

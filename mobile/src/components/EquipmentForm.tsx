@@ -221,7 +221,12 @@ export function EquipmentForm({
           </Text>
           <Pressable accessibilityRole="button" style={styles.photoButton} onPress={() => void pickPhoto()}>
             {photoPreview ? (
-              <Image source={{ uri: photoPreview }} style={styles.photoPreview} resizeMode="cover" />
+              <Image
+                source={{ uri: photoPreview }}
+                style={styles.photoPreview}
+                resizeMode="cover"
+                accessibilityLabel="Tanlangan qurilma rasmi"
+              />
             ) : (
               <Text style={styles.photoButtonText}>Rasm tanlash</Text>
             )}

@@ -21,9 +21,13 @@
 }
 .back,
 .filter a {
-  color: #426638;
+  color: var(--accent-ink);
   text-decoration: underline;
   text-underline-offset: 3px;
+  /* Havola nishoni: 44 px. */
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
 }
 .filter {
   display: flex;
@@ -39,8 +43,8 @@
   text-decoration: none;
 }
 .filter .selected {
-  background: var(--lime-light);
-  border-color: #91ba6b;
+  background: var(--surface-tint);
+  border-color: var(--accent-ink);
   font-weight: 650;
 }
 .list {
@@ -87,4 +91,7 @@
 }
 .warning {
   color: #8d5a16;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }

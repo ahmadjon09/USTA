@@ -4,6 +4,7 @@ import { Boxes, Plus, ShieldCheck, Trash2 } from 'lucide-react';
 import { normalizeSparePartName, sortSpareParts } from '@/lib/spare-parts';
 import { errorMessage } from '@/lib/client/api';
 import { useI18n, useSpareParts, useToast } from './providers';
+import { Button, Input } from './ui/primitives';
 
 /**
  * Settings card for the spare parts the workshop types itself.
@@ -16,7 +17,7 @@ import { useI18n, useSpareParts, useToast } from './providers';
 export function SettingsSpareParts({ canDelete }: { canDelete: boolean }) {
   const { t } = useI18n();
   const toast = useToast();
-  const { parts, remember, forget } = useSpareParts();
+  const { parts, loadFailed, ensureLoaded, remember, forget } = useSpareParts();
   const [draft, setDraft] = useState('');
 
   const sorted = useMemo(() => sortSpareParts(parts), [parts]);
@@ -49,7 +50,7 @@ export function SettingsSpareParts({ canDelete }: { canDelete: boolean }) {
       </h2>
       <p className="settings-panel-description">{t('sparePartsHint')}</p>
       <form className="spare-part-add" onSubmit={submit}>
-        <input
+        <Input
           value={draft}
           onChange={(event) => setDraft(event.target.value)}
           placeholder={t('sparePartPlaceholder')}
@@ -85,6 +86,13 @@ export function SettingsSpareParts({ canDelete }: { canDelete: boolean }) {
             </li>
           ))}
         </ul>
+      ) : loadFailed ? (
+        <div className="table-error" role="alert">
+          <p>{t('sparePartsLoadError')}</p>
+          <Button variant="secondary" onClick={() => void ensureLoaded()}>
+            {t('retry')}
+          </Button>
+        </div>
       ) : (
         <p className="spare-part-empty">{t('sparePartsEmpty')}</p>
       )}

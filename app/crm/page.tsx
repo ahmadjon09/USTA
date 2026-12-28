@@ -7,6 +7,7 @@ import { withRepository } from '@/lib/server/repository';
 import { forumStore } from '@/lib/server/telegram-forum-store';
 import { assert } from '@/lib/server/errors';
 import styles from './forum.module.css';
+import { AlertTriangle } from 'lucide-react';
 
 export const dynamic = 'force-dynamic';
 export default async function ForumCrm({
@@ -75,7 +76,7 @@ export default async function ForumCrm({
                 {new Date(row.messageAt).toLocaleString('uz-UZ', { timeZone: 'Asia/Tashkent' })}
               </time>
               {row.status === 'review' && (
-                <span className={styles.warning}>⚠️ Qo‘lda tekshiring</span>
+                <span className={styles.warning}><AlertTriangle size={14} aria-hidden="true" />Qo‘lda tekshiring</span>
               )}
             </div>
             <p className={styles.summary}>{row.summary || 'Qayta ishlanmoqda…'}</p>
