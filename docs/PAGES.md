@@ -66,9 +66,9 @@ Ma’lumot ierarxiyasi: tuman → tashkilot → mavzu (qurilma). Marshrut: `?dis
 
 ## E. Holatlar (har sahifa uchun)
 
-- [ ] Yuklanmoqda (skeleton, siljimaydi)
-- [ ] Bo‘sh
-- [ ] Xato (sabab + qayta urinish)
+- [x] Yuklanmoqda (qurilmalar jadvali; boshqa sahifalar tekshirilmagan)
+- [x] Bo‘sh (qurilmalar jadvali)
+- [x] Xato (sabab + qayta urinish; qurilmalar jadvali)
 - [ ] Muvaffaqiyat (toast)
 - [ ] Ruxsat yo‘q (403 / qayta yo‘naltirish)
 - [ ] Tarmoqsiz (ofllayn)

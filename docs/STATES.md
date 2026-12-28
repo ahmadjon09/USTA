@@ -4,7 +4,7 @@ Usul: kod o‘qish + brauzer tekshiruvi. “Bor” — kodda alohida ko‘rinish
 
 | Ekran | Yuklanish | Bo‘sh | Xato | Holat |
 |---|---|---|---|---|
-| Qurilmalar jadvali (`equipment-table.tsx`) | bor (`loading-panel`) | bor (qo‘shish / tiklash) | bor (qayta urinish) | to‘liq |
+| Qurilmalar jadvali (`equipment-table.tsx`) | bor (`loading-panel`, `is-loading`); tekshirildi: `scripts/verify/equipment-states.mjs` | bor (qidiruv natijasi yo‘q → tiklash qatorlarni qaytaradi) | bor (qayta urinish qatorlarni qaytaradi) | to‘liq |
 | Tashkilotlar (`organizations-directory.tsx`) | yo‘q (ma’lumot server snapshot’idan keladi, client so‘rovi yo‘q) | filtrdan keyin bor: **tuzatildi** (EmptyState + tiklash) | ota yo‘l: `app/error.tsx` (qayta urinish), birlik testi `tests/error-page.test.ts` | qisman |
 | Tashkilotlar bo‘sh (ota, `service-app.tsx`) | — | bor (qo‘shish) | — | to‘liq |
 | Tahrirlash modali (`app-modals.tsx` EditEquipment) | bor | — | bor: xabar + qayta urinish (`role=alert`), tekshirildi | to‘liq |
@@ -23,3 +23,6 @@ Qurilma qo‘shish formasi bo‘sh yuborilganda (360 va 1440 px):
 - Faqat brauzerning o‘rnatilgan majburiy-maydon tekshiruvi ishlaydi; fokus birinchi maydonga o‘tadi.
 - Matnli xato (`.field-error`) chiqmaydi, `aria-invalid` qo‘yilmaydi, `role=alert` yo‘q, toast yo‘q.
 - Xulosa: WCAG 3.3.1 bo‘yicha xato matn bilan aniqlanmagan. Holat: xodim formasi (`Field` native maydoni) tuzatildi va `scripts/verify/worker-form.mjs` bilan tekshirildi. Qurilma formasidagi nom va tashkilot maydonlari maxsus komponentlar; ularga ham `invalid` ushlash va matnli xato qo‘shildi (fokus birinchi xato maydoniga o‘tadi).
+
+
+Tuzatish: filtr bekor qilinib boshlang‘ich sahifaga qaytilganda jadval bo‘sh qolardi (`fallbackData` SWR da yangilanmasdi). Endi kalit o‘zgarganda qayta so‘rov yuboriladi; birinchi yuklashda so‘rov yo‘q (`equipment-table.tsx`).

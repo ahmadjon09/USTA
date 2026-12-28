@@ -83,12 +83,13 @@ export function EquipmentTable({
   const isDefaultPage =
     !q && !status && !created && !organizationId && page === 1 && sort === 'newest';
   const filtered = !!(q || status || created || organizationId);
+  const equipmentKey = '/api/equipment?' + query.toString();
   const {
     data,
     error: fetchError,
     isValidating,
     mutate,
-  } = useSWR<EquipmentPage>('/api/equipment?' + query.toString(), {
+  } = useSWR<EquipmentPage>(equipmentKey, {
     // The first page arrives inside the bootstrap payload: render it
     // immediately instead of requesting it again on first paint. Later
     // visits to an already-seen page/filter come from the SWR cache as-is;
@@ -97,6 +98,15 @@ export function EquipmentTable({
     keepPreviousData: !organizationId,
     revalidateIfStale: false,
   });
+  // Boshlang‘ich sahifa fallbackData da: filtr bekor qilinib shu sahifaga qaytilganda SWR
+  // yangilamaydi (kesh yo‘q, fallback “yangi” hisoblanadi). Shu holatda qayta so‘rov qilinadi.
+  // Birinchi render bootstrap ma’lumotidan, qo‘shimcha so‘rovsiz.
+  const mountedKey = useRef(equipmentKey);
+  useEffect(() => {
+    if (mountedKey.current === equipmentKey) return;
+    mountedKey.current = equipmentKey;
+    if (isDefaultPage) void mutate();
+  }, [equipmentKey, isDefaultPage, mutate]);
   const result =
       data ??
       (organizationId
