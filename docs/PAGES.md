@@ -61,7 +61,7 @@ Ma’lumot ierarxiyasi: tuman → tashkilot → mavzu (qurilma). Marshrut: `?dis
 - [ ] Mavzu lentasi (`topics/src/thread.tsx`). Xabarlar, sana ajratgichlari, javob, pastga tugmasi, qoralama (draft), yuklash (cursor).
 - [x] Qurilma paneli (`topics/src/device.tsx`, lazy) — 1440 px: xabardagi “Batafsil” bilan ochiladi, forma maydonlari (3) va saqlash bor, yopiladi, 44 px dan kichik 0 (telefon havolasi tuzatildi). `scripts/verify/topics-device.mjs`. 360 px: tuman → tashkilot → xabar → qurilma paneli ochiladi, yopiladi, URL qaytadi, 44 px dan kichik 0 (`scripts/verify/topics-phone.mjs`). Demo qurilmada rasm yo‘q.
 - [!] Rasm ko‘ruvchi (`topics/src/image-viewer.tsx`). Sabab: demo qurilmada bosiladigan rasm miniatyurasi yo‘q; kod tekshirildi, brauzerda ochilmadi.
-- [ ] Ofllayn holat (`cache-banner`), xato (`RetryNotice`), o‘rnatish (`promptInstall`), chiqish.
+- [x] Ofllayn holat (`cache-banner`): yuklangan, keyin ofllaynda banner ko‘rinadi (360/1440). Oldindan onlayn tashrif bo‘lgan ofllayn ochilish: “Lentani ochish uchun internetga ulaning” + qayta urinish; 44 px (tuzatildi). `scripts/verify/topics-offline.mjs`. [!] Birinchi marta ofllaynda ochish: SW hali o‘rnatilmagan, brauzer xato sahifasi chiqadi (SW ning o‘zi kerak; kutilgan cheklov). O‘rnatish (`promptInstall`): tugma bor, bosilganda maslahat chiqadi. Chiqish: tekshirilmadi.
 - [ ] Kirish ekrani (`launch-screen`), sessiya o‘zgarishi, admin bo‘lmagan kirish (qayta yo‘naltirish).
 
 ## E. Holatlar (har sahifa uchun)

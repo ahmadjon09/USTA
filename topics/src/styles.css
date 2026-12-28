@@ -701,7 +701,7 @@ svg {
 }
 .retry-notice button,
 .save-error button {
-  min-height: 32px;
+  min-height: 44px;
   font-weight: 680;
   text-decoration: underline;
 }
@@ -733,6 +733,7 @@ svg {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  min-height: 44px;
   color: var(--blue);
   margin-top: 13px;
   font-size: 13px;
