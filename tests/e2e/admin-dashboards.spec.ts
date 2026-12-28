@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { readFile, writeFile } from 'node:fs/promises';
 import { STATISTICS_NAME_PAGE_SIZE } from '../../lib/admin-metrics';
+import { chooseOption } from './select-helpers';
 
 const origin = { Origin: 'http://localhost:3000' };
 let backup: string;
@@ -43,18 +44,23 @@ test('statistics drills into district and unassigned names in both scripts', asy
   const district = page.getByRole('combobox', { name: 'Tuman yoki shahar' });
   const table = page.getByRole('table', { name: 'Qurilma turlari va modellari' });
   await page.getByRole('button', { name: /^Norin tumani/ }).click();
-  await expect(district).toHaveValue('norin-tumani');
+  await expect(district).toHaveAttribute('data-value', 'norin-tumani');
   await expect(table.getByRole('row', { name: 'QA portativ UTT 1' })).toBeVisible();
   await expect(table.getByText('QA tumansiz EKG')).toHaveCount(0);
-  await page.getByRole('combobox', { name: 'Davr' }).selectOption('month');
+  await chooseOption(page.getByRole('combobox', { name: 'Davr' }), 'month');
   await expect(table.getByRole('row', { name: 'QA portativ UTT 1' })).toBeVisible();
-  await district.selectOption('_unassigned');
+  await chooseOption(district, '_unassigned');
   await expect(table.getByRole('row', { name: 'QA tumansiz EKG 1' })).toBeVisible();
   await expect(table.getByText('QA portativ UTT')).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.getByRole('button', { name: 'Tilni o‘zgartirish' }).click();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Статистика');
-  await expect(page.getByRole('option', { name: 'Норин тумани', exact: true })).toHaveCount(1);
+  // Ro‘yxat faqat ochilganda chiziladi — variantning kirillcha nomi shu yerda.
+  await district.click();
+  await expect(
+    page.getByRole('listbox').getByRole('option', { name: 'Норин тумани', exact: true }),
+  ).toHaveCount(1);
+  await district.press('Escape');
   await expect(page.getByText('QA tumansiz EKG', { exact: true })).toBeVisible();
 });
 
@@ -76,7 +82,7 @@ test('paginates the selected district without losing the selection', async ({ pa
   }
   await page.goto('/?view=statistics');
   const district = page.getByRole('combobox', { name: 'Tuman yoki shahar' });
-  await district.selectOption(districtId);
+  await chooseOption(district, districtId);
   const names = page.getByRole('table', { name: 'Qurilma turlari va modellari' });
   await expect(names.locator('tbody tr')).toHaveCount(pageSize);
   await expect(page.getByText('Sahifa 1 / 2')).toBeVisible();
@@ -84,7 +90,7 @@ test('paginates the selected district without losing the selection', async ({ pa
   await expect(names.locator('tbody tr')).toHaveCount(1);
   await expect(names.getByRole('row', { name: `QA test apparati ${pageSize} 1` })).toBeVisible();
   await expect(page.getByText('Sahifa 2 / 2')).toBeVisible();
-  await expect(district).toHaveValue(districtId);
+  await expect(district).toHaveAttribute('data-value', districtId);
   await page.getByRole('button', { name: 'Oldingi', exact: true }).click();
   await expect(names.locator('tbody tr')).toHaveCount(pageSize);
 });

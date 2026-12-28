@@ -2,6 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 import { createServer, type Server } from 'node:http';
 import ExcelJS from 'exceljs';
 import { readFile, writeFile } from 'node:fs/promises';
+import { chooseOption } from './select-helpers';
 let backup: string;
 test.beforeAll(async ({ request }) => {
   await request.get('/');
@@ -73,14 +74,14 @@ test('formats persist immediately, apply to all date surfaces and public QR, and
 }) => {
   await page.goto('/');
   await settings(page);
-  await page.getByTestId('date-format').selectOption('yyyy-MM-dd');
-  await page.getByTestId('time-format').selectOption('12h');
+  await chooseOption(page.getByTestId('date-format'), 'yyyy-MM-dd');
+  await chooseOption(page.getByTestId('time-format'), '12h');
   await page.getByTestId('show-seconds').click();
   await page.getByTestId('relative-time').click();
   await page.getByTestId('font-serif').click();
   await page.getByTestId('text-size-large').click();
-  await page.getByTestId('text-weight').selectOption('medium');
-  await page.getByTestId('density').selectOption('compact');
+  await chooseOption(page.getByTestId('text-weight'), 'medium');
+  await chooseOption(page.getByTestId('density'), 'compact');
   await expect(page.getByTestId('date-preview')).toHaveText('2026-10-22');
   await expect(page.getByTestId('time-preview')).toHaveText('02:45:30 PM');
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('xolt.preferences.v1')!));
@@ -95,7 +96,7 @@ test('formats persist immediately, apply to all date surfaces and public QR, and
     relativeTime: false,
   });
   await page.reload({ waitUntil: 'networkidle' });
-  await expect(page.getByTestId('date-format')).toHaveValue('yyyy-MM-dd');
+  await expect(page.getByTestId('date-format')).toHaveAttribute('data-value', 'yyyy-MM-dd');
   await expect(page.getByTestId('time-preview')).toHaveText('02:45:30 PM');
   await expect(page.locator('html')).toHaveAttribute('data-text-size', 'large');
   expect(await page.locator('body').evaluate((el) => getComputedStyle(el).fontFamily)).toContain(
@@ -127,8 +128,8 @@ test('formats persist immediately, apply to all date surfaces and public QR, and
   );
   await page.goto('/?view=settings');
   await page.getByRole('button', { name: 'Standartga qaytarish', exact: true }).click();
-  await expect(page.getByTestId('date-format')).toHaveValue('dd.MM.yyyy');
-  await expect(page.getByTestId('time-format')).toHaveValue('24h');
+  await expect(page.getByTestId('date-format')).toHaveAttribute('data-value', 'dd.MM.yyyy');
+  await expect(page.getByTestId('time-format')).toHaveAttribute('data-value', '24h');
   await expect(page.getByTestId('date-preview')).toHaveText('22.10.2026');
 });
 
@@ -143,7 +144,7 @@ test('local settings make no API writes and synchronize across tabs', async ({ p
   second.on('pageerror', (error) => errors.push(error.message));
   try {
     await second.goto('/');
-    await page.getByTestId('date-format').selectOption('dd/MM/yyyy');
+    await chooseOption(page.getByTestId('date-format'), 'dd/MM/yyyy');
     await page.getByTestId('font-system').click();
     await page.getByRole('button', { name: 'Sozlamalarni saqlash', exact: true }).click();
     await expect(second.locator('.date-value').first()).toHaveText(/^\d{2}\/\d{2}\/\d{4}$/);
@@ -166,7 +167,7 @@ test('blocked localStorage does not break preferences, pages, or modals', async 
   await expect(
     page.getByText('Brauzer mahalliy xotirani cheklagan', { exact: true }),
   ).toBeVisible();
-  await page.getByTestId('date-format').selectOption('yyyy-MM-dd');
+  await chooseOption(page.getByTestId('date-format'), 'yyyy-MM-dd');
   await expect(page.getByTestId('date-preview')).toHaveText('2026-10-22');
   await view(page, 'Qurilmalar');
   await expect(page.locator('.date-value').first()).toHaveText(/^\d{4}-\d{2}-\d{2}$/);
@@ -175,7 +176,7 @@ test('blocked localStorage does not break preferences, pages, or modals', async 
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await settings(page);
-  await expect(page.getByTestId('date-format')).toHaveValue('yyyy-MM-dd');
+  await expect(page.getByTestId('date-format')).toHaveAttribute('data-value', 'yyyy-MM-dd');
 });
 
 test('denied History APIs retain interactive pages, filters and dialogs', async ({ page }) => {
@@ -189,7 +190,7 @@ test('denied History APIs retain interactive pages, filters and dialogs', async 
     };
   });
   await settings(page);
-  await page.getByTestId('date-format').selectOption('dd/MM/yyyy');
+  await chooseOption(page.getByTestId('date-format'), 'dd/MM/yyyy');
   await view(page, 'Qurilmalar');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Qurilmalar');
   await page.getByRole('button', { name: 'Qurilma qo‘shish', exact: true }).first().click();
@@ -218,7 +219,7 @@ test('cross-origin sandboxed iframe stays interactive', async ({ page }) => {
     await page.goto('http://localhost:' + address.port);
     const frame = page.frameLocator('iframe');
     await frame.getByRole('button', { name: 'Sozlamalarni ochish', exact: true }).click();
-    await frame.getByTestId('date-format').selectOption('yyyy-MM-dd');
+    await chooseOption(frame.getByTestId('date-format'), 'yyyy-MM-dd');
     await expect(frame.getByTestId('date-preview')).toHaveText('2026-10-22');
     await frame.locator('.sidebar-nav').getByRole('button', { name: 'Qurilmalar' }).click();
     await frame.getByRole('button', { name: 'Qurilma qo‘shish', exact: true }).first().click();
@@ -255,8 +256,8 @@ test('Excel download uses the selected date/time and shifted UTC+5 values', asyn
   request,
 }, testInfo) => {
   await page.goto('/?view=settings');
-  await page.getByTestId('date-format').selectOption('yyyy-MM-dd');
-  await page.getByTestId('time-format').selectOption('12h');
+  await chooseOption(page.getByTestId('date-format'), 'yyyy-MM-dd');
+  await chooseOption(page.getByTestId('time-format'), '12h');
   await page.getByTestId('show-seconds').click();
   await view(page, 'Hisobotlar');
   await page.getByRole('button', { name: 'Excelga eksport', exact: true }).first().click();
@@ -330,7 +331,7 @@ test('workers can change local formats but cannot change workspace settings', as
     const page = await context.newPage();
     page.on('pageerror', (error) => errors.push(error.message));
     await page.goto('/?view=settings');
-    await page.getByTestId('date-format').selectOption('yyyy-MM-dd');
+    await chooseOption(page.getByTestId('date-format'), 'yyyy-MM-dd');
     await expect(page.getByTestId('date-preview')).toHaveText('2026-10-22');
     await page.getByRole('tab', { name: 'Servis markazi', exact: true }).click();
     await expect(
@@ -349,7 +350,7 @@ test('workers can change local formats but cannot change workspace settings', as
     ).toBe(403);
     await page.reload({ waitUntil: 'networkidle' });
     await page.getByRole('tab', { name: 'Ko‘rinish', exact: true }).click();
-    await expect(page.getByTestId('date-format')).toHaveValue('yyyy-MM-dd');
+    await expect(page.getByTestId('date-format')).toHaveAttribute('data-value', 'yyyy-MM-dd');
   } finally {
     await context.close();
   }

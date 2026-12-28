@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test';
 import { readFile, writeFile } from 'node:fs/promises';
 import ExcelJS from 'exceljs';
 import { DEVELOPMENT_SESSION_COOKIE } from '../../lib/security-policy';
+import { chooseOption } from './select-helpers';
 let backup: string;
 const origin = { Origin: 'http://localhost:3000' };
 test.beforeAll(async ({ request }) => {
@@ -29,7 +30,7 @@ test('registers a device, remembers a new organization, updates status, protects
   await dialog.getByPlaceholder('Qurilmaning seriya raqami').fill('QA-2026-001');
   await dialog.getByPlaceholder('Ism va familiya').fill('QA Customer');
   await dialog.getByPlaceholder('+998 90 123 45 67').fill('+998901110022');
-  await dialog.getByRole('combobox', { name: 'Tuman yoki shahar' }).selectOption('_other');
+  await chooseOption(dialog.getByRole('combobox', { name: 'Tuman yoki shahar' }), '_other');
   await dialog
     .getByPlaceholder('Tashkilotni qidiring yoki yangi nom kiriting')
     .fill('QA Organization');

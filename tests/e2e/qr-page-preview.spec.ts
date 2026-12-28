@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { readFile, writeFile } from 'node:fs/promises';
 import { DEFAULT_QR_PAGE_SETTINGS, type Equipment, type Workspace } from '../../lib/types';
+import { chooseOption } from './select-helpers';
 
 const baseURL = 'http://localhost:3000';
 const headers = { Origin: baseURL };
@@ -86,7 +87,7 @@ test('QR settings preview the customer page before saving and match it after sav
     const updatedName = 'QR namuna servis markazi';
     await page.getByLabel('Markaz nomi').fill(updatedName);
     await expect(sample.locator('.public-card-heading .eyebrow')).toHaveText(updatedName);
-    await panel.getByLabel('Sahifa dizayni').selectOption('minimal');
+    await chooseOption(panel.getByLabel('Sahifa dizayni'), 'minimal');
     const toggles = [
       'Qurilma rasmini ko‘rsatish',
       'Ta’mirlash bosqichlarini ko‘rsatish',
@@ -119,7 +120,7 @@ test('QR settings preview the customer page before saving and match it after sav
 
     await page.setViewportSize({ width: 320, height: 760 });
     await page.reload();
-    await expect(panel.getByLabel('Sahifa dizayni')).toHaveValue('minimal');
+    await expect(panel.getByLabel('Sahifa dizayni')).toHaveAttribute('data-value', 'minimal');
     await expect(sample.locator(hiddenSections)).toHaveCount(0);
     // The preview stacks below the controls on a small phone without clipping.
     for (const name of toggles) await panel.getByRole('switch', { name }).click();

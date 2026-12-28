@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import type { Equipment } from '../../lib/types';
 import { readFile, writeFile } from 'node:fs/promises';
+import { chooseOption, chooseOptionByLabel, openOptionCount } from './select-helpers';
 
 const districtLabel = 'Tuman yoki shahar';
 const institutionLabel = 'Muassasa';
@@ -24,8 +25,8 @@ test('selects a district first and filters only its institutions while offline',
   const district = dialog.getByRole('combobox', { name: districtLabel });
   const institution = dialog.getByRole('combobox', { name: institutionLabel, exact: true });
   const options = dialog.getByRole('listbox', { name: 'Muassasani tanlang' }).getByRole('option');
-  await expect(district.locator('option')).toHaveCount(16); // 14 areas, the prompt, and Other
-  await expect(district).toHaveValue('');
+  expect(await openOptionCount(district)).toBe(16); // 14 areas, the prompt, and Other
+  await expect(district).toHaveAttribute('data-value', '');
   await expect(institution).toBeDisabled();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 
@@ -35,7 +36,7 @@ test('selects a district first and filters only its institutions while offline',
   });
   await context.setOffline(true);
   try {
-    await district.selectOption('chortoq-tumani');
+    await chooseOption(district, 'chortoq-tumani');
     await institution.click();
     await expect(options).toHaveCount(21);
     await institution.fill('ОП №51');
@@ -45,7 +46,7 @@ test('selects a district first and filters only its institutions while offline',
     await institution.press('Enter');
     await expect(institution).toHaveValue('Chortoq tumani 51-sonli oilaviy poliklinikasi');
 
-    await district.selectOption('chust-tumani');
+    await chooseOption(district, 'chust-tumani');
     await expect(institution).toHaveValue('');
     await institution.click();
     await expect(options).toHaveCount(20);
@@ -69,7 +70,7 @@ test('saves a typed institution, restores it on edit, and reuses it after reload
   const institution = dialog.getByRole('combobox', { name: institutionLabel, exact: true });
   await dialog.getByRole('combobox', { name: 'Qurilma nomi' }).fill('QA diagnostika qurilmasi');
   await dialog.getByPlaceholder('+998 90 123 45 67').fill('+998901110023');
-  await district.selectOption('norin-tumani');
+  await chooseOption(district, 'norin-tumani');
   await institution.fill(name);
   await expect(dialog.getByText('Yangi tashkilot sifatida saqlanadi')).toBeVisible();
   const response = page.waitForResponse(
@@ -91,19 +92,19 @@ test('saves a typed institution, restores it on edit, and reuses it after reload
   });
 
   await dialog.getByRole('button', { name: 'Tahrirlash', exact: true }).click();
-  await expect(district).toHaveValue('norin-tumani');
+  await expect(district).toHaveAttribute('data-value', 'norin-tumani');
   await expect(institution).toHaveValue(name);
   await dialog.getByRole('button', { name: 'Yopish', exact: true }).click();
   await page.getByRole('button', { name: 'Qurilma qo‘shish', exact: true }).first().click();
-  await district.selectOption('norin-tumani');
+  await chooseOption(district, 'norin-tumani');
   await institution.fill('Техника бўлими');
   await expect(dialog.getByRole('option', { name: new RegExp(name) })).toBeVisible();
-  await district.selectOption('chortoq-tumani');
+  await chooseOption(district, 'chortoq-tumani');
   await institution.fill('Техника бўлими');
   await expect(dialog.getByRole('option', { name: new RegExp(name) })).toHaveCount(0);
 
   await page.reload();
-  await district.selectOption('norin-tumani');
+  await chooseOption(district, 'norin-tumani');
   await institution.fill('техника бўлими');
   await dialog.getByRole('option', { name: new RegExp(name) }).click();
   await expect(institution).toHaveValue(name);
@@ -147,7 +148,7 @@ test('moves a whole organization to a new district from its card without changin
   await page.goto('/?view=statistics');
   const statisticsDistrict = page.getByRole('combobox', { name: districtLabel });
   const statsTable = page.getByRole('table', { name: 'Qurilma turlari va modellari' });
-  await statisticsDistrict.selectOption('norin-tumani');
+  await chooseOption(statisticsDistrict, 'norin-tumani');
   await expect(statsTable.getByText(deviceNames[0], { exact: true })).toBeVisible();
   const orgNav = page
     .getByRole('navigation', { name: 'ASOSIY MENYU', exact: true })
@@ -164,10 +165,10 @@ test('moves a whole organization to a new district from its card without changin
   const dialog = page.getByRole('dialog', { name: 'Tashkilotni tahrirlash' });
   const district = dialog.getByRole('combobox', { name: districtLabel });
   await expect(dialog.getByRole('combobox', { name: 'Tashkilot nomi' })).toHaveValue(name);
-  await expect(district).toHaveValue('norin-tumani');
-  await expect(district.locator('option')).toHaveCount(15); // 14 areas plus unassigned
+  await expect(district).toHaveAttribute('data-value', 'norin-tumani');
+  expect(await openOptionCount(district)).toBe(15); // 14 areas plus unassigned
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  await district.selectOption('chust-tumani');
+  await chooseOption(district, 'chust-tumani');
   await dialog.getByRole('button', { name: 'Saqlash' }).click();
   await expect(dialog).toHaveCount(0);
   await expect(card).toContainText('Chust tumani · 2 qurilma');
@@ -177,10 +178,10 @@ test('moves a whole organization to a new district from its card without changin
   const intake = page.getByRole('dialog', { name: addTitle });
   const intakeDistrict = intake.getByRole('combobox', { name: districtLabel });
   const institution = intake.getByRole('combobox', { name: institutionLabel, exact: true });
-  await intakeDistrict.selectOption('chust-tumani');
+  await chooseOption(intakeDistrict, 'chust-tumani');
   await institution.fill(name);
   await expect(intake.getByRole('option', { name: new RegExp(name) })).toBeVisible();
-  await intakeDistrict.selectOption('norin-tumani');
+  await chooseOption(intakeDistrict, 'norin-tumani');
   await institution.fill(name);
   await expect(intake.getByRole('option', { name: new RegExp(name) })).toHaveCount(0);
   await intake.getByRole('button', { name: 'Yopish', exact: true }).click();
@@ -190,7 +191,7 @@ test('moves a whole organization to a new district from its card without changin
     .getByRole('navigation', { name: 'BOSHQARUV' })
     .getByRole('button', { name: 'Statistika' })
     .click();
-  await statisticsDistrict.selectOption('chust-tumani');
+  await chooseOption(statisticsDistrict, 'chust-tumani');
   for (const deviceName of deviceNames)
     await expect(statsTable.getByText(deviceName, { exact: true })).toBeVisible();
   const norinRefresh = page.waitForResponse((response) => {
@@ -200,14 +201,14 @@ test('moves a whole organization to a new district from its card without changin
       url.searchParams.get('district') === 'norin-tumani'
     );
   });
-  await statisticsDistrict.selectOption('norin-tumani');
+  await chooseOption(statisticsDistrict, 'norin-tumani');
   expect((await norinRefresh).ok()).toBe(true);
   await expect(statsTable.getByText(deviceNames[0], { exact: true })).toHaveCount(0);
 
   await orgNav.click();
   await edit.click();
-  await expect(district).toHaveValue('chust-tumani');
-  await district.selectOption({ label: 'Boshqa hudud / tumansiz' });
+  await expect(district).toHaveAttribute('data-value', 'chust-tumani');
+  await chooseOptionByLabel(district, 'Boshqa hudud / tumansiz');
   await dialog.getByRole('button', { name: 'Saqlash' }).click();
   await expect(dialog).toHaveCount(0);
   await expect(card).not.toContainText('Chust tumani');
@@ -260,7 +261,7 @@ test('browses and searches the district directory in the organization edit, then
   const list = dialog.getByRole('listbox', { name: 'Muassasani tanlang' });
   const options = list.getByRole('option');
   await expect(name).toHaveValue(original);
-  await expect(district).toHaveValue('chortoq-tumani');
+  await expect(district).toHaveAttribute('data-value', 'chortoq-tumani');
 
   const lookups: string[] = [];
   page.on('request', (req) => {
@@ -276,7 +277,7 @@ test('browses and searches the district directory in the organization edit, then
     await expect(list).toHaveCount(0);
     await expect(dialog).toBeVisible();
 
-    await district.selectOption('chust-tumani');
+    await chooseOption(district, 'chust-tumani');
     await expect(name).toHaveValue(original);
     await name.click();
     await expect(options.filter({ hasText: available })).toBeInViewport();
@@ -345,12 +346,12 @@ test('keeps the edit open if a destination district already has the organization
   await card.getByRole('button', { name: `Tashkilotni tahrirlash: ${name}`, exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Tashkilotni tahrirlash' });
   const district = dialog.getByRole('combobox', { name: districtLabel });
-  await district.selectOption('norin-tumani');
+  await chooseOption(district, 'norin-tumani');
   await dialog.getByRole('button', { name: 'Saqlash' }).click();
   await expect(dialog.getByRole('alert')).toContainText(
     'Bu nomdagi tashkilot tanlangan hududda mavjud.',
   );
-  await expect(district).toHaveValue('norin-tumani');
+  await expect(district).toHaveAttribute('data-value', 'norin-tumani');
   await expect(card).toContainText('Chust tumani');
 
   const customName = 'QA mustaqil texnika markazi';

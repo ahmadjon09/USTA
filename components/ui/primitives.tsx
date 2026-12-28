@@ -11,7 +11,6 @@ import {
   type InputHTMLAttributes,
   type ReactElement,
   type ReactNode,
-  type SelectHTMLAttributes,
   type TableHTMLAttributes,
 } from 'react';
 import {
@@ -32,6 +31,7 @@ import {
   ArrowUpRight,
 } from 'lucide-react';
 import { cn, initials } from '@/lib/utils';
+import { Select } from './select-field';
 import type { DeviceKind, EquipmentStatus } from '@/lib/types';
 import { useI18n } from '../providers';
 export function Button({
@@ -72,22 +72,13 @@ export const Input = forwardRef<
   );
 });
 
-/** Yagona tanlash maydoni (native select). Stil ota qoidalardan keladi. */
-export const Select = forwardRef<
-  HTMLSelectElement,
-  SelectHTMLAttributes<HTMLSelectElement> & { invalid?: boolean }
->(function Select({ invalid, className, children, ...props }, ref) {
-  return (
-    <select
-      ref={ref}
-      {...props}
-      aria-invalid={invalid ? true : props['aria-invalid']}
-      className={cn('ui-select', className)}
-    >
-      {children}
-    </select>
-  );
-});
+/**
+ * Yagona tanlash maydoni. Matn maydoni bilan bir xil ko‘rinadi va ro‘yxatni
+ * o‘zi chizadi (`components/ui/select-field.tsx`): birinchi bosishda desktopda
+ * matn fokus oladi, sensorli ekranda esa klaviatura faqat ikkinchi tegishda
+ * chiqadi.
+ */
+export { Select, type SelectProps, type SelectChangeEvent } from './select-field';
 
 /** Bildirishnoma. Xato `role="alert"` (darhol o‘qiladi), muvaffaqiyat `role="status"`. */
 export function Toast({

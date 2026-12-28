@@ -1,3 +1,43 @@
+# Ustaxona · 1.13 - barcha selectlar matn maydoni kabi, mikrofonni vaqtincha yashirish
+
+2026-12-28.
+
+**Endi har bir tanlash maydoni oddiy matn maydoniga o‘xshaydi.** Ilgari
+`<select>` brauzerning o‘z ko‘rinishida qolgan edi: matni o‘chgan, o‘qchasi
+operatsion tizimniki, ro‘yxati esa OS menyusi — «Muassasa» maydoni yonida
+begona ko‘rinardi. Endi bitta komponent (`components/ui/select-field.tsx`)
+hamma joyda ishlaydi: chegara, balandlik, shrift va fokus halqasi boshqa
+maydonlar bilan bir xil, o‘qcha o‘zimizniki, ro‘yxat esa ilova ichida
+ochiladi va joriy variant belgilanadi.
+
+Xatti-harakati ham bir xil:
+
+- **Birinchi bosishdayoq fokus matnga tushadi** — desktopda ham, telefonda
+  ham (ikkinchi tegish kerak emas), xuddi «Muassasa» maydonidek. Fokus bilan
+  ro‘yxat ham ochiladi, matn tanlanadi, shuning uchun birinchi harf yozilishi
+  bilan filtr boshlanadi.
+- Yozib filtrash kirill/lotin farqini bilmaydi (`чуст` → «Chust»).
+- O‘qcha bosilsa ro‘yxat ochiladi/yopiladi, telefonda klaviatura chiqmaydi.
+- Klaviatura: ↓/↑ tanlaydi, Enter tasdiqlaydi, Escape bekor qiladi, Tab yopadi
+  va tanlovni saqlaydi.
+- Tashqariga bosilsa ro‘yxat yopiladi, yozilgan matn tashlanadi va maydon
+  tanlangan variant nomiga qaytadi. Tanlov o‘zgarmasa `onChange`
+  chaqirilmaydi (statistika filtri keraksiz so‘rov yubormaydi).
+
+**Mikrofon panelini vaqtincha yashirish.** «Qurilma qo‘shish» modalida ovoz
+panelining o‘ng yuqorisida × paydo bo‘ldi: uni bossangiz panel yig‘iladi
+(yozuv bo‘lsa bekor qilinadi) va o‘rnida ixcham «Ovozli kiritish» tugmasi
+qoladi. Maydonlarni mikrofon panelisiz to‘ldirish kerak bo‘lganda shu tugma
+bilan qaytariladi. Holat saqlanmaydi — modal yopilib qayta ochilsa, panel
+yana o‘z joyida turadi.
+
+**Testlar.** `tests/select-field.test.ts` yangi komponentning fokus, filtr,
+klaviatura va tanlash xatti-harakatini jsdom’da tekshiradi (`jsdom` dev
+bog‘liqligi sifatida qo‘shildi). e2e spetsifikatsiyalari `selectOption()`
+o‘rniga `tests/e2e/select-helpers.ts` dagi `chooseOption()` /
+`chooseOptionByLabel()` / `openOptionCount()` yordamchilarini ishlatadi, joriy
+qiymat esa `data-value` atributidan o‘qiladi.
+
 # Ustaxona · 1.12 - ovoz modeli endi to‘liq o‘z serverimizdan (CSP tuzatildi)
 
 2026-12-28.
