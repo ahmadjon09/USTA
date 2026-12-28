@@ -20,6 +20,7 @@ export function OrganizationInput({
   mode = 'intake',
   error,
   status,
+  className,
 }: {
   value: string;
   onChange: (value: string) => void;
@@ -30,6 +31,7 @@ export function OrganizationInput({
   mode?: 'intake' | 'edit-organization';
   error?: string;
   status?: 'empty' | 'ai' | 'manual';
+  className?: string;
 }) {
   const { t } = useI18n();
   // Brauzer `required` xatosi (forma yuborilganda) matn sifatida ko‘rsatiladi.
@@ -74,7 +76,7 @@ export function OrganizationInput({
   }, [visible, active]);
 
   return (
-    <div className={`field span-2${status ? ` voice-field-${status}` : ''}`}>
+    <div className={`field span-2${status ? ` voice-field-${status}` : ''}${className ? ` ${className}` : ''}`}>
       <label className="field-label" htmlFor={id}>
         {t(editingOrganization ? 'companyName' : institution ? 'institution' : 'organization')}
         {required ? (

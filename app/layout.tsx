@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from 'next';
-import { cookies } from 'next/headers';
+import { cookies, headers } from 'next/headers';
 import { Providers } from '@/components/providers';
 import { PWARegistration } from '@/components/pwa';
 import { PREFERENCES_KEY } from '@/lib/display-preferences';
@@ -38,6 +38,10 @@ export const viewport: Viewport = {
 const THEME_SCRIPT = `(function(){try{var p=JSON.parse(localStorage.getItem(${JSON.stringify(PREFERENCES_KEY)})||'{}');var t=p.theme;var d=t==='dark'||(t!=='light'&&matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.dataset.theme=d?'dark':'light';}catch(e){}})();`;
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  // The middleware issues a per-request CSP nonce (`x-nonce`); this bootstrap
+  // must carry it or production CSP blocks it as an inline script. Without
+  // the middleware (static export/preview) the script runs nonce-less in dev.
+  const nonce = (await headers()).get('x-nonce') ?? undefined;
   const cookie = (await cookies()).get('xolt_locale')?.value;
   const locale = cookie === 'cyrl' || cookie === 'ru' ? cookie : 'latn';
   return (
@@ -48,7 +52,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     >
       <head>
         {/* Mavzu sahifa chizilishidan oldin qo‘yiladi: qorong‘i rejimda oq chaqnash bo‘lmasin. */}
-        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+        <script nonce={nonce} dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
       </head>
       <body>
         <Providers initialLocale={locale}>

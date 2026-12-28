@@ -1,28 +1,57 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { LoaderCircle, Mic } from 'lucide-react';
+import { LoaderCircle, Lock, Mic, X } from 'lucide-react';
 import { OnDeviceAsr } from '@/lib/client/on-device-asr';
 import { streamVoiceFill, VoiceFillError } from '@/lib/client/voice-fill-stream';
+import { classifyVoiceGesture, VOICE_TAP_MAX_MS } from '@/lib/voice-asr';
 import { OTHER_DISTRICT } from '@/lib/organization-directory';
 import type { EquipmentInput } from '@/lib/types';
 import type { VoiceFillStreamEvent } from '@/lib/voice-fill';
 import type { VoiceToolEvent } from '@/lib/voice-assistant';
+import { readLocal, writeLocal } from '@/lib/client/storage';
 import { useI18n } from '../providers';
 
 export type { VoiceToolEvent } from '@/lib/voice-assistant';
 type Status = 'idle' | 'permission' | 'loading' | 'recording' | 'processing';
+type CaptureMode = 'hold' | 'locked';
 
-const PARTIAL_DEBOUNCE_MS = 700;
+interface Capture {
+  source: number | string;
+  startedAt: number;
+  mode: CaptureMode;
+  startX: number;
+  startY: number;
+}
+
+const PARTIAL_DEBOUNCE_MS = 550;
+
+/** Persisted on this device once the gesture hints have been shown & used. */
+export const VOICE_HINTS_SEEN_KEY = 'xolt-voice-hints-seen';
+
+function buzz(ms: number) {
+  try {
+    navigator.vibrate?.(ms);
+  } catch {
+    /* Haptics are a nicety, never a requirement. */
+  }
+}
+
+function formatElapsed(totalSeconds: number) {
+  const minutes = Math.floor(totalSeconds / 60),
+    seconds = totalSeconds % 60;
+  return `${minutes}:${String(seconds).padStart(2, '0')}`;
+}
 
 /**
- * Push-to-talk intake: hold the button, speak Uzbek, watch the transcript
- * appear live and the form fields fill while speaking.
+ * Push-to-talk intake with a Telegram-style lock: hold the button and speak,
+ * tap (or slide up) to lock the recording and keep talking hands-free, slide
+ * left to discard. While speaking, the on-device transcript streams to the
+ * `/api/ai/fill` proxy in debounced partials and Gemini's field updates fill
+ * the form live; releasing (or tapping when locked) sends the final text.
  *
  * Transcription runs fully on-device (Uzbek Whisper in a Worker — see
- * `lib/client/on-device-asr.ts`); only the transcript text is streamed to the
- * `/api/ai/fill` proxy, which forwards it to Gemini and streams field updates
- * back. No audio ever leaves the device.
+ * `lib/client/on-device-asr.ts`); only transcript text ever leaves the device.
  */
 export function EquipmentVoiceAssistant({
   disabled,
@@ -39,17 +68,36 @@ export function EquipmentVoiceAssistant({
   const [error, setError] = useState(false);
   const [liveText, setLiveText] = useState('');
   const [modelProgress, setModelProgress] = useState<number | null>(null);
+  const [locked, setLocked] = useState(false);
+  const [level, setLevel] = useState(0);
+  const [elapsed, setElapsed] = useState(0);
+  const [modelReady, setModelReady] = useState(false);
+  // Hints teach the gestures once; after the first recording (or an explicit
+  // dismiss) they never appear on this device again.
+  const [hintsSeen, setHintsSeen] = useState(() => readLocal(VOICE_HINTS_SEEN_KEY) === '1');
 
   const asrRef = useRef<OnDeviceAsr | null>(null);
-  const holdRef = useRef<{ source: number | string; started: number } | null>(null);
+  const holdRef = useRef<Capture | null>(null);
   const fillAbortRef = useRef<AbortController | null>(null);
   const debounceRef = useRef<number | undefined>(undefined);
   const lastSentRef = useRef('');
+  const lastSentWordsRef = useRef(0);
   const appliedCountRef = useRef(0);
   const needsReviewRef = useRef(false);
   const runRef = useRef(0);
+  const liveTextRef = useRef('');
+  // The click that follows a lock gesture must not stop the recording.
+  const suppressClickUntilRef = useRef(0);
   const latest = useRef({ getDraft, onToolEvent, disabled });
   latest.current = { getDraft, onToolEvent, disabled };
+
+  function dismissHints() {
+    setHintsSeen((seen) => {
+      if (seen) return seen;
+      writeLocal(VOICE_HINTS_SEEN_KEY, '1');
+      return true;
+    });
+  }
 
   function notify(text: string, failed = false) {
     setError(failed);
@@ -60,15 +108,20 @@ export function EquipmentVoiceAssistant({
     if (!asrRef.current) {
       asrRef.current = new OnDeviceAsr({
         onPartial: (text) => {
+          liveTextRef.current = text;
           setLiveText(text);
           schedulePartialFill(text);
         },
+        onLevel: (next) => setLevel(next),
         onStatus: (next, detail) => {
           if (next === 'loading-model') {
             setModelProgress(detail ?? 0);
-            setStatus((current) => (current === 'recording' ? current : 'loading'));
+            // Warming the model up on hover must not flip the idle UI.
+            if (holdRef.current)
+              setStatus((current) => (current === 'recording' ? current : 'loading'));
           } else if (next === 'ready') {
             setModelProgress(null);
+            setModelReady(true);
           } else if (next === 'recording') {
             setModelProgress(null);
             setStatus('recording');
@@ -84,6 +137,14 @@ export function EquipmentVoiceAssistant({
       });
     }
     return asrRef.current;
+  }
+
+  /** Start downloading the ~60 MB model on intent (hover/focus), not on speak. */
+  function warmUp() {
+    if (typeof Worker === 'undefined' || modelReady) return;
+    void getAsr()
+      .ensureModel()
+      .catch(() => {});
   }
 
   function applyFillEvent(event: Extract<VoiceFillStreamEvent, { type: 'fields' }>) {
@@ -114,6 +175,7 @@ export function EquipmentVoiceAssistant({
     const text = transcript.trim();
     if (!text || text === lastSentRef.current) return;
     lastSentRef.current = text;
+    lastSentWordsRef.current = text.split(/\s+/).filter(Boolean).length;
     fillAbortRef.current?.abort();
     const controller = new AbortController();
     fillAbortRef.current = controller;
@@ -135,42 +197,56 @@ export function EquipmentVoiceAssistant({
     } catch (cause) {
       if (runRef.current !== run || controller.signal.aborted) return;
       if (cause instanceof DOMException && cause.name === 'AbortError') return;
-      notify(
-        cause instanceof VoiceFillError
-          ? cause.message
-          : t('voiceAsrUnavailable'),
-        true,
-      );
+      notify(cause instanceof VoiceFillError ? cause.message : t('voiceAsrUnavailable'), true);
     }
   }
 
   function schedulePartialFill(text: string) {
     // Cost guard: partials are debounced and only sent once the transcript
-    // holds a couple of words; the newest text supersedes any in-flight call.
+    // holds a couple of words; a chunk of new words flushes sooner, and the
+    // newest text supersedes any in-flight call.
     window.clearTimeout(debounceRef.current);
-    if (text.trim().split(/\s+/).filter(Boolean).length < 2) return;
+    const words = text.trim().split(/\s+/).filter(Boolean).length;
+    if (words < 2) return;
+    const delay = words - lastSentWordsRef.current >= 4 ? 120 : PARTIAL_DEBOUNCE_MS;
     const run = runRef.current;
     debounceRef.current = window.setTimeout(() => {
       void sendFill(text, true, run);
-    }, PARTIAL_DEBOUNCE_MS);
+    }, delay);
   }
 
-  function cancel() {
+  function lockCapture() {
+    const capture = holdRef.current;
+    if (!capture || capture.mode === 'locked') return;
+    capture.mode = 'locked';
+    setLocked(true);
+    suppressClickUntilRef.current = performance.now() + 600;
+    buzz(12);
+  }
+
+  function cancelSession() {
+    if (holdRef.current) dismissHints();
     runRef.current++;
     holdRef.current = null;
+    setLocked(false);
+    setLevel(0);
+    setElapsed(0);
     window.clearTimeout(debounceRef.current);
     fillAbortRef.current?.abort();
     fillAbortRef.current = null;
     asrRef.current?.cancel();
+    liveTextRef.current = '';
     setLiveText('');
     lastSentRef.current = '';
+    lastSentWordsRef.current = 0;
     setStatus('idle');
   }
 
   useEffect(() => {
     const blur = () => {
-      if (!holdRef.current) return;
-      cancel();
+      // A plain hold dies with the window; a locked recording is an explicit
+      // hands-free choice and keeps going (the browser shows its mic indicator).
+      if (holdRef.current?.mode === 'hold') cancelSession();
     };
     window.addEventListener('blur', blur);
     return () => {
@@ -184,21 +260,43 @@ export function EquipmentVoiceAssistant({
   }, []);
 
   useEffect(() => {
-    if (disabled && holdRef.current) cancel();
+    if (disabled && holdRef.current) cancelSession();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [disabled]);
 
-  async function start(source: number | string) {
+  // Elapsed clock for the button row while capturing.
+  useEffect(() => {
+    if (!locked && status !== 'recording' && status !== 'loading' && status !== 'permission')
+      return;
+    const timer = window.setInterval(() => {
+      const capture = holdRef.current;
+      if (capture) setElapsed(Math.floor((performance.now() - capture.startedAt) / 1000));
+    }, 250);
+    return () => window.clearInterval(timer);
+  }, [locked, status]);
+
+  async function start(
+    source: number | string,
+    mode: CaptureMode,
+    startX = 0,
+    startY = 0,
+  ): Promise<void> {
     if (disabled || holdRef.current) return;
     if (typeof Worker === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
       notify(t('voiceUnsupported'), true);
       return;
     }
     const run = ++runRef.current;
-    holdRef.current = { source, started: performance.now() };
+    holdRef.current = { source, startedAt: performance.now(), mode, startX, startY };
+    if (mode === 'locked') suppressClickUntilRef.current = performance.now() + 600;
+    setLocked(mode === 'locked');
+    setElapsed(0);
+    setLevel(0);
     appliedCountRef.current = 0;
     needsReviewRef.current = false;
     lastSentRef.current = '';
+    lastSentWordsRef.current = 0;
+    liveTextRef.current = '';
     setLiveText('');
     notify('');
     setStatus('permission');
@@ -212,6 +310,7 @@ export function EquipmentVoiceAssistant({
     } catch (cause) {
       if (runRef.current !== run) return;
       holdRef.current = null;
+      setLocked(false);
       setStatus('idle');
       notify(
         t(
@@ -226,29 +325,36 @@ export function EquipmentVoiceAssistant({
     }
   }
 
-  async function release(source: number | string) {
-    const hold = holdRef.current;
-    if (!hold || hold.source !== source) return;
+  /** Stop capture, flush the final transcript to Gemini and report the result. */
+  async function stopAndSend(): Promise<void> {
+    const capture = holdRef.current;
+    if (!capture) return;
     const run = runRef.current;
     window.clearTimeout(debounceRef.current);
-    const heldMs = performance.now() - hold.started;
+    holdRef.current = null;
+    setLocked(false);
+    setLevel(0);
+    setElapsed(0);
     setStatus('processing');
+    buzz(18);
     let finalText = '';
     try {
       finalText = (await getAsr().stop()).trim();
     } catch {
-      finalText = liveText.trim();
+      finalText = liveTextRef.current.trim();
     }
-    if (runRef.current !== run || !holdRef.current) return;
-    holdRef.current = null;
-    if (heldMs < 300 || !finalText) {
+    if (runRef.current !== run) return;
+    if (performance.now() - capture.startedAt < 300 || !finalText) {
+      dismissHints();
       setStatus('idle');
+      liveTextRef.current = '';
       setLiveText('');
       notify(t('voiceTooShort'), true);
       return;
     }
     await sendFill(finalText, false, run);
     if (runRef.current !== run) return;
+    dismissHints();
     setStatus('idle');
     notify(
       needsReviewRef.current
@@ -260,7 +366,19 @@ export function EquipmentVoiceAssistant({
     );
   }
 
-  const busy = status === 'permission' || status === 'loading' || status === 'recording';
+  function releasePointer(source: number | string) {
+    const capture = holdRef.current;
+    if (!capture || capture.source !== source || capture.mode === 'locked') return;
+    // A quick tap locks the recording; a real hold stops and sends on release.
+    if (performance.now() - capture.startedAt < VOICE_TAP_MAX_MS) {
+      lockCapture();
+      return;
+    }
+    void stopAndSend();
+  }
+
+  const capturing = locked || status === 'recording' || status === 'loading' || status === 'permission';
+  const busy = capturing || status === 'processing';
   const statusText =
     status === 'permission'
       ? t('voicePermission')
@@ -271,64 +389,150 @@ export function EquipmentVoiceAssistant({
           : status === 'processing'
             ? t('voiceProcessing')
             : message;
+  const waveFactors = [0.6, 1, 0.8, 1.3, 0.7];
 
   return (
-    <section className="voice-assistant" aria-label={t('voiceAssistantTitle')}>
+    <section
+      className="voice-assistant"
+      aria-label={t('voiceAssistantTitle')}
+      data-state={locked ? 'locked' : status}
+      data-locked={locked || undefined}
+      data-ready={modelReady || undefined}
+      onKeyDown={(event) => {
+        if (event.key === 'Escape' && holdRef.current) {
+          event.stopPropagation();
+          cancelSession();
+        }
+      }}
+    >
       <div className="voice-assistant-controls">
         <button
           type="button"
           className="voice-hold-button"
-          data-recording={status === 'recording' || status === 'loading'}
+          data-recording={capturing}
+          data-locked={locked || undefined}
           disabled={disabled || status === 'processing'}
+          aria-pressed={locked || undefined}
           onPointerDown={(event) => {
-            if (!event.isPrimary || event.button !== 0 || holdRef.current) return;
+            if (locked || !event.isPrimary || event.button !== 0 || holdRef.current) return;
             event.currentTarget.setPointerCapture(event.pointerId);
-            void start(event.pointerId);
+            void start(event.pointerId, 'hold', event.clientX, event.clientY);
           }}
-          onPointerUp={(event) => void release(event.pointerId)}
+          onPointerMove={(event) => {
+            const capture = holdRef.current;
+            if (!capture || capture.mode !== 'hold' || capture.source !== event.pointerId) return;
+            const gesture = classifyVoiceGesture(
+              event.clientX - capture.startX,
+              event.clientY - capture.startY,
+            );
+            if (gesture === 'lock') lockCapture();
+            else if (gesture === 'cancel') {
+              buzz(20);
+              cancelSession();
+            }
+          }}
+          onPointerUp={(event) => releasePointer(event.pointerId)}
           onPointerCancel={() => {
-            if (status !== 'processing') cancel();
+            if (holdRef.current?.mode === 'hold' && status !== 'processing') cancelSession();
           }}
           onLostPointerCapture={(event) => {
-            if (holdRef.current?.source === event.pointerId && status !== 'processing') {
-              cancel();
-            }
+            if (
+              holdRef.current?.source === event.pointerId &&
+              holdRef.current.mode === 'hold' &&
+              status !== 'processing'
+            )
+              cancelSession();
           }}
+          onClick={() => {
+            // Locked: a tap sends. The click trailing a lock gesture is ignored.
+            if (!locked || !holdRef.current) return;
+            if (performance.now() < suppressClickUntilRef.current) return;
+            void stopAndSend();
+          }}
+          onPointerEnter={warmUp}
+          onFocus={warmUp}
           onContextMenu={(event) => event.preventDefault()}
           onKeyDown={(event) => {
-            if (event.key === 'Escape' && holdRef.current) {
-              event.stopPropagation();
-              cancel();
-            }
             if (event.key !== ' ' && event.key !== 'Enter') return;
+            if (locked) return; // Native button activation stops & sends.
             event.preventDefault();
-            if (!event.repeat) void start(event.key);
+            if (!event.repeat) void start(event.key, 'locked');
           }}
-          onKeyUp={(event) => void release(event.key)}
+          onKeyUp={(event) => {
+            // Keyboard captures start locked; the trailing click is suppressed
+            // in start() and a later tap toggles them off via onClick.
+            if (holdRef.current && holdRef.current.source === event.key) return;
+          }}
           onBlur={() => {
-            if (holdRef.current && typeof holdRef.current.source === 'string') cancel();
+            if (holdRef.current?.source === ' ' || holdRef.current?.source === 'Enter')
+              cancelSession();
           }}
         >
-          {status === 'processing' || status === 'loading' ? (
+          {locked ? (
+            <Lock size={18} aria-hidden />
+          ) : status === 'processing' || status === 'loading' ? (
             <LoaderCircle size={18} className="voice-spinner" aria-hidden />
           ) : (
             <Mic size={18} aria-hidden />
           )}
-          {t('voiceHold')}
+          {locked ? t('voiceSend') : t('voiceHold')}
         </button>
-        {(busy || status === 'processing') && (
+        {capturing && !locked && (
           <button
             type="button"
-            className="voice-cancel-button"
-            onClick={() => cancel()}
+            className="voice-lock-button"
+            aria-label={t('voiceLockRecording')}
+            title={t('voiceLockRecording')}
+            disabled={disabled}
+            onClick={lockCapture}
           >
+            <Lock size={16} aria-hidden />
+          </button>
+        )}
+        {busy && (
+          <button type="button" className="voice-cancel-button" onClick={() => cancelSession()}>
             {t('cancel')}
           </button>
         )}
+        {capturing && (
+          <>
+            <span className="voice-wave" aria-hidden="true">
+              {waveFactors.map((factor, index) => (
+                <i
+                  key={index}
+                  style={{
+                    transform: `scaleY(${Math.min(1.6, 0.25 + level * factor).toFixed(2)})`,
+                  }}
+                />
+              ))}
+            </span>
+            <span className="voice-elapsed" aria-hidden="true">
+              {formatElapsed(elapsed)}
+            </span>
+          </>
+        )}
       </div>
-      {liveText && (status === 'recording' || status === 'loading' || status === 'processing') && (
+      {!hintsSeen && capturing && !locked && status !== 'processing' && (
+        <p className="voice-hint">{t('voiceLockHint')}</p>
+      )}
+      {!hintsSeen && locked && <p className="voice-hint">{t('voiceLockedHint')}</p>}
+      {!hintsSeen && status === 'idle' && !message && (
+        <p className="voice-hint">
+          <span>{t('voiceGestureHint')}</span>
+          <button
+            type="button"
+            className="voice-hint-close"
+            aria-label={t('close')}
+            onClick={dismissHints}
+          >
+            <X size={14} aria-hidden />
+          </button>
+        </p>
+      )}
+      {liveText && capturing && (
         <p className="voice-live-transcript" aria-live="polite">
           <span className="voice-live-label">{t('voiceLiveTranscript')}:</span> {liveText}
+          <span className="voice-caret" aria-hidden="true" />
         </p>
       )}
       <p className={error ? 'voice-assistant-error' : undefined} role="status">

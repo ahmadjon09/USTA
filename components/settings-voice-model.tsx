@@ -98,169 +98,118 @@ export function SettingsVoiceModel() {
     );
   };
 
+  // Same heading/card pattern as the appearance sections above it
+  // (settings-section-heading + step number, font-options selected state):
+  // this is the third device-local section, not a separate widget.
   return (
-    <section className={styles.card} aria-labelledby="tinyasr-settings-title">
-      <div className={styles.cardHeader}>
+    <section className={styles.voiceCard} aria-labelledby="tinyasr-settings-title">
+      <div className="settings-section-heading">
+        <span className="settings-section-icon">
+          <Mic size={19} aria-hidden />
+        </span>
         <div>
-          <h2 id="tinyasr-settings-title" className={styles.cardTitle}>
-            <Mic size={16} aria-hidden />{' '}
+          <h3 id="tinyasr-settings-title">
             {isCyrl
               ? 'Овозли киритиш (tinyasr — қурилмада)'
               : 'Ovozli kiritish (tinyasr — qurilmada)'}
-          </h2>
-          <p className={styles.cardDescription}>
+          </h3>
+          <p>
             {isCyrl
               ? 'Ўзбек нутқини браузернинг ўзида матнга айлантиради. Аудио Gemini AI га юборилмайди — фақат тайёр матн юборилади, харажат кескин камаяди.'
               : 'O‘zbek nutqini brauzerning o‘zida matnga aylantiradi. Audio Gemini AI ga yuborilmaydi — faqat tayyor matn yuboriladi, xarajat keskin kamayadi.'}
           </p>
         </div>
-        <span className={styles.badge}>
-          {checking
-            ? '...'
-            : cache.cached
-              ? isCyrl
-                ? 'Сақланган'
-                : 'Saqlangan'
-              : TINYASR_MODEL_SIZE_LABEL}
-        </span>
+        <span className="section-step">03</span>
       </div>
 
-      <div className={styles.cardBody}>
-        <fieldset style={{ border: 0, padding: 0, margin: 0 }}>
-          <legend style={{ fontSize: 13, fontWeight: 600, marginBottom: 8 }}>
-            {isCyrl ? 'Ёзув турини танланг' : 'Yozuv turini tanlang'}
-          </legend>
-          <div style={{ display: 'grid', gap: 8 }}>
-            {TINYASR_SCRIPT_OPTIONS.map((option) => {
-              const selected = script === option.id;
-              return (
-                <label
-                  key={option.id}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'flex-start',
-                    gap: 10,
-                    padding: '10px 12px',
-                    borderRadius: 10,
-                    border: selected
-                      ? '1px solid var(--accent, #2563eb)'
-                      : '1px solid var(--border, #e2e8f0)',
-                    cursor: 'pointer',
-                  }}
-                >
-                  <input
-                    type="radio"
-                    name="tinyasr-script"
-                    value={option.id}
-                    checked={selected}
-                    onChange={() => handleScriptChange(option.id)}
-                    style={{ marginTop: 3 }}
-                  />
-                  <div>
-                    <div style={{ fontWeight: 600, fontSize: 14 }}>
-                      {isCyrl ? option.labelCyrl : option.labelUz}
-                    </div>
-                    <div style={{ fontSize: 12, opacity: 0.78 }}>
-                      {isCyrl ? option.descriptionCyrl : option.descriptionUz}
-                    </div>
-                  </div>
-                </label>
-              );
-            })}
-          </div>
-        </fieldset>
-
-        <div
-          style={{
-            marginTop: 16,
-            display: 'flex',
-            flexWrap: 'wrap',
-            alignItems: 'center',
-            gap: 10,
-          }}
-        >
-          {cache.cached ? (
-            <>
-              <span
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 6,
-                  fontSize: 13,
-                  fontWeight: 500,
-                }}
+      <fieldset className={styles.voiceFieldset}>
+        <legend className={`field-label ${styles.voiceLegend}`}>
+          {isCyrl ? 'Ёзув турини танланг' : 'Yozuv turini tanlang'}
+        </legend>
+        <div className={styles.voiceOptions}>
+          {TINYASR_SCRIPT_OPTIONS.map((option) => {
+            const selected = script === option.id;
+            return (
+              <label
+                key={option.id}
+                className={`${styles.voiceOption} ${selected ? styles.voiceOptionSelected : ''}`}
               >
-                <CheckCircle2 size={16} aria-hidden />
-                {isCyrl
-                  ? `Қурилмада кэшланган (${formatModelBytes(cache.sizeBytes)})`
-                  : `Qurilmada keshlangan (${formatModelBytes(cache.sizeBytes)})`}
-              </span>
-              <Button type="button" variant="secondary" onClick={() => void handleDelete()}>
-                <Trash2 size={14} aria-hidden />{' '}
-                {isCyrl ? 'Ўчириш' : 'O‘chirish'}
-              </Button>
-            </>
-          ) : downloading ? (
-            <>
-              <span
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 6,
-                  fontSize: 13,
-                }}
-              >
-                <Loader2 size={15} className="ai-spin" aria-hidden />
-                {isCyrl
-                  ? `Юкланмоқда... ${Math.round(progress * 100)}%`
-                  : `Yuklanmoqda... ${Math.round(progress * 100)}%`}
-              </span>
-              <Button type="button" variant="secondary" onClick={handleCancelDownload}>
-                {isCyrl ? 'Бекор қилиш' : 'Bekor qilish'}
-              </Button>
-            </>
-          ) : (
-            <Button type="button" onClick={() => void handleDownload()}>
-              <Download size={14} aria-hidden />{' '}
-              {isCyrl
-                ? `Моделни юклаб олиш (${TINYASR_MODEL_SIZE_LABEL})`
-                : `Modelni yuklab olish (${TINYASR_MODEL_SIZE_LABEL})`}
-            </Button>
-          )}
+                <input
+                  type="radio"
+                  name="tinyasr-script"
+                  value={option.id}
+                  checked={selected}
+                  onChange={() => handleScriptChange(option.id)}
+                />
+                <span>
+                  <span className={styles.voiceOptionName}>
+                    {isCyrl ? option.labelCyrl : option.labelUz}
+                  </span>
+                  <span className={styles.voiceOptionDescription}>
+                    {isCyrl ? option.descriptionCyrl : option.descriptionUz}
+                  </span>
+                </span>
+              </label>
+            );
+          })}
         </div>
+      </fieldset>
 
-        {downloading && (
-          <div
-            role="progressbar"
-            aria-valuenow={Math.round(progress * 100)}
-            aria-valuemin={0}
-            aria-valuemax={100}
-            style={{
-              marginTop: 10,
-              height: 6,
-              width: '100%',
-              borderRadius: 999,
-              background: 'var(--border, #e2e8f0)',
-              overflow: 'hidden',
-            }}
-          >
-            <div
-              style={{
-                height: '100%',
-                width: `${Math.round(progress * 100)}%`,
-                background: 'var(--accent, #2563eb)',
-                transition: 'width 150ms ease',
-              }}
-            />
-          </div>
-        )}
-
-        {error && (
-          <p role="alert" style={{ marginTop: 10, fontSize: 13, color: 'var(--danger, #dc2626)' }}>
-            {error}
-          </p>
+      <div className={styles.voiceActions}>
+        {cache.cached ? (
+          <>
+            <span className={`${styles.voiceStatus} ${styles.voiceStatusCached}`}>
+              <CheckCircle2 size={16} aria-hidden />
+              {isCyrl
+                ? `Қурилмада кэшланган (${formatModelBytes(cache.sizeBytes)})`
+                : `Qurilmada keshlangan (${formatModelBytes(cache.sizeBytes)})`}
+            </span>
+            <Button type="button" variant="secondary" onClick={() => void handleDelete()}>
+              <Trash2 size={14} aria-hidden /> {isCyrl ? 'Ўчириш' : 'O‘chirish'}
+            </Button>
+          </>
+        ) : downloading ? (
+          <>
+            <span className={styles.voiceStatus}>
+              <Loader2 size={15} className="ai-spin" aria-hidden />
+              {isCyrl
+                ? `Юкланмоқда... ${Math.round(progress * 100)}%`
+                : `Yuklanmoqda... ${Math.round(progress * 100)}%`}
+            </span>
+            <Button type="button" variant="secondary" onClick={handleCancelDownload}>
+              {isCyrl ? 'Бекор қилиш' : 'Bekor qilish'}
+            </Button>
+          </>
+        ) : (
+          <Button type="button" onClick={() => void handleDownload()} disabled={checking}>
+            <Download size={14} aria-hidden />{' '}
+            {isCyrl
+              ? `Моделни юклаб олиш (${TINYASR_MODEL_SIZE_LABEL})`
+              : `Modelni yuklab olish (${TINYASR_MODEL_SIZE_LABEL})`}
+          </Button>
         )}
       </div>
+
+      {downloading && (
+        <div
+          role="progressbar"
+          aria-valuenow={Math.round(progress * 100)}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          className={styles.voiceProgress}
+        >
+          <div
+            className={styles.voiceProgressBar}
+            style={{ width: `${Math.round(progress * 100)}%` }}
+          />
+        </div>
+      )}
+
+      {error && (
+        <p role="alert" className="form-error">
+          {error}
+        </p>
+      )}
     </section>
   );
 }

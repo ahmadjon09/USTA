@@ -17,7 +17,7 @@ import {
 import type { PublicEquipment } from '@/lib/types';
 import { formatPhone, inferKind, initials } from '@/lib/utils';
 import { useI18n, useImageViewer } from './providers';
-import { Brand, StatusBadge, DeviceArtwork } from './ui/primitives';
+import { Brand, StatusBadge, DeviceArtwork, PoweredBy } from './ui/primitives';
 import { LanguageSelect } from './ui/language-select';
 /** Shared customer page. Without a token this is a visual preview: there are
  * no active links or controls, and live updates are owned by the route. */
@@ -192,7 +192,7 @@ export function PublicStatusView({
         </a>
         <p>
           <CheckCircle2 size={11} />
-          {t('poweredBy')}
+          <PoweredBy text={t('poweredBy')} />
         </p>
       </footer>
     </div>

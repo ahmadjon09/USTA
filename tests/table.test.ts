@@ -21,3 +21,22 @@ describe('Table', () => {
     expect(html).not.toContain('aria-busy');
   });
 });
+
+import { equipmentPageKey } from '../components/equipment-table';
+
+describe('equipmentPageKey', () => {
+  const base = { page: 1, limit: 8, sort: 'newest' };
+  it('differs only by page for plain pagination (SWR cache identity)', () => {
+    expect(equipmentPageKey({ ...base, page: 2 })).toBe('/api/equipment?page=2&limit=8&sort=newest');
+    expect(equipmentPageKey(base)).not.toBe(equipmentPageKey({ ...base, page: 2 }));
+    expect(equipmentPageKey({ ...base, page: 2, limit: 32 })).toContain('limit=32');
+  });
+  it('includes active filters and omits empty ones', () => {
+    const key = equipmentPageKey({ ...base, q: 'EKG', status: 'ready', created: 'today' });
+    expect(key).toContain('search=EKG');
+    expect(key).toContain('status=ready');
+    expect(key).toContain('created=today');
+    expect(equipmentPageKey(base)).not.toContain('search=');
+    expect(equipmentPageKey({ ...base, organizationId: 'org-1' })).toContain('organizationId=org-1');
+  });
+});

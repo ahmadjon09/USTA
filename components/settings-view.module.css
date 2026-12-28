@@ -1239,3 +1239,127 @@
 :global(.print-calibrator-current b) {
   color: #3b5430;
 }
+
+/* On-device voice model card (SettingsVoiceModel). Deliberately built from
+   the same pieces as the sections above it — the preferences-section card,
+   the settings-section-heading, and the font-options selected state — so
+   the card reads as the third appearance section instead of a pasted-in
+   widget with its own colours. */
+.voiceCard {
+  background: #fff;
+  border: 1px solid var(--settings-line);
+  border-radius: 13px;
+  padding: 25px;
+  box-shadow: var(--elev-1);
+  min-width: 0;
+}
+.voiceFieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+.voiceLegend {
+  margin-bottom: 9px;
+}
+.voiceOptions {
+  display: grid;
+  gap: 8px;
+}
+.voiceOption {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-height: 44px;
+  padding: 12px 14px;
+  border: 1px solid #dfe6d8;
+  border-radius: 9px;
+  background: #fff;
+  cursor: pointer;
+  transition:
+    border-color 0.15s,
+    background-color 0.15s;
+}
+.voiceOption:hover {
+  border-color: #a3bd8a;
+  background: #fbfdf7;
+}
+.voiceOptionSelected {
+  border-color: #8eaf71;
+  background: #f2f7e9;
+  box-shadow: inset 0 0 0 1px #8eaf7155;
+}
+.voiceOption input {
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
+  flex-shrink: 0;
+  accent-color: var(--settings-accent);
+}
+.voiceOptionName {
+  display: block;
+  color: #3b5035;
+  font-size: calc(13px * var(--text-scale, 1));
+  font-weight: 550;
+  line-height: 1.55;
+}
+.voiceOptionSelected .voiceOptionName {
+  color: #40602c;
+}
+.voiceOptionDescription {
+  display: block;
+  margin-top: 2px;
+  color: #6c7965;
+  font-size: calc(11px * var(--text-scale, 1));
+  line-height: 1.6;
+}
+.voiceActions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 18px;
+}
+.voiceStatus {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: #5d6d52;
+  font-size: calc(12px * var(--text-scale, 1));
+  line-height: 1.5;
+}
+.voiceStatusCached {
+  color: #678251;
+  font-weight: 550;
+}
+.voiceStatusCached svg {
+  color: #658d48;
+}
+.voiceProgress {
+  margin-top: 12px;
+  height: 6px;
+  width: 100%;
+  border-radius: 999px;
+  background: #e7ecdf;
+  overflow: hidden;
+}
+.voiceProgressBar {
+  height: 100%;
+  background: #6b914f;
+  transition: width 0.15s ease;
+}
+@media (max-width: 620px) {
+  .voiceCard {
+    padding: 20px 18px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .voiceOption,
+  .voiceProgressBar {
+    transition: none;
+  }
+}
+/* The shared .form-error bottom margin would unbalance the card padding. */
+.voiceCard :global(.form-error) {
+  margin-bottom: 0;
+}
