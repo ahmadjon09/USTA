@@ -14,7 +14,10 @@ import {
   type SelectHTMLAttributes,
 } from 'react';
 import {
+  AlertCircle,
+  CheckCircle2,
   LoaderCircle,
+  X,
   Check,
   CircleDashed,
   Pencil,
@@ -84,6 +87,32 @@ export const Select = forwardRef<
     </select>
   );
 });
+
+/** Bildirishnoma. Xato `role="alert"` (darhol o‘qiladi), muvaffaqiyat `role="status"`. */
+export function Toast({
+  message,
+  error = false,
+  onClose,
+  closeLabel,
+}: {
+  message: string;
+  error?: boolean;
+  onClose: () => void;
+  closeLabel: string;
+}) {
+  return (
+    <div
+      className={cn('toast', error && 'toast-error')}
+      role={error ? 'alert' : 'status'}
+    >
+      {error ? <AlertCircle size={19} aria-hidden="true" /> : <CheckCircle2 size={19} aria-hidden="true" />}
+      <span>{message}</span>
+      <button type="button" className="icon-button" onClick={onClose} aria-label={closeLabel}>
+        <X size={15} aria-hidden="true" />
+      </button>
+    </div>
+  );
+}
 
 export function StatusBadge({ status }: { status: EquipmentStatus }) {
   const { t } = useI18n();

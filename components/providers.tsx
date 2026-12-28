@@ -9,7 +9,8 @@ import {
   useRef,
   type ReactNode,
 } from 'react';
-import { CheckCircle2, AlertCircle, X } from 'lucide-react';
+import { X } from 'lucide-react';
+import { Toast } from './ui/primitives';
 import { SWRConfig, useSWRConfig } from 'swr';
 import type { Locale, SparePart } from '@/lib/types';
 import { api, fetcher } from '@/lib/client/api';
@@ -480,18 +481,13 @@ export function Providers({
                 )}
                 <div className="toast-stack" aria-live="polite">
                   {toasts.map((item) => (
-                    <div key={item.id} className={`toast ${item.error ? 'toast-error' : ''}`}>
-                      {item.error ? <AlertCircle size={19} /> : <CheckCircle2 size={19} />}
-                      <span>{item.message}</span>
-                      <button
-                        type="button"
-                        className="icon-button"
-                        onClick={() => setToasts((old) => old.filter((t) => t.id !== item.id))}
-                        aria-label={translate(preferences.locale, 'close')}
-                      >
-                        <X size={15} />
-                      </button>
-                    </div>
+                    <Toast
+                      key={item.id}
+                      message={item.message}
+                      error={item.error}
+                      closeLabel={translate(preferences.locale, 'close')}
+                      onClose={() => setToasts((old) => old.filter((t) => t.id !== item.id))}
+                    />
                   ))}
                 </div>
               </ToastContext.Provider>

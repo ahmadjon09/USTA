@@ -20,3 +20,4 @@
 18. **Xabar menyusi**: o‘ng tugma va 500 ms uzoq bosish. Amallar: Tafsilotlar, buyurtma va seriya raqamini nusxalash (faqat ma’lumot bor bo‘lsa). Nusxalash brauzer `clipboard` API’siga bog‘liq; API bo‘lmasa yozish harakati ko‘rsatilmaydi.
 19. **Forma xatolari mexanizmi**: `Field` native `invalid` hodisasini root’da capture bilan ushlaydi va xato matnini ko‘rsatadi (`fieldRequired`). Maxsus komponentlar (autocomplete, telefon) bu yo‘lga avtomatik kirmaydi; ularga alohida ulanish kerak. React `onInvalid` ishonchsiz deb topildi.
 20. **`Input` va `Select` primitivlari**: ingichka native o‘ram (`forwardRef`), `invalid` aria-invalid qo‘yadi; vizual stil o‘zgarmaydi (`ui-input`/`ui-select` klasslari faqat ulash uchun). Xato matni `Field` da qoladi.
+21. **Toast rollari**: xato `role="alert"`, muvaffaqiyat `role="status"`; konteyner `aria-live="polite"` qoladi. Yopish tugmasi 44 px (vizual: bildirishnoma biroz balandroq).

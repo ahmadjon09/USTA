@@ -3291,8 +3291,9 @@ textarea::placeholder {
   line-height: 1.7;
 }
 .toast > .icon-button {
-  height: 21px;
-  min-width: 21px;
+  height: 44px;
+  min-width: 44px;
+  margin: -12px -10px -12px 0;
   color: var(--muted);
 }
 .toast-error {
