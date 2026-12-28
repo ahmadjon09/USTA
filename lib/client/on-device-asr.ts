@@ -1,11 +1,7 @@
 import { createAsrWorker } from './asr-worker';
-import {
-  AsrSegmenter,
-  pcmLevel,
-  resampleTo16k,
-  type SegmenterAction,
-} from '@/lib/voice-asr';
-import { VOICE_ASR_MODEL_ID, VOICE_ASR_RUNTIME_URL, VOICE_MAX_MS } from '@/lib/voice-assistant';
+import { AsrSegmenter, pcmLevel, resampleTo16k, type SegmenterAction } from '@/lib/voice-asr';
+import { ASR_MODEL_PATH, ASR_RUNTIME_DIR, ASR_RUNTIME_URL } from '@/lib/asr-model';
+import { VOICE_ASR_MODEL_ID, VOICE_MAX_MS } from '@/lib/voice-assistant';
 import { mergeTranscript } from '@/lib/voice-fill';
 
 export type AsrStatus = 'loading-model' | 'ready' | 'recording' | 'error';
@@ -36,9 +32,10 @@ type WorkerReply =
  * segmentation → Uzbek Whisper in a Worker → partial/final Uzbek Latin text.
  * No audio leaves the device; only transcript text is handed to the caller.
  *
- * The ~60 MB model downloads once (first hold) and is then cached by the
- * browser, so later holds work fully offline. Inference runs off the main
- * thread; partial windows are dropped under backpressure rather than queued.
+ * The ~60 MB model is streamed from our own origin (`/api/ai/model/...`,
+ * first hold) and kept in the browser Cache API, so later holds work fully
+ * offline. Inference runs off the main thread; partial windows are dropped
+ * under backpressure rather than queued.
  */
 export class OnDeviceAsr {
   private worker: Worker | null = null;
@@ -99,10 +96,16 @@ export class OnDeviceAsr {
         this.readyPromise = null;
         reject(new Error('ASR worker failed to start'));
       });
+      // All three are this app's own origin (see `lib/asr-model.ts`). They are
+      // made absolute here because the worker runs from a `blob:` URL, so a
+      // relative path would depend on the blob base resolving to our origin.
+      const origin = window.location.origin;
       this.worker.postMessage({
         type: 'init',
         model: VOICE_ASR_MODEL_ID,
-        runtimeUrl: VOICE_ASR_RUNTIME_URL,
+        runtimeUrl: origin + ASR_RUNTIME_URL,
+        wasmPath: origin + ASR_RUNTIME_DIR,
+        modelPath: origin + ASR_MODEL_PATH,
       });
     });
     return this.readyPromise;
@@ -128,7 +131,10 @@ export class OnDeviceAsr {
   async start(): Promise<void> {
     if (this.running) return;
     if (!navigator.mediaDevices?.getUserMedia || typeof AudioContext === 'undefined') {
-      throw new DOMException('Microphone capture is not supported in this browser', 'NotSupportedError');
+      throw new DOMException(
+        'Microphone capture is not supported in this browser',
+        'NotSupportedError',
+      );
     }
     // Start capturing immediately and load the model in the background: the
     // worker queues transcription requests until initialization finishes, so

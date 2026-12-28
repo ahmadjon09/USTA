@@ -1,6 +1,11 @@
 /_next/static/*
   Cache-Control: public, max-age=31536000, immutable
   X-Content-Type-Options: nosniff
+# Self-hosted on-device ASR runtime (Transformers.js + ONNX Runtime wasm).
+# Versioned by path, so it never changes under the same URL.
+/asr/*
+  Cache-Control: public, max-age=31536000, immutable
+  X-Content-Type-Options: nosniff
 /icons/*
   Cache-Control: public, max-age=86400
   X-Content-Type-Options: nosniff

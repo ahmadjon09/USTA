@@ -8,6 +8,8 @@ pages-artifact
 test-results
 playwright-report
 package-lock.json
+public/asr
+public/topics
 next-env.d.ts
 *.log
 .data-first-response.html

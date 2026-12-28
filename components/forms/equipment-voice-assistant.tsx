@@ -75,6 +75,9 @@ export function EquipmentVoiceAssistant({
   // Hints teach the gestures once; after the first recording (or an explicit
   // dismiss) they never appear on this device again.
   const [hintsSeen, setHintsSeen] = useState(() => readLocal(VOICE_HINTS_SEEN_KEY) === '1');
+  // Vaqtinchalik yashirish: panelni yig‘ib qo‘yish (modal yopilganda tiklanadi),
+  // shunda maydonlarni mikrofon panelisiz to‘ldirish mumkin bo‘ladi.
+  const [dismissed, setDismissed] = useState(false);
 
   const asrRef = useRef<OnDeviceAsr | null>(null);
   const holdRef = useRef<Capture | null>(null);
@@ -391,6 +394,24 @@ export function EquipmentVoiceAssistant({
             : message;
   const waveFactors = [0.6, 1, 0.8, 1.3, 0.7];
 
+  function hideAssistant() {
+    if (holdRef.current) cancelSession();
+    setDismissed(true);
+  }
+
+  if (dismissed) {
+    return (
+      <button
+        type="button"
+        className="voice-assistant-restore"
+        onClick={() => setDismissed(false)}
+      >
+        <Mic size={15} aria-hidden />
+        {t('voiceShow')}
+      </button>
+    );
+  }
+
   return (
     <section
       className="voice-assistant"
@@ -538,6 +559,15 @@ export function EquipmentVoiceAssistant({
       <p className={error ? 'voice-assistant-error' : undefined} role="status">
         {statusText}
       </p>
+      <button
+        type="button"
+        className="voice-hide-button"
+        aria-label={t('voiceHide')}
+        title={t('voiceHide')}
+        onClick={hideAssistant}
+      >
+        <X size={15} aria-hidden />
+      </button>
     </section>
   );
 }

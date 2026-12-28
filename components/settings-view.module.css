@@ -214,6 +214,10 @@
   background-repeat: no-repeat;
   background-position: right 12px center;
 }
+.page :global(.field .select-input) {
+  /* Custom select (components/ui/select-field.tsx): room for our chevron. */
+  padding-right: 36px;
+}
 .page :global(.field select:hover),
 .page :global(.field input:hover) {
   border-color: #b8c8a6;

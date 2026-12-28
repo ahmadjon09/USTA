@@ -2093,6 +2093,47 @@ textarea::placeholder {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+  /* O‘ng yuqoridagi yashirish tugmasi ostiga tushmasin. */
+  padding-right: 30px;
+}
+/* Vaqtinchalik yashirish: panel o‘rnida qoladigan ixcham tugma. */
+.voice-hide-button {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+.voice-hide-button:hover,
+.voice-hide-button:focus-visible {
+  background: var(--surface);
+  color: var(--accent-ink);
+}
+.voice-assistant-restore {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 34px;
+  margin-bottom: 14px;
+  padding: 6px 13px;
+  border: 1px dashed var(--border-strong);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font-size: calc(11px * var(--text-scale, 1));
+  font-weight: 600;
+  cursor: pointer;
+}
+.voice-assistant-restore:hover,
+.voice-assistant-restore:focus-visible {
+  border-color: var(--accent-border);
+  color: var(--accent-ink);
 }
 .voice-hold-button,
 .voice-cancel-button {
@@ -2610,6 +2651,103 @@ textarea::placeholder {
   font-weight: 400;
   color: var(--muted);
   margin-top: 1px;
+}
+
+/* ---------- Tanlash maydoni (Select): matn maydoni bilan bir xil ----------
+   Har bir select o‘zini oddiy input kabi tutadi: bir xil chegara, balandlik va
+   shrift, o‘ng tomonda o‘z chevronimiz, ro‘yxat esa brauzerniki emas — shu
+   ilovaniki. Birinchi bosish/tegish fokusni matnga beradi (muassasa maydoni
+   kabi), o‘qcha esa faqat ro‘yxatni ochadi. */
+.select-field {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+}
+.select-field > .select-input {
+  width: 100%;
+  min-width: 0;
+  padding-right: 34px;
+  cursor: pointer;
+  text-overflow: ellipsis;
+}
+.select-field > .select-input.has-icon {
+  padding-left: 35px;
+}
+.select-field .select-icon,
+.select-field .select-chevron {
+  position: absolute;
+  color: var(--muted);
+}
+.select-field .select-icon {
+  left: 11px;
+  display: inline-flex;
+  pointer-events: none;
+}
+.select-field .select-chevron {
+  /* O‘qcha bosiladi: ro‘yxatni ochadi/yopadi. */
+  right: 11px;
+  cursor: pointer;
+  transition: transform 0.16s ease;
+}
+.select-field[data-open] .select-chevron {
+  transform: rotate(180deg);
+}
+.select-field[data-open] > .select-input {
+  border-color: var(--accent-border);
+}
+.select-field[data-disabled] {
+  opacity: 0.6;
+}
+.select-menu {
+  position: absolute;
+  top: calc(100% + 5px);
+  left: 0;
+  right: 0;
+  z-index: 30;
+  max-height: 275px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 5px;
+  border: 1px solid var(--accent-border);
+  border-radius: 9px;
+  background: var(--surface);
+  box-shadow: var(--elev-3);
+}
+.select-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 9px 8px;
+  border-radius: 5px;
+  background: none;
+  color: var(--ink);
+  font-size: calc(12px * var(--text-scale, 1));
+  text-align: left;
+}
+.select-option > span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.select-option:hover,
+.select-option.is-active {
+  background: var(--surface-tint);
+}
+.select-option.is-selected {
+  color: var(--accent-ink);
+  font-weight: 650;
+}
+.select-option:disabled {
+  opacity: 0.5;
+}
+.select-menu-empty {
+  margin: 0;
+  padding: 9px 8px;
+  color: var(--muted);
+  font-size: calc(11px * var(--text-scale, 1));
 }
 .upload-field {
   border: 1px dashed var(--accent-border);
@@ -7249,7 +7387,8 @@ a,
   .search-input input,
   .spare-part-add input,
   .phone-field input,
-  .input-with-icon input {
+  .input-with-icon input,
+  .select-field > .select-input {
     font-size: max(16px, calc(13px * var(--text-scale, 1)));
   }
   .spare-part-add input {
@@ -7644,15 +7783,22 @@ html[data-motion='reduced'] .spin {
   font-size: 14px;
   color: var(--ink);
 }
-.org-toolbar > select {
-  height: 36px;
-  padding: 0 10px;
+.org-toolbar > .select-field {
+  flex: 0 0 auto;
+  width: auto;
+}
+.org-toolbar > .select-field > .select-input {
+  width: auto;
+  min-width: 150px;
+  /* Balandlik umumiy qoidada (44 px) — yonidagi qidiruv maydoni bilan bir xil. */
+  padding: 0 30px 0 10px;
   border: 1px solid var(--border);
   border-radius: 8px;
   background: var(--surface);
-  font: inherit;
-  font-size: 14px;
-  color: var(--ink);
+  /* Shrift ota elementdan meros — mobil qoidada 16 px (iOS zoom). */
+}
+.org-toolbar > .select-field .select-chevron {
+  right: 9px;
 }
 .org-reset {
   height: 36px;

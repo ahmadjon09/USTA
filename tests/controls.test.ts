@@ -24,15 +24,29 @@ describe('Input', () => {
 });
 
 describe('Select', () => {
-  it('optionlarni va ui-select klassini render qiladi', () => {
+  // Select endi native <select> emas: u oddiy input kabi ko‘rinadi va ro‘yxatni
+  // o‘zi chizadi (components/ui/select-field.tsx).
+  it('optionlarni va tanlangan matnni input ichida ko‘rsatadi', () => {
     const html = renderToStaticMarkup(
-      createElement(Select, { defaultValue: 'b' }, [
+      createElement(Select, { defaultValue: 'b', 'aria-label': 'Tanlov' }, [
         createElement('option', { key: 'a', value: 'a' }, 'A'),
         createElement('option', { key: 'b', value: 'b' }, 'B'),
       ]),
     );
-    expect(html).toContain('class="ui-select"');
-    expect(html).toContain('<option value="b" selected="">B</option>');
+    expect(html).toContain('class="select-field"');
+    expect(html).toContain('role="combobox"');
+    expect(html).toContain('value="B"');
+    expect(html).toContain('aria-label="Tanlov"');
+    expect(html).not.toContain('<select');
+  });
+  it('ro‘yxat yopiq bo‘lsa hech qanday option chiqmaydi', () => {
+    const html = renderToStaticMarkup(
+      createElement(Select, { defaultValue: 'a' }, [
+        createElement('option', { key: 'a', value: 'a' }, 'A'),
+      ]),
+    );
+    expect(html).not.toContain('role="listbox"');
+    expect(html).not.toContain('role="option"');
   });
   it('invalid bo‘lsa aria-invalid qo‘yadi', () => {
     const html = renderToStaticMarkup(createElement(Select, { invalid: true }, []));

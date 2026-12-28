@@ -41,8 +41,14 @@ real time:
   Transformers.js running [`davron112/whisper-tiny-uz-onnx`](https://huggingface.co/davron112/whisper-tiny-uz-onnx)
   (~60 MB int8, downloaded once and cached by the browser, then fully offline).
   Inference stays off the main thread; partial windows are dropped under
-  backpressure on weak devices. Verify in the browser Network tab: the only
-  request that leaves the page is `POST /api/ai/fill` with JSON text.
+  backpressure on weak devices. Everything the worker loads is served by this
+  app itself (`lib/asr-model.ts`): the model through `/api/ai/model/...` and the
+  runtime through `/asr/<version>/...`, both same-origin proxies with a
+  year-long immutable cache, so `connect-src 'self'` is enough and no third
+  party is contacted — neither huggingface.co (the model) nor a CDN (the wasm).
+  The browser only calls `POST /api/ai/fill` itself (JSON text) besides those
+  two cached asset prefixes. `npm run asr:prepare` optionally vendors the
+  runtime into `public/asr/` for deployments that should not proxy jsDelivr.
   The intake mic is push-to-talk with a Telegram-style lock (tap or slide up
   to lock hands-free, slide left to discard; Enter/Space toggles from the
   keyboard, Escape cancels), the voice panel stays sticky while the modal

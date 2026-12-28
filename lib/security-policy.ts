@@ -22,13 +22,20 @@ export const VOICE_MODEL_ORIGIN = 'https://raw.githubusercontent.com';
  * Production scripts need the per-request nonce (`strict-dynamic` makes
  * Next's own bundles trusted through it); the inline theme bootstrap in
  * `app/layout.tsx` carries the same nonce via the `x-nonce` request header.
+ *
+ * `'wasm-unsafe-eval'` is required by the on-device ASR worker: ONNX Runtime
+ * compiles its self-hosted wasm module (`/asr/<version>/ort-wasm-*.wasm`,
+ * see `lib/asr-model.ts`) and every browser refuses WebAssembly compilation
+ * without it. It is the narrow form of `'unsafe-eval'` — it allows wasm
+ * compilation only, never string-to-JavaScript evaluation. Dev already has
+ * `'unsafe-eval'`, which covers it.
  */
 export function buildContentSecurityPolicy(nonce: string, dev: boolean) {
   return [
     "default-src 'self'",
     dev
       ? "script-src 'self' 'unsafe-inline' 'unsafe-eval'"
-      : `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'`,
+      : `script-src 'self' 'nonce-${nonce}' 'strict-dynamic' 'wasm-unsafe-eval'`,
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: blob: https://i.ibb.co",
     "font-src 'self' data:",

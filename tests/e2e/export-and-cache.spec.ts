@@ -3,6 +3,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import ExcelJS from 'exceljs';
 import { BinaryBitmap, HybridBinarizer, QRCodeReader, RGBLuminanceSource } from '@zxing/library';
 import type { Equipment } from '../../lib/types';
+import { chooseOption } from './select-helpers';
 
 const origin = { Origin: 'http://localhost:3000' };
 let backup: string;
@@ -199,7 +200,7 @@ test('organization autocomplete filters the in-memory cache without new requests
   page.on('request', (request) => {
     if (request.url().includes('/api/organizations')) organizationRequests++;
   });
-  await dialog.getByRole('combobox', { name: 'Tuman yoki shahar' }).selectOption('_other');
+  await chooseOption(dialog.getByRole('combobox', { name: 'Tuman yoki shahar' }), '_other');
   await input.click();
   // Cyrillic input finds a Latin organization name.
   await input.pressSequentially('диагностика', { delay: 40 });

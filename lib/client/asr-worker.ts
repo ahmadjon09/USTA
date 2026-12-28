@@ -8,6 +8,14 @@
  * TypeScript check the surrounding code. Inside the function, no TS-only
  * syntax may be used — it is shipped verbatim to the browser.
  *
+ * Everything the worker loads comes from this app's own origin:
+ * - `/asr/<version>/transformers.web.min.js` — the runtime (`npm run asr:prepare`)
+ * - `/asr/<version>/ort-wasm-*.wasm` — ONNX Runtime (same directory)
+ * - `/api/ai/model/<repo>/...` — the Uzbek Whisper files, proxied by our server
+ *   and cached in the browser Cache API, so later sessions are fully offline.
+ * `allowRemoteModels = false` makes a stray request to huggingface.co
+ * impossible even if a future change forgets one of the settings above.
+ *
  * Audio samples arrive as transferred Float32Array buffers and never leave
  * the device; only recognised text is posted back to the main thread.
  */
@@ -19,12 +27,24 @@ function asrWorkerMain() {
 
   const post = (message: any) => ctx.postMessage(message);
 
-  async function init(model: string, runtimeUrl: string) {
-    const mod = await import(
-      /* webpackIgnore: true */ /* @vite-ignore */ runtimeUrl
-    );
-    mod.env.allowLocalModels = false;
-    transcriber = await mod.pipeline('automatic-speech-recognition', model, {
+  async function init(options: any) {
+    const mod = await import(/* webpackIgnore: true */ /* @vite-ignore */ options.runtimeUrl);
+    const env = mod.env;
+    // Local-only model loading: Transformers.js resolves every file against
+    // `localModelPath` (our proxy) and never falls back to the Hub.
+    env.allowLocalModels = true;
+    env.allowRemoteModels = false;
+    env.localModelPath = options.modelPath;
+    env.useBrowserCache = true;
+    if (env.backends && env.backends.onnx && env.backends.onnx.wasm) {
+      // Self-hosted ONNX Runtime wasm (same origin) instead of the jsDelivr
+      // default, which the Content-Security-Policy blocks.
+      env.backends.onnx.wasm.wasmPaths = options.wasmPath;
+      // No COOP/COEP headers on the app → no SharedArrayBuffer → single thread.
+      env.backends.onnx.wasm.numThreads = 1;
+      env.backends.onnx.wasm.proxy = false;
+    }
+    transcriber = await mod.pipeline('automatic-speech-recognition', options.model, {
       dtype: 'q8',
       device: 'wasm',
       progress_callback: (event: any) => {
@@ -58,7 +78,7 @@ function asrWorkerMain() {
     const message = event.data;
     try {
       if (message.type === 'init') {
-        initPromise ??= init(message.model, message.runtimeUrl).then(() => {
+        initPromise ??= init(message).then(() => {
           post({ type: 'ready' });
         });
         await initPromise;
