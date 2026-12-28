@@ -23,7 +23,7 @@ import { errorMessage } from '@/lib/client/api';
 import { printBrowserLabelSheet } from '@/lib/client/print';
 import { useI18n, useImageViewer, useToast, usePreferences } from './providers';
 import { useDistrictName, useOrganizationDirectory } from './organization-directory-provider';
-import { Button, DeviceArtwork, EmptyState, StatusBadge, Input } from './ui/primitives';
+import { Button, DeviceArtwork, EmptyState, StatusBadge, Input, Table } from './ui/primitives';
 import { formatPhone } from '@/lib/utils';
 const setQuery = updateQuery;
 export function EquipmentTable({
@@ -335,8 +335,7 @@ export function EquipmentTable({
         />
       ) : (
         <>
-          <div className={`table-scroll ${loading ? 'is-loading' : ''}`}>
-            <table className="equipment-table">
+          <Table className="equipment-table" loading={loading}>
               <thead>
                 <tr>
                   <th className="select-col">
@@ -445,8 +444,7 @@ export function EquipmentTable({
                   </tr>
                 ))}
               </tbody>
-            </table>
-          </div>
+          </Table>
           <div className={`mobile-equipment-list ${loading ? 'is-loading' : ''}`}>
             {result.items.map((e) => (
               <button key={e.id} onClick={() => onOpen(e.id)} className="mobile-equipment-item">

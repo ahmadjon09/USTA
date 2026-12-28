@@ -22,7 +22,7 @@ import { EQUIPMENT_STATUSES, type DeviceKind, type EquipmentStatus } from '@/lib
 import { toCyrillic } from '@/lib/i18n';
 import { useOrganizationDirectory } from '../organization-directory-provider';
 import { useI18n } from '../providers';
-import { Button, StatusBadge, Select } from '../ui/primitives';
+import { Button, StatusBadge, Select, Table } from '../ui/primitives';
 import { AdminRequestState, countText, Meter, MetricCard, PanelHeading } from './dashboard-ui';
 import styles from './dashboard.module.css';
 
@@ -237,8 +237,7 @@ export function StatisticsView() {
                 {t(error ? 'notAvailable' : 'loading')}
               </p>
             ) : names.items.length ? (
-              <div className={styles.tableScroll}>
-                <table className={styles.table}>
+              <Table className={styles.table} wrapClassName={styles.tableScroll}>
                   <caption className="sr-only">{t('statsNames')}</caption>
                   <thead>
                     <tr>
@@ -254,8 +253,7 @@ export function StatisticsView() {
                       </tr>
                     ))}
                   </tbody>
-                </table>
-              </div>
+              </Table>
             ) : (
               <p className={styles.note}>{t(names.total ? 'noResults' : 'exportEmpty')}</p>
             )}

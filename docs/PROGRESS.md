@@ -77,3 +77,4 @@ Bu raqamlar tuzatishdan keyin qayta o‘lchanadi; hozircha yaxshilanish da’vo 
 - [x] `Toast` primitivi: xato `role="alert"`, muvaffaqiyat `role="status"`; yopish tugmasi 44 px (oldin 21 px). Testlar: `tests/toast.test.ts` (3). `Table` hali yo‘q.
 - [x] Nishonlar: 6 marshrut × 360/1440 px skan: 44 px dan kichik 0, nomsiz tugma 0. Kirish sahifasi: 6 kombinatsiya, 0.
 - [~] Dashboard va tashkilotlar xato holati: ota yo‘l `app/error.tsx` (birlik testi `tests/error-page.test.ts`); brauzerda in’ektsiya hali yo‘q.
+- [x] `Table` primitivi (`table-scroll` konteyneri, `loading` → `is-loading` + `aria-busy`); qurilmalar jadvali va statistika jadvali unga o‘tkazildi. Testlar: `tests/table.test.ts` (3). Tekshiruv: `scripts/verify/table-rows.mjs` — 8 qator, 360/1440, xato 0.
