@@ -98,3 +98,4 @@ Bu raqamlar tuzatishdan keyin qayta o‘lchanadi; hozircha yaxshilanish da’vo 
 - [x] Sozlamalar “Kichik/Standart/Katta” segmenti: tugmalar 44 px, ichki 4 px masofa olib tashlandi (ko‘rinish toza).
 - [~] Sahifalash (26 px) va taklif chiplari (28 px): ko‘rinadigan o‘lcham o‘zgarmadi, bosish sohasi markazda 44 px (`::after`). Tekshiruv: `scripts/verify/hit-area.mjs` — 48/48 nuqta to‘g‘ri tugmaga. Audit ko‘rinadigan qutini o‘lchaydi, shuning uchun bu ikkisi u yerda hali kichik ko‘rinadi.
 - [x] Regressiya: `tsc` 0, `vitest` 396, `login-check` 0 xato, `overflow-check` 0, `pages-smoke` 360 light 0 xato/0 siljish.
+- [x] Kirish sahifasi demo bloki masofasi: tugmadan demo kartagacha 25 → 16 px; karta–izoh 11 → 8 px. Sabab: `.login-form-wrap > p` (11 px) qoidasi `.demo-disclaimer` ni bekor qilardi; aniq tanlovchi qo‘shildi. Tekshiruv: `scripts/verify/demo-spacing.mjs` (360/1440: 16 / 8), `login-check.mjs` 0 xato, 0 siljish.

@@ -3540,7 +3540,7 @@ textarea::placeholder {
   font-size: calc(12px * var(--text-scale, 1));
 }
 .demo-credentials {
-  margin-top: 25px;
+  margin-top: 16px;
   background: var(--canvas);
   border: 1px solid var(--border);
   border-radius: 8px;
@@ -3569,7 +3569,10 @@ textarea::placeholder {
   font-size: calc(9px * var(--text-scale, 1));
   color: var(--muted);
   line-height: 1.8;
-  margin-top: 13px;
+}
+/* `.login-form-wrap > p` ustun turadi; demo izohi uchun aniq tanlovchi (8 px yuqorida). */
+.login-form-wrap > .demo-disclaimer {
+  margin: 8px 0 30px;
 }
 .public-layout {
   --public-inset: 27px;
