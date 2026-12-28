@@ -23,7 +23,7 @@ import { errorMessage } from '@/lib/client/api';
 import { printBrowserLabelSheet } from '@/lib/client/print';
 import { useI18n, useImageViewer, useToast, usePreferences } from './providers';
 import { useDistrictName, useOrganizationDirectory } from './organization-directory-provider';
-import { Button, DeviceArtwork, EmptyState, StatusBadge } from './ui/primitives';
+import { Button, DeviceArtwork, EmptyState, StatusBadge, Input } from './ui/primitives';
 import { formatPhone } from '@/lib/utils';
 const setQuery = updateQuery;
 export function EquipmentTable({
@@ -228,7 +228,7 @@ export function EquipmentTable({
         <div className="table-tools">
           <div className="search-input">
             <Search size={16} />
-            <input
+            <Input
               aria-label={t('search')}
               placeholder={t('searchEquipment')}
               value={search}
@@ -340,7 +340,7 @@ export function EquipmentTable({
               <thead>
                 <tr>
                   <th className="select-col">
-                    <input
+                    <Input
                       type="checkbox"
                       checked={pageAllSelected}
                       ref={(el) => {
@@ -378,7 +378,7 @@ export function EquipmentTable({
                     aria-label={`${e.name}, ${e.orderNumber}`}
                   >
                     <td className="select-col" onClick={(event) => event.stopPropagation()}>
-                      <input
+                      <Input
                         type="checkbox"
                         checked={selected.has(e.id)}
                         onChange={(event) => toggleSelected(e, event.target.checked)}

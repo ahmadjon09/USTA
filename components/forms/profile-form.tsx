@@ -6,7 +6,7 @@ import type { User } from '@/lib/types';
 import { api, errorMessage } from '@/lib/client/api';
 import { uploadImage, validateImageFile } from '@/lib/client/images';
 import { useI18n, useToast } from '../providers';
-import { Avatar, Button, Field } from '../ui/primitives';
+import { Avatar, Button, Field, Input } from '../ui/primitives';
 import { isValidPhoneNumber, PhoneField } from './phone-field';
 const AvatarCropper = dynamic(() => import('../avatar-cropper'), { ssr: false });
 export function ProfileForm({
@@ -85,7 +85,7 @@ export function ProfileForm({
             </button>
             <p>{t('avatarHint')}</p>
           </div>
-          <input
+          <Input
             ref={input}
             className="sr-only"
             type="file"
@@ -111,7 +111,7 @@ export function ProfileForm({
         )}
         <div className="profile-fields">
           <Field label={t('fullName')} required>
-            <input
+            <Input
               value={fullName}
               onChange={(e) => setFullName(e.target.value)}
               autoComplete="name"

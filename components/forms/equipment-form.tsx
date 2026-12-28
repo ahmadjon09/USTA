@@ -11,7 +11,7 @@ import { useI18n, useSpareParts, useToast } from '../providers';
 import { useOrganizationDirectory } from '../organization-directory-provider';
 import { normalizeOrganizationName, OTHER_DISTRICT } from '@/lib/organization-directory';
 import { toCyrillic } from '@/lib/i18n';
-import { Button, Field, Select } from '../ui/primitives';
+import { Button, Field, Select, Input } from '../ui/primitives';
 import { AccessoriesInput } from './accessories-input';
 import { EquipmentNameInput } from './equipment-name-input';
 import { OrganizationInput } from './organization-input';
@@ -317,7 +317,7 @@ export function EquipmentForm({
               error={fields.serialNumber}
               status={displayFieldStatus('serialNumber', values.serialNumber)}
             >
-              <input
+              <Input
                 maxLength={120}
                 placeholder={t('serialPlaceholder')}
                 value={values.serialNumber}
@@ -344,7 +344,7 @@ export function EquipmentForm({
               error={fields.ownerName}
               status={displayFieldStatus('ownerName', values.ownerName)}
             >
-              <input
+              <Input
                 maxLength={120}
                 placeholder={t('ownerPlaceholder')}
                 value={values.ownerName}

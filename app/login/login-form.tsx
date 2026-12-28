@@ -6,7 +6,7 @@ import { api, errorMessage } from '@/lib/client/api';
 import { announceSessionChange } from '@/lib/client/session-sync';
 import { safeLoginDestination } from '@/lib/return-to';
 import { useI18n } from '@/components/providers';
-import { Brand, Button, Field, DeviceArtwork, StatusBadge } from '@/components/ui/primitives';
+import { Brand, Button, Field, DeviceArtwork, StatusBadge, Input } from '@/components/ui/primitives';
 import { PhoneField } from '@/components/forms/phone-field';
 import { LanguageSelect } from '@/components/ui/language-select';
 import { ThemeSwitch } from '@/components/ui/theme-switch';
@@ -84,7 +84,7 @@ export default function LoginForm({ demo }: { demo: boolean }) {
             </Field>
             <Field label={t('password')} required>
               <span className="login-password">
-                <input
+                <Input
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   type={visible ? 'text' : 'password'}

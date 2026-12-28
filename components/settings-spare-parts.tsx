@@ -4,7 +4,7 @@ import { Boxes, Plus, ShieldCheck, Trash2 } from 'lucide-react';
 import { normalizeSparePartName, sortSpareParts } from '@/lib/spare-parts';
 import { errorMessage } from '@/lib/client/api';
 import { useI18n, useSpareParts, useToast } from './providers';
-import { Button } from './ui/primitives';
+import { Button, Input } from './ui/primitives';
 
 /**
  * Settings card for the spare parts the workshop types itself.
@@ -50,7 +50,7 @@ export function SettingsSpareParts({ canDelete }: { canDelete: boolean }) {
       </h2>
       <p className="settings-panel-description">{t('sparePartsHint')}</p>
       <form className="spare-part-add" onSubmit={submit}>
-        <input
+        <Input
           value={draft}
           onChange={(event) => setDraft(event.target.value)}
           placeholder={t('sparePartPlaceholder')}

@@ -5,7 +5,7 @@ import { ArrowUpRight, Building2, ChevronLeft, ChevronRight, Pencil, Search } fr
 import { useI18n } from '@/components/providers';
 import { Organization } from '@/lib/types';
 import { toCyrillic } from '@/lib/i18n';
-import { Button, EmptyState, Select } from '@/components/ui/primitives';
+import { Button, EmptyState, Select, Input } from '@/components/ui/primitives';
 
 const PAGE_SIZE = 12;
 type SortKey = 'name' | 'devices';
@@ -78,7 +78,7 @@ export function OrganizationsDirectory({
       <div className="org-toolbar">
         <label className="org-search">
           <Search size={15} aria-hidden="true" />
-          <input
+          <Input
             type="search"
             value={query}
             placeholder={t('orgSearch')}

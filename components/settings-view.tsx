@@ -47,7 +47,7 @@ import {
 } from '@/lib/client/print';
 import { useLocationParams, updateQuery } from '@/lib/client/navigation';
 import { useI18n, useToast, usePreferences } from './providers';
-import { Button, Field, Brand, StatusBadge, Select } from './ui/primitives';
+import { Button, Field, Brand, StatusBadge, Select, Input } from './ui/primitives';
 import { LanguageSelect } from './ui/language-select';
 import { PasswordForm } from './forms/password-form';
 import { SettingsSpareParts } from './settings-spare-parts';
@@ -558,7 +558,7 @@ export function SettingsView({
                   {t('workspaceSettings')}
                 </h2>
                 <Field label={t('centerName')} required>
-                  <input
+                  <Input
                     required
                     value={name}
                     onChange={(event) => setName(event.target.value)}
@@ -567,7 +567,7 @@ export function SettingsView({
                   />
                 </Field>
                 <Field label={t('city')} required>
-                  <input
+                  <Input
                     required
                     value={city}
                     onChange={(event) => setCity(event.target.value)}
@@ -618,7 +618,7 @@ export function SettingsView({
                       </Button>
                     )}
                   </div>
-                  <input
+                  <Input
                     ref={logoInput}
                     type="file"
                     className="sr-only"

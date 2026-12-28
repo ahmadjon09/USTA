@@ -3,6 +3,7 @@ import { useId, useMemo, useState } from 'react';
 import { Check, CircleDashed, Package, Pencil, Zap } from 'lucide-react';
 import type { EquipmentCatalog } from '@/lib/equipment-catalog';
 import { useI18n } from '../providers';
+import { Input } from '../ui/primitives';
 
 /** Catalog suggestions are optional; an uncatalogued device is still valid intake. */
 export function EquipmentNameInput({
@@ -61,7 +62,7 @@ export function EquipmentNameInput({
         )}
       </label>
       <div className="autocomplete">
-        <input
+        <Input
           id={id}
           value={value}
           onInvalid={(event) => {

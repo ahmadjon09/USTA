@@ -7,6 +7,7 @@ import {
   type OrganizationSuggestion,
 } from '@/lib/organization-directory';
 import { useI18n } from '../providers';
+import { Input } from '../ui/primitives';
 
 /** A free-text combobox. All options already belong to the selected district. */
 export function OrganizationInput({
@@ -108,7 +109,7 @@ export function OrganizationInput({
       <div className="autocomplete">
         <div className="input-with-icon">
           <Building2 size={16} aria-hidden="true" />
-          <input
+          <Input
             id={id}
             role="combobox"
             className="organization-combobox"

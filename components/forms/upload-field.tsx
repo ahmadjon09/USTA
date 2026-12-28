@@ -5,6 +5,7 @@ import { uploadImage } from '@/lib/client/images';
 import { errorMessage } from '@/lib/client/api';
 import type { EquipmentImage } from '@/lib/types';
 import { useI18n, useImageViewer, useToast } from '../providers';
+import { Input } from '../ui/primitives';
 
 export function UploadField({
   value,
@@ -81,7 +82,7 @@ export function UploadField({
         }}
         aria-busy={busy}
       >
-        <input
+        <Input
           ref={input}
           type="file"
           className="sr-only"
