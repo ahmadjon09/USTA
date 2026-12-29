@@ -257,6 +257,11 @@ export const ruWords: Record<string, string> = {
   archiveEquipmentTitle: 'Архивировать устройство?',
   archiveEquipmentHint:
     'Устройство будет исключено из активных списков и статистики, но его история, QR-код и фотографии сохранятся.',
+  archiveSelected: 'Архивировать выбранные',
+  archiveSelectedTitle: 'Архивировать выбранные устройства?',
+  archiveSelectedHint:
+    'Выбранные устройства будут исключены из активных списков и статистики, но их история, QR-коды и фотографии сохранятся.',
+  selectedDevicesArchived: 'Выбранные устройства перемещены в архив',
   equipmentArchived: 'Устройство перемещено в архив',
   restoreEquipment: 'Вернуть из архива',
   equipmentRestored: 'Устройство возвращено в активный список',

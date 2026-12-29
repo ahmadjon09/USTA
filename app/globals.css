@@ -1294,6 +1294,16 @@ textarea::placeholder {
   gap: 8px;
   flex-wrap: wrap;
 }
+.label-select-bar .bulk-archive-confirmation {
+  flex: 1 0 100%;
+  margin: 0;
+}
+.label-select-bar .bulk-archive-confirmation strong {
+  color: var(--accent-ink);
+}
+.label-select-bar .bulk-archive-confirmation .form-error {
+  margin-top: 8px;
+}
 .order-number {
   font-size: calc(10px * var(--text-scale, 1));
   font-weight: 550;
