@@ -199,6 +199,11 @@ export const words: Record<string, string> = {
   archiveEquipmentTitle: 'Qurilma arxivlansinmi?',
   archiveEquipmentHint:
     'Qurilma aktiv ro‘yxatdan va statistikadan olib tashlanadi, ammo uning tarixi, QR kodi va rasmlari saqlanadi.',
+  archiveSelected: 'Tanlanganlarni arxivlash',
+  archiveSelectedTitle: 'Tanlangan qurilmalar arxivlansinmi?',
+  archiveSelectedHint:
+    'Tanlangan qurilmalar aktiv ro‘yxatdan va statistikadan olib tashlanadi, ammo ularning tarixi, QR kodlari va rasmlari saqlanadi.',
+  selectedDevicesArchived: 'Tanlangan qurilmalar arxivlandi',
   equipmentArchived: 'Qurilma arxivlandi',
   restoreEquipment: 'Arxivdan chiqarish',
   equipmentRestored: 'Qurilma faol ro‘yxatga qaytarildi',

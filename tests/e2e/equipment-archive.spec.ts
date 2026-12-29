@@ -157,3 +157,54 @@ test('archive, restore and QR scanning keep their scopes without a redirect loop
     await writeFile('.data/demo.json', initial);
   }
 });
+
+test('archive several selected devices from the same selection bar', async ({ page, request }) => {
+  const initial = await readFile('.data/demo.json', 'utf8');
+  const devices: Equipment[] = [];
+  try {
+    for (const name of ['QA Bulk Archive One', 'QA Bulk Archive Two']) {
+      const created = await request.post('/api/equipment', {
+        headers,
+        data: { name, phone: '+998909998878' },
+      });
+      expect(created.status()).toBe(201);
+      devices.push((await created.json()) as Equipment);
+    }
+
+    await page.goto('/?view=equipment&q=QA+Bulk+Archive');
+    const rows = page.locator('tbody tr').filter({ hasText: 'QA Bulk Archive' });
+    await expect(rows).toHaveCount(2);
+    for (const device of devices) {
+      const row = page.locator('tbody tr').filter({ hasText: device.name });
+      await row.locator('input[type="checkbox"]').check();
+    }
+    await expect(page.locator('.label-select-bar')).toContainText('2');
+    await page.getByRole('button', { name: 'Tanlanganlarni arxivlash', exact: true }).click();
+    const confirmation = page.locator('.bulk-archive-confirmation');
+    await expect(confirmation).toBeVisible();
+
+    const archiveResponses = devices.map((device) =>
+      page.waitForResponse(
+        (response) =>
+          response.url().endsWith('/api/equipment/' + device.id) &&
+          response.request().method() === 'PATCH',
+      ),
+    );
+    await confirmation.getByRole('button', { name: 'Arxiv', exact: true }).click();
+    for (const response of archiveResponses) expect((await response).ok()).toBe(true);
+
+    await expect(rows).toHaveCount(0);
+    await expect(page.locator('.label-select-bar')).toHaveCount(0);
+    const archived = await (
+      await request.get('/api/equipment?archived=true&search=QA+Bulk+Archive')
+    ).json();
+    expect(archived.items.map((item: Equipment) => item.id)).toEqual(
+      expect.arrayContaining(devices.map((device) => device.id)),
+    );
+    const active = await (await request.get('/api/equipment?search=QA+Bulk+Archive')).json();
+    const activeIds = active.items.map((item: Equipment) => item.id);
+    for (const device of devices) expect(activeIds).not.toContain(device.id);
+  } finally {
+    await writeFile('.data/demo.json', initial);
+  }
+});

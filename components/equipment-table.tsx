@@ -17,11 +17,12 @@ import {
   Printer,
   CalendarDays,
   Building2,
+  Archive,
 } from 'lucide-react';
 import type { Equipment, EquipmentPage, Summary, Workspace } from '@/lib/types';
-import { errorMessage, fetcher } from '@/lib/client/api';
+import { api, errorMessage, fetcher } from '@/lib/client/api';
 import { printBrowserLabelSheet } from '@/lib/client/print';
-import { useI18n, useImageViewer, useToast, usePreferences } from './providers';
+import { useI18n, useImageViewer, useToast, usePreferences, useRefresh } from './providers';
 import { useDistrictName, useOrganizationDirectory } from './organization-directory-provider';
 import { Button, DeviceArtwork, EmptyState, StatusBadge, Input, Table } from './ui/primitives';
 import { formatPhone } from '@/lib/utils';
@@ -75,6 +76,7 @@ export function EquipmentTable({
   const { t, date, time } = useI18n();
   const toast = useToast();
   const { preferences } = usePreferences();
+  const { refresh } = useRefresh();
   const viewImage = useImageViewer();
   const params = useLocationParams();
   const q = params.get('q') ?? '',
@@ -91,7 +93,10 @@ export function EquipmentTable({
     // Label-print selection. Records (not just ids) are kept so devices can
     // be picked across several pages and printed without extra requests.
     [selected, setSelected] = useState<Map<string, Equipment>>(new Map()),
-    [printing, setPrinting] = useState(false);
+    [printing, setPrinting] = useState(false),
+    [archiving, setArchiving] = useState(false),
+    [confirmArchive, setConfirmArchive] = useState(false),
+    [archiveError, setArchiveError] = useState('');
   useEffect(() => setSearch(q), [q]);
   useEffect(() => {
     if (search === q) return;
@@ -177,7 +182,7 @@ export function EquipmentTable({
       return next;
     });
   const printLabels = async () => {
-    if (!selected.size || printing) return;
+    if (!selected.size || printing || archiving) return;
     setPrinting(true);
     try {
       await printBrowserLabelSheet(
@@ -198,6 +203,55 @@ export function EquipmentTable({
       toast(errorMessage(err), true);
     } finally {
       setPrinting(false);
+    }
+  };
+  const archiveSelected = async () => {
+    if (!selected.size || archiving || printing || archived) return;
+    const records = [...selected.values()];
+    setArchiving(true);
+    setArchiveError('');
+    try {
+      // Reuse the same guarded archive operation as the details drawer. The
+      // selection can span pages, so each record carries its own version.
+      const results = await Promise.allSettled(
+        records.map((record) =>
+          api<Equipment>('/api/equipment/' + record.id, {
+            method: 'PATCH',
+            body: JSON.stringify({ version: record.version, archived: true }),
+          }),
+        ),
+      );
+      const archivedIds: string[] = [];
+      const failures: unknown[] = [];
+      results.forEach((result, index) => {
+        if (result.status === 'fulfilled') archivedIds.push(records[index].id);
+        else failures.push(result.reason);
+      });
+      if (archivedIds.length) {
+        const archived = new Set(archivedIds);
+        setSelected((current) => {
+          const next = new Map(current);
+          for (const id of archived) next.delete(id);
+          return next;
+        });
+      }
+      // A partial failure must not leave the operational list stale: refresh
+      // even when only some of the parallel writes succeeded.
+      await refresh();
+      if (failures.length) {
+        const message = errorMessage(failures[0]);
+        setArchiveError(message);
+        toast(message, true);
+        return;
+      }
+      setConfirmArchive(false);
+      toast(t('selectedDevicesArchived'));
+    } catch (caught) {
+      const message = errorMessage(caught);
+      setArchiveError(message);
+      toast(message, true);
+    } finally {
+      setArchiving(false);
     }
   };
   const tabs = [
@@ -256,14 +310,68 @@ export function EquipmentTable({
             {selected.size} {t('selectedDevices')}
           </span>
           <div className="label-select-actions">
-            <Button onClick={printLabels} loading={printing}>
+            {!archived && (
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  setArchiveError('');
+                  setConfirmArchive(true);
+                }}
+                disabled={printing || archiving}
+              >
+                <Archive size={15} />
+                {t('archiveSelected')}
+              </Button>
+            )}
+            <Button onClick={printLabels} loading={printing} disabled={archiving}>
               <Printer size={15} />
               {t('printLabels')}
             </Button>
-            <Button variant="secondary" onClick={() => setSelected(new Map())} disabled={printing}>
+            <Button
+              variant="secondary"
+              onClick={() => {
+                setSelected(new Map());
+                setConfirmArchive(false);
+                setArchiveError('');
+              }}
+              disabled={printing || archiving}
+            >
               {t('clearSelection')}
             </Button>
           </div>
+          {archiveError && !confirmArchive && (
+            <p className="form-error" role="alert">
+              {archiveError}
+            </p>
+          )}
+          {confirmArchive && !archived && (
+            <div
+              className="delete-confirmation archive-confirmation bulk-archive-confirmation"
+              role="alert"
+            >
+              <div>
+                <strong>{t('archiveSelectedTitle')}</strong>
+                <p>{t('archiveSelectedHint')}</p>
+              </div>
+              {archiveError && <p className="form-error">{archiveError}</p>}
+              <div className="delete-confirmation-actions">
+                <Button
+                  variant="secondary"
+                  onClick={() => {
+                    setConfirmArchive(false);
+                    setArchiveError('');
+                  }}
+                  disabled={archiving}
+                >
+                  {t('cancel')}
+                </Button>
+                <Button onClick={archiveSelected} loading={archiving}>
+                  <Archive size={14} />
+                  {t('archive')}
+                </Button>
+              </div>
+            </div>
+          )}
         </div>
       )}
       {organizationId && (
