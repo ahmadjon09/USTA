@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { updateQuery } from '@/lib/client/navigation';
+import { updateQuery, useLocationParams } from '@/lib/client/navigation';
 import useSWR, { useSWRConfig } from 'swr';
 import {
   LoaderCircle,
@@ -379,6 +379,8 @@ export default function AppModals({
     toast = useToast();
   const { mutate } = useSWRConfig();
   const { modal, id, close, replace } = useModalRouter();
+  const locationParams = useLocationParams();
+  const archiveModalAllowed = locationParams.get('view') === 'archive';
   // Ignore old analyzer bookmarks without opening the generic not-found dialog.
   const retired = modal === 'csv-analysis';
   useEffect(() => {
@@ -417,6 +419,28 @@ export default function AppModals({
             refresh();
           }}
           onDeleted={() => {
+            refresh();
+            close();
+          }}
+          onArchived={() => {
+            refresh();
+            close();
+          }}
+        />
+      </URLDrivenModal>
+    );
+  if (modal === 'archive-equipment' && id && archiveModalAllowed)
+    return (
+      <URLDrivenModal title={t('archivedEquipment')} onClose={close} drawer>
+        <EquipmentDetails
+          key={id}
+          id={id}
+          workspace={data.workspace}
+          archived
+          onEdit={() => undefined}
+          onUpdated={() => refresh()}
+          onDeleted={() => undefined}
+          onRestored={() => {
             refresh();
             close();
           }}
@@ -460,7 +484,23 @@ export default function AppModals({
   if (modal === 'scan')
     return (
       <URLDrivenModal title={t('scannerTitle')} subtitle={t('scannerSubtitle')} onClose={close}>
-        <QRScanner onFound={(id) => replace('equipment', id)} />
+        <QRScanner
+          onFound={(id, archived) => {
+            if (archived)
+              updateQuery({
+                view: 'archive',
+                modal: 'archive-equipment',
+                id,
+                q: null,
+                status: null,
+                created: null,
+                organizationId: null,
+                page: null,
+                sort: null,
+              });
+            else replace('equipment', id);
+          }}
+        />
       </URLDrivenModal>
     );
   if (modal === 'export')

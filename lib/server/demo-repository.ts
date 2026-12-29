@@ -385,6 +385,7 @@ class DemoRepository implements Repository {
     const organization = this.data.organizations.find((o) => o.id === e.organizationId);
     return {
       ...record,
+      archivedAt: e.archivedAt ?? null,
       organizationName: organization?.name ?? '',
       organizationDistrictId: organization?.districtId ?? null,
       accessories: normalizeAccessoryList(e.accessories),
@@ -519,7 +520,10 @@ class DemoRepository implements Repository {
     const createdRange = creationDateRange(query.created);
     const items = this.data.equipment
       .filter(
-        (e) => !e.deletedAt && (!query.organizationId || e.organizationId === query.organizationId),
+        (e) =>
+          !e.deletedAt &&
+          (query.archived ? !!e.archivedAt : !e.archivedAt) &&
+          (!query.organizationId || e.organizationId === query.organizationId),
       )
       .map((e) => this.enrich(e))
       .filter(
@@ -553,10 +557,16 @@ class DemoRepository implements Repository {
       pageSize,
     };
   }
-  async getEquipment(workspaceId: string, id: string) {
+  async getEquipment(
+    workspaceId: string,
+    id: string,
+    { includeArchived = false }: { includeArchived?: boolean } = {},
+  ) {
     this.inWorkspace(workspaceId);
     this.purgeExpiredLogs();
-    const e = this.data.equipment.find((e) => e.id === id && !e.deletedAt);
+    const e = this.data.equipment.find(
+      (e) => e.id === id && !e.deletedAt && (includeArchived || !e.archivedAt),
+    );
     if (!e) return null;
     return {
       ...this.enrich(e),
@@ -571,7 +581,7 @@ class DemoRepository implements Repository {
     const e = this.data.equipment.find(
       (e) => !e.deletedAt && [e.shortId, e.publicToken, e.orderNumber, e.id].includes(code),
     );
-    return e ? this.getEquipment(workspaceId, e.id) : null;
+    return e ? this.getEquipment(workspaceId, e.id, { includeArchived: true }) : null;
   }
   /** The avatar upload of the worker who accepted the device, if any. */
   private acceptedAvatar(e: Equipment) {
@@ -608,6 +618,7 @@ class DemoRepository implements Repository {
         : null,
       id: e.id,
       workspaceId: this.data.workspace.id,
+      archivedAt: e.archivedAt ?? null,
     };
   }
   async publicAvatarUpload(token: string) {
@@ -696,6 +707,15 @@ class DemoRepository implements Repository {
     this.inWorkspace(user.workspaceId);
     const e = this.data.equipment.find((e) => e.id === id && !e.deletedAt);
     assert(e, 404, 'Qurilma topilmadi');
+    const hasOtherChanges = Object.entries(input).some(
+      ([key, value]) => key !== 'version' && key !== 'archived' && value !== undefined,
+    );
+    assert(
+      !e.archivedAt || (input.archived === false && !hasOtherChanges),
+      409,
+      'Arxivlangan qurilmani avval arxivdan chiqaring.',
+      'EQUIPMENT_ARCHIVED',
+    );
     assert(
       e.version === input.version,
       409,
@@ -727,6 +747,7 @@ class DemoRepository implements Repository {
       receiptId: _receiptId,
       receiptIds: _receiptIds,
       status: _status,
+      archived: _archived,
       ...fields
     } = input;
     Object.assign(e, fields);
@@ -742,6 +763,8 @@ class DemoRepository implements Repository {
     if (input.name) e.kind = input.kind ?? inferKind(input.name);
     const now = new Date().toISOString();
     e.status = status;
+    e.archivedAt =
+      input.archived === true ? now : input.archived === false ? null : (e.archivedAt ?? null);
     e.photoId = photoIds[0] ?? null;
     e.photoUrl = photos[0]?.url ?? null;
     e.photos = photos;
@@ -772,7 +795,7 @@ class DemoRepository implements Repository {
       changes,
     );
     this.changed();
-    return this.getEquipment(user.workspaceId, id) as Promise<Equipment>;
+    return this.getEquipment(user.workspaceId, id, { includeArchived: true }) as Promise<Equipment>;
   }
   async deleteEquipment(user: User, id: string) {
     this.inWorkspace(user.workspaceId);
@@ -813,8 +836,9 @@ class DemoRepository implements Repository {
     return this.data.organizations
       .map((o) => ({
         ...o,
-        equipmentCount: this.data.equipment.filter((e) => !e.deletedAt && e.organizationId === o.id)
-          .length,
+        equipmentCount: this.data.equipment.filter(
+          (e) => !e.deletedAt && !e.archivedAt && e.organizationId === o.id,
+        ).length,
       }))
       .filter(
         (o) =>
@@ -903,7 +927,11 @@ class DemoRepository implements Repository {
 
   async phoneSuggestions(workspaceId: string, query: string) {
     this.inWorkspace(workspaceId);
-    return [...new Set(this.data.equipment.filter((e) => !e.deletedAt).map((e) => e.phone))]
+    return [
+      ...new Set(
+        this.data.equipment.filter((e) => !e.deletedAt && !e.archivedAt).map((e) => e.phone),
+      ),
+    ]
       .filter((p) => p.includes(query.replace(/[^\d+]/g, '')))
       .slice(0, 8);
   }
@@ -920,6 +948,7 @@ class DemoRepository implements Repository {
     for (const device of this.data.equipment) {
       if (
         device.deletedAt ||
+        device.archivedAt ||
         (filter.range &&
           (device.createdAt < filter.range.from || device.createdAt >= filter.range.to))
       )
@@ -957,7 +986,7 @@ class DemoRepository implements Repository {
       this.data.organizations.map((organization) => [organization.id, organization]),
     );
     return this.data.equipment
-      .filter((item) => !item.deletedAt)
+      .filter((item) => !item.deletedAt && !item.archivedAt)
       .map((item) => {
         const organization = item.organizationId
           ? organizations.get(item.organizationId)
@@ -1080,7 +1109,10 @@ class DemoRepository implements Repository {
 
   async getTopicContract(workspaceId: string, equipmentId: string) {
     this.inWorkspace(workspaceId);
-    return this.data.topicContracts?.[equipmentId] ?? null;
+    const active = this.data.equipment.some(
+      (item) => item.id === equipmentId && !item.deletedAt && !item.archivedAt,
+    );
+    return active ? (this.data.topicContracts?.[equipmentId] ?? null) : null;
   }
 
   async saveTopicContract(
@@ -1090,7 +1122,9 @@ class DemoRepository implements Repository {
   ) {
     this.inWorkspace(workspaceId);
     assert(
-      this.data.equipment.some((item) => item.id === equipmentId && !item.deletedAt),
+      this.data.equipment.some(
+        (item) => item.id === equipmentId && !item.deletedAt && !item.archivedAt,
+      ),
       404,
       'Qurilma topilmadi',
       'NOT_FOUND',
@@ -1108,7 +1142,9 @@ class DemoRepository implements Repository {
 
   async markTopicRead(user: User, equipmentId: string, version: number) {
     this.inWorkspace(user.workspaceId);
-    const record = this.data.equipment.find((item) => item.id === equipmentId && !item.deletedAt);
+    const record = this.data.equipment.find(
+      (item) => item.id === equipmentId && !item.deletedAt && !item.archivedAt,
+    );
     if (!record) return;
     this.data.topicReads ??= {};
     const reads = (this.data.topicReads[user.id] ??= {});
@@ -1137,7 +1173,7 @@ class DemoRepository implements Repository {
 
   async summary(workspaceId: string) {
     this.inWorkspace(workspaceId);
-    const items = this.data.equipment.filter((e) => !e.deletedAt);
+    const items = this.data.equipment.filter((e) => !e.deletedAt && !e.archivedAt);
     const now = new Date();
     const day = (s: string) =>
       new Intl.DateTimeFormat('en-CA', {
@@ -1178,7 +1214,9 @@ class DemoRepository implements Repository {
       .filter(
         (log) =>
           new Date(log.createdAt).getTime() >= since &&
-          this.data.equipment.some((e) => e.id === log.equipmentId && !e.deletedAt),
+          this.data.equipment.some(
+            (e) => e.id === log.equipmentId && !e.deletedAt && !e.archivedAt,
+          ),
       )
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
       .slice(0, 12)
@@ -1282,6 +1320,7 @@ class DemoRepository implements Repository {
       .filter(
         (e) =>
           !e.deletedAt &&
+          !e.archivedAt &&
           e.createdAt <= snapshot &&
           (!filter.status || e.status === filter.status) &&
           (!filter.from || e.createdAt >= filter.from) &&

@@ -36,6 +36,7 @@ export function equipmentPageKey(params: {
   status?: string;
   created?: string;
   organizationId?: string;
+  archived?: boolean;
 }) {
   const query = new URLSearchParams({
     page: String(params.page),
@@ -46,6 +47,7 @@ export function equipmentPageKey(params: {
   if (params.status) query.set('status', params.status);
   if (params.created) query.set('created', params.created);
   if (params.organizationId) query.set('organizationId', params.organizationId);
+  if (params.archived) query.set('archived', 'true');
   return '/api/equipment?' + query.toString();
 }
 
@@ -58,6 +60,7 @@ export function EquipmentTable({
   onAdd,
   onExport,
   full = false,
+  archived = false,
 }: {
   initialPage: EquipmentPage;
   summary: Summary;
@@ -67,6 +70,7 @@ export function EquipmentTable({
   onAdd: () => void;
   onExport: () => void;
   full?: boolean;
+  archived?: boolean;
 }) {
   const { t, date, time } = useI18n();
   const toast = useToast();
@@ -95,7 +99,7 @@ export function EquipmentTable({
     return () => clearTimeout(timeout);
   }, [search, q]);
   const isDefaultPage =
-    !q && !status && !created && !organizationId && page === 1 && sort === 'newest';
+    !archived && !q && !status && !created && !organizationId && page === 1 && sort === 'newest';
   const filtered = !!(q || status || created || organizationId);
   const equipmentKey = equipmentPageKey({
     page,
@@ -105,6 +109,7 @@ export function EquipmentTable({
     status,
     created,
     organizationId,
+    archived,
   });
   const { mutate: globalMutate } = useSWRConfig();
   const {
@@ -118,7 +123,7 @@ export function EquipmentTable({
     // visits to an already-seen page/filter come from the SWR cache as-is;
     // refreshes happen through refreshKey after mutations, not on mount.
     fallbackData: isDefaultPage ? initialPage : undefined,
-    keepPreviousData: !organizationId,
+    keepPreviousData: !organizationId && !archived,
     revalidateIfStale: false,
   });
   // Boshlang‘ich sahifa fallbackData da: filtr bekor qilinib shu sahifaga qaytilganda SWR
@@ -132,7 +137,7 @@ export function EquipmentTable({
   }, [equipmentKey, isDefaultPage, mutate]);
   const result =
       data ??
-      (organizationId
+      (archived || organizationId
         ? { items: [], total: 0, page, pageSize: preferences.pageSize }
         : initialPage),
     loading = isValidating,
@@ -218,7 +223,16 @@ export function EquipmentTable({
   const warmPage = (target: number) => {
     if (target < 1 || target > pages || target === page) return;
     preload(
-      equipmentPageKey({ page: target, limit: pageSize, sort, q, status, created, organizationId }),
+      equipmentPageKey({
+        page: target,
+        limit: pageSize,
+        sort,
+        q,
+        status,
+        created,
+        organizationId,
+        archived,
+      }),
       fetcher,
     );
   };
@@ -226,13 +240,15 @@ export function EquipmentTable({
     <section className="panel equipment-panel">
       <div className="equipment-title-row">
         <div className="section-title-with-count">
-          <h2>{t(full ? 'allDevices' : 'recentEquipment')}</h2>
+          <h2>{t(archived ? 'archivedEquipment' : full ? 'allDevices' : 'recentEquipment')}</h2>
           <span className="count-badge">{result.total}</span>
         </div>
-        <Button variant="secondary" onClick={onExport}>
-          <Download size={15} />
-          <span>{t('export')}</span>
-        </Button>
+        {!archived && (
+          <Button variant="secondary" onClick={onExport}>
+            <Download size={15} />
+            <span>{t('export')}</span>
+          </Button>
+        )}
       </div>
       {selected.size > 0 && (
         <div className="label-select-bar" role="status">
@@ -267,18 +283,20 @@ export function EquipmentTable({
         </div>
       )}
       <div className="table-toolbar">
-        <div className="status-tabs" aria-label={t('status')}>
-          {tabs.map((tab) => (
-            <button
-              key={tab.key}
-              className={status === tab.key ? 'active' : ''}
-              onClick={() => setQuery({ status: tab.key || null, page: null })}
-            >
-              {t(tab.label)}
-              <span>{tab.count}</span>
-            </button>
-          ))}
-        </div>
+        {!archived && (
+          <div className="status-tabs" aria-label={t('status')}>
+            {tabs.map((tab) => (
+              <button
+                key={tab.key}
+                className={status === tab.key ? 'active' : ''}
+                onClick={() => setQuery({ status: tab.key || null, page: null })}
+              >
+                {t(tab.label)}
+                <span>{tab.count}</span>
+              </button>
+            ))}
+          </div>
+        )}
         <div className="table-tools">
           <div className="search-input">
             <Search size={16} />
@@ -355,16 +373,18 @@ export function EquipmentTable({
             {t('retry')}
           </Button>
         </div>
-      ) : organizationId && loading && !data ? (
+      ) : (organizationId || archived) && loading && !data ? (
         <div className="loading-panel" role="status">
           <LoaderCircle size={16} className="spin" /> {t('loading')}
         </div>
       ) : result.items.length === 0 ? (
         <EmptyState
-          title={t(filtered ? 'noResults' : 'noEquipment')}
-          description={t(filtered ? 'noResultsHint' : 'noEquipmentHint')}
+          title={t(filtered ? 'noResults' : archived ? 'noArchivedEquipment' : 'noEquipment')}
+          description={t(
+            filtered ? 'noResultsHint' : archived ? 'noArchivedEquipmentHint' : 'noEquipmentHint',
+          )}
           action={
-            filtered ? (
+            archived && !filtered ? null : filtered ? (
               <Button
                 variant="secondary"
                 onClick={() =>

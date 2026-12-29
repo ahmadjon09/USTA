@@ -169,6 +169,8 @@ export interface Equipment {
   accessories: string[];
   /** Internal soft-delete marker; omitted from API projections. */
   deletedAt?: string | null;
+  /** Set when the device is kept in the archive rather than deleted. */
+  archivedAt?: string | null;
   logs?: RepairLog[];
 }
 export interface PublicEquipment {
@@ -227,6 +229,8 @@ export interface EquipmentUpdate extends Partial<EquipmentInput> {
   receiptIds?: string[];
   /** What was fixed, or why the device could not be repaired. */
   repairNote?: string;
+  /** Archive without deleting the device, or restore it to the active lists. */
+  archived?: boolean;
 }
 export interface ListQuery {
   search?: string;
@@ -236,6 +240,8 @@ export interface ListQuery {
   limit?: number;
   sort?: 'newest' | 'oldest';
   created?: CreationDateFilter;
+  /** `true` selects only archived devices; omitted/false selects active ones. */
+  archived?: boolean;
 }
 export interface EquipmentPage {
   items: Equipment[];

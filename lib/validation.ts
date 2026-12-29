@@ -63,6 +63,7 @@ export const equipmentUpdateSchema = equipmentBase
     receiptId: z.string().uuid().nullable().optional(),
     receiptIds: imageIds.optional(),
     repairNote: text(2000).optional(),
+    archived: z.boolean().optional(),
   })
   .strict();
 export const profileSchema = z

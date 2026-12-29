@@ -116,7 +116,7 @@ async function dispatch(request: Request, repo: Repository): Promise<Response> {
     assert(/^[a-zA-Z0-9_-]{32}$/.test(token), 404, 'Qurilma topilmadi');
     const item = await repo.publicEquipment(token);
     assert(item, 404, 'Qurilma topilmadi');
-    const { id: _id, workspaceId: _wid, ...safe } = item;
+    const { id: _id, workspaceId: _wid, archivedAt: _archivedAt, ...safe } = item;
     return NextResponse.json(safe, {
       headers: {
         // Public token identifies exactly one public status view. A short
@@ -257,6 +257,10 @@ async function dispatch(request: Request, repo: Repository): Promise<Response> {
       .enum(['today', 'yesterday', 'thisMonth'])
       .optional()
       .parse(url.searchParams.get('created') ?? undefined);
+    const archived = z
+      .enum(['true', '1', 'false', '0'])
+      .optional()
+      .parse(url.searchParams.get('archived') ?? undefined);
     return NextResponse.json(
       await repo.listEquipment(wid, {
         page,
@@ -266,6 +270,7 @@ async function dispatch(request: Request, repo: Repository): Promise<Response> {
         status: (status || undefined) as EquipmentStatus | undefined,
         sort,
         created,
+        ...(archived === undefined ? {} : { archived: archived === 'true' || archived === '1' }),
       }),
     );
   }
@@ -278,7 +283,10 @@ async function dispatch(request: Request, repo: Repository): Promise<Response> {
   if (eq) {
     const id = uuid.parse(eq[1]);
     if (method === 'GET') {
-      const item = await repo.getEquipment(wid, id);
+      const includeArchived = ['true', '1'].includes(url.searchParams.get('archived') ?? '');
+      const item = includeArchived
+        ? await repo.getEquipment(wid, id, { includeArchived: true })
+        : await repo.getEquipment(wid, id);
       assert(item, 404, 'Qurilma topilmadi');
       return NextResponse.json(item);
     }
@@ -369,7 +377,10 @@ async function dispatch(request: Request, repo: Repository): Promise<Response> {
     const code = z.string().trim().min(1).max(120).parse(url.searchParams.get('code'));
     const item = await repo.findByCode(wid, code);
     assert(item, 404, 'Bu kod bo‘yicha qurilma topilmadi');
-    return NextResponse.json({ id: item.id });
+    return NextResponse.json({
+      id: item.id,
+      ...(item.archivedAt ? { archived: true } : {}),
+    });
   }
   if (path === '/api/export' && method === 'GET') {
     const cursor = url.searchParams.get('cursor');

@@ -7,7 +7,7 @@ import { Button, Field, Input } from '../ui/primitives';
 interface BarcodeDetectorType {
   detect: (source: HTMLVideoElement) => Promise<{ rawValue: string }[]>;
 }
-export function QRScanner({ onFound }: { onFound: (id: string) => void }) {
+export function QRScanner({ onFound }: { onFound: (id: string, archived?: boolean) => void }) {
   const { t } = useI18n();
   const video = useRef<HTMLVideoElement>(null),
     stream = useRef<MediaStream | null>(null),
@@ -51,9 +51,11 @@ export function QRScanner({ onFound }: { onFound: (id: string) => void }) {
     } catch (e) {
       if (raw.includes('://')) throw e;
     }
-    const result = await api<{ id: string }>('/api/qr/resolve?code=' + encodeURIComponent(raw));
+    const result = await api<{ id: string; archived?: boolean }>(
+      '/api/qr/resolve?code=' + encodeURIComponent(raw),
+    );
     stop();
-    onFound(result.id);
+    onFound(result.id, result.archived);
   };
   const start = async () => {
     setError('');

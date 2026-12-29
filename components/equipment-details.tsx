@@ -1,8 +1,10 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import useSWR from 'swr';
+import useSWR, { useSWRConfig } from 'swr';
 import {
   Pencil,
+  Archive,
+  ArchiveRestore,
   History,
   UserRound,
   Phone,
@@ -71,6 +73,9 @@ export function EquipmentDetails({
   onEdit,
   onUpdated,
   onDeleted,
+  onArchived,
+  onRestored,
+  archived = false,
   initialTab = 'information',
 }: {
   id: string;
@@ -78,12 +83,22 @@ export function EquipmentDetails({
   onEdit: () => void;
   onUpdated: () => void;
   onDeleted: () => void;
+  onArchived?: () => void;
+  onRestored?: () => void;
+  archived?: boolean;
   initialTab?: 'information' | 'history';
 }) {
   const { t, date } = useI18n(),
     toast = useToast(),
     viewImage = useImageViewer();
-  const { data: fetched, error: fetchError, mutate } = useSWR<Equipment>('/api/equipment/' + id);
+  const { mutate: mutateCache } = useSWRConfig();
+  const detailKey = '/api/equipment/' + id;
+  const archivedDetailKey = detailKey + '?archived=true';
+  const {
+    data: fetched,
+    error: fetchError,
+    mutate,
+  } = useSWR<Equipment>(archived ? archivedDetailKey : detailKey);
   const [record, setRecord] = useState<Equipment | null>(() => fetched ?? null),
     [error, setError] = useState(''),
     [tab, setTab] = useState<'information' | 'history'>(initialTab),
@@ -96,7 +111,10 @@ export function EquipmentDetails({
     [receipts, setReceipts] = useState<EquipmentImage[]>(() => extractReceipts(fetched)),
     [confirmDelete, setConfirmDelete] = useState(false),
     [deleteBusy, setDeleteBusy] = useState(false),
-    [deleteError, setDeleteError] = useState('');
+    [deleteError, setDeleteError] = useState(''),
+    [confirmArchive, setConfirmArchive] = useState(false),
+    [archiveBusy, setArchiveBusy] = useState(false),
+    [archiveError, setArchiveError] = useState('');
   const districtName = useDistrictName(record?.organizationDistrictId);
   const hydratedFor = useRef(
     fetched ? `${fetched.id}:${fetched.version}:${fetched.updatedAt}` : '',
@@ -175,6 +193,33 @@ export function EquipmentDetails({
       setDeleteBusy(false);
     }
   };
+  const changeArchive = async (value: boolean) => {
+    if (!record || archiveBusy) return;
+    setArchiveBusy(true);
+    setArchiveError('');
+    try {
+      const updated = await api<Equipment>('/api/equipment/' + id, {
+        method: 'PATCH',
+        body: JSON.stringify({ version: record.version, archived: value }),
+      });
+      // Archiving changes the detail scope. Drop the old scope's cached record
+      // and seed the destination scope, so reopening either drawer can never
+      // show stale edit/restore controls from the previous state.
+      await mutateCache(archived ? archivedDetailKey : detailKey, undefined, {
+        revalidate: false,
+      });
+      await mutateCache(value ? archivedDetailKey : detailKey, updated, {
+        revalidate: false,
+      });
+      toast(t(value ? 'equipmentArchived' : 'equipmentRestored'));
+      if (value) onArchived?.();
+      else onRestored?.();
+    } catch (caught) {
+      setArchiveError(errorMessage(caught));
+    } finally {
+      setArchiveBusy(false);
+    }
+  };
   if (!record) {
     const shownError = error || (fetchError ? errorMessage(fetchError) : '');
     return (
@@ -248,7 +293,15 @@ export function EquipmentDetails({
             {record.shortId}
           </span>
           <h3>{record.name}</h3>
-          <StatusBadge status={record.status} />
+          <div className="detail-status-row">
+            <StatusBadge status={record.status} />
+            {record.archivedAt && (
+              <span className="archive-badge">
+                <Archive size={12} />
+                {t('archived')}
+              </span>
+            )}
+          </div>
         </div>
       </div>
       {devicePhotos.length > 1 && (
@@ -283,23 +336,75 @@ export function EquipmentDetails({
           <History size={13} />
           {t('history')}
         </button>
-        <button className="detail-edit" onClick={onEdit}>
-          <Pencil size={12} />
-          {t('edit')}
-        </button>
-        <button
-          type="button"
-          className="detail-delete"
-          onClick={() => {
-            setDeleteError('');
-            setConfirmDelete(true);
-          }}
-          aria-label={t('deleteEquipment')}
-          title={t('deleteEquipment')}
-        >
-          <Trash2 size={13} />
-        </button>
+        {!archived && (
+          <>
+            <button className="detail-edit" onClick={onEdit}>
+              <Pencil size={12} />
+              {t('edit')}
+            </button>
+            <button
+              type="button"
+              className="detail-archive"
+              onClick={() => {
+                setArchiveError('');
+                setConfirmArchive(true);
+              }}
+              aria-label={t('archiveEquipment')}
+              title={t('archiveEquipment')}
+            >
+              <Archive size={13} />
+            </button>
+            <button
+              type="button"
+              className="detail-delete"
+              onClick={() => {
+                setDeleteError('');
+                setConfirmDelete(true);
+              }}
+              aria-label={t('deleteEquipment')}
+              title={t('deleteEquipment')}
+            >
+              <Trash2 size={13} />
+            </button>
+          </>
+        )}
+        {archived && (
+          <button
+            type="button"
+            className="detail-restore"
+            onClick={() => changeArchive(false)}
+            disabled={archiveBusy}
+            aria-label={t('restoreEquipment')}
+            title={t('restoreEquipment')}
+          >
+            <ArchiveRestore size={13} />
+            {t('restoreEquipment')}
+          </button>
+        )}
       </div>
+      {archived && archiveError && <p className="form-error">{archiveError}</p>}
+      {confirmArchive && (
+        <div className="delete-confirmation archive-confirmation" role="alert">
+          <div>
+            <strong>{t('archiveEquipmentTitle')}</strong>
+            <p>{t('archiveEquipmentHint')}</p>
+          </div>
+          {archiveError && <p className="form-error">{archiveError}</p>}
+          <div className="delete-confirmation-actions">
+            <Button
+              variant="secondary"
+              onClick={() => setConfirmArchive(false)}
+              disabled={archiveBusy}
+            >
+              {t('cancel')}
+            </Button>
+            <Button onClick={() => changeArchive(true)} loading={archiveBusy}>
+              <Archive size={14} />
+              {t('archive')}
+            </Button>
+          </div>
+        </div>
+      )}
       {confirmDelete && (
         <div className="delete-confirmation" role="alert">
           <div>
@@ -403,6 +508,15 @@ export function EquipmentDetails({
               </dt>
               <dd>{date(record.createdAt, true)}</dd>
             </div>
+            {record.archivedAt && (
+              <div>
+                <dt>
+                  <Archive size={12} />
+                  {t('archivedAt')}
+                </dt>
+                <dd>{date(record.archivedAt, true)}</dd>
+              </div>
+            )}
             <div>
               <dt>
                 <CalendarDays size={12} />
@@ -460,127 +574,129 @@ export function EquipmentDetails({
               <p>{record.repairNote}</p>
             </div>
           )}
-          <section className="status-editor">
-            <h3>{t('updateStatus')}</h3>
-            <label className={`check-option ${repaired ? 'checked' : ''}`}>
-              <Input
-                type="checkbox"
-                checked={repaired}
-                onChange={(e) => {
-                  setRepaired(e.target.checked);
-                  // The two outcomes are exclusive, and a handover needs one of
-                  // them: unchecking the last outcome reopens the repair stage.
-                  if (e.target.checked) setUnrepaired(false);
-                  else if (!unrepaired) setReturned(false);
-                }}
-              />
-              <span>
-                <strong>{t('repairedCheck')}</strong>
-                <small>{t('repairedHint')}</small>
-              </span>
-            </label>
-            <label className={`check-option is-unrepaired ${unrepaired ? 'checked' : ''}`}>
-              <Input
-                type="checkbox"
-                checked={unrepaired}
-                onChange={(e) => {
-                  setUnrepaired(e.target.checked);
-                  if (e.target.checked) setRepaired(false);
-                  else if (!repaired) setReturned(false);
-                }}
-              />
-              <span>
-                <strong>{t('unrepairedCheck')}</strong>
-                <small>{t('unrepairedHint')}</small>
-              </span>
-            </label>
-            {(repaired || unrepaired) && (
-              <AiField
-                className={`repair-note-field ${unrepaired ? 'is-unrepaired' : ''}`}
-                ai={{
-                  field: unrepaired ? t('unrepairedReason') : t('repairNote'),
-                  mode: 'long',
-                  value: repairNote,
-                  onFill: (text) => setRepairNote(text),
-                  context: () => ({
-                    'Qurilma nomi': record.name,
-                    Muammo: record.issue ?? '',
-                    Tashkilot: record.organizationName ?? '',
-                  }),
-                }}
-              >
-                <Field
-                  label={unrepaired ? t('unrepairedReason') : t('repairNote')}
-                  optional={t('optional')}
-                  hint={unrepaired ? t('unrepairedReasonHint') : t('repairNoteHint')}
+          {!archived && (
+            <section className="status-editor">
+              <h3>{t('updateStatus')}</h3>
+              <label className={`check-option ${repaired ? 'checked' : ''}`}>
+                <Input
+                  type="checkbox"
+                  checked={repaired}
+                  onChange={(e) => {
+                    setRepaired(e.target.checked);
+                    // The two outcomes are exclusive, and a handover needs one of
+                    // them: unchecking the last outcome reopens the repair stage.
+                    if (e.target.checked) setUnrepaired(false);
+                    else if (!unrepaired) setReturned(false);
+                  }}
+                />
+                <span>
+                  <strong>{t('repairedCheck')}</strong>
+                  <small>{t('repairedHint')}</small>
+                </span>
+              </label>
+              <label className={`check-option is-unrepaired ${unrepaired ? 'checked' : ''}`}>
+                <Input
+                  type="checkbox"
+                  checked={unrepaired}
+                  onChange={(e) => {
+                    setUnrepaired(e.target.checked);
+                    if (e.target.checked) setRepaired(false);
+                    else if (!repaired) setReturned(false);
+                  }}
+                />
+                <span>
+                  <strong>{t('unrepairedCheck')}</strong>
+                  <small>{t('unrepairedHint')}</small>
+                </span>
+              </label>
+              {(repaired || unrepaired) && (
+                <AiField
+                  className={`repair-note-field ${unrepaired ? 'is-unrepaired' : ''}`}
+                  ai={{
+                    field: unrepaired ? t('unrepairedReason') : t('repairNote'),
+                    mode: 'long',
+                    value: repairNote,
+                    onFill: (text) => setRepairNote(text),
+                    context: () => ({
+                      'Qurilma nomi': record.name,
+                      Muammo: record.issue ?? '',
+                      Tashkilot: record.organizationName ?? '',
+                    }),
+                  }}
                 >
-                  <textarea
-                    rows={3}
-                    maxLength={2000}
-                    placeholder={
-                      unrepaired ? t('unrepairedReasonPlaceholder') : t('repairNotePlaceholder')
-                    }
-                    value={repairNote}
-                    onChange={(e) => setRepairNote(e.target.value)}
-                  />
-                </Field>
-              </AiField>
-            )}
-            <label className={`check-option ${returned ? 'checked' : ''}`}>
-              <Input
-                type="checkbox"
-                checked={returned}
-                onChange={(e) => {
-                  setReturned(e.target.checked);
-                  // Handing the device over without closing the repair stage is
-                  // not a real case: assume the device was fixed, as before.
-                  if (e.target.checked && !unrepaired) setRepaired(true);
-                }}
-              />
-              <span>
-                <strong>{t('returnedCheck')}</strong>
-                <small>{t('returnedHint')}</small>
-              </span>
-            </label>
-            {returned && (
-              <div className="handover-field">
-                <label className="field">
-                  <span className="field-label">
-                    {t('handoverPhoto')}
-                    <span className="optional">
-                      {t(workspace.requireHandoverPhoto ? 'photoRequired' : 'optional')}
+                  <Field
+                    label={unrepaired ? t('unrepairedReason') : t('repairNote')}
+                    optional={t('optional')}
+                    hint={unrepaired ? t('unrepairedReasonHint') : t('repairNoteHint')}
+                  >
+                    <textarea
+                      rows={3}
+                      maxLength={2000}
+                      placeholder={
+                        unrepaired ? t('unrepairedReasonPlaceholder') : t('repairNotePlaceholder')
+                      }
+                      value={repairNote}
+                      onChange={(e) => setRepairNote(e.target.value)}
+                    />
+                  </Field>
+                </AiField>
+              )}
+              <label className={`check-option ${returned ? 'checked' : ''}`}>
+                <Input
+                  type="checkbox"
+                  checked={returned}
+                  onChange={(e) => {
+                    setReturned(e.target.checked);
+                    // Handing the device over without closing the repair stage is
+                    // not a real case: assume the device was fixed, as before.
+                    if (e.target.checked && !unrepaired) setRepaired(true);
+                  }}
+                />
+                <span>
+                  <strong>{t('returnedCheck')}</strong>
+                  <small>{t('returnedHint')}</small>
+                </span>
+              </label>
+              {returned && (
+                <div className="handover-field">
+                  <label className="field">
+                    <span className="field-label">
+                      {t('handoverPhoto')}
+                      <span className="optional">
+                        {t(workspace.requireHandoverPhoto ? 'photoRequired' : 'optional')}
+                      </span>
                     </span>
-                  </span>
-                  <UploadField
-                    kind="receipt"
-                    value={receipts}
-                    onChange={setReceipts}
-                    onBusy={setUploading}
-                  />
-                  <span className="field-hint">{t('handoverHint')}</span>
-                </label>
+                    <UploadField
+                      kind="receipt"
+                      value={receipts}
+                      onChange={setReceipts}
+                      onBusy={setUploading}
+                    />
+                    <span className="field-hint">{t('handoverHint')}</span>
+                  </label>
+                </div>
+              )}
+              {error && (
+                <p className="form-error" role="alert">
+                  {error}
+                </p>
+              )}
+              <div className="status-save-row">
+                <Button
+                  onClick={update}
+                  loading={busy}
+                  disabled={
+                    !dirty ||
+                    uploading ||
+                    (returned && workspace.requireHandoverPhoto && !receipts.length)
+                  }
+                >
+                  <CheckCircle2 size={15} />
+                  {t('saveStatus')}
+                </Button>
               </div>
-            )}
-            {error && (
-              <p className="form-error" role="alert">
-                {error}
-              </p>
-            )}
-            <div className="status-save-row">
-              <Button
-                onClick={update}
-                loading={busy}
-                disabled={
-                  !dirty ||
-                  uploading ||
-                  (returned && workspace.requireHandoverPhoto && !receipts.length)
-                }
-              >
-                <CheckCircle2 size={15} />
-                {t('saveStatus')}
-              </Button>
-            </div>
-          </section>
+            </section>
+          )}
         </>
       ) : (
         <div className="history-view" data-testid="equipment-history">

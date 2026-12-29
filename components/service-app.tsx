@@ -82,7 +82,9 @@ export default function ServiceApp({
   const isAdmin = data.user.role === 'admin';
   const view =
     adminView ||
-    ['overview', 'equipment', 'organizations', 'team', 'reports', 'settings'].includes(rawView)
+    ['overview', 'equipment', 'archive', 'organizations', 'team', 'reports', 'settings'].includes(
+      rawView,
+    )
       ? rawView
       : 'overview';
   useEffect(() => {
@@ -176,6 +178,7 @@ export default function ServiceApp({
   const subTitles: Record<string, string> = {
     overview: 'dashboardSubtitle',
     equipment: 'equipmentSubtitle',
+    archive: 'archiveSubtitle',
     organizations: 'organizationSubtitle',
     team: 'teamSubtitle',
     reports: 'reportSubtitle',
@@ -269,7 +272,7 @@ export default function ServiceApp({
                 {(!adminView || isAdmin) && <RefreshButton />}
                 {!adminView &&
                   view !== 'settings' &&
-                  (view === 'team' ? (
+                  (view === 'archive' ? null : view === 'team' ? (
                     data.user.role === 'admin' ? (
                       <Button onClick={() => modalRouter.open('worker')}>
                         <Plus size={16} />
@@ -348,6 +351,19 @@ export default function ServiceApp({
               onOpen={openEquipment}
               onAdd={openAdd}
               onExport={openExport}
+              full
+            />
+          )}
+          {view === 'archive' && (
+            <EquipmentTable
+              initialPage={data.equipment}
+              summary={data.summary}
+              workspace={data.workspace}
+              refreshKey={refreshKey}
+              onOpen={(id) => modalRouter.open('archive-equipment', id)}
+              onAdd={openAdd}
+              onExport={openExport}
+              archived
               full
             />
           )}

@@ -28,7 +28,16 @@ export default async function QRPage({
   });
   if (!result) notFound();
   if (result.user?.workspaceId === result.equipment.workspaceId && query.public !== '1')
-    redirect('/?modal=equipment&id=' + result.equipment.id);
-  const { id: _id, workspaceId: _workspaceId, ...equipment } = result.equipment;
+    redirect(
+      result.equipment.archivedAt
+        ? '/?view=archive&modal=archive-equipment&id=' + result.equipment.id
+        : '/?modal=equipment&id=' + result.equipment.id,
+    );
+  const {
+    id: _id,
+    workspaceId: _workspaceId,
+    archivedAt: _archivedAt,
+    ...equipment
+  } = result.equipment;
   return <PublicStatus initialEquipment={equipment} token={token} />;
 }
