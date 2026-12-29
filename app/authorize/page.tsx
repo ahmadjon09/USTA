@@ -1,5 +1,6 @@
-import { KeyRound, LockKeyhole, PlugZap, ShieldCheck, TriangleAlert } from 'lucide-react';
+import { LockKeyhole, PlugZap, ShieldCheck, TriangleAlert } from 'lucide-react';
 import { OAUTH_SCOPES, getClient, isValidCodeChallenge } from '@/lib/server/oauth';
+import { AuthorizeForm } from './authorize-form';
 
 /**
  * OAuth consent + sign-in page for MCP connectors.
@@ -15,6 +16,7 @@ type SearchParams = Record<string, string | string[] | undefined>;
 
 const ERROR_TEXT: Record<string, string> = {
   invalid_credentials: 'Telefon raqami yoki parol noto‘g‘ri.',
+  invalid_phone: 'Telefon raqamini to‘liq kiriting: +998 90 123 45 67.',
   not_admin: 'Bu ulanish faqat administrator akkaunti uchun.',
   account_inactive: 'Bu akkaunt faol emas.',
   access_denied: 'Ruxsat bekor qilindi.',
@@ -159,56 +161,7 @@ export default async function AuthorizePage({
         ))}
       </ul>
 
-      <form method="post" action="/authorize/consent" className="mt-5 space-y-4">
-        {Object.entries(hidden)
-          .filter(([, value]) => value !== '')
-          .map(([name, value]) => (
-            <input key={name} type="hidden" name={name} value={value} />
-          ))}
-        <label className="block">
-          <span className="mb-1 block text-sm font-medium text-slate-700">Telefon raqami</span>
-          <input
-            className="w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 outline-none transition focus:border-slate-900 focus:ring-2 focus:ring-slate-900/10"
-            name="phone"
-            type="tel"
-            inputMode="tel"
-            autoComplete="username"
-            placeholder="+998 90 123 45 67"
-            required
-            autoFocus
-          />
-        </label>
-        <label className="block">
-          <span className="mb-1 block text-sm font-medium text-slate-700">Parol</span>
-          <input
-            className="w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 outline-none transition focus:border-slate-900 focus:ring-2 focus:ring-slate-900/10"
-            name="password"
-            type="password"
-            autoComplete="current-password"
-            required
-            minLength={1}
-          />
-        </label>
-        <div className="flex flex-col gap-2 pt-1 sm:flex-row-reverse">
-          <button
-            type="submit"
-            name="decision"
-            value="allow"
-            className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-lg bg-slate-900 px-4 text-sm font-semibold text-white transition hover:bg-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
-          >
-            <KeyRound size={16} aria-hidden="true" />
-            Ruxsat berish
-          </button>
-          <button
-            type="submit"
-            name="decision"
-            value="deny"
-            className="inline-flex min-h-11 flex-1 items-center justify-center rounded-lg border border-slate-300 bg-white px-4 text-sm font-medium text-slate-700 transition hover:bg-slate-50"
-          >
-            Bekor qilish
-          </button>
-        </div>
-      </form>
+      <AuthorizeForm hidden={hidden} allowLabel="Ruxsat berish" denyLabel="Bekor qilish" />
 
       <p className="mt-5 text-xs leading-5 text-slate-400">
         Ulanish faqat AI takliflarini (model va tavsif) qoralama sifatida yozadi. Asosiy ma’lumotlar

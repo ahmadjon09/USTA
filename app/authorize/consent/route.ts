@@ -9,6 +9,7 @@ import {
   requestOrigin,
 } from '@/lib/server/oauth';
 import { rateLimit } from '@/lib/server/security';
+import { phoneSchema } from '@/lib/validation';
 
 /**
  * Second half of the consent flow: verify the workshop account and either mint a
@@ -62,8 +63,11 @@ export async function POST(request: Request) {
     resource = field('resource'),
     codeChallenge = field('code_challenge'),
     method = field('code_challenge_method') || 'S256',
-    phone = field('phone').trim(),
-    password = field('password'),
+    // `phone` is the normalised E.164 value the client component submits;
+    // `phone_display` is what a no-JavaScript submit sends from the visible
+    // input. Both are normalised below, exactly like the login API does it.
+    rawPhone = field('phone').trim() || field('phone_display').trim(),
+    password = field('password').slice(0, 128),
     decision = field('decision');
 
   const client = clientId ? await getClient(clientId) : null;
@@ -114,6 +118,13 @@ export async function POST(request: Request) {
   };
 
   if (decision !== 'allow') return backToClient({ error: 'access_denied', state });
+
+  // The account is stored with an E.164 phone (`+998901234567`). Without this
+  // step `90 123 45 67` or `998 90 123 45 67` would not match any row and a
+  // correct password would be reported as wrong.
+  const parsedPhone = phoneSchema.safeParse(rawPhone);
+  if (!parsedPhone.success) return backToAuthorize('invalid_phone');
+  const phone = parsedPhone.data;
 
   try {
     await rateLimit(request, 'AUTH_LIMITER', 'account:' + phone);
