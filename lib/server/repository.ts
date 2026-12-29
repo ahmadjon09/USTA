@@ -52,11 +52,17 @@ export interface Repository {
   /** Revoke every session of a user except the one that changed the password. */
   deleteUserSessions(userId: string, exceptId?: string): Promise<void>;
   listEquipment(workspaceId: string, query: ListQuery): Promise<EquipmentPage>;
-  getEquipment(workspaceId: string, id: string): Promise<Equipment | null>;
+  getEquipment(
+    workspaceId: string,
+    id: string,
+    options?: { includeArchived?: boolean },
+  ): Promise<Equipment | null>;
   findByCode(workspaceId: string, code: string): Promise<Equipment | null>;
   publicEquipment(
     token: string,
-  ): Promise<(PublicEquipment & { id: string; workspaceId: string }) | null>;
+  ): Promise<
+    (PublicEquipment & { id: string; workspaceId: string; archivedAt?: string | null }) | null
+  >;
   /** Device photo addressed by the public token, or null when it has none. */
   publicPhotoUpload(token: string): Promise<Upload | null>;
   /** Avatar of the staff member who accepted the device, addressed by token. */

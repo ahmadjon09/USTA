@@ -107,6 +107,23 @@ describe('D1 repository (real SQLite via the node:sqlite D1 shim)', () => {
     }
   });
 
+  it('keeps public QR reads available before the archive migration', async () => {
+    const prior = createD1Shim();
+    try {
+      prior.apply(readSchemaUpTo('0019_equipment_archive.sql'));
+      await seed(prior.database);
+      const olderRepo = createD1Repository(prior.database);
+      const admin = (await olderRepo.getUser(ADMIN_A))!;
+      const device = await olderRepo.createEquipment(admin, intake('Pre-archive QR device'));
+      expect((await olderRepo.publicEquipment(device.publicToken))?.id).toBe(device.id);
+      await expect(
+        olderRepo.updateEquipment(admin, device.id, { version: device.version, archived: true }),
+      ).rejects.toMatchObject({ code: 'ARCHIVE_MIGRATION_REQUIRED' });
+    } finally {
+      prior.dispose();
+    }
+  });
+
   it('treats pre-0017 workspaces as disabled and requires the migration to enable AI', async () => {
     const prior = createD1Shim();
     try {
@@ -627,6 +644,128 @@ describe('D1 repository (real SQLite via the node:sqlite D1 shim)', () => {
     expect(publicUpload?.id).toBe(photoId);
     expect(publicUpload?.storage).toBe('r2');
     expect(await repo.publicPhotoUpload('z'.repeat(32))).toBeNull();
+  });
+
+  it('archives without deleting and preserves public QR status and token images', async () => {
+    const photoId = await addUpload('equipment');
+    const avatarId = await addUpload('avatar');
+    await repo.updateProfile(adminA, {
+      fullName: adminA.fullName,
+      phone: adminA.phone,
+      avatarId,
+    });
+    const device = await repo.createEquipment(adminA, {
+      ...intake('Archive regression device'),
+      photoId,
+    });
+    const before = await repo.summary(WORKSPACE_A);
+    const beforeStatistics = await repo.equipmentStatistics(WORKSPACE_A, { page: 1 });
+    const beforeOrganizations = await repo.organizations(WORKSPACE_A);
+    const beforeOrganizationCount =
+      beforeOrganizations.find((organization) => organization.id === device.organizationId)
+        ?.equipmentCount ?? 0;
+    const beforeTopics = await repo.topicDistricts(adminA);
+    const archived = await repo.updateEquipment(adminA, device.id, {
+      version: device.version,
+      archived: true,
+    });
+
+    expect(archived.archivedAt).toBeTruthy();
+    expect(await repo.getEquipment(WORKSPACE_A, device.id)).toBeNull();
+    const archivedDetail = await repo.getEquipment(WORKSPACE_A, device.id, {
+      includeArchived: true,
+    });
+    expect(archivedDetail).toMatchObject({
+      id: device.id,
+      archivedAt: archived.archivedAt,
+    });
+    expect(archivedDetail?.logs?.some((log) => log.action === 'created')).toBe(true);
+    expect(
+      (await repo.listEquipment(WORKSPACE_A, {})).items.some((item) => item.id === device.id),
+    ).toBe(false);
+    expect(
+      (await repo.listEquipment(WORKSPACE_A, { archived: true })).items.some(
+        (item) => item.id === device.id,
+      ),
+    ).toBe(true);
+    const archivedBootstrap = await bootstrap(repo, adminA);
+    expect(archivedBootstrap.equipment.items.some((item) => item.id === device.id)).toBe(false);
+    expect(archivedBootstrap.activity.some((log) => log.equipmentId === device.id)).toBe(false);
+    expect(await repo.findByCode(WORKSPACE_A, device.shortId)).toMatchObject({
+      id: device.id,
+      archivedAt: archived.archivedAt,
+    });
+    expect((await repo.summary(WORKSPACE_A)).total).toBe(before.total - 1);
+    const afterStatistics = await repo.equipmentStatistics(WORKSPACE_A, { page: 1 });
+    expect(afterStatistics.groups.reduce((sum, group) => sum + Number(group.count), 0)).toBe(
+      beforeStatistics.groups.reduce((sum, group) => sum + Number(group.count), 0) - 1,
+    );
+    const afterOrganizations = await repo.organizations(WORKSPACE_A);
+    expect(
+      afterOrganizations.find((organization) => organization.id === device.organizationId)
+        ?.equipmentCount ?? 0,
+    ).toBe(beforeOrganizationCount - 1);
+    const afterTopics = await repo.topicDistricts(adminA);
+    expect(afterTopics.reduce((sum, area) => sum + area.equipmentCount, 0)).toBe(
+      beforeTopics.reduce((sum, area) => sum + area.equipmentCount, 0) - 1,
+    );
+    expect(
+      (await repo.topicMessages(adminA, { search: 'Archive regression device', limit: 20 })).items,
+    ).not.toContainEqual(expect.objectContaining({ id: device.id }));
+    expect((await repo.activity(WORKSPACE_A)).some((log) => log.equipmentId === device.id)).toBe(
+      false,
+    );
+    expect(
+      (await repo.exportPage(WORKSPACE_A, null, new Date().toISOString())).items.some(
+        (item) => item.id === device.id,
+      ),
+    ).toBe(false);
+    await expect(
+      repo.updateEquipment(adminA, device.id, { version: archived.version, status: 'ready' }),
+    ).rejects.toMatchObject({ code: 'EQUIPMENT_ARCHIVED' });
+
+    const publicView = await repo.publicEquipment(device.publicToken);
+    expect(publicView).toMatchObject({
+      status: device.status,
+      name: device.name,
+      archivedAt: archived.archivedAt,
+    });
+    expect(publicView?.photoUrl).toBe(`/api/public/${device.publicToken}/photo`);
+    expect((await repo.publicPhotoUpload(device.publicToken))?.id).toBe(photoId);
+    expect((await repo.publicAvatarUpload(device.publicToken))?.id).toBe(avatarId);
+
+    const restored = await repo.updateEquipment(adminA, device.id, {
+      version: archived.version,
+      archived: false,
+    });
+    expect(restored.archivedAt).toBeNull();
+    expect(await repo.getEquipment(WORKSPACE_A, device.id)).toMatchObject({ id: device.id });
+    expect((await repo.summary(WORKSPACE_A)).total).toBe(before.total);
+    const restoredStatistics = await repo.equipmentStatistics(WORKSPACE_A, { page: 1 });
+    expect(restoredStatistics.groups.reduce((sum, group) => sum + Number(group.count), 0)).toBe(
+      beforeStatistics.groups.reduce((sum, group) => sum + Number(group.count), 0),
+    );
+    const restoredOrganizations = await repo.organizations(WORKSPACE_A);
+    expect(
+      restoredOrganizations.find((organization) => organization.id === device.organizationId)
+        ?.equipmentCount ?? 0,
+    ).toBe(beforeOrganizationCount);
+    const restoredTopics = await repo.topicDistricts(adminA);
+    expect(restoredTopics.reduce((sum, area) => sum + area.equipmentCount, 0)).toBe(
+      beforeTopics.reduce((sum, area) => sum + area.equipmentCount, 0),
+    );
+    expect(
+      (await repo.topicMessages(adminA, { search: 'Archive regression device', limit: 20 })).items,
+    ).toContainEqual(expect.objectContaining({ id: device.id }));
+    expect((await repo.activity(WORKSPACE_A)).some((log) => log.equipmentId === device.id)).toBe(
+      true,
+    );
+    expect(
+      (await repo.exportPage(WORKSPACE_A, null, new Date().toISOString())).items.some(
+        (item) => item.id === device.id,
+      ),
+    ).toBe(true);
+    expect((await repo.publicEquipment(device.publicToken))?.archivedAt).toBeNull();
   });
 
   it('serves locally stored image bytes and returns the proxy path', async () => {

@@ -77,10 +77,11 @@ const orderSql = `CASE WHEN e.order_no < ${ORDER_LENGTH} THEN printf('%06d', e.o
 
 const equipmentSelect = (
   district: string,
+  archiveColumn: string,
 ) => `SELECT e.id,e.short_id AS "shortId",e.public_token AS "publicToken",${orderSql} AS "orderNumber",
  e.name,e.serial_number AS "serialNumber",e.owner_name AS "ownerName",e.phone,e.organization_id AS "organizationId",coalesce(o.name,'') AS "organizationName",${district} AS "organizationDistrictId",
  e.issue,e.status,e.kind,e.photo_id AS "photoId",coalesce(p.path,p.url) AS "photoUrl",e.receipt_id AS "receiptId",coalesce(r.path,r.url) AS "receiptUrl",
- e.breakdown_at AS "breakdownAt",e.created_at AS "createdAt",e.updated_at AS "updatedAt",e.repaired_at AS "repairedAt",e.unrepaired_at AS "unrepairedAt",e.returned_at AS "returnedAt",e.version,
+ e.breakdown_at AS "breakdownAt",e.created_at AS "createdAt",e.updated_at AS "updatedAt",e.repaired_at AS "repairedAt",e.unrepaired_at AS "unrepairedAt",e.returned_at AS "returnedAt",e.version,${archiveColumn} AS "archivedAt",
  coalesce(e.repair_note,'') AS "repairNote",coalesce(e.accessories,'[]') AS accessories,e.created_by AS "createdById",coalesce(e.created_by_name,u.full_name) AS "createdByName",
  CASE WHEN e.created_by_name IS NULL OR e.created_by_name=u.full_name THEN u.phone ELSE '' END AS "createdByPhone",
  CASE WHEN e.created_by_name IS NULL OR e.created_by_name=u.full_name THEN coalesce(a.path,a.url) END AS "createdByAvatarUrl"
@@ -146,6 +147,9 @@ const missingVoiceAssistantColumn = (error: unknown) =>
   /(?:no such column:\s*(?:w\.)?|has no column named\s+)voice_assistant_enabled\b/i.test(
     error.message,
   );
+const missingArchiveColumn = (error: unknown) =>
+  error instanceof Error &&
+  /(?:no such column:\s*(?:e\.)?|has no column named\s+)archived_at\b/i.test(error.message);
 
 const unavailableDistrictDirectory = () =>
   new AppError(503, 'Tumanlar ro‘yxati hali yuklanmagan', 'DIRECTORY_NOT_AVAILABLE');
@@ -243,7 +247,26 @@ function repairLog(row: Row): RepairLog {
 }
 
 export class D1Repository implements Repository {
+  private archiveColumnPromise?: Promise<string>;
+
   constructor(private db: D1Database) {}
+
+  /**
+   * Older deployed databases may not have migration 0019 yet. Keep their
+   * normal reads working by using a constant NULL expression until the column
+   * exists; archive writes are rejected separately in updateEquipment.
+   */
+  private archiveColumn() {
+    this.archiveColumnPromise ??= this.db
+      .prepare('SELECT archived_at FROM equipment LIMIT 1')
+      .first()
+      .then(() => 'e.archived_at')
+      .catch((error: unknown) => {
+        if (missingArchiveColumn(error)) return 'NULL';
+        throw error;
+      });
+    return this.archiveColumnPromise;
+  }
 
   async getWorkspace(id: string) {
     const query = (voiceAssistantColumn: string) =>
@@ -418,8 +441,9 @@ export class D1Repository implements Repository {
   }
 
   async listEquipment(workspaceId: string, query: ListQuery) {
+    const archiveColumn = await this.archiveColumn();
     const params: unknown[] = [workspaceId];
-    let where = ' WHERE e.workspace_id=? AND e.deleted_at IS NULL';
+    let where = ` WHERE e.workspace_id=? AND e.deleted_at IS NULL AND ${archiveColumn} ${query.archived ? 'IS NOT NULL' : 'IS NULL'}`;
     if (query.status) {
       params.push(query.status);
       where += ' AND e.status=?';
@@ -455,7 +479,7 @@ export class D1Repository implements Repository {
     const rows = await withOrganizationDistrict((district) =>
       this.db
         .prepare(
-          equipmentSelect(district) +
+          equipmentSelect(district, archiveColumn) +
             where +
             ` ORDER BY e.order_no ${query.sort === 'oldest' ? 'ASC' : 'DESC'} LIMIT ? OFFSET ?`,
         )
@@ -480,12 +504,18 @@ export class D1Repository implements Repository {
       .bind(workspaceId, logCutoff());
   }
 
-  async getEquipment(workspaceId: string, id: string) {
+  async getEquipment(
+    workspaceId: string,
+    id: string,
+    { includeArchived = false }: { includeArchived?: boolean } = {},
+  ) {
+    const archiveColumn = await this.archiveColumn();
     await this.purgeExpiredLogsStatement(workspaceId).run();
     const row = await withOrganizationDistrict((district) =>
       this.db
         .prepare(
-          equipmentSelect(district) + ' WHERE e.workspace_id=? AND e.id=? AND e.deleted_at IS NULL',
+          equipmentSelect(district, archiveColumn) +
+            ` WHERE e.workspace_id=? AND e.id=? AND e.deleted_at IS NULL${includeArchived ? '' : ` AND ${archiveColumn} IS NULL`}`,
         )
         .bind(workspaceId, id)
         .first<Row>(),
@@ -508,17 +538,21 @@ export class D1Repository implements Repository {
   async findByCode(workspaceId: string, code: string) {
     const row = await this.db
       .prepare(
-        `SELECT id FROM equipment WHERE workspace_id=? AND deleted_at IS NULL AND (short_id=? OR public_token=? OR CAST(order_no AS TEXT)=? OR id=? OR printf('%06d', order_no)=?) LIMIT 1`,
+        `SELECT e.id FROM equipment e WHERE e.workspace_id=? AND e.deleted_at IS NULL AND (e.short_id=? OR e.public_token=? OR CAST(e.order_no AS TEXT)=? OR e.id=? OR printf('%06d', e.order_no)=?) LIMIT 1`,
       )
       .bind(workspaceId, code, code, code, code, code)
       .first<{ id: string }>();
-    return row ? this.getEquipment(workspaceId, row.id) : null;
+    // QR codes remain resolvable after archiving. The authenticated resolver
+    // returns an archive flag so the scanner can open the archive page instead
+    // of the normal equipment details modal.
+    return row ? this.getEquipment(workspaceId, row.id, { includeArchived: true }) : null;
   }
 
   async publicEquipment(token: string) {
+    const archiveColumn = await this.archiveColumn();
     const row = await this.db
       .prepare(
-        `SELECT e.id,e.workspace_id AS "workspaceId",e.short_id AS "shortId",${orderSql} AS "orderNumber",e.name,e.status,e.breakdown_at AS "breakdownAt",e.created_at AS "createdAt",e.repaired_at AS "repairedAt",e.unrepaired_at AS "unrepairedAt",e.returned_at AS "returnedAt",w.name AS "workspaceName",w.qr_settings AS "qrSettings",e.photo_id AS "photoId",
+        `SELECT e.id,e.workspace_id AS "workspaceId",e.short_id AS "shortId",${orderSql} AS "orderNumber",e.name,e.status,e.breakdown_at AS "breakdownAt",e.created_at AS "createdAt",e.repaired_at AS "repairedAt",e.unrepaired_at AS "unrepairedAt",e.returned_at AS "returnedAt",${archiveColumn} AS "archivedAt",w.name AS "workspaceName",w.qr_settings AS "qrSettings",e.photo_id AS "photoId",
          e.created_by_name AS "acceptedByName",u.full_name AS "acceptedByUserName",
          CASE WHEN e.created_by_name IS NULL OR e.created_by_name=u.full_name THEN u.phone ELSE '' END AS "acceptedByPhone",
          CASE WHEN e.created_by_name IS NULL OR e.created_by_name=u.full_name THEN a.id END AS "acceptedByAvatarId"
@@ -540,7 +574,11 @@ export class D1Repository implements Repository {
     } = row;
     const acceptedName = (acceptedByName as string | null) || (acceptedByUserName as string | null);
     return {
-      ...(rest as unknown as PublicEquipment & { id: string; workspaceId: string }),
+      ...(rest as unknown as PublicEquipment & {
+        id: string;
+        workspaceId: string;
+        archivedAt: string | null;
+      }),
       photoUrl: photoId ? `/api/public/${token}/photo` : null,
       qrSettings: (() => {
         try {
@@ -729,8 +767,25 @@ export class D1Repository implements Repository {
   }
 
   async updateEquipment(user: User, id: string, input: EquipmentUpdate) {
-    const current = await this.getEquipment(user.workspaceId, id);
+    const archiveColumn = await this.archiveColumn();
+    if (input.archived !== undefined)
+      assert(
+        archiveColumn !== 'NULL',
+        503,
+        'Arxiv funksiyasi uchun avval D1 migratsiyasini qo‘llang.',
+        'ARCHIVE_MIGRATION_REQUIRED',
+      );
+    const current = await this.getEquipment(user.workspaceId, id, { includeArchived: true });
     assert(current, 404, 'Qurilma topilmadi');
+    const hasOtherChanges = Object.entries(input).some(
+      ([key, value]) => key !== 'version' && key !== 'archived' && value !== undefined,
+    );
+    assert(
+      !current.archivedAt || (input.archived === false && !hasOtherChanges),
+      409,
+      'Arxivlangan qurilmani avval arxivdan chiqaring.',
+      'EQUIPMENT_ARCHIVED',
+    );
     assert(
       current.version === input.version,
       409,
@@ -755,6 +810,12 @@ export class D1Repository implements Repository {
       ? await this.organization(user.workspaceId, organization.name, organization.districtId)
       : current.organizationId;
     const now = iso();
+    const archivedAt =
+      input.archived === true
+        ? now
+        : input.archived === false
+          ? null
+          : (current.archivedAt ?? null);
     // repaired_at / unrepaired_at / returned_at follow the status; the shared
     // helper keeps this identical to the demo repository and to the CHECK
     // constraint the database enforces.
@@ -790,6 +851,7 @@ export class D1Repository implements Repository {
     diff('issue', current.issue, issue);
     diff('kind', current.kind, kind);
     diff('status', current.status, status);
+    diff('archivedAt', current.archivedAt ?? null, archivedAt);
     diff('repairNote', current.repairNote, repairNote);
     diff('accessories', JSON.stringify(current.accessories), JSON.stringify(accessories));
     diff('organizationId', current.organizationId, orgId);
@@ -807,7 +869,7 @@ export class D1Repository implements Repository {
     const changes = JSON.stringify({ before, after });
 
     const update = this.db.prepare(
-      `UPDATE equipment SET name=?,serial_number=?,owner_name=?,phone=?,organization_id=?,issue=?,photo_id=?,receipt_id=?,status=?,breakdown_at=?,repaired_at=?,unrepaired_at=?,returned_at=?,kind=?,repair_note=?,search_text=?,accessories=?,version=version+1,updated_at=?
+      `UPDATE equipment SET name=?,serial_number=?,owner_name=?,phone=?,organization_id=?,issue=?,photo_id=?,receipt_id=?,status=?,breakdown_at=?,repaired_at=?,unrepaired_at=?,returned_at=?,kind=?,repair_note=?,search_text=?,accessories=?${archiveColumn === 'NULL' ? '' : ',archived_at=?'},version=version+1,updated_at=?
        WHERE workspace_id=? AND id=? AND version=? AND deleted_at IS NULL RETURNING id`,
     );
     // The audit row is only written when the guarded UPDATE actually applied,
@@ -817,30 +879,29 @@ export class D1Repository implements Repository {
        SELECT ?,?,?,?,?,?,?,?,?,?
        WHERE EXISTS(SELECT 1 FROM equipment WHERE workspace_id=? AND id=? AND version=?)`,
     );
+    const updateValues: unknown[] = [
+      name,
+      serialNumber,
+      ownerName,
+      phone,
+      orgId,
+      issue,
+      photoId,
+      receiptId,
+      status,
+      breakdownAt,
+      repairedAt,
+      unrepairedAt,
+      returnedAt,
+      kind,
+      repairNote,
+      searchText(name, serialNumber, ownerName, phone, short, accessories),
+      JSON.stringify(accessories),
+    ];
+    if (archiveColumn !== 'NULL') updateValues.push(archivedAt);
+    updateValues.push(now, user.workspaceId, id, input.version);
     const statements: D1PreparedStatement[] = [
-      update.bind(
-        name,
-        serialNumber,
-        ownerName,
-        phone,
-        orgId,
-        issue,
-        photoId,
-        receiptId,
-        status,
-        breakdownAt,
-        repairedAt,
-        unrepairedAt,
-        returnedAt,
-        kind,
-        repairNote,
-        searchText(name, serialNumber, ownerName, phone, short, accessories),
-        JSON.stringify(accessories),
-        now,
-        user.workspaceId,
-        id,
-        input.version,
-      ),
+      update.bind(...updateValues),
       log.bind(
         crypto.randomUUID(),
         user.workspaceId,
@@ -905,7 +966,7 @@ export class D1Repository implements Repository {
       'Ma’lumot boshqa xodim tomonidan yangilandi. Qayta oching.',
       'VERSION_CONFLICT',
     );
-    return (await this.getEquipment(user.workspaceId, id))!;
+    return (await this.getEquipment(user.workspaceId, id, { includeArchived: true }))!;
   }
 
   async deleteEquipment(user: User, id: string) {
@@ -982,11 +1043,12 @@ export class D1Repository implements Repository {
   }
 
   async organizations(workspaceId: string, query = '') {
+    const archiveColumn = await this.archiveColumn();
     const rows = await withOrganizationDistrict((district) =>
       this.db
         .prepare(
           `SELECT o.id,o.name,${district} AS "districtId",COUNT(e.id) AS "equipmentCount"
-           FROM organizations o JOIN equipment e ON e.organization_id=o.id AND e.workspace_id=o.workspace_id AND e.deleted_at IS NULL
+           FROM organizations o JOIN equipment e ON e.organization_id=o.id AND e.workspace_id=o.workspace_id AND e.deleted_at IS NULL AND ${archiveColumn} IS NULL
            WHERE o.workspace_id=? AND (${organizationSearchName} LIKE ? ESCAPE '\\' OR ${organizationSearchName} LIKE ? ESCAPE '\\')
            GROUP BY o.id,o.name ORDER BY COUNT(e.id) DESC,o.name LIMIT 100`,
         )
@@ -1153,9 +1215,10 @@ export class D1Repository implements Repository {
   }
 
   async phoneSuggestions(workspaceId: string, query: string) {
+    const archiveColumn = await this.archiveColumn();
     const rows = await this.db
       .prepare(
-        `SELECT DISTINCT phone FROM equipment WHERE workspace_id=? AND deleted_at IS NULL AND phone LIKE ? ESCAPE '\\' ORDER BY phone LIMIT 8`,
+        `SELECT DISTINCT phone FROM equipment e WHERE e.workspace_id=? AND e.deleted_at IS NULL AND ${archiveColumn} IS NULL AND e.phone LIKE ? ESCAPE '\\' ORDER BY e.phone LIMIT 8`,
       )
       .bind(workspaceId, like(query.replace(/[^\d+]/g, '')))
       .all<{ phone: string }>();
@@ -1166,10 +1229,11 @@ export class D1Repository implements Repository {
     workspaceId: string,
     filter: StatisticsFilter,
   ): Promise<EquipmentStatistics> {
+    const archiveColumn = await this.archiveColumn();
     const params: unknown[] = [workspaceId];
     let scope = ` FROM equipment e
       LEFT JOIN organizations o ON o.workspace_id=e.workspace_id AND o.id=e.organization_id
-      WHERE e.workspace_id=? AND e.deleted_at IS NULL`;
+      WHERE e.workspace_id=? AND e.deleted_at IS NULL AND ${archiveColumn} IS NULL`;
     if (filter.range) {
       scope += ' AND e.created_at>=? AND e.created_at<?';
       params.push(filter.range.from, filter.range.to);
@@ -1213,6 +1277,7 @@ export class D1Repository implements Repository {
   }
 
   async topicDistricts(user: User): Promise<TopicDistrict[]> {
+    const archiveColumn = await this.archiveColumn();
     const [districts, counts] = await Promise.all([
       this.db
         .prepare('SELECT id,name FROM service_districts ORDER BY name,id')
@@ -1223,7 +1288,7 @@ export class D1Repository implements Repository {
          COUNT(DISTINCT e.organization_id)+MAX(e.organization_id IS NULL) AS organizationCount,
          SUM(e.status='repairing') AS activeCount,
          SUM(coalesce(r.version,0)<e.version) AS unreadCount
-         ${topicFrom} WHERE e.workspace_id=? AND e.deleted_at IS NULL GROUP BY o.district_id`,
+         ${topicFrom} WHERE e.workspace_id=? AND e.deleted_at IS NULL AND ${archiveColumn} IS NULL GROUP BY o.district_id`,
         )
         .bind(user.id, user.workspaceId)
         .all<Omit<TopicDistrict, 'name'>>(),
@@ -1245,6 +1310,7 @@ export class D1Repository implements Repository {
     page: number,
     query: string,
   ): Promise<TopicOrganizationPage> {
+    const archiveColumn = await this.archiveColumn();
     const word = normalizeOrganizationName(query);
     const search = word
       ? ` AND (coalesce(${organizationSearchName},?) LIKE ? ESCAPE '\\' OR lower(o.name) LIKE ? ESCAPE '\\')`
@@ -1253,7 +1319,7 @@ export class D1Repository implements Repository {
       .prepare(
         `SELECT e.organization_id AS id,coalesce(o.name,?) AS name,COUNT(*) AS equipmentCount,
        SUM(coalesce(r.version,0)<e.version) AS unreadCount,MAX(e.updated_at) AS latestAt
-       ${topicFrom} WHERE e.workspace_id=? AND e.deleted_at IS NULL AND o.district_id IS ?${search}
+       ${topicFrom} WHERE e.workspace_id=? AND e.deleted_at IS NULL AND ${archiveColumn} IS NULL AND o.district_id IS ?${search}
        GROUP BY e.organization_id,o.name ORDER BY latestAt DESC,id ASC LIMIT ? OFFSET ?`,
       )
       .bind(
@@ -1282,6 +1348,7 @@ export class D1Repository implements Repository {
     user: User,
     { scope, before, search, status, contract, limit }: TopicMessageQuery,
   ): Promise<TopicMessagePage> {
+    const archiveColumn = await this.archiveColumn();
     const args: unknown[] = [user.id, user.workspaceId];
     let filter = '';
     if (scope) {
@@ -1318,7 +1385,7 @@ export class D1Repository implements Repository {
        ${topicFrom} LEFT JOIN topic_contracts c ON c.workspace_id=e.workspace_id AND c.equipment_id=e.id
        LEFT JOIN uploads p ON p.id=e.photo_id AND p.workspace_id=e.workspace_id
        LEFT JOIN uploads h ON h.id=e.receipt_id AND h.workspace_id=e.workspace_id
-       WHERE e.workspace_id=? AND e.deleted_at IS NULL${filter} ORDER BY e.order_no DESC LIMIT ?`,
+       WHERE e.workspace_id=? AND e.deleted_at IS NULL AND ${archiveColumn} IS NULL${filter} ORDER BY e.order_no DESC LIMIT ?`,
       )
       .bind(...args, limit + 1)
       .all<
@@ -1344,10 +1411,12 @@ export class D1Repository implements Repository {
   }
 
   async getTopicContract(workspaceId: string, equipmentId: string) {
+    const archiveColumn = await this.archiveColumn();
     return this.db
       .prepare(
         `SELECT issued_at AS issuedAt,note FROM topic_contracts
-       WHERE workspace_id=? AND equipment_id=? AND issued_at IS NOT NULL`,
+       WHERE workspace_id=? AND equipment_id=? AND issued_at IS NOT NULL
+         AND EXISTS (SELECT 1 FROM equipment e WHERE e.workspace_id=topic_contracts.workspace_id AND e.id=topic_contracts.equipment_id AND e.deleted_at IS NULL AND ${archiveColumn} IS NULL)`,
       )
       .bind(workspaceId, equipmentId)
       .first<TopicContract>();
@@ -1358,10 +1427,11 @@ export class D1Repository implements Repository {
     equipmentId: string,
     input: { issued: boolean; note?: string },
   ) {
+    const archiveColumn = await this.archiveColumn();
     const saved = await this.db
       .prepare(
         `INSERT INTO topic_contracts(workspace_id,equipment_id,issued_at,note)
-       SELECT workspace_id,id,?,? FROM equipment WHERE workspace_id=? AND id=? AND deleted_at IS NULL
+       SELECT e.workspace_id,e.id,?,? FROM equipment e WHERE e.workspace_id=? AND e.id=? AND e.deleted_at IS NULL AND ${archiveColumn} IS NULL
        ON CONFLICT(workspace_id,equipment_id) DO UPDATE SET
          issued_at=CASE WHEN excluded.issued_at IS NULL THEN NULL ELSE coalesce(topic_contracts.issued_at,excluded.issued_at) END,
          note=excluded.note
@@ -1379,10 +1449,11 @@ export class D1Repository implements Repository {
   }
 
   async markTopicRead(user: User, equipmentId: string, version: number) {
+    const archiveColumn = await this.archiveColumn();
     await this.db
       .prepare(
         `INSERT INTO topic_reads(workspace_id,user_id,equipment_id,version)
-       SELECT workspace_id,?,id,min(?,version) FROM equipment WHERE workspace_id=? AND id=? AND deleted_at IS NULL
+       SELECT e.workspace_id,?,e.id,min(?,e.version) FROM equipment e WHERE e.workspace_id=? AND e.id=? AND e.deleted_at IS NULL AND ${archiveColumn} IS NULL
        ON CONFLICT(workspace_id,user_id,equipment_id) DO UPDATE SET version=excluded.version
        WHERE excluded.version>topic_reads.version`,
       )
@@ -1391,13 +1462,14 @@ export class D1Repository implements Repository {
   }
 
   async markTopicScopeRead(user: User, scope: TopicScope, through: string) {
+    const archiveColumn = await this.archiveColumn();
     // One set-based upsert for the entire thread, including unopened pages.
     // Never touch another member's receipts or revisions newer than the cutoff.
     const result = await this.db
       .prepare(
         `INSERT INTO topic_reads(workspace_id,user_id,equipment_id,version)
          SELECT e.workspace_id,?,e.id,e.version ${topicFrom}
-         WHERE e.workspace_id=? AND e.deleted_at IS NULL
+         WHERE e.workspace_id=? AND e.deleted_at IS NULL AND ${archiveColumn} IS NULL
            AND e.organization_id IS ? AND o.district_id IS ? AND e.updated_at<=?
            AND coalesce(r.version,0)<e.version
          ON CONFLICT(workspace_id,user_id,equipment_id) DO UPDATE SET version=excluded.version
@@ -1409,6 +1481,7 @@ export class D1Repository implements Repository {
   }
 
   async summary(workspaceId: string) {
+    const archiveColumn = await this.archiveColumn();
     const month = dayStart(todayKey().slice(0, 8) + '01');
     const totals = await this.db
       .prepare(
@@ -1418,7 +1491,7 @@ export class D1Repository implements Repository {
           SUM(CASE WHEN status='unrepaired' THEN 1 ELSE 0 END) AS unrepaired,
           SUM(CASE WHEN status='returned' THEN 1 ELSE 0 END) AS returned,
           SUM(CASE WHEN created_at>=? THEN 1 ELSE 0 END) AS "thisMonth"
-         FROM equipment WHERE workspace_id=? AND deleted_at IS NULL`,
+         FROM equipment e WHERE e.workspace_id=? AND e.deleted_at IS NULL AND ${archiveColumn} IS NULL`,
       )
       .bind(month, workspaceId)
       .first<Record<string, number>>();
@@ -1428,13 +1501,13 @@ export class D1Repository implements Repository {
     const since = dayStart(days[0]);
     const received = await this.db
       .prepare(
-        `SELECT date(created_at,'+5 hours') AS day,COUNT(*) AS count FROM equipment WHERE workspace_id=? AND deleted_at IS NULL AND created_at>=? GROUP BY day`,
+        `SELECT date(e.created_at,'+5 hours') AS day,COUNT(*) AS count FROM equipment e WHERE e.workspace_id=? AND e.deleted_at IS NULL AND ${archiveColumn} IS NULL AND e.created_at>=? GROUP BY day`,
       )
       .bind(workspaceId, since)
       .all<{ day: string; count: number }>();
     const returned = await this.db
       .prepare(
-        `SELECT date(returned_at,'+5 hours') AS day,COUNT(*) AS count FROM equipment WHERE workspace_id=? AND deleted_at IS NULL AND returned_at IS NOT NULL AND returned_at>=? GROUP BY day`,
+        `SELECT date(e.returned_at,'+5 hours') AS day,COUNT(*) AS count FROM equipment e WHERE e.workspace_id=? AND e.deleted_at IS NULL AND ${archiveColumn} IS NULL AND e.returned_at IS NOT NULL AND e.returned_at>=? GROUP BY day`,
       )
       .bind(workspaceId, since)
       .all<{ day: string; count: number }>();
@@ -1459,12 +1532,13 @@ export class D1Repository implements Repository {
   }
 
   async activity(workspaceId: string) {
+    const archiveColumn = await this.archiveColumn();
     await this.purgeExpiredLogsStatement(workspaceId).run();
     const since = logCutoff();
     const rows = await this.db
       .prepare(
         logSelect +
-          ' WHERE l.workspace_id=? AND e.deleted_at IS NULL AND l.created_at>=? ORDER BY l.created_at DESC,l.rowid DESC LIMIT 12',
+          ` WHERE l.workspace_id=? AND e.deleted_at IS NULL AND ${archiveColumn} IS NULL AND l.created_at>=? ORDER BY l.created_at DESC,l.rowid DESC LIMIT 12`,
       )
       .bind(workspaceId, since)
       .all<Row>();
@@ -1642,11 +1716,12 @@ export class D1Repository implements Repository {
     snapshot: string,
     filter: ExportFilter = {},
   ) {
+    const archiveColumn = await this.archiveColumn();
     const before = cursor ? Number(cursor) : null;
     // The same filter is applied to every keyset page, so the snapshot,
     // status and date slice cannot drift between page 1 and page N.
     const params: unknown[] = [workspaceId, snapshot];
-    let where = ' WHERE e.workspace_id=? AND e.deleted_at IS NULL AND e.created_at<=?';
+    let where = ` WHERE e.workspace_id=? AND e.deleted_at IS NULL AND ${archiveColumn} IS NULL AND e.created_at<=?`;
     if (filter.status) {
       where += ' AND e.status=?';
       params.push(filter.status);
@@ -1663,7 +1738,9 @@ export class D1Repository implements Repository {
     params.push(before, before);
     const rows = await withOrganizationDistrict((district) =>
       this.db
-        .prepare(equipmentSelect(district) + where + ' ORDER BY e.order_no DESC LIMIT 251')
+        .prepare(
+          equipmentSelect(district, archiveColumn) + where + ' ORDER BY e.order_no DESC LIMIT 251',
+        )
         .bind(...params)
         .all<Row>(),
     );

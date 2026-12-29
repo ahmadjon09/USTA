@@ -17,6 +17,7 @@ const mocks = vi.hoisted(() => ({
   notifyTelegramOfIntake: vi.fn(),
   equipmentStatistics: vi.fn(),
   getEquipment: vi.fn(),
+  findByCode: vi.fn(),
   getWorkspace: vi.fn(),
   topicDistricts: vi.fn(),
   topicOrganizations: vi.fn(),
@@ -142,6 +143,33 @@ describe('API authentication independent of middleware', () => {
     mocks.session.mockResolvedValue({ user: { id: 'staff', workspaceId: 'workspace' } });
     expect((await handleRequest(request('/api/equipment/', await token()))).status).toBe(200);
     expect(mocks.listEquipment).toHaveBeenCalledWith('workspace', expect.any(Object));
+  });
+  it('passes archive scopes and keeps current and archived QR responses compatible', async () => {
+    const user = { id: 'staff', workspaceId: 'workspace', role: 'worker' };
+    const id = '57bd0e6a-5543-4f28-a89d-20833d50401d';
+    mocks.session.mockResolvedValue({ user });
+    const cookie = await token();
+    mocks.listEquipment.mockResolvedValue({ items: [], total: 0, page: 1, pageSize: 8 });
+    expect((await handleRequest(request('/api/equipment?archived=true', cookie))).status).toBe(200);
+    expect(mocks.listEquipment).toHaveBeenCalledWith(
+      'workspace',
+      expect.objectContaining({ archived: true }),
+    );
+    mocks.getEquipment.mockResolvedValue({ id, archivedAt: '2026-12-28T00:00:00.000Z' });
+    expect(
+      (await handleRequest(request('/api/equipment/' + id + '?archived=true', cookie))).status,
+    ).toBe(200);
+    expect(mocks.getEquipment).toHaveBeenCalledWith('workspace', id, {
+      includeArchived: true,
+    });
+    mocks.findByCode.mockResolvedValue({ id, archivedAt: '2026-12-28T00:00:00.000Z' });
+    const response = await handleRequest(request('/api/qr/resolve?code=old-code', cookie));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ id, archived: true });
+    mocks.findByCode.mockResolvedValue({ id, archivedAt: null });
+    const activeResponse = await handleRequest(request('/api/qr/resolve?code=active-code', cookie));
+    expect(activeResponse.status).toBe(200);
+    expect(await activeResponse.json()).toEqual({ id });
   });
   it('updates an organization only in the authenticated workspace and returns the saved choice', async () => {
     const id = '57bd0e6a-5543-4f28-a89d-20833d50401d';
@@ -372,6 +400,7 @@ describe('API authentication independent of middleware', () => {
       id: 'private',
       workspaceId: 'private',
       status: 'ready',
+      archivedAt: '2026-12-28T00:00:00.000Z',
     });
     const response = await handleRequest(request('/api/public/' + 'a'.repeat(32)));
     expect(response.status).toBe(200);

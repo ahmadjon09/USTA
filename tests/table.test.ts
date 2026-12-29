@@ -39,4 +39,8 @@ describe('equipmentPageKey', () => {
     expect(equipmentPageKey(base)).not.toContain('search=');
     expect(equipmentPageKey({ ...base, organizationId: 'org-1' })).toContain('organizationId=org-1');
   });
+  it('keeps the archive list in a separate SWR scope', () => {
+    expect(equipmentPageKey({ ...base, archived: true })).toContain('archived=true');
+    expect(equipmentPageKey(base)).not.toContain('archived=');
+  });
 });

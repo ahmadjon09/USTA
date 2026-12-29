@@ -2919,6 +2919,29 @@ textarea::placeholder {
   margin-left: auto;
   font-size: 10px !important;
 }
+.detail-tabs .detail-archive {
+  color: var(--muted);
+}
+.detail-tabs .detail-restore {
+  margin-left: auto;
+  font-size: 10px !important;
+}
+.detail-status-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+.archive-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 7px;
+  border: 1px solid var(--accent-border);
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 10px;
+}
 .detail-data-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;

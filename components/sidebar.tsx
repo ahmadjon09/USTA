@@ -3,6 +3,7 @@ import {
   Building2,
   ChartNoAxesCombined,
   ArrowUpRight,
+  Archive,
   BarChart3,
   ChevronsUpDown,
   LayoutDashboard,
@@ -56,6 +57,7 @@ export function AppSidebar({
   const navItems = [
     { key: 'overview', Icon: LayoutDashboard },
     { key: 'equipment', Icon: Package },
+    { key: 'archive', Icon: Archive },
     { key: 'organizations', Icon: Building2 },
     ...(isAdmin ? [{ key: 'team', Icon: UsersRound }] : []),
     { key: 'settings', Icon: Settings },
