@@ -19,6 +19,7 @@ import { UploadField } from './upload-field';
 import { isValidPhoneNumber, PhoneField } from './phone-field';
 import { EquipmentVoiceAssistant, type VoiceToolEvent } from './equipment-voice-assistant';
 import { AiField } from '@/components/ai/ai-field';
+import { normalizeLocalAiField } from '@/lib/local-ai';
 
 type TrackedField =
   | 'name'
@@ -141,7 +142,12 @@ export function EquipmentForm({
       return current[field] === origin ? current : { ...current, [field]: origin };
     });
   const set = (key: keyof EquipmentInput, value: string, origin: FieldOrigin = 'manual') => {
-    const next = { ...valuesRef.current, [key]: value };
+    // Normalize AI output only; manual typing keeps the technician's spelling.
+    const nextValue =
+      origin === 'ai' && (key === 'name' || key === 'serialNumber' || key === 'issue')
+        ? normalizeLocalAiField(key, value, catalog)
+        : value;
+    const next = { ...valuesRef.current, [key]: nextValue };
     valuesRef.current = next;
     setValues(next);
     if (
@@ -152,8 +158,8 @@ export function EquipmentForm({
       key === 'organizationName' ||
       key === 'issue'
     )
-      markOrigin(key, origin === 'ai' && !value.trim() ? undefined : origin);
-    if (origin === 'ai' && value.trim()) flashField(key as TrackedField);
+      markOrigin(key, origin === 'ai' && !nextValue.trim() ? undefined : origin);
+    if (origin === 'ai' && nextValue.trim()) flashField(key as TrackedField);
   };
   const setDistrictOption = (value: string, origin: FieldOrigin) => {
     districtRef.current = value;
