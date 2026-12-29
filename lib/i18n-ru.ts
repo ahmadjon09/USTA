@@ -594,4 +594,19 @@ export const ruWords: Record<string, string> = {
     'Для проверки напечатайте тестовую этикетку. На ней должны быть видны рамка и размер. Если выходит боком, проверьте настройки драйвера и браузера.',
   historyUnrepairedDesc:
     'Мастер отметил, что устройство нельзя отремонтировать. Ожидается выдача владельцу.',
+  aiSuggestion: 'Предложение ИИ',
+  aiSuggestionHint:
+    'Черновик от ChatGPT (MCP). После подтверждения значения перейдут в основные поля.',
+  aiModelLabel: 'Модель',
+  aiDescriptionLabel: 'Описание',
+  aiStatusDraft: 'Черновик',
+  aiStatusApproved: 'Одобрено',
+  aiStatusRejected: 'Отклонено',
+  aiUpdatedAt: 'Обновлено',
+  aiApprove: 'Перенести в основное',
+  aiReject: 'Отклонить',
+  aiApprovedToast: 'Данные ИИ перенесены в основные поля.',
+  aiRejectedToast: 'Предложение ИИ отклонено.',
+  aiIssueKept: 'Текст неисправности оставлен без изменений (сохранён текст клиента).',
+  aiDraftChip: 'ИИ',
 };

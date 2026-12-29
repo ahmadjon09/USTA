@@ -30,6 +30,7 @@ import { Avatar, Button, DeviceArtwork, Field, StatusBadge, Input } from './ui/p
 import { UploadField } from './forms/upload-field';
 import { QRLabel } from './qr-label';
 import { AiField } from '@/components/ai/ai-field';
+import { AiSuggestionCard } from '@/components/ai/ai-suggestion-card';
 
 /** The repair note recorded in a status-change log entry, if any. */
 function repairNoteFromLog(log: RepairLog) {
@@ -556,6 +557,16 @@ export function EquipmentDetails({
             <h4>{t('issue')}</h4>
             <p>{record.issue || t('issueEmpty')}</p>
           </div>
+          {/* AI/MCP draft written by ChatGPT; a human merges or rejects it. */}
+          <AiSuggestionCard
+            equipment={record}
+            readOnly={archived}
+            className="detail-ai-suggestion"
+            onUpdated={(updated) => {
+              void mutate(updated, { revalidate: false });
+              onUpdated();
+            }}
+          />
           {!!record.accessories?.length && (
             <div className="detail-accessories">
               <h4>{t('accessories')}</h4>

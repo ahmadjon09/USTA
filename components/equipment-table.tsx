@@ -18,6 +18,7 @@ import {
   CalendarDays,
   Building2,
   Archive,
+  Sparkles,
 } from 'lucide-react';
 import type { Equipment, EquipmentPage, Summary, Workspace } from '@/lib/types';
 import { api, errorMessage, fetcher } from '@/lib/client/api';
@@ -26,6 +27,7 @@ import { useI18n, useImageViewer, useToast, usePreferences, useRefresh } from '.
 import { useDistrictName, useOrganizationDirectory } from './organization-directory-provider';
 import { Button, DeviceArtwork, EmptyState, StatusBadge, Input, Table } from './ui/primitives';
 import { formatPhone } from '@/lib/utils';
+import { isAiPending } from '@/lib/ai-fields';
 const setQuery = updateQuery;
 
 /** SWR key for one equipment list page; pure so prefetch/tests share it. */
@@ -591,7 +593,18 @@ export function EquipmentTable({
                         )}
                         <span>
                           <strong>{e.name}</strong>
-                          <span className="table-secondary">{e.serialNumber}</span>
+                          <span className="table-secondary">
+                            {e.serialNumber}
+                            {isAiPending(e) && (
+                              <span
+                                className="ml-2 inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-1.5 py-0.5 align-middle text-[10px] font-medium text-amber-700"
+                                title={t('aiSuggestion')}
+                              >
+                                <Sparkles size={10} aria-hidden="true" />
+                                {t('aiDraftChip')}
+                              </span>
+                            )}
+                          </span>
                         </span>
                       </div>
                     </td>
@@ -632,7 +645,18 @@ export function EquipmentTable({
               <button key={e.id} onClick={() => onOpen(e.id)} className="mobile-equipment-item">
                 <DeviceArtwork kind={e.kind} />
                 <span className="mobile-device-main">
-                  <strong>{e.name}</strong>
+                  <strong>
+                    {e.name}
+                    {isAiPending(e) && (
+                      <span
+                        className="ml-2 inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-1.5 py-0.5 align-middle text-[10px] font-medium text-amber-700"
+                        title={t('aiSuggestion')}
+                      >
+                        <Sparkles size={10} aria-hidden="true" />
+                        {t('aiDraftChip')}
+                      </span>
+                    )}
+                  </strong>
                   <span>{e.ownerName}</span>
                   <small>
                     #{e.orderNumber} · {date(e.createdAt)}

@@ -25,7 +25,24 @@ const config: NextConfig = {
   // Workers Assets serves the same index.html directly in production.
   skipTrailingSlashRedirect: true,
   async rewrites() {
-    return [{ source: '/topics', destination: '/topics/index.html' }];
+    return [
+      { source: '/topics', destination: '/topics/index.html' },
+      // MCP/OAuth discovery documents must live at the exact `/.well-known/...`
+      // address. Next.js does not route a folder whose name starts with a dot,
+      // so the public paths are rewritten to the `/well-known/*` handlers.
+      {
+        source: '/.well-known/oauth-authorization-server',
+        destination: '/well-known/oauth-authorization-server',
+      },
+      {
+        source: '/.well-known/oauth-protected-resource',
+        destination: '/well-known/oauth-protected-resource',
+      },
+      {
+        source: '/.well-known/oauth-protected-resource/:path*',
+        destination: '/well-known/oauth-protected-resource',
+      },
+    ];
   },
   poweredByHeader: false,
   devIndicators: false,

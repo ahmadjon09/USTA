@@ -1,0 +1,386 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
+import { readSchema, readSchemaUpTo } from './d1-harness';
+import { createD1Shim } from './d1-shim';
+import { createD1Repository } from '@/lib/server/d1-repository';
+import { createMcpServer } from '@/lib/server/mcp/server';
+import { authenticateMcpRequest, unauthorizedMcp } from '@/lib/server/mcp/auth';
+import {
+  createAuthorizationCode,
+  getClient,
+  redeemAuthorizationCode,
+  registerClient,
+} from '@/lib/server/oauth';
+import type { D1Database } from '@/lib/server/env';
+import type { Equipment, User } from '@/lib/types';
+
+/**
+ * End-to-end MCP tests: a real D1 (SQLite) repository behind the real
+ * `@modelcontextprotocol/sdk` Streamable HTTP transport, with no mocks of the
+ * SQL or of the protocol. This is the exact path `/mcp` runs in the Worker.
+ */
+
+const WORKSPACE = 'aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa';
+const OTHER_WORKSPACE = 'bbbbbbbb-1111-4111-8111-bbbbbbbbbbbb';
+const ADMIN = 'a1a1a1a1-1111-4111-8111-a1a1a1a1a1a1';
+const OTHER_ADMIN = 'b1b1b1b1-1111-4111-8111-b1b1b1b1b1b1';
+const ORIGIN = 'https://xolt.uz';
+/** 1x1 PNG so `sniffImage` recognises the stored photo. */
+const PNG_BASE64 =
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8AAAwAB/wFh1VChAAAAAElFTkSuQmCC';
+
+let shim: ReturnType<typeof createD1Shim>;
+let db: D1Database;
+let repo: ReturnType<typeof createD1Repository>;
+let admin: User;
+let device: Equipment;
+
+async function photoUpload() {
+  const id = crypto.randomUUID();
+  await repo.saveUpload({
+    id,
+    workspaceId: WORKSPACE,
+    ownerId: ADMIN,
+    kind: 'equipment',
+    url: `https://i.ibb.co/local/${id}.png`,
+    path: `/api/images/${id}`,
+    mime: 'image/png',
+    size: Buffer.from(PNG_BASE64, 'base64').byteLength,
+    data: PNG_BASE64,
+    storage: 'd1',
+  });
+  return id;
+}
+
+/** One stateless MCP request, exactly like `app/mcp/route.ts` does it. */
+async function rpc(payload: unknown) {
+  const transport = new WebStandardStreamableHTTPServerTransport({
+    sessionIdGenerator: undefined,
+    enableJsonResponse: true,
+  });
+  const server = createMcpServer({ repo, workspaceId: WORKSPACE, origin: ORIGIN });
+  await server.connect(transport);
+  const response = await transport.handleRequest(
+    new Request(ORIGIN + '/mcp', {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        accept: 'application/json, text/event-stream',
+      },
+      body: JSON.stringify(payload),
+    }),
+  );
+  const text = await response.text();
+  return {
+    status: response.status,
+    body: text ? (JSON.parse(text) as Record<string, never>) : {},
+  } as {
+    status: number;
+    body: {
+      error?: { code: number; message: string };
+      result?: {
+        isError?: boolean;
+        content: { type: string; text?: string; data?: string; mimeType?: string }[];
+      };
+    };
+  };
+}
+
+let nextId = 1;
+async function callTool(name: string, args: Record<string, unknown>) {
+  const response = await rpc({
+    jsonrpc: '2.0',
+    id: nextId++,
+    method: 'tools/call',
+    params: { name, arguments: args },
+  });
+  const textBlock = response.body.result?.content.find((block) => block.type === 'text');
+  let data: unknown = null;
+  try {
+    data = textBlock?.text ? JSON.parse(textBlock.text) : null;
+  } catch {
+    data = textBlock?.text ?? null;
+  }
+  return {
+    status: response.status,
+    error: response.body.error,
+    isError: !!response.body.result?.isError,
+    data: data as Record<string, never>,
+    content: response.body.result?.content ?? [],
+  };
+}
+
+afterAll(() => shim?.dispose());
+
+describe('Remote MCP server on a real D1 database', () => {
+  beforeAll(async () => {
+    shim = createD1Shim();
+    db = shim.database;
+    shim.apply(readSchema());
+    const now = new Date().toISOString();
+    for (const statement of [
+      `INSERT INTO workspaces(id,name,city,require_handover_photo,data_version,created_at) VALUES
+        ('${WORKSPACE}','Alpha servis','Toshkent',0,1,'${now}'),
+        ('${OTHER_WORKSPACE}','Beta servis','Samarqand',1,1,'${now}')`,
+      `INSERT INTO workspace_counters(workspace_id,last_order) VALUES
+        ('${WORKSPACE}',0),('${OTHER_WORKSPACE}',0)`,
+      `INSERT INTO users(id,workspace_id,full_name,phone,password_hash,role,is_active,created_at,updated_at) VALUES
+        ('${ADMIN}','${WORKSPACE}','Alpha Admin','+998901110001','x','admin',1,'${now}','${now}'),
+        ('${OTHER_ADMIN}','${OTHER_WORKSPACE}','Beta Admin','+998901110002','x','admin',1,'${now}','${now}')`,
+    ])
+      await db.prepare(statement).run();
+    repo = createD1Repository(db);
+    admin = (await repo.getUser(ADMIN))!;
+    device = await repo.createEquipment(admin, {
+      name: 'iPhone 11',
+      serialNumber: 'SN-MCP-1',
+      ownerName: 'Akmal Karimov',
+      phone: '+998901234567',
+      organizationName: '',
+      issue: '',
+      photoId: await photoUpload(),
+    });
+  });
+
+  it('advertises exactly the three documented tools', async () => {
+    const response = await rpc({ jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} });
+    const tools = (response.body as unknown as { result: { tools: { name: string }[] } }).result
+      .tools;
+    expect(tools.map((tool) => tool.name).sort()).toEqual([
+      'get_device',
+      'list_devices',
+      'update_device_ai',
+    ]);
+  });
+
+  it('lists devices with the real record beside the AI suggestion', async () => {
+    const result = await callTool('list_devices', { limit: 5, offset: 0 });
+    expect(result.isError).toBe(false);
+    const devices = (result.data as unknown as { devices: Record<string, unknown>[] }).devices;
+    expect(devices).toHaveLength(1);
+    const [listed] = devices;
+    expect(listed.id).toBe(device.id);
+    expect(listed.name).toBe('iPhone 11');
+    expect(listed.model).toBe('iPhone 11');
+    expect(listed.model_ai).toBeNull();
+    expect(listed.ai_status).toBe('none');
+    expect(listed.image_url).toBe(`${ORIGIN}/api/public/${device.publicToken}/photo`);
+  });
+
+  it('returns the photo as an image block and keeps private ids out of the text', async () => {
+    const result = await callTool('get_device', { id: device.id });
+    expect(result.isError).toBe(false);
+    const image = result.content.find((block) => block.type === 'image');
+    expect(image?.data).toBe(PNG_BASE64);
+    expect(image?.mimeType).toBe('image/png');
+    const payload = result.data as unknown as Record<string, unknown>;
+    expect(payload.serial_number).toBe('SN-MCP-1');
+    expect(JSON.stringify(payload)).not.toContain(WORKSPACE);
+  });
+
+  it('writes only the AI columns and never the real record', async () => {
+    const before = (await repo.getEquipment(WORKSPACE, device.id))!;
+    const result = await callTool('update_device_ai', {
+      id: device.id,
+      model_ai: '  <b>iPhone 11</b> (A2221) ',
+      description_ai: 'Qora rangli iPhone 11, ekrani butun, orqa qopqog‘i bilan.\nIkkinchi qator.',
+    });
+    expect(result.isError).toBe(false);
+    const after = (await repo.getEquipment(WORKSPACE, device.id))!;
+    expect(after.name).toBe(before.name);
+    expect(after.issue).toBe(before.issue);
+    expect(after.serialNumber).toBe(before.serialNumber);
+    expect(after.version).toBe(before.version);
+    expect(after.updatedAt).toBe(before.updatedAt);
+    expect(after.modelAi).toBe('iPhone 11 (A2221)');
+    expect(after.descriptionAi).toBe(
+      'Qora rangli iPhone 11, ekrani butun, orqa qopqog‘i bilan. Ikkinchi qator.',
+    );
+    expect(after.aiStatus).toBe('draft');
+    expect(after.aiSource).toBe('chatgpt-mcp');
+    expect(after.aiUpdatedAt).toBeTruthy();
+  });
+
+  it('exposes only missing drafts when asked', async () => {
+    await repo.createEquipment(admin, {
+      name: 'HP LaserJet',
+      phone: '+998901234567',
+      organizationName: '',
+      issue: '',
+      photoId: null,
+    });
+    const missing = await callTool('list_devices', { limit: 10, only_missing_ai: true });
+    const devices = (missing.data as unknown as { devices: { id: string; model_ai: string }[] })
+      .devices;
+    expect(devices.map((item) => item.id)).not.toContain(device.id);
+    expect(devices).toHaveLength(1);
+    expect(devices[0].model_ai).toBeNull();
+  });
+
+  it('rejects over-long or empty values with a protocol error', async () => {
+    const tooLong = await callTool('update_device_ai', {
+      id: device.id,
+      model_ai: 'M'.repeat(200),
+    });
+    expect(tooLong.error?.code ?? (tooLong.isError ? -1 : 1)).toBeLessThan(0);
+    const empty = await callTool('update_device_ai', { id: device.id, model_ai: '  ' });
+    expect(empty.isError).toBe(true);
+    expect(JSON.stringify(empty.data)).toContain('INVALID_INPUT');
+  });
+
+  it('refuses ids from another workspace', async () => {
+    const foreign = await repo.createEquipment((await repo.getUser(OTHER_ADMIN))!, {
+      name: 'Samsung TV',
+      phone: '+998901234567',
+      organizationName: '',
+      issue: '',
+      photoId: null,
+    });
+    const result = await callTool('update_device_ai', { id: foreign.id, model_ai: 'Samsung UE43' });
+    expect(result.isError).toBe(true);
+    expect(JSON.stringify(result.data)).toContain('NOT_FOUND');
+    const read = await callTool('get_device', { id: foreign.id });
+    expect(read.isError).toBe(true);
+  });
+
+  it('merges an approved draft into the real fields and keeps a customer issue', async () => {
+    const approved = (await repo.getEquipment(WORKSPACE, device.id))!;
+    const result = await repo.approveEquipmentAi(admin, device.id);
+    expect(result.applied).toEqual({ name: true, issue: true });
+    expect(result.equipment.name).toBe('iPhone 11 (A2221)');
+    expect(result.equipment.issue).toContain('Qora rangli iPhone 11');
+    expect(result.equipment.aiStatus).toBe('approved');
+    expect(result.equipment.version).toBe(approved.version + 1);
+
+    // A second device keeps the technician's own complaint text.
+    const kept = await repo.createEquipment(admin, {
+      name: 'Samsung A10',
+      phone: '+998901234567',
+      organizationName: '',
+      issue: 'Ekran sinik',
+      photoId: null,
+    });
+    await repo.updateEquipmentAi(
+      WORKSPACE,
+      kept.id,
+      { modelAi: 'Samsung Galaxy A10', descriptionAi: 'AI tavsifi' },
+      'chatgpt-mcp',
+    );
+    const merged = await repo.approveEquipmentAi(admin, kept.id);
+    expect(merged.applied).toEqual({ name: true, issue: false });
+    expect(merged.equipment.name).toBe('Samsung Galaxy A10');
+    expect(merged.equipment.issue).toBe('Ekran sinik');
+  });
+
+  it('rejects a draft without touching the record', async () => {
+    const target = await repo.createEquipment(admin, {
+      name: 'Lenovo ThinkPad',
+      phone: '+998901234567',
+      organizationName: '',
+      issue: '',
+      photoId: null,
+    });
+    await repo.updateEquipmentAi(
+      WORKSPACE,
+      target.id,
+      { modelAi: 'Lenovo T480', descriptionAi: null },
+      'chatgpt-mcp',
+    );
+    const rejected = await repo.rejectEquipmentAi(admin, target.id);
+    expect(rejected.aiStatus).toBe('rejected');
+    expect(rejected.name).toBe('Lenovo ThinkPad');
+    expect(rejected.version).toBe(target.version);
+  });
+
+  it('enforces the AI invariants in SQLite as well', async () => {
+    await expect(
+      db.prepare('UPDATE equipment SET ai_status=? WHERE id=?').bind('bogus', device.id).run(),
+    ).rejects.toThrow(/CHECK/i);
+    await expect(
+      db
+        .prepare('UPDATE equipment SET model_ai=? WHERE id=?')
+        .bind('M'.repeat(140), device.id)
+        .run(),
+    ).rejects.toThrow(/CHECK/i);
+  });
+
+  it('works before migration 0020 is applied (constant fallbacks, writes refused)', async () => {
+    const prior = createD1Shim();
+    try {
+      prior.apply(readSchemaUpTo('0020_mcp_ai_fields.sql'));
+      const now = new Date().toISOString();
+      prior.raw
+        .prepare(
+          `INSERT INTO workspaces(id,name,city,require_handover_photo,data_version,created_at)
+           VALUES(?,?,?,0,1,?)`,
+        )
+        .run(WORKSPACE, 'Alpha servis', 'Toshkent', now);
+      prior.raw
+        .prepare('INSERT INTO workspace_counters(workspace_id,last_order) VALUES(?,0)')
+        .run(WORKSPACE);
+      prior.raw
+        .prepare(
+          `INSERT INTO users(id,workspace_id,full_name,phone,password_hash,role,is_active,created_at,updated_at)
+           VALUES(?,?,?,?,?,?,1,?,?)`,
+        )
+        .run(ADMIN, WORKSPACE, 'Alpha Admin', '+998901110001', 'x', 'admin', now, now);
+      const older = createD1Repository(prior.database);
+      const olderAdmin = (await older.getUser(ADMIN))!;
+      const page = await older.listEquipment(WORKSPACE, { limit: 5 });
+      expect(page.items).toEqual([]);
+      await expect(
+        older.updateEquipmentAi(WORKSPACE, device.id, { modelAi: 'x', descriptionAi: null }, 'm'),
+      ).rejects.toMatchObject({ code: 'AI_MIGRATION_REQUIRED' });
+      expect(olderAdmin.id).toBe(ADMIN);
+    } finally {
+      prior.dispose();
+    }
+  });
+});
+
+describe('MCP bearer authentication', () => {
+  it('answers 401 with the protected-resource metadata pointer', async () => {
+    const request = new Request(ORIGIN + '/mcp', { method: 'POST' });
+    const response = unauthorizedMcp(request);
+    expect(response.status).toBe(401);
+    expect(response.headers.get('www-authenticate')).toContain(
+      `${ORIGIN}/.well-known/oauth-protected-resource`,
+    );
+    expect(await authenticateMcpRequest(request, repo)).toBeNull();
+  });
+
+  it('resolves a valid token to the admin that authorized it', async () => {
+    const registered = await registerClient({
+      client_name: 'ChatGPT',
+      redirect_uris: ['https://chatgpt.com/connector_platform_oauth_redirect'],
+    });
+    const client = (await getClient(registered.client_id))!;
+    const verifier = Buffer.from(crypto.getRandomValues(new Uint8Array(48))).toString('base64url');
+    const challenge = Buffer.from(
+      new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))),
+    ).toString('base64url');
+    const code = await createAuthorizationCode({
+      clientId: client.clientId,
+      redirectUri: 'https://chatgpt.com/connector_platform_oauth_redirect',
+      codeChallenge: challenge,
+      userId: ADMIN,
+      workspaceId: WORKSPACE,
+      scope: 'mcp:read mcp:write',
+      resource: `${ORIGIN}/mcp`,
+    });
+    const tokens = await redeemAuthorizationCode({
+      code,
+      client,
+      redirectUri: 'https://chatgpt.com/connector_platform_oauth_redirect',
+      codeVerifier: verifier,
+    });
+    const request = new Request(ORIGIN + '/mcp', {
+      method: 'POST',
+      headers: { authorization: `Bearer ${tokens.access_token}` },
+    });
+    const session = await authenticateMcpRequest(request, repo);
+    expect(session?.user.id).toBe(ADMIN);
+    expect(session?.user.workspaceId).toBe(WORKSPACE);
+    expect(session?.scope).toBe('mcp:read mcp:write');
+  });
+});

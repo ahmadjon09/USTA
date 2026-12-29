@@ -1,3 +1,5 @@
+import type { AiStatus } from './ai-fields';
+
 export type Locale = 'latn' | 'cyrl' | 'ru';
 export type Role = 'admin' | 'worker';
 /**
@@ -171,7 +173,23 @@ export interface Equipment {
   deletedAt?: string | null;
   /** Set when the device is kept in the archive rather than deleted. */
   archivedAt?: string | null;
+  /**
+   * MCP/AI suggestion fields (D1 migration 0020). Only the Remote MCP server
+   * writes them; an administrator merges a draft into `name`/`issue` (approve)
+   * or discards it (reject). The real fields above are never touched by a tool.
+   */
+  modelAi?: string | null;
+  descriptionAi?: string | null;
+  aiStatus?: AiStatus;
+  aiUpdatedAt?: string | null;
+  aiSource?: string | null;
   logs?: RepairLog[];
+}
+/** Response of `POST /api/equipment/:id/ai/approve`. */
+export interface EquipmentAiApproveResult {
+  equipment: Equipment;
+  /** Which real fields the approval actually merged (false = left untouched). */
+  applied: { name: boolean; issue: boolean };
 }
 export interface PublicEquipment {
   qrSettings: QrPageSettings;
@@ -242,6 +260,8 @@ export interface ListQuery {
   created?: CreationDateFilter;
   /** `true` selects only archived devices; omitted/false selects active ones. */
   archived?: boolean;
+  /** MCP helper: only rows without any AI suggestion yet. */
+  onlyMissingAi?: boolean;
 }
 export interface EquipmentPage {
   items: Equipment[];

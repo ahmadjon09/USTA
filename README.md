@@ -222,6 +222,25 @@ count but appear under **Tuman ko‘rsatilmagan**.
 
 Statistics is admin-only and refreshes in place. On a phone, open the menu at the top left.
 
+## Remote MCP server (ChatGPT Connectors)
+
+The Worker also answers the **Model Context Protocol** at `/mcp`, so ChatGPT
+(Settings → Connectors → Add custom connector) can look at a device photo and
+fill `model_ai` / `description_ai`. OAuth 2.1 with mandatory PKCE S256 is built
+into the same Worker: `/.well-known/oauth-protected-resource`,
+`/.well-known/oauth-authorization-server`, `/register` (dynamic client
+registration), the white `/authorize` sign-in page and `/token`. Tokens live
+hashed in the existing `CACHE` KV namespace; `/mcp` answers `401` with a
+`resource_metadata` pointer without one.
+
+The connector can never write the real record. Its only write is a dedicated
+`UPDATE` that lists the AI columns and sets `ai_status='draft'`; an
+administrator reviews the draft on the device card - **Asosiyga ko‘chirish**
+merges `model_ai` into `name` (and `description_ai` into an *empty* `issue`),
+**Rad etish** discards it. Archived devices are read-only. See
+[docs/MCP-SERVER.md](docs/MCP-SERVER.md) for the migration, the tool contract
+and the ChatGPT setup steps.
+
 ## 1.8 update - "Tuzatilmadi": a device the workshop cannot repair
 
 **The repair stage now has two exits.** The update drawer (**Holatni

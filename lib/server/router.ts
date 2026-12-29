@@ -299,6 +299,20 @@ async function dispatch(request: Request, repo: Repository): Promise<Response> {
       return NextResponse.json({ ok: true });
     }
   }
+  // AI/MCP review actions (see docs/MCP-SERVER.md). The MCP server can only
+  // write draft fields; promoting a draft to the real record is an explicit
+  // administrator action, audited in the repair history.
+  const equipmentAi = path.match(/^\/api\/equipment\/([^/]+)\/ai\/(approve|reject)$/);
+  if (equipmentAi && method === 'POST') {
+    admin(user);
+    const id = uuid.parse(equipmentAi[1]);
+    if (equipmentAi[2] === 'approve')
+      return NextResponse.json(await repo.approveEquipmentAi(user, id));
+    return NextResponse.json({
+      equipment: await repo.rejectEquipmentAi(user, id),
+      applied: { name: false, issue: false },
+    });
+  }
   if (path === '/api/organizations' && method === 'GET')
     return NextResponse.json(
       await repo.organizations(
