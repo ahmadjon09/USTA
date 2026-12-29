@@ -11,6 +11,7 @@ import type {
   ExportFilter,
   ListQuery,
   InstitutionReference,
+  EquipmentAiApproveResult,
   Organization,
   OrganizationChoice,
   OrganizationDirectory,
@@ -26,6 +27,13 @@ import type {
   Workspace,
 } from '@/lib/types';
 import { DEFAULT_QR_PAGE_SETTINGS } from '@/lib/types';
+import {
+  emptyToNull,
+  type AiStatus,
+  type EquipmentAiDraft,
+  type EquipmentAiSnapshot,
+} from '@/lib/ai-fields';
+import { AI_SOURCE_MAX, AI_SOURCE_MCP } from '@/lib/ai-fields';
 import { AppError, assert } from './errors';
 import { fallbackOwnerName, fallbackSerialNumber, inferKind, repairStageDates } from '@/lib/utils';
 import { randomId, shortId } from './ids';
@@ -71,18 +79,31 @@ import {
 //   * 10 ms CPU per request - no per-row JavaScript loops over result sets.
 
 const iso = () => new Date().toISOString();
+/** Fallback `ai_source` for a caller that sends nothing. */
+const AI_SOURCE_FALLBACK = AI_SOURCE_MCP;
 const logCutoff = () => new Date(Date.now() - ACTIVITY_WINDOW_MS).toISOString();
 const ORDER_LENGTH = 1_000_000;
 const orderSql = `CASE WHEN e.order_no < ${ORDER_LENGTH} THEN printf('%06d', e.order_no) ELSE CAST(e.order_no AS TEXT) END`;
 
+/**
+ * AI/MCP columns (migration 0020). Older deployments read constant fallbacks so
+ * a not-yet-applied migration cannot break the equipment list; AI writes are
+ * rejected separately (`AI_MIGRATION_REQUIRED`).
+ */
+const aiSelect = (ai: 'on' | 'off') =>
+  ai === 'on'
+    ? `e.model_ai AS "modelAi",e.description_ai AS "descriptionAi",e.ai_status AS "aiStatus",e.ai_updated_at AS "aiUpdatedAt",e.ai_source AS "aiSource"`
+    : `NULL AS "modelAi",NULL AS "descriptionAi",'none' AS "aiStatus",NULL AS "aiUpdatedAt",NULL AS "aiSource"`;
+
 const equipmentSelect = (
   district: string,
   archiveColumn: string,
+  ai: 'on' | 'off',
 ) => `SELECT e.id,e.short_id AS "shortId",e.public_token AS "publicToken",${orderSql} AS "orderNumber",
  e.name,e.serial_number AS "serialNumber",e.owner_name AS "ownerName",e.phone,e.organization_id AS "organizationId",coalesce(o.name,'') AS "organizationName",${district} AS "organizationDistrictId",
  e.issue,e.status,e.kind,e.photo_id AS "photoId",coalesce(p.path,p.url) AS "photoUrl",e.receipt_id AS "receiptId",coalesce(r.path,r.url) AS "receiptUrl",
  e.breakdown_at AS "breakdownAt",e.created_at AS "createdAt",e.updated_at AS "updatedAt",e.repaired_at AS "repairedAt",e.unrepaired_at AS "unrepairedAt",e.returned_at AS "returnedAt",e.version,${archiveColumn} AS "archivedAt",
- coalesce(e.repair_note,'') AS "repairNote",coalesce(e.accessories,'[]') AS accessories,e.created_by AS "createdById",coalesce(e.created_by_name,u.full_name) AS "createdByName",
+ coalesce(e.repair_note,'') AS "repairNote",coalesce(e.accessories,'[]') AS accessories,${aiSelect(ai)},e.created_by AS "createdById",coalesce(e.created_by_name,u.full_name) AS "createdByName",
  CASE WHEN e.created_by_name IS NULL OR e.created_by_name=u.full_name THEN u.phone ELSE '' END AS "createdByPhone",
  CASE WHEN e.created_by_name IS NULL OR e.created_by_name=u.full_name THEN coalesce(a.path,a.url) END AS "createdByAvatarUrl"
  FROM equipment e LEFT JOIN organizations o ON o.id=e.organization_id AND o.workspace_id=e.workspace_id
@@ -147,6 +168,9 @@ const missingVoiceAssistantColumn = (error: unknown) =>
   /(?:no such column:\s*(?:w\.)?|has no column named\s+)voice_assistant_enabled\b/i.test(
     error.message,
   );
+const missingAiColumn = (error: unknown) =>
+  error instanceof Error &&
+  /(?:no such column:\s*(?:e\.)?|has no column named\s+)ai_status\b/i.test(error.message);
 const missingArchiveColumn = (error: unknown) =>
   error instanceof Error &&
   /(?:no such column:\s*(?:e\.)?|has no column named\s+)archived_at\b/i.test(error.message);
@@ -224,6 +248,17 @@ function user(row: Row): User {
     createdAt: row.createdAt as string,
   };
 }
+/** One equipment row projected onto the AI/MCP fields only. */
+function aiSnapshot(row: Row): EquipmentAiSnapshot {
+  return {
+    modelAi: (row.modelAi as string | null) ?? null,
+    descriptionAi: (row.descriptionAi as string | null) ?? null,
+    aiStatus: ((row.aiStatus as AiStatus) ?? 'none') as AiStatus,
+    aiUpdatedAt: (row.aiUpdatedAt as string | null) ?? null,
+    aiSource: (row.aiSource as string | null) ?? null,
+  };
+}
+
 function repairLog(row: Row): RepairLog {
   let changes: Record<string, unknown> = {};
   try {
@@ -266,6 +301,21 @@ export class D1Repository implements Repository {
         throw error;
       });
     return this.archiveColumnPromise;
+  }
+
+  private aiColumnPromise?: Promise<'on' | 'off'>;
+
+  /** Whether migration 0020 (AI columns) is applied on this database. */
+  private aiColumn() {
+    this.aiColumnPromise ??= this.db
+      .prepare('SELECT ai_status FROM equipment LIMIT 1')
+      .first()
+      .then(() => 'on' as const)
+      .catch((error: unknown) => {
+        if (missingAiColumn(error)) return 'off' as const;
+        throw error;
+      });
+    return this.aiColumnPromise;
   }
 
   async getWorkspace(id: string) {
@@ -441,7 +491,7 @@ export class D1Repository implements Repository {
   }
 
   async listEquipment(workspaceId: string, query: ListQuery) {
-    const archiveColumn = await this.archiveColumn();
+    const [archiveColumn, ai] = await Promise.all([this.archiveColumn(), this.aiColumn()]);
     const params: unknown[] = [workspaceId];
     let where = ` WHERE e.workspace_id=? AND e.deleted_at IS NULL AND ${archiveColumn} ${query.archived ? 'IS NOT NULL' : 'IS NULL'}`;
     if (query.status) {
@@ -457,6 +507,9 @@ export class D1Repository implements Repository {
       where += ' AND e.organization_id=?';
       params.push(query.organizationId);
     }
+    // MCP helper: devices that still have no AI suggestion at all.
+    if (query.onlyMissingAi && ai === 'on')
+      where += ` AND (e.model_ai IS NULL OR trim(e.model_ai)='') AND (e.description_ai IS NULL OR trim(e.description_ai)='')`;
     if (query.search) {
       const pattern = like(normalizeSearch(query.search));
       where += ` AND (e.search_text LIKE ? ESCAPE '\\' OR ${organizationSearchName} LIKE ? ESCAPE '\\' OR ${organizationSearchName} LIKE ? ESCAPE '\\' OR printf('%06d', e.order_no) LIKE ? ESCAPE '\\')`;
@@ -479,7 +532,7 @@ export class D1Repository implements Repository {
     const rows = await withOrganizationDistrict((district) =>
       this.db
         .prepare(
-          equipmentSelect(district, archiveColumn) +
+          equipmentSelect(district, archiveColumn, ai) +
             where +
             ` ORDER BY e.order_no ${query.sort === 'oldest' ? 'ASC' : 'DESC'} LIMIT ? OFFSET ?`,
         )
@@ -509,12 +562,12 @@ export class D1Repository implements Repository {
     id: string,
     { includeArchived = false }: { includeArchived?: boolean } = {},
   ) {
-    const archiveColumn = await this.archiveColumn();
+    const [archiveColumn, ai] = await Promise.all([this.archiveColumn(), this.aiColumn()]);
     await this.purgeExpiredLogsStatement(workspaceId).run();
     const row = await withOrganizationDistrict((district) =>
       this.db
         .prepare(
-          equipmentSelect(district, archiveColumn) +
+          equipmentSelect(district, archiveColumn, ai) +
             ` WHERE e.workspace_id=? AND e.id=? AND e.deleted_at IS NULL${includeArchived ? '' : ` AND ${archiveColumn} IS NULL`}`,
         )
         .bind(workspaceId, id)
@@ -967,6 +1020,181 @@ export class D1Repository implements Repository {
       'VERSION_CONFLICT',
     );
     return (await this.getEquipment(user.workspaceId, id, { includeArchived: true }))!;
+  }
+
+  /**
+   * The only write path the MCP server has (migration 0020).
+   *
+   * The statement lists the AI columns and nothing else, so no tool - not even
+   * a malformed one - can reach `name`, `issue`, photos, status or the version
+   * counter. `ai_status` always returns to `draft`: an approved value must be
+   * reviewed again as soon as the model changes it.
+   */
+  async updateEquipmentAi(
+    workspaceId: string,
+    id: string,
+    draft: EquipmentAiDraft,
+    source: string,
+  ) {
+    const ai = await this.aiColumn();
+    assert(
+      ai === 'on',
+      503,
+      'AI maydonlari uchun avval D1 migratsiyasini qo‘llang (0020).',
+      'AI_MIGRATION_REQUIRED',
+    );
+    const now = iso();
+    const row = await this.db
+      .prepare(
+        `UPDATE equipment SET model_ai=?,description_ai=?,ai_updated_at=?,ai_source=?,ai_status='draft'
+         WHERE workspace_id=? AND id=? AND deleted_at IS NULL
+         RETURNING id,model_ai AS "modelAi",description_ai AS "descriptionAi",ai_status AS "aiStatus",ai_updated_at AS "aiUpdatedAt",ai_source AS "aiSource"`,
+      )
+      .bind(
+        draft.modelAi,
+        draft.descriptionAi,
+        now,
+        source.slice(0, AI_SOURCE_MAX) || AI_SOURCE_FALLBACK,
+        workspaceId,
+        id,
+      )
+      .first<Row>();
+    if (!row) return null;
+    return { id: row.id as string, ...aiSnapshot(row) };
+  }
+
+  /** Merge a reviewed draft into the real record (administrator action). */
+  async approveEquipmentAi(user: User, id: string): Promise<EquipmentAiApproveResult> {
+    const ai = await this.aiColumn();
+    assert(
+      ai === 'on',
+      503,
+      'AI maydonlari uchun avval D1 migratsiyasini qo‘llang (0020).',
+      'AI_MIGRATION_REQUIRED',
+    );
+    const archiveColumn = await this.archiveColumn();
+    const row = await this.db
+      .prepare(
+        `SELECT e.id,e.name,e.issue,e.status,e.version,e.phone,e.short_id AS "shortId",e.serial_number AS "serialNumber",e.owner_name AS "ownerName",
+                coalesce(e.accessories,'[]') AS accessories,
+                ${archiveColumn} AS "archivedAt",
+                e.model_ai AS "modelAi",e.description_ai AS "descriptionAi"
+         FROM equipment e WHERE e.workspace_id=? AND e.id=? AND e.deleted_at IS NULL`,
+      )
+      .bind(user.workspaceId, id)
+      .first<Row>();
+    assert(row, 404, 'Qurilma topilmadi');
+    // Archived devices are read-only (same rule as updateEquipment): restore the
+    // record into the active list before merging an AI draft into it.
+    assert(
+      !row.archivedAt,
+      409,
+      'Arxivlangan qurilmani avval arxivdan chiqaring.',
+      'EQUIPMENT_ARCHIVED',
+    );
+    const modelAi = emptyToNull(row.modelAi as string | null),
+      descriptionAi = emptyToNull(row.descriptionAi as string | null);
+    assert(
+      modelAi || descriptionAi,
+      409,
+      'AI taklifi topilmadi. Avval MCP orqali ma’lumot yozilsin.',
+      'AI_DRAFT_EMPTY',
+    );
+    const currentName = row.name as string,
+      currentIssue = (row.issue as string) ?? '';
+    // The device name (model) is written by the AI suggestion; the issue text is
+    // the customer's own complaint, so AI text only fills it when it is empty.
+    const name = modelAi ?? currentName,
+      issue = descriptionAi && !currentIssue.trim() ? descriptionAi : currentIssue,
+      applied = { name: name !== currentName, issue: issue !== currentIssue };
+    const now = iso(),
+      version = Number(row.version),
+      accessories = parseAccessories(row.accessories);
+    const before: Record<string, unknown> = {},
+      after: Record<string, unknown> = {};
+    if (applied.name) {
+      before.name = currentName;
+      after.name = name;
+    }
+    if (applied.issue) {
+      before.issue = currentIssue;
+      after.issue = issue;
+    }
+    const [updated] = await this.db.batch<{ id: string }>([
+      this.db
+        .prepare(
+          `UPDATE equipment SET name=?,issue=?,search_text=?,ai_status='approved',ai_updated_at=?,version=version+1,updated_at=?
+           WHERE workspace_id=? AND id=? AND deleted_at IS NULL AND version=? RETURNING id`,
+        )
+        .bind(
+          name,
+          issue,
+          searchText(
+            name,
+            row.serialNumber as string,
+            row.ownerName as string,
+            row.phone as string,
+            row.shortId as string,
+            accessories,
+          ),
+          now,
+          now,
+          user.workspaceId,
+          id,
+          version,
+        ),
+      this.db
+        .prepare(
+          `INSERT INTO repair_logs(id,workspace_id,equipment_id,actor_id,actor_name,action,from_status,to_status,changes,created_at)
+           SELECT ?,?,?,?,?,'updated',?,?,?,?
+           WHERE EXISTS(SELECT 1 FROM equipment WHERE workspace_id=? AND id=? AND version=?)`,
+        )
+        .bind(
+          crypto.randomUUID(),
+          user.workspaceId,
+          id,
+          user.id,
+          user.fullName,
+          row.status as string,
+          row.status as string,
+          JSON.stringify({ before, after, ai: { status: 'approved', applied } }),
+          now,
+          user.workspaceId,
+          id,
+          version + 1,
+        ),
+    ]);
+    assert(
+      updated.results.length === 1,
+      409,
+      'Ma’lumot boshqa xodim tomonidan yangilandi. Qayta oching.',
+      'VERSION_CONFLICT',
+    );
+    const equipment = await this.getEquipment(user.workspaceId, id, { includeArchived: true });
+    assert(equipment, 404, 'Qurilma topilmadi');
+    return { equipment, applied };
+  }
+
+  /** Discard a draft; nothing in the real record changes. */
+  async rejectEquipmentAi(user: User, id: string): Promise<Equipment> {
+    const ai = await this.aiColumn();
+    assert(
+      ai === 'on',
+      503,
+      'AI maydonlari uchun avval D1 migratsiyasini qo‘llang (0020).',
+      'AI_MIGRATION_REQUIRED',
+    );
+    const row = await this.db
+      .prepare(
+        `UPDATE equipment SET ai_status='rejected',ai_updated_at=?
+         WHERE workspace_id=? AND id=? AND deleted_at IS NULL RETURNING id`,
+      )
+      .bind(iso(), user.workspaceId, id)
+      .first<{ id: string }>();
+    assert(row, 404, 'Qurilma topilmadi');
+    const equipment = await this.getEquipment(user.workspaceId, id, { includeArchived: true });
+    assert(equipment, 404, 'Qurilma topilmadi');
+    return equipment;
   }
 
   async deleteEquipment(user: User, id: string) {
@@ -1716,7 +1944,7 @@ export class D1Repository implements Repository {
     snapshot: string,
     filter: ExportFilter = {},
   ) {
-    const archiveColumn = await this.archiveColumn();
+    const [archiveColumn, ai] = await Promise.all([this.archiveColumn(), this.aiColumn()]);
     const before = cursor ? Number(cursor) : null;
     // The same filter is applied to every keyset page, so the snapshot,
     // status and date slice cannot drift between page 1 and page N.
@@ -1739,7 +1967,9 @@ export class D1Repository implements Repository {
     const rows = await withOrganizationDistrict((district) =>
       this.db
         .prepare(
-          equipmentSelect(district, archiveColumn) + where + ' ORDER BY e.order_no DESC LIMIT 251',
+          equipmentSelect(district, archiveColumn, ai) +
+            where +
+            ' ORDER BY e.order_no DESC LIMIT 251',
         )
         .bind(...params)
         .all<Row>(),

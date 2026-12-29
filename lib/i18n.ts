@@ -642,6 +642,22 @@ export const words: Record<string, string> = {
   fieldRequired: 'Bu maydonni to‘ldiring',
   invalidPhone: 'Telefon raqamini tekshiring',
   emptyActivity: 'Yangi harakatlar shu yerda ko‘rinadi.',
+  // Remote MCP (ChatGPT Connectors) review block on the device card/detail.
+  aiSuggestion: 'AI taklifi',
+  aiSuggestionHint:
+    'ChatGPT (MCP) yozgan qoralama. Tasdiqlaganingizdan keyin asosiy maydonlarga ko‘chadi.',
+  aiModelLabel: 'Model',
+  aiDescriptionLabel: 'Tavsif',
+  aiStatusDraft: 'Qoralama',
+  aiStatusApproved: 'Tasdiqlangan',
+  aiStatusRejected: 'Rad etilgan',
+  aiUpdatedAt: 'Yangilangan',
+  aiApprove: 'Asosiyga ko‘chirish',
+  aiReject: 'Rad etish',
+  aiApprovedToast: 'AI ma’lumoti asosiy maydonlarga ko‘chirildi.',
+  aiRejectedToast: 'AI taklifi rad etildi.',
+  aiIssueKept: 'Nosozlik tavsifi mijoz matni bilan qoldirildi.',
+  aiDraftChip: 'AI',
 };
 const overrides: Record<string, string> = {
   equipment: 'Қурилмалар',
@@ -663,6 +679,21 @@ const overrides: Record<string, string> = {
   login: 'Тизимга кириш',
   exporting: 'Ҳисобот тайёрланмоқда…',
   downloadExcel: 'Excel файлни юклаш',
+  aiSuggestion: 'АИ таклифи',
+  aiSuggestionHint:
+    'ChatGPT (MCP) ёзган қоралама. Тасдиқлаганингиздан кейин асосий майдонларга кўчади.',
+  aiModelLabel: 'Модель',
+  aiDescriptionLabel: 'Тавсиф',
+  aiStatusDraft: 'Қоралама',
+  aiStatusApproved: 'Тасдиқланган',
+  aiStatusRejected: 'Рад этилган',
+  aiUpdatedAt: 'Янгиланган',
+  aiApprove: 'Асосийга кўчириш',
+  aiReject: 'Рад этиш',
+  aiApprovedToast: 'АИ маълумоти асосий майдонларга кўчирилди.',
+  aiRejectedToast: 'АИ таклифи рад этилди.',
+  aiIssueKept: 'Носозлик тавсифи мижоз матни билан қолдирилди.',
+  aiDraftChip: 'АИ',
 };
 // Product names, file formats, model numbers and keyboard shortcuts must stay
 // legible in both scripts rather than being transliterated letter by letter.

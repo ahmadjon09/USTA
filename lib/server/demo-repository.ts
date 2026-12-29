@@ -10,6 +10,7 @@ import type {
   EquipmentStatus,
   ExportFilter,
   ListQuery,
+  EquipmentAiApproveResult,
   Organization,
   OrganizationDirectory,
   OrganizationUpdate,
@@ -27,6 +28,12 @@ import {
   publicRecord,
   repairStageDates,
 } from '@/lib/utils';
+import {
+  emptyToNull,
+  AI_SOURCE_MAX,
+  type EquipmentAiDraft,
+  type EquipmentAiSnapshot,
+} from '@/lib/ai-fields';
 import { hashPassword } from './password';
 import { assert } from './errors';
 import { randomId, shortId } from './ids';
@@ -532,6 +539,7 @@ class DemoRepository implements Repository {
       .filter(
         (e) =>
           (!query.status || e.status === query.status) &&
+          (!query.onlyMissingAi || (!emptyToNull(e.modelAi) && !emptyToNull(e.descriptionAi))) &&
           (!q ||
             [
               e.name,
@@ -797,6 +805,90 @@ class DemoRepository implements Repository {
     this.changed();
     return this.getEquipment(user.workspaceId, id, { includeArchived: true }) as Promise<Equipment>;
   }
+  /** In-memory twin of the D1 AI write path: AI columns only, always a draft. */
+  async updateEquipmentAi(
+    workspaceId: string,
+    id: string,
+    draft: EquipmentAiDraft,
+    source: string,
+  ): Promise<(EquipmentAiSnapshot & { id: string }) | null> {
+    this.inWorkspace(workspaceId);
+    const e = this.data.equipment.find((record) => record.id === id && !record.deletedAt);
+    if (!e) return null;
+    e.modelAi = draft.modelAi;
+    e.descriptionAi = draft.descriptionAi;
+    e.aiUpdatedAt = new Date().toISOString();
+    e.aiSource = source.slice(0, AI_SOURCE_MAX) || 'chatgpt-mcp';
+    e.aiStatus = 'draft';
+    this.changed();
+    return {
+      id: e.id,
+      modelAi: e.modelAi,
+      descriptionAi: e.descriptionAi,
+      aiStatus: e.aiStatus,
+      aiUpdatedAt: e.aiUpdatedAt,
+      aiSource: e.aiSource,
+    };
+  }
+
+  async approveEquipmentAi(user: User, id: string): Promise<EquipmentAiApproveResult> {
+    this.inWorkspace(user.workspaceId);
+    const e = this.data.equipment.find((record) => record.id === id && !record.deletedAt);
+    assert(e, 404, 'Qurilma topilmadi');
+    assert(
+      !e.archivedAt,
+      409,
+      'Arxivlangan qurilmani avval arxivdan chiqaring.',
+      'EQUIPMENT_ARCHIVED',
+    );
+    const modelAi = emptyToNull(e.modelAi),
+      descriptionAi = emptyToNull(e.descriptionAi);
+    assert(
+      modelAi || descriptionAi,
+      409,
+      'AI taklifi topilmadi. Avval MCP orqali ma’lumot yozilsin.',
+      'AI_DRAFT_EMPTY',
+    );
+    const before = { ...e };
+    const name = modelAi ?? e.name,
+      issue = descriptionAi && !e.issue.trim() ? descriptionAi : e.issue,
+      applied = { name: name !== e.name, issue: issue !== e.issue };
+    e.name = name;
+    e.issue = issue;
+    e.aiStatus = 'approved';
+    e.aiUpdatedAt = new Date().toISOString();
+    e.version++;
+    e.updatedAt = e.aiUpdatedAt;
+    this.log(user, e, 'updated', before.status, {
+      before: Object.fromEntries(
+        Object.keys(applied)
+          .filter((key) => applied[key as keyof typeof applied])
+          .map((key) => [key, before[key as 'name' | 'issue']]),
+      ),
+      after: Object.fromEntries(
+        Object.keys(applied)
+          .filter((key) => applied[key as keyof typeof applied])
+          .map((key) => [key, key === 'name' ? name : issue]),
+      ),
+      ai: { status: 'approved', applied },
+    });
+    this.changed();
+    const equipment = (await this.getEquipment(user.workspaceId, id, {
+      includeArchived: true,
+    })) as Equipment;
+    return { equipment, applied };
+  }
+
+  async rejectEquipmentAi(user: User, id: string): Promise<Equipment> {
+    this.inWorkspace(user.workspaceId);
+    const e = this.data.equipment.find((record) => record.id === id && !record.deletedAt);
+    assert(e, 404, 'Qurilma topilmadi');
+    e.aiStatus = 'rejected';
+    e.aiUpdatedAt = new Date().toISOString();
+    this.changed();
+    return (await this.getEquipment(user.workspaceId, id, { includeArchived: true })) as Equipment;
+  }
+
   async deleteEquipment(user: User, id: string) {
     this.inWorkspace(user.workspaceId);
     const index = this.data.equipment.findIndex((e) => e.id === id && !e.deletedAt);

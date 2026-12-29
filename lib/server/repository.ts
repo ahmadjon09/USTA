@@ -8,6 +8,7 @@ import type {
   ExportFilter,
   ExportPage,
   ListQuery,
+  EquipmentAiApproveResult,
   Organization,
   OrganizationChoice,
   OrganizationDirectory,
@@ -21,6 +22,7 @@ import type {
   UserCredential,
   Workspace,
 } from '@/lib/types';
+import type { EquipmentAiDraft, EquipmentAiSnapshot } from '@/lib/ai-fields';
 import type { EquipmentStatistics, StatisticsFilter } from '@/lib/admin-metrics';
 import type {
   TopicDistrict,
@@ -69,6 +71,26 @@ export interface Repository {
   publicAvatarUpload(token: string): Promise<Upload | null>;
   createEquipment(user: User, input: EquipmentInput): Promise<Equipment>;
   updateEquipment(user: User, id: string, input: EquipmentUpdate): Promise<Equipment>;
+  /**
+   * MCP write path (see `docs/MCP-SERVER.md`). Only `model_ai`, `description_ai`,
+   * `ai_updated_at`, `ai_source` and `ai_status='draft'` are written; the real
+   * record - name, issue, photos, status, version - is untouched. Returns null
+   * when the device does not exist in the workspace.
+   */
+  updateEquipmentAi(
+    workspaceId: string,
+    id: string,
+    draft: EquipmentAiDraft,
+    source: string,
+  ): Promise<(EquipmentAiSnapshot & { id: string }) | null>;
+  /**
+   * Administrator merges a draft into the real record: `model_ai` becomes the
+   * device name, `description_ai` fills an empty issue (a customer's complaint
+   * is never overwritten), and the draft is marked approved.
+   */
+  approveEquipmentAi(user: User, id: string): Promise<EquipmentAiApproveResult>;
+  /** Administrator discards a draft; the real record stays unchanged. */
+  rejectEquipmentAi(user: User, id: string): Promise<Equipment>;
   deleteEquipment(user: User, id: string): Promise<void>;
   organizations(workspaceId: string, query?: string): Promise<Organization[]>;
   updateOrganization(
