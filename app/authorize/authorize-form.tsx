@@ -1,8 +1,10 @@
 'use client';
 import { useState } from 'react';
-import { Eye, EyeOff, KeyRound } from 'lucide-react';
+import { Eye, EyeOff, KeyRound, LoaderCircle } from 'lucide-react';
 import { useI18n } from '@/components/providers';
 import { PhoneField } from '@/components/forms/phone-field';
+
+const SUBMIT_ERROR = 'Ulanishni yakunlab bo‘lmadi. Internetni tekshirib, qayta urinib ko‘ring.';
 
 /**
  * Sign-in form of the MCP consent page.
@@ -13,11 +15,15 @@ import { PhoneField } from '@/components/forms/phone-field';
  * matters: the account lookup on the server compares the stored E.164 number, so
  * an unnormalised `90 123 45 67` would look like a wrong password.
  *
- * The form is a plain POST to `/authorize/consent` - a connector code must never
- * be minted by a fetch that could carry the browser session cookie, and native
- * submission also works before (or without) hydration. The visible phone input
- * is `phone_display`; `phone` is the normalised hidden value, and the server
- * falls back to normalising the display value when JavaScript is unavailable.
+ * Submission is a `fetch` POST, not a native form submit, and the browser then
+ * navigates to the URL the route returns. Reason: the app CSP is
+ * `form-action 'self'`, and Chrome applies it to the redirect chain of a form
+ * submission too - a 303 from the consent route to the connector
+ * (`https://chatgpt.com/...`) was refused with “Sending form data to
+ * 'https://xolt.uz/authorize/consent' violates … form-action 'self'”. A fetch is
+ * governed by `connect-src 'self'` and a navigation by nothing, so the grant now
+ * completes. The `<form>` attributes stay for a browser without JavaScript: it
+ * posts natively and the route answers with a self-navigating page.
  */
 export function AuthorizeForm({
   hidden,
@@ -33,9 +39,57 @@ export function AuthorizeForm({
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
   const [visible, setVisible] = useState(false);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState('');
+
+  async function submit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const submitter = (event.nativeEvent as SubmitEvent).submitter as HTMLElement | null;
+    const decision = submitter?.getAttribute('value') === 'deny' ? 'deny' : 'allow';
+    setError('');
+    setPending(true);
+    try {
+      const body = new FormData(form);
+      body.set('decision', decision);
+      // The visible input is `phone_display`; keep the normalised E.164 copy
+      // authoritative, exactly like a hydrated native submit would send it.
+      body.set('phone', phone);
+      const response = await fetch('/authorize/consent', {
+        method: 'POST',
+        headers: { accept: 'application/json' },
+        body,
+        credentials: 'omit',
+        cache: 'no-store',
+        redirect: 'error',
+      });
+      const payload = (await response.json().catch(() => null)) as {
+        redirect?: unknown;
+        error?: { message?: unknown };
+      } | null;
+      const target = typeof payload?.redirect === 'string' ? payload.redirect : '';
+      if (target) {
+        window.location.assign(target);
+        return;
+      }
+      const message =
+        typeof payload?.error?.message === 'string' ? payload.error.message : SUBMIT_ERROR;
+      setError(message);
+    } catch {
+      setError(SUBMIT_ERROR);
+    } finally {
+      setPending(false);
+    }
+  }
 
   return (
-    <form method="post" action="/authorize/consent" className="mt-5 space-y-4">
+    <form
+      method="post"
+      action="/authorize/consent"
+      onSubmit={submit}
+      className="mt-5 space-y-4"
+      aria-busy={pending}
+    >
       {Object.entries(hidden)
         .filter(([, value]) => value !== '')
         .map(([name, value]) => (
@@ -88,21 +142,36 @@ export function AuthorizeForm({
         </span>
       </div>
 
+      {error && (
+        <p
+          role="alert"
+          className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700"
+        >
+          {error}
+        </p>
+      )}
+
       <div className="flex flex-col gap-2 pt-1 sm:flex-row-reverse">
         <button
           type="submit"
           name="decision"
           value="allow"
-          className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-lg bg-slate-900 px-4 text-sm font-semibold text-white transition hover:bg-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+          disabled={pending}
+          className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-lg bg-slate-900 px-4 text-sm font-semibold text-white transition hover:bg-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 disabled:opacity-70"
         >
-          <KeyRound size={16} aria-hidden="true" />
+          {pending ? (
+            <LoaderCircle size={16} className="animate-spin" aria-hidden="true" />
+          ) : (
+            <KeyRound size={16} aria-hidden="true" />
+          )}
           {allowLabel}
         </button>
         <button
           type="submit"
           name="decision"
           value="deny"
-          className="inline-flex min-h-11 flex-1 items-center justify-center rounded-lg border border-slate-300 bg-white px-4 text-sm font-medium text-slate-700 transition hover:bg-slate-50"
+          disabled={pending}
+          className="inline-flex min-h-11 flex-1 items-center justify-center rounded-lg border border-slate-300 bg-white px-4 text-sm font-medium text-slate-700 transition hover:bg-slate-50 disabled:opacity-70"
         >
           {denyLabel}
         </button>

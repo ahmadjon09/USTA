@@ -29,6 +29,7 @@ const MAX_INLINE_IMAGE_BYTES = 1_200_000;
 
 const DEVICE_LIST_LIMIT_DEFAULT = 15;
 const DEVICE_LIST_LIMIT_MAX = 50;
+const DEVICE_SEARCH_MAX = 100;
 
 const text = (value: unknown) => ({
   content: [{ type: 'text' as const, text: JSON.stringify(value, null, 2) }],
@@ -65,6 +66,28 @@ function deviceSummary(origin: string, device: Equipment) {
   };
 }
 
+/**
+ * Progress of the AI backfill plus the next device that still has no text.
+ *
+ * Two cheap `LIMIT 1` queries: how many active devices exist and how many are
+ * still empty. The queue is oldest-accepted-first, so a person (or the model)
+ * walking the registry by hand always sees the same order.
+ */
+async function nextMissing(repo: Repository, workspaceId: string, origin: string) {
+  const [all, missing] = await Promise.all([
+    repo.listEquipment(workspaceId, { page: 1, limit: 1 }),
+    repo.listEquipment(workspaceId, { page: 1, limit: 1, sort: 'oldest', onlyMissingAi: true }),
+  ]);
+  const device = missing.items[0];
+  return {
+    total: all.total,
+    remaining: missing.total,
+    with_ai: Math.max(all.total - missing.total, 0),
+    done: missing.total === 0,
+    device: device ? deviceSummary(origin, device) : null,
+  };
+}
+
 export function createMcpServer(context: McpContext) {
   const { repo, workspaceId, origin } = context;
   const server = new McpServer(
@@ -76,64 +99,135 @@ export function createMcpServer(context: McpContext) {
         'You may only write the AI fields: model_ai and description_ai. They are stored as a draft and',
         'an administrator approves or rejects them inside the web app. Never invent serial numbers,',
         'phone numbers or customer names, and never claim a draft is already saved as real data.',
-        'Workflow: list_devices(only_missing_ai=true) -> get_device(id) to look at the photo ->',
-        'update_device_ai(id, model_ai, description_ai). Write description_ai in Uzbek (Latin script),',
-        'one or two short factual sentences about what is visible in the photo.',
+        'Two jobs are supported. (1) Search: search_devices(query) finds a device by name/model,',
+        'serial number, customer name or phone, order number or organization. (2) Walk the whole',
+        'registry one device at a time, exactly like a workshop employee filling the form by hand:',
+        'next_device_ai() returns the next device that still has no AI text, then get_device(id) shows',
+        'the record and its photo, then update_device_ai(id, model_ai, description_ai) saves the draft.',
+        'update_device_ai answers with the next missing device, so you can keep going until it returns',
+        'device: null. Never repeat a device that already has model_ai/description_ai unless the user',
+        'asks. Write description_ai in Uzbek (Latin script), one or two short factual sentences about',
+        'what is visible in the record and the photo; write model_ai as the recognised model name.',
       ].join(' '),
     },
   );
+
+  /**
+   * Shared body of `list_devices` and `search_devices`.
+   *
+   * `query` is handed to the same SQL/LIKE search the web app uses (name/model,
+   * serial number, customer name and phone, order number, organization), so the
+   * connector finds a device by whatever the person remembers about it.
+   */
+  const pageDevices = async (input: {
+    limit: number;
+    offset: number;
+    only_missing_ai: boolean;
+    query?: string;
+  }) => {
+    const { limit, offset, only_missing_ai, query } = input;
+    const raw = query?.trim() ?? '';
+    // Phones are stored in `search_text` as digits only (`998901234567`), so a
+    // human-typed `90 123 45 67` would never match. When the text is a
+    // phone-shaped number (digits, spaces and separators, no letters) the
+    // compact form is searched instead.
+    const digits = raw.replace(/[^0-9]/g, '');
+    const phoneLike = digits.length >= 5 && /^[0-9\s()+-]+$/.test(raw);
+    const search = raw ? (phoneLike ? digits : raw) : undefined;
+    const page = Math.floor(offset / limit) + 1;
+    const result = await repo.listEquipment(workspaceId, {
+      page,
+      limit,
+      sort: 'newest',
+      onlyMissingAi: only_missing_ai,
+      search,
+    });
+    const skip = offset - (page - 1) * limit;
+    const items = result.items
+      .slice(skip, skip + limit)
+      .map((device) => deviceSummary(origin, device));
+    return text({
+      total: result.total,
+      offset,
+      limit,
+      query: search ?? null,
+      only_missing_ai,
+      count: items.length,
+      has_more: offset + items.length < result.total,
+      devices: items,
+    });
+  };
+
+  const pagingSchema = {
+    limit: z
+      .number()
+      .int()
+      .min(1)
+      .max(DEVICE_LIST_LIMIT_MAX)
+      .default(DEVICE_LIST_LIMIT_DEFAULT)
+      .describe(`Page size (1-${DEVICE_LIST_LIMIT_MAX}, default ${DEVICE_LIST_LIMIT_DEFAULT}).`),
+    offset: z.number().int().min(0).max(100_000).default(0).describe('How many devices to skip.'),
+    only_missing_ai: z
+      .boolean()
+      .default(false)
+      .describe('Only devices with neither model_ai nor description_ai.'),
+  };
+
+  const querySchema = z
+    .string()
+    .trim()
+    .min(1)
+    .max(DEVICE_SEARCH_MAX)
+    .describe(
+      'Free text: device name/model, serial number, customer name or phone, order number or organization.',
+    );
 
   server.registerTool(
     'list_devices',
     {
       title: 'List devices',
       description:
-        'Page through the devices of this workshop. Returns the real record (name/model, order number, repair status) next to the AI suggestion (model_ai, description_ai, ai_status) and a public image URL. Use only_missing_ai=true to find devices that still have no AI text.',
+        'Page through the devices of this workshop. Returns the real record (name/model, order number, repair status) next to the AI suggestion (model_ai, description_ai, ai_status) and a public image URL. Add query to search, or only_missing_ai=true to find devices that still have no AI text.',
       inputSchema: {
-        limit: z
-          .number()
-          .int()
-          .min(1)
-          .max(DEVICE_LIST_LIMIT_MAX)
-          .default(DEVICE_LIST_LIMIT_DEFAULT)
+        ...pagingSchema,
+        query: querySchema
+          .optional()
           .describe(
-            `Page size (1-${DEVICE_LIST_LIMIT_MAX}, default ${DEVICE_LIST_LIMIT_DEFAULT}).`,
+            'Optional search text: device name/model, serial number, customer name or phone, order number or organization.',
           ),
-        offset: z
-          .number()
-          .int()
-          .min(0)
-          .max(100_000)
-          .default(0)
-          .describe('How many devices to skip.'),
-        only_missing_ai: z
-          .boolean()
-          .default(false)
-          .describe('Only devices with neither model_ai nor description_ai.'),
       },
       annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
     },
-    async ({ limit, offset, only_missing_ai }) => {
-      const page = Math.floor(offset / limit) + 1;
-      const result = await repo.listEquipment(workspaceId, {
-        page,
-        limit,
-        sort: 'newest',
-        onlyMissingAi: only_missing_ai,
-      });
-      const skip = offset - (page - 1) * limit;
-      const items = result.items
-        .slice(skip, skip + limit)
-        .map((device) => deviceSummary(origin, device));
-      return text({
-        total: result.total,
-        offset,
-        limit,
-        count: items.length,
-        has_more: offset + items.length < result.total,
-        devices: items,
-      });
+    pageDevices,
+  );
+
+  server.registerTool(
+    'search_devices',
+    {
+      title: 'Search devices',
+      description:
+        'Search this workshop by anything the person can remember: device/model name, serial number, customer name, phone number, order number or organization. Same payload as list_devices. Returns matching devices with their real record, the AI suggestion and a public image URL.',
+      inputSchema: {
+        query: querySchema,
+        limit: pagingSchema.limit,
+        offset: pagingSchema.offset,
+        only_missing_ai: pagingSchema.only_missing_ai,
+      },
+      annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
     },
+    pageDevices,
+  );
+
+  server.registerTool(
+    'next_device_ai',
+    {
+      title: 'Next device without AI text',
+      description:
+        'The next device that still has no AI suggestion, oldest accepted first, plus the progress counters. Call it, read the photo with get_device, save with update_device_ai, then call it again: that walks the whole registry one device at a time until device is null.',
+      inputSchema: {},
+      annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
+    },
+    async () => text(await nextMissing(repo, workspaceId, origin)),
   );
 
   server.registerTool(
@@ -211,6 +305,9 @@ export function createMcpServer(context: McpContext) {
           'NOT_FOUND',
           'Qurilma topilmadi yoki arxivdan chiqarilgan. Avval list_devices bilan id ni tekshiring.',
         );
+      // Hand the walk over without another round trip: the caller immediately
+      // sees which device is next and how much of the registry is left.
+      const next = await nextMissing(repo, workspaceId, origin);
       return text({
         ok: true,
         id: saved.id,
@@ -220,6 +317,8 @@ export function createMcpServer(context: McpContext) {
         ai_updated_at: saved.aiUpdatedAt,
         ai_source: saved.aiSource,
         note: "Saqlandi. Ma'lumot qoralama (draft) sifatida turadi va administrator tasdiqlagach asosiy maydonlarga ko‘chadi.",
+        upstream: { total: next.total, remaining: next.remaining, with_ai: next.with_ai },
+        next_device: next.device,
       });
     },
   );

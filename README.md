@@ -225,8 +225,11 @@ Statistics is admin-only and refreshes in place. On a phone, open the menu at th
 ## Remote MCP server (ChatGPT Connectors)
 
 The Worker also answers the **Model Context Protocol** at `/mcp`, so ChatGPT
-(Settings → Connectors → Add custom connector) can look at a device photo and
-fill `model_ai` / `description_ai`. OAuth 2.1 with mandatory PKCE S256 is built
+(Settings → Connectors → Add custom connector) can search the registry by name,
+serial number, customer phone or order number, and can walk every device one by
+one - `next_device_ai` → `get_device` → `update_device_ai` - filling
+`model_ai` / `description_ai` exactly like a technician working through the
+stack of forms. OAuth 2.1 with mandatory PKCE S256 is built
 into the same Worker: `/.well-known/oauth-protected-resource`,
 `/.well-known/oauth-authorization-server`, `/register` (dynamic client
 registration), the white `/authorize` sign-in page and `/token`. Tokens live
