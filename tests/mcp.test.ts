@@ -142,15 +142,38 @@ describe('Remote MCP server on a real D1 database', () => {
     });
   });
 
-  it('advertises exactly the three documented tools', async () => {
+  it('advertises exactly the documented tools', async () => {
     const response = await rpc({ jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} });
     const tools = (response.body as unknown as { result: { tools: { name: string }[] } }).result
       .tools;
     expect(tools.map((tool) => tool.name).sort()).toEqual([
       'get_device',
       'list_devices',
+      'next_device_ai',
+      'search_devices',
       'update_device_ai',
     ]);
+  });
+
+  it('searches by serial number, customer phone and order number', async () => {
+    const bySerial = await callTool('search_devices', { query: 'SN-MCP-1' });
+    const serialHits = (bySerial.data as unknown as { devices: { id: string }[] }).devices;
+    expect(serialHits.map((item) => item.id)).toContain(device.id);
+
+    const byPhone = await callTool('search_devices', { query: '90 123 45 67' });
+    expect((byPhone.data as unknown as { total: number }).total).toBeGreaterThan(0);
+
+    const order = String(device.orderNumber).padStart(6, '0');
+    const byOrder = await callTool('search_devices', { query: order });
+    expect((byOrder.data as unknown as { devices: { id: string }[] }).devices[0].id).toBe(
+      device.id,
+    );
+
+    const nothing = await callTool('search_devices', { query: 'zzz-hech-narsa-yoq' });
+    expect((nothing.data as unknown as { total: number }).total).toBe(0);
+    // The same search text also works through list_devices.
+    const viaList = await callTool('list_devices', { query: 'SN-MCP-1' });
+    expect((viaList.data as unknown as { total: number }).total).toBe(1);
   });
 
   it('lists devices with the real record beside the AI suggestion', async () => {
@@ -290,6 +313,53 @@ describe('Remote MCP server on a real D1 database', () => {
     expect(rejected.aiStatus).toBe('rejected');
     expect(rejected.name).toBe('Lenovo ThinkPad');
     expect(rejected.version).toBe(target.version);
+  });
+
+  it('walks the registry one device at a time with next_device_ai', async () => {
+    const empty = await repo.createEquipment(admin, {
+      name: 'Bosch kir yuvish mashinasi',
+      phone: '+998901234567',
+      organizationName: '',
+      issue: '',
+      photoId: null,
+    });
+    const first = await callTool('next_device_ai', {});
+    const firstData = first.data as unknown as {
+      remaining: number;
+      total: number;
+      device: { id: string; model_ai: string | null } | null;
+    };
+    expect(firstData.device).not.toBeNull();
+    expect(firstData.remaining).toBeGreaterThan(0);
+    expect(firstData.total).toBeGreaterThanOrEqual(firstData.remaining);
+
+    // While any device is still empty, the tool never hands out the same id twice
+    // in a row and always reports the shrinking queue.
+    const seen = new Set<string>();
+    let cursor = firstData;
+    while (cursor.device && !seen.has(cursor.device.id)) {
+      seen.add(cursor.device.id);
+      const saved = await callTool('update_device_ai', {
+        id: cursor.device.id,
+        model_ai: 'Model ' + seen.size,
+        description_ai: 'Qoralama tavsif ' + seen.size,
+      });
+      expect(saved.isError).toBe(false);
+      const next = (
+        saved.data as unknown as {
+          next_device: { id: string; model_ai: string | null } | null;
+        }
+      ).next_device;
+      if (!next) break;
+      cursor = { remaining: 0, total: 0, device: next };
+    }
+    expect(seen.size).toBeGreaterThan(1);
+    const done = await callTool('next_device_ai', {});
+    const doneData = done.data as unknown as { remaining: number; device: unknown };
+    expect(doneData.remaining).toBe(0);
+    expect(doneData.device).toBeNull();
+    // Nothing is lost: the device created here is part of the queue that got filled.
+    expect((await repo.getEquipment(WORKSPACE, empty.id))!.modelAi).toBeTruthy();
   });
 
   it('enforces the AI invariants in SQLite as well', async () => {

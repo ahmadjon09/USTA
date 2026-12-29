@@ -67,7 +67,8 @@ Ustunlar (barchasi nullable, `ai_status` dan tashqari):
    qo‘lda kiritiladigan client id **kerak emas**.
 5. Ochilgan oq sahifada **administrator** akkauntining telefon raqami va paroli
    bilan kiring → **Ruxsat berish**.
-6. Connector `list_devices`, `get_device`, `update_device_ai` tool’larini ko‘rsatadi.
+6. Connector beshta tool’ni ko‘rsatadi: `search_devices`, `list_devices`,
+   `next_device_ai`, `get_device`, `update_device_ai`.
 
 > Faqat `admin` roli ulanadi. Xodim (`worker`) akkaunti bilan urinilsa sahifa
 > “Bu ulanish faqat administrator akkaunti uchun” xabarini qaytaradi. Sabab:
@@ -88,9 +89,24 @@ Lokal sinov uchun `wrangler` preview manzilini ishlatsangiz bo‘ladi
 
 | Tool | Kirish | Nima qiladi |
 | --- | --- | --- |
-| `list_devices` | `limit` (1..50, default 15), `offset` (default 0), `only_missing_ai` (default false) | Apparatlar ro‘yxati: `id`, `name`, `model`, `model_ai`, `description_ai`, `ai_status`, `image_url` |
+| `search_devices` | `query` (1..100 belgi), `limit`, `offset`, `only_missing_ai` | Istalgan apparatni topadi: nom/model, seriya raqami, mijoz ismi yoki telefoni, buyruq raqami, tashkilot. Natija `list_devices` bilan bir xil |
+| `list_devices` | `query` (ixtiyoriy), `limit` (1..50, default 15), `offset` (default 0), `only_missing_ai` (default false) | Apparatlar ro‘yxati: `id`, `name`, `model`, `model_ai`, `description_ai`, `ai_status`, `image_url` |
+| `next_device_ai` | — | Navbatdagi AI matni yo‘q apparat (eng eskisidan) + `total`, `remaining`, `with_ai`, `done` |
 | `get_device` | `id` (UUID) | To‘liq yozuv + rasm: matnda ommaviy URL, imkon bo‘lsa base64 `image` bloki |
-| `update_device_ai` | `id`, `model_ai`, `description_ai` | **Faqat** `model_ai`, `description_ai`, `ai_updated_at`, `ai_source`, `ai_status='draft'` |
+| `update_device_ai` | `id`, `model_ai`, `description_ai` | **Faqat** `model_ai`, `description_ai`, `ai_updated_at`, `ai_source`, `ai_status='draft'`. Javobda navbatdagi apparat (`next_device`) va progress |
+
+### Ish tartibi: birma-bir to‘liq ko‘rib chiqish
+
+Server `instructions` da model uchun ikki ish tartibi yozilgan:
+
+1. **Qidiruv** - `search_devices(query)`. Telefon raqamini bo‘sh joy yoki qavs bilan
+   yozsa ham ishlaydi: sonli qidiruv `998901234567` ko‘rinishiga keltiriladi, chunki
+   raqam `search_text` da faqat raqamlar bilan saqlanadi.
+2. **Navbat bilan yurish** - xodim blankani qo‘lda to‘ldirgandek:
+   `next_device_ai()` → `get_device(id)` (rasmni ko‘rish) → `update_device_ai(...)`.
+   `update_device_ai` javobida `next_device` qaytadi, shuning uchun model bitta
+   chaqiruvdan keyin darhol keyingisiga o‘tadi va `device: null` bo‘lguncha davom
+   etadi. Har bir javobda `remaining` / `with_ai` progress ko‘rsatkichlari bor.
 
 - `image_url` - `https://<host>/api/public/<public_token>/photo`, ya’ni QR kod bilan
   bir xil tokenli, autentifikatsiya talab qilmaydigan manzil.
@@ -133,6 +149,15 @@ Arxivlangan apparatda blok faqat o‘qish uchun (avval arxivdan chiqarish kerak)
   bidi belgilar olib tashlanadi), UI esa uni faqat matn sifatida render qiladi.
 - `/authorize` formasi cross-site POST ni rad etadi (`Origin` tekshiriladi) va
   parol urinishlari `AUTH_LIMITER` bilan cheklanadi.
+- **CSP va `form-action 'self'`**: brauzer `form-action` ni forma yuborilgandan
+  keyingi **redirect** zanjiriga ham qo‘llaydi, shuning uchun consent route’i
+  connector manziliga (`https://chatgpt.com/...`) 303 bilan yo‘naltirsa Chrome
+  “Sending form data to 'https://xolt.uz/authorize/consent' violates … form-action
+  'self'” deb bloklaydi. Shuning uchun: (1) sahifa formani `fetch` bilan yuboradi
+  va javobdagi `redirect` manziliga `location.assign` qiladi - bu navigatsiya,
+  forma emas; (2) JavaScript o‘chirilgan bo‘lsa route cross-origin manzilga 303
+  o‘rniga “Ulanish yakunlanmoqda” oq sahifasini beradi (meta refresh + havola).
+  CSP zaiflashtirilmadi - `form-action 'self'` o‘z joyida qoldi.
 
 ## 7. Tekshirish
 

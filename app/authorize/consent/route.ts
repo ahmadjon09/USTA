@@ -20,35 +20,120 @@ import { phoneSchema } from '@/lib/validation';
  * the app session must not be created by a third-party redirect. Every field is
  * re-validated against the stored client, so a tampered hidden input cannot turn
  * this into an open redirect.
+ *
+ * Two callers hit this route:
+ * - the hydrated form in `app/authorize/authorize-form.tsx`, which posts with
+ *   `accept: application/json` and gets `{ redirect }` back (it navigates with
+ *   `location.assign`, so no form submission is involved at all);
+ * - a browser without JavaScript, which posts the form natively and gets HTML.
  */
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+/** The hydrated form asks for JSON; a plain browser post does not. */
+const wantsJson = (request: Request) =>
+  (request.headers.get('accept') ?? '').toLowerCase().includes('application/json');
+
+type Outcome =
+  /** A URL the browser must visit next (client redirect URI or `/authorize`). */
+  | { kind: 'go'; url: string }
+  /** Nothing safe to redirect to: render the reason. */
+  | { kind: 'fail'; status: number; title: string; message: string };
+
+const securityHeaders = {
+  'Cache-Control': 'no-store',
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'no-referrer',
+};
+
+const escapeHtml = (value: string) =>
+  value.replace(
+    /[&<>"']/g,
+    (char) =>
+      ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char] ?? char,
+  );
+
 const noStoreHtml = (status: number, title: string, message: string) =>
   new Response(
-    `<!doctype html><html lang="uz"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${title}</title></head>
+    `<!doctype html><html lang="uz"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escapeHtml(title)}</title></head>
 <body style="margin:0;background:#ffffff;color:#0f172a;font:15px/1.6 system-ui,-apple-system,'Segoe UI',sans-serif">
 <main style="max-width:520px;margin:12vh auto;padding:28px;border:1px solid #e2e8f0;border-radius:16px">
-<h1 style="margin:0 0 8px;font-size:17px">${title}</h1>
-<p style="margin:0;color:#475569">${message}</p>
+<h1 style="margin:0 0 8px;font-size:17px">${escapeHtml(title)}</h1>
+<p style="margin:0;color:#475569">${escapeHtml(message)}</p>
 </main></body></html>`,
-    {
-      status,
-      headers: {
-        'Content-Type': 'text/html; charset=utf-8',
-        'Cache-Control': 'no-store',
-        'X-Content-Type-Options': 'nosniff',
-        'Referrer-Policy': 'no-referrer',
-      },
-    },
+    { status, headers: { 'Content-Type': 'text/html; charset=utf-8', ...securityHeaders } },
   );
+
+/**
+ * The final hop, for the no-JavaScript path.
+ *
+ * The CSP of this app is `form-action 'self'`, and Chrome applies that directive
+ * to every redirect of a form submission - a server 303 straight to the connector
+ * (`https://chatgpt.com/...`) is refused with “Sending form data to
+ * 'https://xolt.uz/authorize/consent' violates … form-action 'self'”. A
+ * same-origin target therefore stays a plain 303, while a cross-origin one is
+ * handed to the browser as a white page that navigates itself (meta refresh plus
+ * a real link). Navigation is not restricted by `form-action`, so the grant
+ * completes exactly as before.
+ */
+const finishHtml = (url: string) => {
+  const href = escapeHtml(url);
+  return new Response(
+    `<!doctype html><html lang="uz"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="refresh" content="0;url=${href}"><meta name="referrer" content="no-referrer">
+<title>Ulanish yakunlanmoqda</title></head>
+<body style="margin:0;background:#ffffff;color:#0f172a;font:15px/1.6 system-ui,-apple-system,'Segoe UI',sans-serif">
+<main style="max-width:520px;margin:12vh auto;padding:28px;border:1px solid #e2e8f0;border-radius:16px">
+<h1 style="margin:0 0 8px;font-size:17px">Ulanish yakunlanmoqda</h1>
+<p style="margin:0 0 16px;color:#475569">Brauzer avtomatik davom etadi. Davom etmasa, quyidagi havolani bosing.</p>
+<p style="margin:0"><a href="${href}" rel="noreferrer" style="display:inline-block;padding:10px 16px;border-radius:10px;background:#0f172a;color:#ffffff;text-decoration:none;font-weight:600">Davom etish</a></p>
+</main></body></html>`,
+    { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8', ...securityHeaders } },
+  );
+};
+
+function respond(request: Request, base: string, outcome: Outcome) {
+  if (wantsJson(request)) {
+    if (outcome.kind === 'go')
+      return new Response(JSON.stringify({ ok: true, redirect: outcome.url }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json; charset=utf-8', ...securityHeaders },
+      });
+    return new Response(
+      JSON.stringify({
+        ok: false,
+        error: {
+          code: outcome.status === 400 ? 'invalid_request' : 'server_error',
+          message: `${outcome.title}: ${outcome.message}`,
+        },
+      }),
+      {
+        status: outcome.status,
+        headers: { 'Content-Type': 'application/json; charset=utf-8', ...securityHeaders },
+      },
+    );
+  }
+  if (outcome.kind === 'fail') return noStoreHtml(outcome.status, outcome.title, outcome.message);
+  const target = new URL(outcome.url, base);
+  if (target.origin === base)
+    return new Response(null, {
+      status: 303,
+      headers: { Location: target.toString(), ...securityHeaders },
+    });
+  return finishHtml(target.toString());
+}
 
 export async function POST(request: Request) {
   const base = requestOrigin(request);
   const origin = request.headers.get('origin');
   // A cross-site form post must never mint a code, even with a valid password.
   if (origin && origin !== base)
-    return noStoreHtml(403, 'So‘rov rad etildi', 'So‘rov boshqa saytdan yuborildi.');
+    return respond(request, base, {
+      kind: 'fail',
+      status: 403,
+      title: 'So‘rov rad etildi',
+      message: 'So‘rov boshqa saytdan yuborildi.',
+    });
 
   const form = await request.formData();
   const field = (name: string) => {
@@ -72,13 +157,28 @@ export async function POST(request: Request) {
 
   const client = clientId ? await getClient(clientId) : null;
   if (!client || !client.redirectUris.includes(redirectUri))
-    return noStoreHtml(400, 'So‘rov yaroqsiz', 'Ilova yoki qaytish manzili tasdiqlanmadi.');
+    return respond(request, base, {
+      kind: 'fail',
+      status: 400,
+      title: 'So‘rov yaroqsiz',
+      message: 'Ilova yoki qaytish manzili tasdiqlanmadi.',
+    });
   if (method !== 'S256' || !isValidCodeChallenge(codeChallenge))
-    return noStoreHtml(400, 'So‘rov yaroqsiz', 'PKCE code_challenge (S256) talab qilinadi.');
+    return respond(request, base, {
+      kind: 'fail',
+      status: 400,
+      title: 'So‘rov yaroqsiz',
+      message: 'PKCE code_challenge (S256) talab qilinadi.',
+    });
   if (resource && resource !== `${base}/mcp`)
-    return noStoreHtml(400, 'So‘rov yaroqsiz', 'resource manzili bu serverga mos emas.');
+    return respond(request, base, {
+      kind: 'fail',
+      status: 400,
+      title: 'So‘rov yaroqsiz',
+      message: 'resource manzili bu serverga mos emas.',
+    });
 
-  const backToAuthorize = (error: string) => {
+  const backToAuthorize = (error: string): Outcome => {
     const target = new URL('/authorize', base);
     const repeat: Record<string, string> = {
       client_id: clientId,
@@ -93,37 +193,24 @@ export async function POST(request: Request) {
     for (const [key, value] of Object.entries(repeat))
       if (value) target.searchParams.set(key, value);
     target.searchParams.set('error', error);
-    return new Response(null, {
-      status: 303,
-      headers: {
-        Location: target.toString(),
-        'Cache-Control': 'no-store',
-        'Referrer-Policy': 'no-referrer',
-      },
-    });
+    return { kind: 'go', url: target.toString() };
   };
 
-  const backToClient = (params: Record<string, string>) => {
+  const backToClient = (params: Record<string, string>): Outcome => {
     const target = new URL(redirectUri);
     for (const [key, value] of Object.entries(params))
       if (value) target.searchParams.set(key, value);
-    return new Response(null, {
-      status: 303,
-      headers: {
-        Location: target.toString(),
-        'Cache-Control': 'no-store',
-        'Referrer-Policy': 'no-referrer',
-      },
-    });
+    return { kind: 'go', url: target.toString() };
   };
 
-  if (decision !== 'allow') return backToClient({ error: 'access_denied', state });
+  if (decision !== 'allow')
+    return respond(request, base, backToClient({ error: 'access_denied', state }));
 
   // The account is stored with an E.164 phone (`+998901234567`). Without this
   // step `90 123 45 67` or `998 90 123 45 67` would not match any row and a
   // correct password would be reported as wrong.
   const parsedPhone = phoneSchema.safeParse(rawPhone);
-  if (!parsedPhone.success) return backToAuthorize('invalid_phone');
+  if (!parsedPhone.success) return respond(request, base, backToAuthorize('invalid_phone'));
   const phone = parsedPhone.data;
 
   try {
@@ -134,11 +221,11 @@ export async function POST(request: Request) {
       const valid = await verifyPassword(password, found?.passwordHash ?? DUMMY_PASSWORD_HASH);
       return found && valid ? found : null;
     });
-    if (!account) return backToAuthorize('invalid_credentials');
-    if (!account.active) return backToAuthorize('account_inactive');
+    if (!account) return respond(request, base, backToAuthorize('invalid_credentials'));
+    if (!account.active) return respond(request, base, backToAuthorize('account_inactive'));
     // AI drafts become customer-facing text after approval, so connectors are an
     // administrator capability, exactly like the review buttons in the app.
-    if (account.role !== 'admin') return backToAuthorize('not_admin');
+    if (account.role !== 'admin') return respond(request, base, backToAuthorize('not_admin'));
 
     const code = await createAuthorizationCode({
       clientId: client.clientId,
@@ -149,25 +236,37 @@ export async function POST(request: Request) {
       scope: normalizeScope(scope),
       resource: `${base}/mcp`,
     });
-    return backToClient({ code, state });
+    return respond(request, base, backToClient({ code, state }));
   } catch (error) {
     const message = String((error as Error)?.message ?? '');
     if (error instanceof AppError) {
-      if (error.code === 'RATE_LIMITED') return backToAuthorize('rate_limited');
+      if (error.code === 'RATE_LIMITED')
+        return respond(request, base, backToAuthorize('rate_limited'));
+      // A deployment that skipped `wrangler d1 migrations apply` cannot look up
+      // accounts; say so instead of a generic 500.
       if (error.code === 'DATABASE_NOT_CONFIGURED')
-        return noStoreHtml(503, 'Baza ulanmagan', 'D1 ma’lumotlar bazasi sozlanmagan.');
+        return respond(request, base, {
+          kind: 'fail',
+          status: 503,
+          title: 'Baza ulanmagan',
+          message: 'D1 ma’lumotlar bazasi sozlanmagan.',
+        });
       console.error('OAuth consent failed', message);
-      return backToAuthorize('server_error');
+      return respond(request, base, backToAuthorize('server_error'));
     }
     console.error('OAuth consent failed', message);
-    // A deployment that skipped `wrangler d1 migrations apply` cannot look up
-    // accounts; say so instead of a generic 500.
     if (/no such table|D1_ERROR|SQLITE_ERROR/i.test(message))
-      return noStoreHtml(
-        503,
-        'Baza tayyor emas',
-        'D1 migratsiyalari qo‘llanmagan. `npm run d1:migrate` buyrug‘ini ishlating.',
-      );
-    return noStoreHtml(500, 'Ichki xatolik', 'Qayta urinib ko‘ring.');
+      return respond(request, base, {
+        kind: 'fail',
+        status: 503,
+        title: 'Baza tayyor emas',
+        message: 'D1 migratsiyalari qo‘llanmagan. `npm run d1:migrate` buyrug‘ini ishlating.',
+      });
+    return respond(request, base, {
+      kind: 'fail',
+      status: 500,
+      title: 'Ichki xatolik',
+      message: 'Qayta urinib ko‘ring.',
+    });
   }
 }
