@@ -27,7 +27,7 @@ const ERROR_TEXT: Record<string, string> = {
 
 const SCOPE_TEXT: Record<string, string> = {
   'mcp:read': 'Qurilmalar ro‘yxati va rasmlarini o‘qish',
-  'mcp:write': 'AI tavsifini qoralama sifatida yozish',
+  'mcp:write': 'Apparat yaratish; admin uchun AI qoralamasi ham',
 };
 
 function Card({ children }: { children: React.ReactNode }) {
@@ -163,9 +163,9 @@ export default async function AuthorizePage({
       <AuthorizeForm hidden={hidden} allowLabel="Ruxsat berish" denyLabel="Bekor qilish" />
 
       <p className="mt-5 text-xs leading-5 text-slate-400">
-        Administrator AI takliflarini (model va tavsif) qoralama sifatida yozishi mumkin. Xodimlar
-        uchun ulanish faqat o‘qish huquqi bilan beriladi; asosiy ma’lumotlar administrator
-        tasdiqlagach yangilanadi. Huquqni istalgan vaqtda akkaunt sozlamalaridan bekor qilish mumkin.
+        Administrator va usta mcp:write scope bilan yangi apparat yozuvini yaratishi mumkin. AI
+        qoralamasi, approval/rejection va shartnoma amallari faqat administrator uchun. Eski
+        read-only ulanishlar kengaymaydi.
       </p>
     </Card>
   );

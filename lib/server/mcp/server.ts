@@ -2,19 +2,22 @@ import 'server-only';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import type { Repository } from '../repository';
-import type { Equipment, User } from '@/lib/types';
+import type { Equipment, EquipmentInput, User } from '@/lib/types';
 import { readUploadImage } from '../image-store';
 import { aiDescriptionSchema, aiDraftSchema, aiModelSchema, normalizeAiDraft } from '../ai-fields';
 import { AI_MODEL_MAX, AI_DESCRIPTION_MAX, AI_SOURCE_MCP } from '@/lib/ai-fields';
+import { equipmentSchema } from '@/lib/validation';
+import { notifyTelegramOfIntake } from '../telegram';
 
 /**
  * Tools exposed to an MCP client (ChatGPT connectors, Claude, mcp-remote).
  *
- * Hard rule: no tool writes the real record. `update_device_ai` only reaches
- * the AI/attribution/audit columns (`repo.updateEquipmentAi`), and an
- * administrator merges or discards the draft inside the app. A connector can
- * therefore never change a customer's name, phone, issue text, photos or the
- * repair status - it can only propose text.
+ * `create_device` is the explicit real-record write path for an administrator
+ * or worker with `mcp:write`; it uses the same validated intake repository as
+ * the web app and writes the usual created audit entry. `update_device_ai` is
+ * different: it only reaches AI/attribution/audit columns and remains an
+ * administrator-only draft. Approval, rejection and subsequent repair-status
+ * changes stay in the app.
  */
 export interface McpContext {
   repo: Repository;
@@ -152,19 +155,19 @@ export function createMcpServer(context: McpContext) {
     {
       capabilities: { tools: {} },
       instructions: [
-        'Ustaxona is a repair-workshop registry. Each device already has a real record written by staff.',
-        'You may only write AI suggestion and attribution fields. The suggestion is stored as a draft and',
-        'an administrator approves or rejects them inside the web app. Never invent serial numbers,',
-        'phone numbers or customer names, and never claim a draft is already saved as real data.',
-        'Two jobs are supported. (1) Search: search_devices(query) finds a device by name/model,',
-        'serial number, customer name or phone, order number or organization. (2) Walk the whole',
-        'registry one device at a time, exactly like a workshop employee filling the form by hand:',
-        'next_device_ai() returns the next device that still has no AI text, then get_device(id) shows',
-        'the record and its photo, then update_device_ai(id, model_ai, description_ai) saves the draft.',
-        'update_device_ai answers with the next missing device, so you can keep going until it returns',
-        'device: null. Never repeat a device that already has model_ai/description_ai unless the user',
-        'asks. Write description_ai in Uzbek (Latin script), one or two short factual sentences about',
-        'what is visible in the record and the photo; write model_ai as the recognised model name.',
+        'Ustaxona is a repair-workshop registry. When the user explicitly asks to register a new device,',
+        'create_device writes the real intake record for an administrator or worker with mcp:write.',
+        'Use only facts supplied by the user; never invent serial numbers, phone numbers or customer names.',
+        'create_device accepts snake_case intake fields, starts the record as repairing and writes a created',
+        'audit entry. photo_id/photo_ids refer only to existing workspace uploads; the tool does not upload images.',
+        'update_device_ai is different and remains administrator-only: it saves model_ai/description_ai as a draft,',
+        'never creates or changes the real record, and an administrator approves or rejects it inside the app.',
+        'For search: search_devices(query) finds a device by name/model, serial number, customer name or phone,',
+        'order number or organization. For AI backfill: next_device_ai() returns the next device without AI text,',
+        'get_device(id) shows the record and photo, then update_device_ai(id, model_ai, description_ai) saves the draft.',
+        'update_device_ai answers with the next missing device, so keep going until device is null. Never repeat a',
+        'device that already has model_ai/description_ai unless the user asks. Write description_ai in Uzbek',
+        '(Latin script), one or two short factual sentences; write model_ai as the recognised model name.',
       ].join(' '),
     },
   );
@@ -253,6 +256,26 @@ export function createMcpServer(context: McpContext) {
       'Free text: device name/model, serial number, customer name or phone, order number or organization.',
     );
 
+  // Reuse the exact web-intake validators rather than maintaining a second,
+  // potentially weaker MCP contract. Snake_case is the MCP wire format; the
+  // handler maps it back to EquipmentInput for the shared repository.
+  const createDeviceInputSchema = z
+    .object({
+      name: equipmentSchema.shape.name,
+      serial_number: equipmentSchema.shape.serialNumber,
+      owner_name: equipmentSchema.shape.ownerName,
+      phone: equipmentSchema.shape.phone,
+      organization_name: equipmentSchema.shape.organizationName,
+      organization_district_id: equipmentSchema.shape.organizationDistrictId,
+      issue: equipmentSchema.shape.issue,
+      photo_id: equipmentSchema.shape.photoId,
+      photo_ids: equipmentSchema.shape.photoIds,
+      breakdown_at: equipmentSchema.shape.breakdownAt,
+      kind: equipmentSchema.shape.kind,
+      accessories: equipmentSchema.shape.accessories,
+    })
+    .strict();
+
   server.registerTool(
     'list_devices',
     {
@@ -333,6 +356,68 @@ export function createMcpServer(context: McpContext) {
           ...(inline ? [{ type: 'image' as const, data: inline.data, mimeType: inline.mime }] : []),
         ],
       };
+    },
+  );
+
+  server.registerTool(
+    'create_device',
+    {
+      title: 'Create a real device record',
+      description: [
+        'Create a new real equipment intake record for this workshop. Requires mcp:write and an admin or worker role.',
+        'Uses the same validation and atomic created-audit path as the web app. The initial status is repairing.',
+        'Input fields use snake_case: name, serial_number, owner_name, phone, organization_name,',
+        'organization_district_id, issue, photo_id, photo_ids, breakdown_at, kind and accessories.',
+        'photo_id/photo_ids refer only to existing workspace upload IDs; new images are not uploaded by this tool.',
+      ].join(' '),
+      inputSchema: createDeviceInputSchema.shape,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
+    },
+    async (input) => {
+      const hasWriteScope = scope.split(/[\s,]+/).includes('mcp:write');
+      const canCreate =
+        actor.active &&
+        (actor.role === 'admin' || actor.role === 'worker') &&
+        actor.workspaceId === workspaceId;
+      if (!hasWriteScope || !canCreate)
+        return failure(
+          'FORBIDDEN',
+          'Bu amal uchun mcp:write scope, faol admin/worker roli va mos workspace kerak.',
+        );
+      const parsed = createDeviceInputSchema.safeParse(input);
+      if (!parsed.success)
+        return failure(
+          'INVALID_INPUT',
+          parsed.error.issues.map((issue) => issue.message).join('; '),
+        );
+      const data = parsed.data;
+      const item: EquipmentInput = {
+        name: data.name,
+        serialNumber: data.serial_number,
+        ownerName: data.owner_name,
+        phone: data.phone,
+        organizationName: data.organization_name,
+        organizationDistrictId: data.organization_district_id,
+        issue: data.issue,
+        photoId: data.photo_id,
+        photoIds: data.photo_ids,
+        breakdownAt: data.breakdown_at,
+        kind: data.kind,
+        accessories: data.accessories,
+      };
+      const saved = await repo.createEquipment(actor, item);
+      notifyTelegramOfIntake(workspaceId, { name: saved.name, orderNumber: saved.orderNumber });
+      return text({
+        ok: true,
+        ...deviceSummary(origin, saved),
+        photos: saved.photos.map((photo) => `${origin}/api/public/${saved.publicToken}/photo`),
+        note: 'Created as a real equipment record with status repairing and a created audit entry.',
+      });
     },
   );
 

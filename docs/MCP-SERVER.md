@@ -2,9 +2,9 @@
 
 Bu hujjat Ustaxona Worker ichida ishlaydigan **Remote MCP serverni** (Model Context
 Protocol, Streamable HTTP) va uning OAuth 2.1 avtorizatsiyasini tavsiflaydi.
-Server faqat **AI, attribution va audit maydonlariga** yozadi; asosiy
-ma’lumotlarga (`name`, `issue`, `serial_number`, rasmlar, status) hech qanday tool
-tegmaydi.
+Server **AI qoralamasini administrator-only** saqlaydi. Bundan tashqari,
+`create_device` tool’i `mcp:write` scope va **admin yoki worker** roli bilan
+yangi real apparatus intake yozuvini shared repository orqali yaratadi.
 
 ## 1. Nima qo‘shildi
 
@@ -17,7 +17,7 @@ tegmaydi.
 | `app/authorize/page.tsx` | Oq fonli (`#ffffff`) login/consent sahifasi |
 | `app/authorize/consent/route.ts` | Parolni tekshirib, bir martalik `code` beradi |
 | `app/token/route.ts` | `authorization_code` (PKCE S256) va `refresh_token` |
-| `lib/server/mcp/server.ts` | Beshta MCP tool |
+| `lib/server/mcp/server.ts` | Oltita MCP tool |
 | `lib/server/mcp/auth.ts` | Bearer token autentifikatsiyasi va 401 javobi |
 | `lib/server/oauth.ts` | Klientlar, kodlar va tokenlar (KV `CACHE`) |
 | `lib/server/ai-fields.ts` | `zod` validatsiyasi (server) |
@@ -42,8 +42,9 @@ npx wrangler d1 migrations apply xolt-db --remote
 ```
 
 Migratsiya qo‘llanmaguncha sayt ishlashda davom etadi: ro‘yxat va detal so‘rovlari
-`NULL`/`'none'` qaytaradi, MCP yozuvi esa `AI_MIGRATION_REQUIRED` xatosi bilan rad
-etiladi.
+`NULL`/`'none'` qaytaradi, AI draft yozuvi `AI_MIGRATION_REQUIRED` xatosi bilan rad
+etiladi. `create_device` esa base intake migratsiyalarida shared repository orqali
+ishlaydi; AI qoralama maydonlarini yozmaydi.
 
 Ustunlar (barchasi nullable, `ai_status` dan tashqari):
 
@@ -65,15 +66,15 @@ Ustunlar (barchasi nullable, `ai_status` dan tashqari):
    `/.well-known/oauth-protected-resource` ni topadi, klientni `/register` da
    ro‘yxatdan o‘tkazadi va PKCE bilan `/authorize` ga yuboradi). API key yoki
    qo‘lda kiritiladigan client id **kerak emas**.
-5. Ochilgan oq sahifada faol **usta/xodim** akkauntining telefon raqami va paroli
-   bilan kiring → **Ruxsat berish**. Xodimga faqat `mcp:read` huquqi beriladi.
-6. Connector beshta tool’ni ko‘rsatadi: `search_devices`, `list_devices`,
-   `next_device_ai`, `get_device`, `update_device_ai`.
+5. Ochilgan oq sahifada faol **admin/worker** akkauntining telefon raqami va
+   paroli bilan kiring → **Ruxsat berish**. Yangi real apparatus yaratish uchun
+   worker `mcp:write` scope so‘rasa ham oladi; eski read-only token kengaymaydi.
+6. Connector oltita tool’ni ko‘rsatadi: `search_devices`, `list_devices`,
+   `next_device_ai`, `get_device`, `create_device`, `update_device_ai`.
 
-> Usta (`admin`) va xodim (`worker`) faol akkauntlari ulanishi mumkin. Xodim
-> tokeni doim `mcp:read` bilan cheklanadi; `update_device_ai` uchun admin roli
-> va `mcp:write` scope ikkisi ham talab qilinadi. Tasdiqlangan qoralama mijozga
-> ko‘rinadigan matnga aylanishi uchun admin tasdiqlaydi.
+> `create_device` uchun `mcp:write` scope va admin/worker roli talab qilinadi.
+> `update_device_ai` uchun esa faqat admin roli va `mcp:write` scope yetarli;
+> worker AI qoralama yoki approval/rejection amalini bajara olmaydi.
 
 ### Boshqa MCP klientlar
 
@@ -94,7 +95,33 @@ Lokal sinov uchun `wrangler` preview manzilini ishlatsangiz bo‘ladi
 | `list_devices` | `query` (ixtiyoriy), `limit` (1..50, default 15), `offset` (default 0), `only_missing_ai` (default false) | Apparatlar ro‘yxati: `id`, `name`, `model`, `model_ai`, `description_ai`, `ai_status`, `image_url` |
 | `next_device_ai` | — | Navbatdagi AI matni yo‘q apparat (eng eskisidan) + `total`, `remaining`, `with_ai`, `done` |
 | `get_device` | `id` (UUID) | To‘liq yozuv + rasm: matnda ommaviy URL, imkon bo‘lsa base64 `image` bloki |
+| `create_device` | `name`, `phone`, `organization_name`, `issue` va ixtiyoriy intake maydonlari | Admin/worker + `mcp:write` bilan real apparatus yozuvini yaratadi; status `repairing`, created audit yoziladi |
 | `update_device_ai` | `id`, `model_ai`, `description_ai` | Faqat admin roli va `mcp:write` scope bilan. AI qoralama va attribution/audit maydonlarini yozadi; asosiy yozuv o‘zgarmaydi. Javobda navbatdagi apparat (`next_device`) va progress |
+
+### Yangi real apparatus yaratish
+
+Faqat foydalanuvchi explicit so‘raganda `create_device` chaqiriladi. U web intake
+bilan bir xil Zod validation, workspace scoping, order counter, gallery va
+`repair_logs` created audit yo‘lidan foydalanadi:
+
+```json
+{
+  "name": "Mindray DP-10",
+  "serial_number": "SN-001",
+  "owner_name": "Mijoz ismi",
+  "phone": "+998901234567",
+  "organization_name": "Klinika",
+  "organization_district_id": "chust-tumani",
+  "issue": "Ekran yonmayapti",
+  "kind": "monitor",
+  "accessories": ["Kabel"]
+}
+```
+
+`photo_id` / `photo_ids` faqat mavjud workspace upload ID’lari bo‘lishi mumkin;
+MCP tool yangi rasm upload qilmaydi. `breakdown_at` ISO datetime bo‘lishi mumkin.
+Javobda yangi `id`, `order_number` va real yozuv maydonalari qaytadi; to‘liq
+detal uchun `get_device(id)` chaqiring.
 
 ### Ish tartibi: birma-bir to‘liq ko‘rib chiqish
 
@@ -143,12 +170,15 @@ Arxivlangan apparatda blok faqat o‘qish uchun (avval arxivdan chiqarish kerak)
   qaytaradi.
 - Har bir so‘rovda foydalanuvchi D1 dan qayta o‘qiladi: akkaunt o‘chirilsa, roli
   tushirilsa yoki boshqa workspace’ga ko‘chirilsa, token darhol kuchini yo‘qotadi.
-- Yozuv SQL’da faqat AI, attribution va audit ustunlarini sanaydi, shuning uchun
-  xato yoki yaroqsiz tool chaqiruvi ham `name`/`issue` ga yeta olmaydi. Qo‘shimcha
-  himoya: DB darajasidagi `CHECK` (uzunlik va status).
+- `update_device_ai` SQL’da faqat AI, attribution va audit ustunlarini sanaydi;
+  xato yoki yaroqsiz tool chaqiruvi ham `name`/`issue` ga yeta olmaydi.
+- `create_device` esa shared `createEquipment` repository’sini ishlatadi: tenant
+  scoping, upload tekshiruvi, order counter va created audit bir transaction’da
+  qoladi. Role/scope chegara tool darajasida ham qayta tekshiriladi.
 - `mcp:read` / `mcp:write` scope chegara **faqat `/mcp` OAuth ulanishiga** tegishli.
-  Web app’dagi device intake/edit/organization amal worker roli bilan mavjud
-  bo‘lib qoladi; AI approve/reject va contract issuance/correction admin-only.
+  Web app’dagi device intake/edit/organization amal worker roli bilan mavjud.
+  MCP `create_device` ham worker + `mcp:write` bilan real intake yaratadi;
+  AI draft, approve/reject va contract issuance/correction admin-only.
 - Matn `sanitizeAiText` bilan tozalanadi (HTML teglar, boshqaruv va ko‘rinmas
   bidi belgilar olib tashlanadi), UI esa uni faqat matn sifatida render qiladi.
 - `/authorize` formasi cross-site POST ni rad etadi (`Origin` tekshiriladi) va

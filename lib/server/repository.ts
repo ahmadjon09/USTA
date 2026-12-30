@@ -72,10 +72,11 @@ export interface Repository {
   createEquipment(user: User, input: EquipmentInput): Promise<Equipment>;
   updateEquipment(user: User, id: string, input: EquipmentUpdate): Promise<Equipment>;
   /**
-   * MCP write path (see `docs/MCP-SERVER.md`). Only `model_ai`, `description_ai`,
-   * `ai_updated_at`, `ai_source` and `ai_status='draft'` are written; the real
-   * record - name, issue, photos, status, version - is untouched. Returns null
-   * when the device does not exist in the workspace.
+   * Administrator-only AI draft write path (see `docs/MCP-SERVER.md`). Only
+   * `model_ai`, `description_ai`, `ai_updated_at`, `ai_source` and
+   * `ai_status='draft'` are written; the real record is untouched. Real intake
+   * creation uses `createEquipment` above. Returns null when the device does
+   * not exist in the workspace.
    */
   updateEquipmentAi(
     workspaceId: string,

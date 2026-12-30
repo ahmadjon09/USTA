@@ -223,9 +223,12 @@ export async function POST(request: Request) {
     });
     if (!account) return respond(request, base, backToAuthorize('invalid_credentials'));
     if (!account.active) return respond(request, base, backToAuthorize('account_inactive'));
-    // Only an administrator can receive the AI draft write scope. Every other
-    // account (including a worker or an unrecognised legacy role) is read-only.
-    const grantedScope = account.role === 'admin' ? normalizeScope(scope) : 'mcp:read';
+    // Administrators and workers may receive the requested write scope. The
+    // scope permits real intake creation (create_device); the MCP tool still
+    // keeps AI draft writes and review administrator-only. Unknown legacy
+    // roles remain read-only.
+    const grantedScope =
+      account.role === 'admin' || account.role === 'worker' ? normalizeScope(scope) : 'mcp:read';
 
     const code = await createAuthorizationCode({
       clientId: client.clientId,

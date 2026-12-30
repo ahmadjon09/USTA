@@ -29,12 +29,15 @@ export async function authenticateMcpRequest(
   if (!grant) return null;
   const user = await repo.getUser(grant.userId);
   if (!user || !user.active || user.workspaceId !== grant.workspaceId) return null;
-  // Workers may use read-only device/AI access. Even a stale token issued before
-  // a role change cannot retain write scope; the write tool checks it again.
+  // A token never widens on a role change. Administrators and workers keep the
+  // scopes explicitly granted to them; each tool checks its own role boundary.
+  // In particular, a worker write token can create real intake records but
+  // cannot use the administrator-only AI-draft tool. Unknown legacy roles stay
+  // read-only.
   const client = await getClient(grant.clientId);
   if (!client) return null;
   const scope =
-    user.role === 'admin'
+    user.role === 'admin' || user.role === 'worker'
       ? grant.scope
       : grant.scope
           .split(/[\s,]+/)

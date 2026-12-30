@@ -424,8 +424,8 @@ export async function redeemRefreshToken(input: {
       ))
   )
     throw new OAuthError(400, 'invalid_scope', 'Refresh so‘rovi original grant’dan ortiq scope so‘raydi');
-  // A refresh may narrow a grant, never widen it. In particular, a worker's
-  // read-only token cannot turn itself into an mcp:write token here.
+  // A refresh may narrow a grant, never widen it. A worker's read-only token
+  // cannot turn itself into mcp:write; write access must have been granted at consent.
   const scope = input.scope ? [...new Set(requestedScopes)].join(' ') : grant.scope;
   return issueTokens({
     userId: grant.userId,

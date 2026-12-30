@@ -166,6 +166,7 @@ describe('Remote MCP server on a real D1 database', () => {
     const tools = (response.body as unknown as { result: { tools: { name: string }[] } }).result
       .tools;
     expect(tools.map((tool) => tool.name).sort()).toEqual([
+      'create_device',
       'get_device',
       'list_devices',
       'next_device_ai',
@@ -439,6 +440,118 @@ describe('Remote MCP server on a real D1 database', () => {
     ).rejects.toThrow(/CHECK/i);
   });
 
+  it('lets a worker create a complete real intake record through MCP', async () => {
+    const worker = await repo.createWorker(WORKSPACE, {
+      fullName: 'Worker Creator',
+      phone: '+998901110005',
+      role: 'worker',
+      passwordHash: 'x',
+    });
+    const photoId = await photoUpload();
+    const result = await callTool(
+      'create_device',
+      {
+        name: 'Mindray DP-10',
+        serial_number: 'SN-WORKER-1',
+        owner_name: 'Worker Owner',
+        phone: '90 111 22 33',
+        organization_name: 'Worker Clinic',
+        organization_district_id: 'chust-tumani',
+        issue: 'Ekran yonmayapti',
+        photo_id: photoId,
+        breakdown_at: '2026-12-30T08:00:00.000Z',
+        kind: 'monitor',
+        accessories: ['Kabel', 'Adapter'],
+      },
+      { actor: worker, scope: 'mcp:read mcp:write' },
+    );
+    expect(result.isError).toBe(false);
+    const payload = result.data as unknown as {
+      id: string;
+      name: string;
+      accepted_by: { full_name: string };
+    };
+    expect(payload).toMatchObject({
+      ok: true,
+      id: expect.any(String),
+      name: 'Mindray DP-10',
+      accepted_by: { full_name: worker.fullName },
+    });
+    const saved = await repo.getEquipment(WORKSPACE, payload.id);
+    expect(saved).toMatchObject({
+      name: 'Mindray DP-10',
+      serialNumber: 'SN-WORKER-1',
+      ownerName: 'Worker Owner',
+      phone: '+998901112233',
+      organizationName: 'Worker Clinic',
+      organizationDistrictId: 'chust-tumani',
+      issue: 'Ekran yonmayapti',
+      kind: 'monitor',
+      status: 'repairing',
+      createdById: worker.id,
+      createdByName: worker.fullName,
+      accessories: ['Kabel', 'Adapter'],
+    });
+    expect(saved?.photos).toHaveLength(1);
+    expect(saved?.logs?.[0]).toMatchObject({ action: 'created', actorName: worker.fullName });
+  });
+
+  it('rejects real creation for a read-only worker token', async () => {
+    const worker = await repo.createWorker(WORKSPACE, {
+      fullName: 'Read Only Creator',
+      phone: '+998901110006',
+      role: 'worker',
+      passwordHash: 'x',
+    });
+    const before = (await repo.listEquipment(WORKSPACE, { limit: 1000 })).total;
+    const result = await callTool(
+      'create_device',
+      {
+        name: 'Must not be created',
+        phone: '+998901112233',
+        organization_name: '',
+        issue: '',
+        photo_id: null,
+      },
+      { actor: worker, scope: 'mcp:read' },
+    );
+    expect(result.isError).toBe(true);
+    expect(JSON.stringify(result.data)).toContain('FORBIDDEN');
+    expect((await repo.listEquipment(WORKSPACE, { limit: 1000 })).total).toBe(before);
+  });
+
+  it('rejects invalid create_device input without writing a record', async () => {
+    const before = (await repo.listEquipment(WORKSPACE, { limit: 1000 })).total;
+    const result = await callTool('create_device', {
+      name: 'Invalid phone device',
+      phone: '12',
+      organization_name: '',
+      issue: '',
+      photo_id: null,
+    });
+    expect(result.isError || !!result.error).toBe(true);
+    expect((await repo.listEquipment(WORKSPACE, { limit: 1000 })).total).toBe(before);
+  });
+
+  it('rejects create_device when the actor belongs to another workspace', async () => {
+    const foreign = (await repo.getUser(OTHER_ADMIN))!;
+    const before = (await repo.listEquipment(OTHER_WORKSPACE, { limit: 1000 })).total;
+    const result = await callTool(
+      'create_device',
+      {
+        name: 'Cross workspace must not be created',
+        phone: '+998901112233',
+        organization_name: '',
+        issue: '',
+        photo_id: null,
+      },
+      { actor: foreign, scope: 'mcp:read mcp:write' },
+    );
+    expect(result.isError).toBe(true);
+    expect(JSON.stringify(result.data)).toContain('FORBIDDEN');
+    expect((await repo.listEquipment(OTHER_WORKSPACE, { limit: 1000 })).total).toBe(before);
+  });
+
   it('works before migration 0020 is applied (constant fallbacks, writes refused)', async () => {
     const prior = createD1Shim();
     try {
@@ -463,6 +576,14 @@ describe('Remote MCP server on a real D1 database', () => {
       const olderAdmin = (await older.getUser(ADMIN))!;
       const page = await older.listEquipment(WORKSPACE, { limit: 5 });
       expect(page.items).toEqual([]);
+      const baseCreated = await older.createEquipment(olderAdmin, {
+        name: 'Base intake before AI migration',
+        phone: '+998901112233',
+        organizationName: '',
+        issue: '',
+        photoId: null,
+      });
+      expect(baseCreated.status).toBe('repairing');
       await expect(
         older.updateEquipmentAi(WORKSPACE, device.id, { modelAi: 'x', descriptionAi: null }, 'm'),
       ).rejects.toMatchObject({ code: 'AI_MIGRATION_REQUIRED' });
@@ -519,10 +640,51 @@ describe('MCP bearer authentication', () => {
     expect(session?.scope).toBe('mcp:read mcp:write');
   });
 
-  it('allows an active worker to authenticate for read-only access', async () => {
+  it('preserves an explicitly granted worker write scope', async () => {
+    const worker = await repo.createWorker(WORKSPACE, {
+      fullName: 'Write Worker',
+      phone: '+998901110004',
+      role: 'worker',
+      passwordHash: 'x',
+    });
+    const registered = await registerClient({
+      client_name: 'Worker client',
+      redirect_uris: ['https://chatgpt.com/connector_platform_oauth_redirect'],
+    });
+    const client = (await getClient(registered.client_id))!;
+    const verifier = Buffer.from(crypto.getRandomValues(new Uint8Array(48))).toString('base64url');
+    const challenge = Buffer.from(
+      new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))),
+    ).toString('base64url');
+    const code = await createAuthorizationCode({
+      clientId: client.clientId,
+      redirectUri: 'https://chatgpt.com/connector_platform_oauth_redirect',
+      codeChallenge: challenge,
+      userId: worker.id,
+      workspaceId: WORKSPACE,
+      scope: 'mcp:read mcp:write',
+      resource: `${ORIGIN}/mcp`,
+    });
+    const tokens = await redeemAuthorizationCode({
+      code,
+      client,
+      redirectUri: 'https://chatgpt.com/connector_platform_oauth_redirect',
+      codeVerifier: verifier,
+    });
+    const session = await authenticateMcpRequest(
+      new Request(ORIGIN + '/mcp', {
+        headers: { authorization: `Bearer ${tokens.access_token}` },
+      }),
+      repo,
+    );
+    expect(session?.user.role).toBe('worker');
+    expect(session?.scope).toBe('mcp:read mcp:write');
+  });
+
+  it('keeps an existing read-only worker token read-only', async () => {
     const worker = await repo.createWorker(WORKSPACE, {
       fullName: 'Read Only Worker',
-      phone: '+998901110004',
+      phone: '+998901110007',
       role: 'worker',
       passwordHash: 'x',
     });
@@ -541,7 +703,7 @@ describe('MCP bearer authentication', () => {
       codeChallenge: challenge,
       userId: worker.id,
       workspaceId: WORKSPACE,
-      scope: 'mcp:read mcp:write',
+      scope: 'mcp:read',
       resource: `${ORIGIN}/mcp`,
     });
     const tokens = await redeemAuthorizationCode({

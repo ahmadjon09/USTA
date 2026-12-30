@@ -129,42 +129,71 @@ describe('MCP consent: JSON caller (the hydrated form)', () => {
     expect(owner?.workspaceId).toBe(state.user!.workspaceId);
   });
 
-  it.each(['worker', 'legacy'])(
-    'gives a non-administrator (%s) a read-only grant even when write scope is requested',
-    async (role) => {
-      const administrator = state.user!;
-      state.user = { ...administrator, role };
-      try {
-        await currentChallenge();
-        const response = await POST(
-          consentRequest(
-            { phone: '90 123 45 67', password: PASSWORD },
-            { accept: 'application/json' },
-          ),
-        );
-        const payload = (await response.json()) as { redirect: string };
-        const target = new URL(payload.redirect);
-        const client = await getClient(clientId);
-        const redeemed = await redeemAuthorizationCode({
-          code: target.searchParams.get('code')!,
+  it('gives a worker the requested write scope for real device creation', async () => {
+    const administrator = state.user!;
+    state.user = { ...administrator, role: 'worker' };
+    try {
+      await currentChallenge();
+      const response = await POST(
+        consentRequest(
+          { phone: '90 123 45 67', password: PASSWORD },
+          { accept: 'application/json' },
+        ),
+      );
+      const payload = (await response.json()) as { redirect: string };
+      const target = new URL(payload.redirect);
+      const client = await getClient(clientId);
+      const redeemed = await redeemAuthorizationCode({
+        code: target.searchParams.get('code')!,
+        client: client!,
+        redirectUri: REDIRECT,
+        codeVerifier: verifier,
+      });
+      expect(redeemed.scope).toBe('mcp:read mcp:write');
+      const refreshed = await redeemRefreshToken({
+        refreshToken: redeemed.refresh_token,
+        client: client!,
+        scope: 'mcp:read mcp:write',
+      });
+      expect(refreshed.scope).toBe('mcp:read mcp:write');
+    } finally {
+      state.user = administrator;
+    }
+  });
+
+  it('keeps an unrecognised legacy role read-only', async () => {
+    const administrator = state.user!;
+    state.user = { ...administrator, role: 'legacy' };
+    try {
+      await currentChallenge();
+      const response = await POST(
+        consentRequest(
+          { phone: '90 123 45 67', password: PASSWORD },
+          { accept: 'application/json' },
+        ),
+      );
+      const payload = (await response.json()) as { redirect: string };
+      const target = new URL(payload.redirect);
+      const client = await getClient(clientId);
+      const redeemed = await redeemAuthorizationCode({
+        code: target.searchParams.get('code')!,
+        client: client!,
+        redirectUri: REDIRECT,
+        codeVerifier: verifier,
+      });
+      expect(redeemed.scope).toBe('mcp:read');
+      expect(redeemed.scope).not.toContain('mcp:write');
+      await expect(
+        redeemRefreshToken({
+          refreshToken: redeemed.refresh_token,
           client: client!,
-          redirectUri: REDIRECT,
-          codeVerifier: verifier,
-        });
-        expect(redeemed.scope).toBe('mcp:read');
-        expect(redeemed.scope).not.toContain('mcp:write');
-        await expect(
-          redeemRefreshToken({
-            refreshToken: redeemed.refresh_token,
-            client: client!,
-            scope: 'mcp:read mcp:write',
-          }),
-        ).rejects.toMatchObject({ code: 'invalid_scope' });
-      } finally {
-        state.user = administrator;
-      }
-    },
-  );
+          scope: 'mcp:read mcp:write',
+        }),
+      ).rejects.toMatchObject({ code: 'invalid_scope' });
+    } finally {
+      state.user = administrator;
+    }
+  });
 
   it('falls back to the visible field when the hidden phone is empty', async () => {
     await currentChallenge();

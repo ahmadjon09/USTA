@@ -174,9 +174,10 @@ export interface Equipment {
   /** Set when the device is kept in the archive rather than deleted. */
   archivedAt?: string | null;
   /**
-   * MCP/AI suggestion fields (D1 migration 0020). Only the Remote MCP server
-   * writes them; an administrator merges a draft into `name`/`issue` (approve)
-   * or discards it (reject). The real fields above are never touched by a tool.
+   * MCP/AI suggestion fields (D1 migration 0020). The administrator-only MCP
+   * draft tool writes these columns; an administrator merges or discards the
+   * draft. `create_device` can create a separate real intake record for an
+   * admin/worker, but it does not write or approve AI suggestion fields.
    */
   modelAi?: string | null;
   descriptionAi?: string | null;

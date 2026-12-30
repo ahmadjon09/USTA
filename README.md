@@ -236,12 +236,15 @@ registration), the white `/authorize` sign-in page and `/token`. Tokens live
 hashed in the existing `CACHE` KV namespace; `/mcp` answers `401` with a
 `resource_metadata` pointer without one.
 
-The connector can never write the real record. Its only write is a dedicated
-`UPDATE` that lists the AI columns and sets `ai_status='draft'`; an
-administrator reviews the draft on the device card - **Asosiyga ko‘chirish**
-merges `model_ai` into `name` (and `description_ai` into an *empty* `issue`),
-**Rad etish** discards it. Archived devices are read-only. See
-[docs/MCP-SERVER.md](docs/MCP-SERVER.md) for the migration, the tool contract
+For an explicitly requested new intake, `create_device` lets an administrator
+or worker with `mcp:write` create a real equipment record through the same
+validated repository as the web app, including its created audit entry. Existing
+read-only tokens do not widen. The separate `update_device_ai` tool remains an
+administrator-only `UPDATE` that lists the AI columns and sets
+`ai_status='draft'`; an administrator reviews the draft on the device card -
+**Asosiyga ko‘chirish** merges `model_ai` into `name` (and `description_ai` into
+an *empty* `issue`), **Rad etish** discards it. Archived devices are read-only.
+See [docs/MCP-SERVER.md](docs/MCP-SERVER.md) for the migration, the tool contract
 and the ChatGPT setup steps.
 
 ## 1.8 update - "Tuzatilmadi": a device the workshop cannot repair
