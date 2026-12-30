@@ -53,12 +53,23 @@ async function photoUpload() {
 }
 
 /** One stateless MCP request, exactly like `app/mcp/route.ts` does it. */
-async function rpc(payload: unknown) {
+async function rpc(
+  payload: unknown,
+  options: { scope?: string; actor?: User } = {},
+) {
   const transport = new WebStandardStreamableHTTPServerTransport({
     sessionIdGenerator: undefined,
     enableJsonResponse: true,
   });
-  const server = createMcpServer({ repo, workspaceId: WORKSPACE, origin: ORIGIN });
+  const server = createMcpServer({
+    repo,
+    workspaceId: WORKSPACE,
+    origin: ORIGIN,
+    actor: options.actor ?? admin,
+    scope: options.scope ?? 'mcp:read mcp:write',
+    clientId: 'mcp-test-client',
+    clientName: 'ChatGPT',
+  });
   await server.connect(transport);
   const response = await transport.handleRequest(
     new Request(ORIGIN + '/mcp', {
@@ -87,13 +98,20 @@ async function rpc(payload: unknown) {
 }
 
 let nextId = 1;
-async function callTool(name: string, args: Record<string, unknown>) {
-  const response = await rpc({
-    jsonrpc: '2.0',
-    id: nextId++,
-    method: 'tools/call',
-    params: { name, arguments: args },
-  });
+async function callTool(
+  name: string,
+  args: Record<string, unknown>,
+  options: { scope?: string; actor?: User } = {},
+) {
+  const response = await rpc(
+    {
+      jsonrpc: '2.0',
+      id: nextId++,
+      method: 'tools/call',
+      params: { name, arguments: args },
+    },
+    options,
+  );
   const textBlock = response.body.result?.content.find((block) => block.type === 'text');
   let data: unknown = null;
   try {
@@ -136,7 +154,8 @@ describe('Remote MCP server on a real D1 database', () => {
       serialNumber: 'SN-MCP-1',
       ownerName: 'Akmal Karimov',
       phone: '+998901234567',
-      organizationName: '',
+      organizationName: 'Texnomart',
+      organizationDistrictId: 'chust-tumani',
       issue: '',
       photoId: await photoUpload(),
     });
@@ -197,7 +216,24 @@ describe('Remote MCP server on a real D1 database', () => {
     expect(image?.data).toBe(PNG_BASE64);
     expect(image?.mimeType).toBe('image/png');
     const payload = result.data as unknown as Record<string, unknown>;
-    expect(payload.serial_number).toBe('SN-MCP-1');
+    expect(payload).toMatchObject({
+      serial_number: device.serialNumber,
+      owner_name: device.ownerName,
+      issue: device.issue,
+      repair_note: device.repairNote ?? '',
+      accessories: device.accessories ?? [],
+      accepted_at: device.createdAt,
+      updated_at: device.updatedAt,
+    });
+    expect(payload.accepted_by).toMatchObject({
+      full_name: 'Alpha Admin',
+      phone: '+998901110001',
+    });
+    expect(payload.organization).toMatchObject({
+      id: device.organizationId,
+      name: 'Texnomart',
+      district_id: 'chust-tumani',
+    });
     expect(JSON.stringify(payload)).not.toContain(WORKSPACE);
   });
 
@@ -222,6 +258,35 @@ describe('Remote MCP server on a real D1 database', () => {
     expect(after.aiStatus).toBe('draft');
     expect(after.aiSource).toBe('chatgpt-mcp');
     expect(after.aiUpdatedAt).toBeTruthy();
+    expect(after.aiActorName).toBe('Alpha Admin');
+    expect(after.aiClientName).toBe('ChatGPT');
+    const detail = await callTool('get_device', { id: device.id });
+    expect(detail.data).toMatchObject({
+      ai_account: { client_id: 'mcp-test-client', client_name: 'ChatGPT' },
+      ai_actor: { full_name: 'Alpha Admin' },
+    });
+    expect(
+      (detail.data as unknown as { ai_actions: { action: string }[] }).ai_actions[0].action,
+    ).toBe('draft');
+  });
+
+  it('requires both mcp:write and an administrator for AI draft writes', async () => {
+    const before = (await repo.getEquipment(WORKSPACE, device.id))!;
+    const readOnly = await callTool(
+      'update_device_ai',
+      { id: device.id, model_ai: 'Should not be saved' },
+      { scope: 'mcp:read' },
+    );
+    expect(readOnly.isError).toBe(true);
+    expect(JSON.stringify(readOnly.data)).toContain('FORBIDDEN');
+    const workerWrite = await callTool(
+      'update_device_ai',
+      { id: device.id, model_ai: 'Should not be saved either' },
+      { actor: { ...admin, role: 'worker' } },
+    );
+    expect(workerWrite.isError).toBe(true);
+    expect(JSON.stringify(workerWrite.data)).toContain('FORBIDDEN');
+    expect((await repo.getEquipment(WORKSPACE, device.id))!.modelAi).toBe(before.modelAi);
   });
 
   it('exposes only missing drafts when asked', async () => {
@@ -452,5 +517,46 @@ describe('MCP bearer authentication', () => {
     expect(session?.user.id).toBe(ADMIN);
     expect(session?.user.workspaceId).toBe(WORKSPACE);
     expect(session?.scope).toBe('mcp:read mcp:write');
+  });
+
+  it('allows an active worker to authenticate for read-only access', async () => {
+    const worker = await repo.createWorker(WORKSPACE, {
+      fullName: 'Read Only Worker',
+      phone: '+998901110004',
+      role: 'worker',
+      passwordHash: 'x',
+    });
+    const registered = await registerClient({
+      client_name: 'Read only client',
+      redirect_uris: ['https://chatgpt.com/connector_platform_oauth_redirect'],
+    });
+    const client = (await getClient(registered.client_id))!;
+    const verifier = Buffer.from(crypto.getRandomValues(new Uint8Array(48))).toString('base64url');
+    const challenge = Buffer.from(
+      new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))),
+    ).toString('base64url');
+    const code = await createAuthorizationCode({
+      clientId: client.clientId,
+      redirectUri: 'https://chatgpt.com/connector_platform_oauth_redirect',
+      codeChallenge: challenge,
+      userId: worker.id,
+      workspaceId: WORKSPACE,
+      scope: 'mcp:read mcp:write',
+      resource: `${ORIGIN}/mcp`,
+    });
+    const tokens = await redeemAuthorizationCode({
+      code,
+      client,
+      redirectUri: 'https://chatgpt.com/connector_platform_oauth_redirect',
+      codeVerifier: verifier,
+    });
+    const session = await authenticateMcpRequest(
+      new Request(ORIGIN + '/mcp', {
+        headers: { authorization: `Bearer ${tokens.access_token}` },
+      }),
+      repo,
+    );
+    expect(session?.user.role).toBe('worker');
+    expect(session?.scope).toBe('mcp:read');
   });
 });

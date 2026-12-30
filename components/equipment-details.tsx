@@ -78,6 +78,7 @@ export function EquipmentDetails({
   onRestored,
   archived = false,
   initialTab = 'information',
+  canReview = false,
 }: {
   id: string;
   workspace: Workspace;
@@ -88,6 +89,8 @@ export function EquipmentDetails({
   onRestored?: () => void;
   archived?: boolean;
   initialTab?: 'information' | 'history';
+  /** Workers can read AI suggestions but only administrators can review them. */
+  canReview?: boolean;
 }) {
   const { t, date } = useI18n(),
     toast = useToast(),
@@ -560,7 +563,7 @@ export function EquipmentDetails({
           {/* AI/MCP draft written by ChatGPT; a human merges or rejects it. */}
           <AiSuggestionCard
             equipment={record}
-            readOnly={archived}
+            readOnly={archived || !canReview}
             className="detail-ai-suggestion"
             onUpdated={(updated) => {
               void mutate(updated, { revalidate: false });

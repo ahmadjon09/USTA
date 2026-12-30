@@ -15,7 +15,7 @@ export const phoneSchema = z
   .pipe(z.string().regex(/^\+[1-9]\d{7,14}$/, 'Telefon raqamini tekshiring'));
 export const passwordSchema = z
   .string()
-  .min(10, 'Parol kamida 10 belgidan iborat bo‘lsin')
+  .min(6, 'Parol kamida 6 belgidan iborat bo‘lsin')
   .refine((s) => new TextEncoder().encode(s).length <= 72, 'Parol 72 baytdan oshmasin');
 const imageIds = z
   .array(z.string().uuid())
@@ -90,6 +90,9 @@ export const workerSchema = z
     password: passwordSchema,
     role: z.enum(['admin', 'worker']).default('worker'),
   })
+  .strict();
+export const workerPasswordSchema = z
+  .object({ password: passwordSchema })
   .strict();
 export const settingsSchema = z
   .object({

@@ -2,7 +2,7 @@ import 'server-only';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import type { Repository } from '../repository';
-import type { Equipment } from '@/lib/types';
+import type { Equipment, User } from '@/lib/types';
 import { readUploadImage } from '../image-store';
 import { aiDescriptionSchema, aiDraftSchema, aiModelSchema, normalizeAiDraft } from '../ai-fields';
 import { AI_MODEL_MAX, AI_DESCRIPTION_MAX, AI_SOURCE_MCP } from '@/lib/ai-fields';
@@ -10,8 +10,8 @@ import { AI_MODEL_MAX, AI_DESCRIPTION_MAX, AI_SOURCE_MCP } from '@/lib/ai-fields
 /**
  * Tools exposed to an MCP client (ChatGPT connectors, Claude, mcp-remote).
  *
- * Hard rule: no tool writes the real record. `update_device_ai` only reaches the
- * `*_ai` columns of migration 0020 (`repo.updateEquipmentAi`), and an
+ * Hard rule: no tool writes the real record. `update_device_ai` only reaches
+ * the AI/attribution/audit columns (`repo.updateEquipmentAi`), and an
  * administrator merges or discards the draft inside the app. A connector can
  * therefore never change a customer's name, phone, issue text, photos or the
  * repair status - it can only propose text.
@@ -21,6 +21,11 @@ export interface McpContext {
   workspaceId: string;
   /** Absolute origin of this deployment, used to build image URLs. */
   origin: string;
+  /** The account that authorized this OAuth connection. */
+  actor: User;
+  /** OAuth scopes are checked again at the write boundary, not just at login. */
+  scope: string;
+  clientId?: string;
   clientName?: string;
 }
 
@@ -48,6 +53,17 @@ function publicPhotoUrl(origin: string, device: Equipment) {
 }
 
 function deviceSummary(origin: string, device: Equipment) {
+  const acceptedBy = device.createdByName
+    ? {
+        id: device.createdById,
+        full_name: device.createdByName,
+        phone: device.createdByPhone || null,
+        avatar_url:
+          device.createdByAvatarUrl && device.publicToken
+            ? `${origin}/api/public/${device.publicToken}/avatar`
+            : null,
+      }
+    : null;
   return {
     id: device.id,
     order_number: device.orderNumber,
@@ -57,11 +73,52 @@ function deviceSummary(origin: string, device: Equipment) {
     model: device.name,
     kind: device.kind,
     repair_status: device.status,
+    serial_number: device.serialNumber,
+    owner_name: device.ownerName,
+    phone: device.phone,
+    organization: device.organizationId
+      ? { id: device.organizationId, name: device.organizationName || null, district_id: device.organizationDistrictId ?? null }
+      : null,
+    organization_name: device.organizationName || null,
+    organization_district_id: device.organizationDistrictId ?? null,
+    issue: device.issue,
+    repair_note: device.repairNote ?? '',
+    accessories: device.accessories ?? [],
+    accepted_by: acceptedBy,
+    accepted_by_name: device.createdByName || null,
+    accepted_at: device.createdAt,
+    updated_at: device.updatedAt,
+    repaired_at: device.repairedAt ?? null,
+    unrepaired_at: device.unrepairedAt ?? null,
+    returned_at: device.returnedAt ?? null,
+    archived_at: device.archivedAt ?? null,
     model_ai: device.modelAi ?? null,
     description_ai: device.descriptionAi ?? null,
     ai_status: device.aiStatus ?? 'none',
     ai_updated_at: device.aiUpdatedAt ?? null,
     ai_source: device.aiSource ?? null,
+    ai_account:
+      device.aiClientId || device.aiClientName || device.aiSource
+        ? {
+            client_id: device.aiClientId ?? null,
+            client_name: device.aiClientName ?? null,
+            source: device.aiSource ?? null,
+          }
+        : null,
+    ai_actor: device.aiActorName
+      ? {
+          id: device.aiActorId ?? null,
+          full_name: device.aiActorName,
+          phone: device.aiActorPhone ?? null,
+        }
+      : null,
+    ai_reviewer: device.aiReviewerName
+      ? {
+          id: device.aiReviewerId ?? null,
+          full_name: device.aiReviewerName,
+          phone: device.aiReviewerPhone ?? null,
+        }
+      : null,
     image_url: publicPhotoUrl(origin, device),
   };
 }
@@ -89,14 +146,14 @@ async function nextMissing(repo: Repository, workspaceId: string, origin: string
 }
 
 export function createMcpServer(context: McpContext) {
-  const { repo, workspaceId, origin } = context;
+  const { repo, workspaceId, origin, actor, scope, clientId, clientName } = context;
   const server = new McpServer(
     { name: 'ustaxona-mcp', version: '1.0.0' },
     {
       capabilities: { tools: {} },
       instructions: [
         'Ustaxona is a repair-workshop registry. Each device already has a real record written by staff.',
-        'You may only write the AI fields: model_ai and description_ai. They are stored as a draft and',
+        'You may only write AI suggestion and attribution fields. The suggestion is stored as a draft and',
         'an administrator approves or rejects them inside the web app. Never invent serial numbers,',
         'phone numbers or customer names, and never claim a draft is already saved as real data.',
         'Two jobs are supported. (1) Search: search_devices(query) finds a device by name/model,',
@@ -124,8 +181,10 @@ export function createMcpServer(context: McpContext) {
     offset: number;
     only_missing_ai: boolean;
     query?: string;
+    contract_issued?: boolean;
+    archived?: boolean;
   }) => {
-    const { limit, offset, only_missing_ai, query } = input;
+    const { limit, offset, only_missing_ai, query, contract_issued, archived } = input;
     const raw = query?.trim() ?? '';
     // Phones are stored in `search_text` as digits only (`998901234567`), so a
     // human-typed `90 123 45 67` would never match. When the text is a
@@ -140,6 +199,8 @@ export function createMcpServer(context: McpContext) {
       limit,
       sort: 'newest',
       onlyMissingAi: only_missing_ai,
+      contractIssued: contract_issued,
+      archived,
       search,
     });
     const skip = offset - (page - 1) * limit;
@@ -152,6 +213,8 @@ export function createMcpServer(context: McpContext) {
       limit,
       query: search ?? null,
       only_missing_ai,
+      contract_issued: contract_issued ?? null,
+      archived: archived ?? false,
       count: items.length,
       has_more: offset + items.length < result.total,
       devices: items,
@@ -171,6 +234,14 @@ export function createMcpServer(context: McpContext) {
       .boolean()
       .default(false)
       .describe('Only devices with neither model_ai nor description_ai.'),
+    contract_issued: z
+      .boolean()
+      .optional()
+      .describe('Filter by the feed contract state: true = Shartnoma berildi.'),
+    archived: z
+      .boolean()
+      .optional()
+      .describe('False (default) lists active devices; true lists archived devices.'),
   };
 
   const querySchema = z
@@ -212,6 +283,8 @@ export function createMcpServer(context: McpContext) {
         limit: pagingSchema.limit,
         offset: pagingSchema.offset,
         only_missing_ai: pagingSchema.only_missing_ai,
+        contract_issued: pagingSchema.contract_issued,
+        archived: pagingSchema.archived,
       },
       annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
     },
@@ -242,18 +315,15 @@ export function createMcpServer(context: McpContext) {
       annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
     },
     async ({ id }) => {
-      const device = await repo.getEquipment(workspaceId, id, { includeArchived: true });
+      const [device, contract] = await Promise.all([
+        repo.getEquipment(workspaceId, id, { includeArchived: true }),
+        repo.getTopicContract(workspaceId, id),
+      ]);
       if (!device) return failure('NOT_FOUND', 'Qurilma topilmadi.');
       const payload = {
         ...deviceSummary(origin, device),
-        serial_number: device.serialNumber,
-        owner_name: device.ownerName,
-        organization: device.organizationName || null,
-        issue: device.issue,
-        repair_note: device.repairNote,
-        accessories: device.accessories,
-        accepted_at: device.createdAt,
-        updated_at: device.updatedAt,
+        contract,
+        ai_actions: device.aiActions ?? [],
         photos: device.photos.map((photo) => `${origin}/api/public/${device.publicToken}/photo`),
       };
       const inline = await inlinePhoto(repo, device);
@@ -293,13 +363,21 @@ export function createMcpServer(context: McpContext) {
       },
     },
     async ({ id, model_ai, description_ai }) => {
+      // OAuth read-only tokens and worker accounts must never reach the AI
+      // write statement, even if a client calls this tool directly.
+      if (actor.role !== 'admin' || !scope.split(/[\s,]+/).includes('mcp:write'))
+        return failure('FORBIDDEN', 'Bu amal uchun mcp:write scope va admin roli kerak.');
       // The full draft schema re-checks the pair (at least one field with text)
       // and returns field-level messages, which the client can show to the user.
       const parsed = aiDraftSchema.safeParse({ model_ai, description_ai });
       if (!parsed.success)
         return failure('INVALID_INPUT', parsed.error.issues.map((i) => i.message).join('; '));
       const draft = normalizeAiDraft(parsed.data);
-      const saved = await repo.updateEquipmentAi(workspaceId, id, draft, AI_SOURCE_MCP);
+      const saved = await repo.updateEquipmentAi(workspaceId, id, draft, AI_SOURCE_MCP, {
+        actor,
+        clientId,
+        clientName,
+      });
       if (!saved)
         return failure(
           'NOT_FOUND',
@@ -316,6 +394,15 @@ export function createMcpServer(context: McpContext) {
         ai_status: saved.aiStatus,
         ai_updated_at: saved.aiUpdatedAt,
         ai_source: saved.aiSource,
+        ai_account: saved.aiClientId || saved.aiClientName
+          ? { client_id: saved.aiClientId ?? null, client_name: saved.aiClientName ?? null, source: saved.aiSource }
+          : null,
+        ai_actor: saved.aiActorName
+          ? { id: saved.aiActorId ?? null, full_name: saved.aiActorName, phone: saved.aiActorPhone ?? null }
+          : null,
+        ai_reviewer: saved.aiReviewerName
+          ? { id: saved.aiReviewerId ?? null, full_name: saved.aiReviewerName, phone: saved.aiReviewerPhone ?? null }
+          : null,
         note: "Saqlandi. Ma'lumot qoralama (draft) sifatida turadi va administrator tasdiqlagach asosiy maydonlarga ko‘chadi.",
         upstream: { total: next.total, remaining: next.remaining, with_ai: next.with_ai },
         next_device: next.device,

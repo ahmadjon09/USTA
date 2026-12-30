@@ -26,6 +26,7 @@ const mocks = vi.hoisted(() => ({
   saveTopicContract: vi.fn(),
   markTopicRead: vi.fn(),
   markTopicScopeRead: vi.fn(),
+  resetWorkerPassword: vi.fn(),
   notifyTelegramOfTopicAction: vi.fn(),
   exportPage: vi.fn(),
   publicEquipment: vi.fn(),
@@ -286,10 +287,53 @@ describe('API authentication independent of middleware', () => {
     expect(response.status).toBe(403);
     expect((await response.json()).code).toBe('FORBIDDEN');
     expect(mocks.equipmentStatistics).not.toHaveBeenCalled();
+    // Administrator-only team routes are checked below with the same cookie.
     mocks.session.mockResolvedValue({
       user: { id: 'staff', workspaceId: 'workspace', role: 'admin' },
     });
     expect((await handleRequest(request('/api/admin/health', cookie))).status).toBe(404);
+    const id = '57bd0e6a-5543-4f28-a89d-20833d50401d';
+    const endpoint = `/api/workers/${id}/password`;
+    expect(
+      (
+        await handleRequest(
+          request(endpoint, cookie, 'https://xolt.uz', 'PATCH', { password: '123' }),
+        )
+      ).status,
+    ).toBe(400);
+    expect(mocks.resetWorkerPassword).not.toHaveBeenCalled();
+    expect(
+      (
+        await handleRequest(
+          request(endpoint, cookie, 'https://xolt.uz', 'PATCH', {
+            password: '123456',
+            workspaceId: 'other',
+          }),
+        )
+      ).status,
+    ).toBe(400);
+    const resetResponse = await handleRequest(
+      request(endpoint, cookie, 'https://xolt.uz', 'PATCH', { password: '123456' }),
+    );
+    expect(resetResponse.status).toBe(200);
+    expect(mocks.resetWorkerPassword).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ role: 'admin' }),
+      id,
+      expect.stringMatching(/^pbkdf2-sha256\$/),
+    );
+    const hash = mocks.resetWorkerPassword.mock.calls[0][2];
+    expect(hash).not.toContain('123456');
+    mocks.session.mockResolvedValue({
+      user: { id: 'staff', workspaceId: 'workspace', role: 'worker' },
+    });
+    expect(
+      (
+        await handleRequest(
+          request(endpoint, cookie, 'https://xolt.uz', 'PATCH', { password: 'new-password' }),
+        )
+      ).status,
+    ).toBe(403);
+    expect(mocks.resetWorkerPassword).toHaveBeenCalledTimes(1);
   });
   it('validates the statistics filter and passes session scope, not a caller-selected workspace', async () => {
     mocks.session.mockResolvedValue({
@@ -580,10 +624,15 @@ describe('admin topics REST API', () => {
     expect(response.status).toBe(200);
     expect(response.headers.get('Cache-Control')).toContain('no-store');
     expect(await response.json()).toEqual({ contract });
-    expect(mocks.saveTopicContract).toHaveBeenCalledExactlyOnceWith('current', id, {
-      issued: true,
-      note: 'Imzolandi',
-    });
+    expect(mocks.saveTopicContract).toHaveBeenCalledExactlyOnceWith(
+      'current',
+      id,
+      {
+        issued: true,
+        note: 'Imzolandi',
+      },
+      user,
+    );
     expect(mocks.updateEquipment).not.toHaveBeenCalled();
     expect(mocks.notifyTelegramOfTopicAction).not.toHaveBeenCalled();
   });

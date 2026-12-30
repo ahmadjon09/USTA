@@ -31,6 +31,8 @@ import { OrganizationInput } from './forms/organization-input';
 import { isValidPhoneNumber, PhoneField } from './forms/phone-field';
 import { ProfileForm } from './forms/profile-form';
 import { PasswordForm } from './forms/password-form';
+import { PasswordInput } from './forms/password-input';
+import { WorkerPasswordForm } from './forms/worker-password-form';
 import { ExportForm } from './forms/export-form';
 import { QRScanner } from './forms/qr-scanner';
 import { EquipmentDetails } from './equipment-details';
@@ -118,12 +120,11 @@ function WorkerForm({ onSaved, onCancel }: { onSaved: () => void; onCancel: () =
             <PhoneField value={phone} onChange={setPhone} required autoComplete="off" />
           </Field>
           <Field label={t('password')} required hint={t('passwordHint')}>
-            <Input
+            <PasswordInput
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              type="password"
               required
-              minLength={10}
+              minLength={6}
               maxLength={72}
               autoComplete="new-password"
             />
@@ -414,6 +415,7 @@ export default function AppModals({
           key={id}
           id={id}
           workspace={data.workspace}
+          canReview={data.user.role === 'admin'}
           onEdit={() => replace('edit', id)}
           onUpdated={() => {
             refresh();
@@ -437,6 +439,7 @@ export default function AppModals({
           id={id}
           workspace={data.workspace}
           archived
+          canReview={data.user.role === 'admin'}
           onEdit={() => undefined}
           onUpdated={() => refresh()}
           onDeleted={() => undefined}
@@ -515,6 +518,19 @@ export default function AppModals({
         <WorkerForm onSaved={afterSave} onCancel={close} />
       </URLDrivenModal>
     );
+  if (modal === 'worker-password' && id && data.user.role === 'admin') {
+    const user = data.workers.find((worker) => worker.id === id);
+    if (user && user.role === 'worker')
+      return (
+        <URLDrivenModal
+          title={t('workerPasswordTitle')}
+          subtitle={t('workerPasswordHint')}
+          onClose={close}
+        >
+          <WorkerPasswordForm user={user} onSaved={afterSave} onCancel={close} />
+        </URLDrivenModal>
+      );
+  }
   if (modal === 'worker-status' && id && data.user.role === 'admin') {
     const user = data.workers.find((u) => u.id === id);
     if (user)

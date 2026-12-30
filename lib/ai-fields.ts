@@ -15,12 +15,15 @@ export type AiStatus = 'none' | 'draft' | 'approved' | 'rejected';
 
 /** Every status the database CHECK constraint accepts. */
 export const AI_STATUSES = ['none', 'draft', 'approved', 'rejected'] as const;
+export type AiAction = Exclude<AiStatus, 'none'>;
 
 export const AI_MODEL_MAX = 120;
 export const AI_DESCRIPTION_MAX = 2000;
 export const AI_SOURCE_MAX = 40;
 /** How an MCP write identifies itself in `ai_source`. */
 export const AI_SOURCE_MCP = 'chatgpt-mcp';
+/** Human review actions are kept separate from the MCP connector identity. */
+export const AI_SOURCE_WEB = 'web-app';
 
 const CONTROL_CHARS = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g;
 const INVISIBLE_CHARS = /[\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g;
@@ -58,10 +61,33 @@ export interface EquipmentAiDraft {
   descriptionAi: string | null;
 }
 
+/** A durable audit entry for one AI action. Actor/account names are snapshots. */
+export interface EquipmentAiAction {
+  id: string;
+  action: AiAction;
+  actorId: string | null;
+  actorName: string | null;
+  actorPhone: string | null;
+  clientId: string | null;
+  clientName: string | null;
+  source: string;
+  createdAt: string;
+}
+
 export interface EquipmentAiSnapshot extends EquipmentAiDraft {
   aiStatus: AiStatus;
   aiUpdatedAt: string | null;
   aiSource: string | null;
+  /** Person/account that supplied the current suggestion. */
+  aiActorId?: string | null;
+  aiActorName?: string | null;
+  aiActorPhone?: string | null;
+  aiClientId?: string | null;
+  aiClientName?: string | null;
+  /** Administrator who last approved or rejected the suggestion. */
+  aiReviewerId?: string | null;
+  aiReviewerName?: string | null;
+  aiReviewerPhone?: string | null;
 }
 
 /** Fields of an equipment record the AI card needs; `Equipment` satisfies it. */
@@ -71,6 +97,15 @@ export interface AiFieldsShape {
   aiStatus?: AiStatus;
   aiUpdatedAt?: string | null;
   aiSource?: string | null;
+  aiActorId?: string | null;
+  aiActorName?: string | null;
+  aiActorPhone?: string | null;
+  aiClientId?: string | null;
+  aiClientName?: string | null;
+  aiReviewerId?: string | null;
+  aiReviewerName?: string | null;
+  aiReviewerPhone?: string | null;
+  aiActions?: EquipmentAiAction[];
 }
 
 /** True when at least one AI field carries text; the UI card is hidden otherwise. */

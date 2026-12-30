@@ -1898,3 +1898,180 @@ svg {
 .message-menu-item:focus-visible {
   box-shadow: inset 0 0 0 2px var(--focus);
 }
+
+/* Contract-issued workspace list and AI attribution in the feed. */
+.contract-list-pane {
+  grid-column: 2 / 4;
+}
+.contract-shortcut {
+  width: 100%;
+  border: 0;
+  text-align: left;
+}
+.contract-shortcut[aria-current='page'] {
+  color: var(--blue);
+  background: var(--paper);
+}
+.contract-list-search {
+  padding-inline: clamp(10px, 1.6vw, 22px);
+}
+.contract-list-scroll {
+  min-height: 0;
+}
+.bubble-ai {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--ink);
+}
+.bubble-ai > div {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  color: var(--blue);
+  font-size: 12px;
+}
+.bubble-ai > div span {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 11px;
+}
+.bubble-ai p {
+  margin: 6px 0 0;
+  font-size: 13px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.bubble-ai small {
+  display: block;
+  margin-top: 5px;
+  color: var(--muted);
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+.contract-correct-checkbox {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 36px;
+  margin-top: 6px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.contract-correct-checkbox input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--blue);
+}
+.contract-audit {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+/* The shared AI card is also used inside the feed drawer. */
+.topic-ai-suggestion {
+  margin: 12px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--ink);
+}
+.topic-ai-suggestion header {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+.topic-ai-suggestion h4 {
+  margin: 0;
+  font-size: 14px;
+}
+.topic-ai-suggestion p {
+  line-height: 1.45;
+}
+.topic-ai-suggestion .ai-attribution {
+  display: grid;
+  gap: 5px;
+  margin-top: 10px;
+  padding: 9px;
+  border-radius: 8px;
+  background: var(--wash);
+}
+.topic-ai-suggestion .ai-attribution p,
+.topic-ai-suggestion .ai-action-history summary {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 0;
+  color: var(--muted);
+  font-size: 11px;
+}
+.topic-ai-suggestion .ai-attribution strong {
+  color: var(--ink);
+  font-weight: 650;
+}
+.topic-ai-suggestion .ai-action-history {
+  margin-top: 10px;
+  color: var(--muted);
+  font-size: 11px;
+}
+.topic-ai-suggestion .ai-action-history summary {
+  cursor: pointer;
+}
+.topic-ai-suggestion .ai-action-history ol {
+  display: grid;
+  gap: 7px;
+  margin: 8px 0 0;
+  padding-left: 18px;
+}
+.topic-ai-suggestion .ai-action-history li {
+  display: grid;
+  gap: 2px;
+}
+.topic-ai-suggestion .ai-action-history time {
+  color: var(--muted);
+}
+.topic-ai-suggestion .ai-read-only-hint {
+  margin-top: 9px;
+  color: var(--muted);
+  font-size: 11px;
+}
+.topic-ai-suggestion button {
+  min-height: 40px;
+  margin-top: 10px;
+  margin-right: 6px;
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 12px;
+}
+.topic-ai-suggestion button:first-of-type {
+  border-color: var(--blue);
+  background: var(--blue);
+  color: var(--surface);
+}
+
+@media (max-width: 820px) {
+  .contract-list-pane {
+    grid-area: 1 / 1;
+    grid-column: auto;
+    width: 100%;
+    transform: translateX(calc(100% + var(--pane-shift)));
+  }
+  .topics-app[data-depth='contracts'] {
+    --pane-shift: -100%;
+  }
+  .topics-app[data-depth='contracts'] .district-pane {
+    transform: translateX(-100%);
+  }
+}

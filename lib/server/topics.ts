@@ -41,8 +41,31 @@ const patch = equipmentUpdateSchema
   );
 
 const contractPatch = z
-  .object({ issued: z.boolean(), note: z.string().trim().max(2000).optional() })
+  .object({
+    issued: z.boolean(),
+    note: z.string().trim().max(2000).optional(),
+    /** Administrator explicitly re-issues a contract; the server chooses its date. */
+    correct: z.literal(true).optional(),
+  })
   .strict();
+
+function aiFields(item: Equipment) {
+  return {
+    modelAi: item.modelAi ?? null,
+    descriptionAi: item.descriptionAi ?? null,
+    aiStatus: item.aiStatus ?? 'none',
+    aiUpdatedAt: item.aiUpdatedAt ?? null,
+    aiSource: item.aiSource ?? null,
+    aiActorId: item.aiActorId ?? null,
+    aiActorName: item.aiActorName ?? null,
+    aiActorPhone: item.aiActorPhone ?? null,
+    aiClientId: item.aiClientId ?? null,
+    aiClientName: item.aiClientName ?? null,
+    aiReviewerId: item.aiReviewerId ?? null,
+    aiReviewerName: item.aiReviewerName ?? null,
+    aiReviewerPhone: item.aiReviewerPhone ?? null,
+  };
+}
 
 function detail(item: Equipment, contract: TopicContract | null): TopicDevice {
   const {
@@ -96,6 +119,8 @@ function detail(item: Equipment, contract: TopicContract | null): TopicDevice {
     accessories,
     createdByName,
     version,
+    ...aiFields(item),
+    aiActions: item.aiActions ?? [],
     contract,
     history: (item.logs ?? []).map(
       ({ id, action, createdAt, actorName, fromStatus, toStatus, changes }) => {
@@ -164,6 +189,26 @@ export async function handleTopicsRequest(
         ),
       );
     }
+    if (path === '/api/topics/contracts' && request.method === 'GET') {
+      // A workspace-wide list for the feed's contract-issued workflow. It uses
+      // the same tenant-scoped, keyset-paginated query as a district thread.
+      return NextResponse.json(
+        await repo.topicMessages(user, {
+          contract: 'issued',
+          before: z
+            .string()
+            .regex(/^\d{1,16}$/)
+            .optional()
+            .parse(params.get('before') ?? undefined),
+          search: query.parse(params.get('q') ?? ''),
+          status: z
+            .enum(EQUIPMENT_STATUSES)
+            .optional()
+            .parse(params.get('status') ?? undefined),
+          limit: TOPIC_MESSAGE_PAGE_SIZE,
+        }),
+      );
+    }
     if (path === '/api/topics/messages' && request.method === 'GET') {
       return NextResponse.json(
         await repo.topicMessages(user, {
@@ -206,11 +251,21 @@ export async function handleTopicsRequest(
       );
       return NextResponse.json({ marked, through } satisfies TopicReadResult);
     }
+    const aiAction = path.match(/^\/api\/topics\/devices\/([^/]+)\/ai\/(approve|reject)$/);
+    if (aiAction && request.method === 'POST') {
+      const id = z.uuid().parse(aiAction[1]);
+      if (aiAction[2] === 'approve') return NextResponse.json(await repo.approveEquipmentAi(user, id));
+      return NextResponse.json({
+        equipment: await repo.rejectEquipmentAi(user, id),
+        applied: { name: false, issue: false },
+      });
+    }
     const contract = path.match(/^\/api\/topics\/devices\/([^/]+)\/contract$/);
     if (contract && request.method === 'PATCH') {
       const id = z.uuid().parse(contract[1]);
       const input = contractPatch.parse(await readJson(request));
-      return NextResponse.json({ contract: await repo.saveTopicContract(wid, id, input) });
+      const saved = await repo.saveTopicContract(wid, id, input, user);
+      return NextResponse.json({ contract: saved });
     }
     const device = path.match(/^\/api\/topics\/devices\/([^/]+)$/);
     if (device && (request.method === 'POST' || request.method === 'PATCH')) {

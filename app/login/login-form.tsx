@@ -97,7 +97,9 @@ export default function LoginForm({ demo }: { demo: boolean }) {
                   type="button"
                   className="icon-button"
                   onClick={() => setVisible(!visible)}
-                  aria-label={t('password')}
+                  aria-label={t(visible ? 'hidePassword' : 'showPassword')}
+                  aria-pressed={visible}
+                  title={t(visible ? 'hidePassword' : 'showPassword')}
                 >
                   {visible ? <EyeOff size={16} /> : <Eye size={16} />}
                 </button>

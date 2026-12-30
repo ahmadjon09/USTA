@@ -52,7 +52,7 @@ npm run d1:migrate          # remote; use d1:migrate:local for the local minifla
 
 export ADMIN_NAME='Service Administrator'
 export ADMIN_PHONE='+998901234567'
-# Set ADMIN_PASSWORD via secret input or your secret manager (min 10 characters).
+# Set ADMIN_PASSWORD via secret input or your secret manager (min 6 characters).
 export WORKSPACE_NAME='Your service center'
 export WORKSPACE_CITY='Toshkent'
 npm run d1:admin

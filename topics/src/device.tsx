@@ -20,6 +20,7 @@ import { ApiFailure, cachedDevice, cacheDevice, confirmContract, requestTopics }
 import { displayDate, shortTime, type Copy } from './copy';
 import { IconButton, RetryNotice, Skeletons, StatusPill } from './ui';
 import { DevicePhoto, makePhoto, PhotoThumb } from './photo';
+import { AiSuggestionCard } from '@/components/ai/ai-suggestion-card';
 
 export interface DeviceDrawerProps {
   id: string;
@@ -261,10 +262,18 @@ function ContractForm({
 }) {
   const [issued, setIssued] = useState(!!item.contract);
   const [note, setNote] = useState(item.contract?.note ?? '');
+  const [correct, setCorrect] = useState(false);
   const [feedback, setFeedback] = useState<{ error: boolean; text: string }>();
   const active = useRef<AbortController>(null);
   const dirty =
-    issued !== !!item.contract || (issued && note.trim() !== (item.contract?.note ?? ''));
+    correct ||
+    issued !== !!item.contract ||
+    (issued && note.trim() !== (item.contract?.note ?? ''));
+  useEffect(() => {
+    setIssued(!!item.contract);
+    setNote(item.contract?.note ?? '');
+    setCorrect(false);
+  }, [item.id, item.contract?.issuedAt, item.contract?.note]);
   useEffect(() => () => active.current?.abort(), []);
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -280,12 +289,13 @@ function ContractForm({
         {
           method: 'PATCH',
           signal: controller.signal,
-          body: JSON.stringify({ issued, ...(issued && { note }) }),
+          body: JSON.stringify({ issued, ...(issued && { note }), ...(correct && { correct: true }) }),
         },
       );
       if (controller.signal.aborted) return;
       setNote(contract?.note ?? '');
-      setFeedback({ error: false, text: t('contractSaved') });
+      setCorrect(false);
+      setFeedback({ error: false, text: t(correct ? 'contractCorrected' : 'contractSaved') });
       onSaved(contract);
     } catch (caught) {
       if (!controller.signal.aborted) setFeedback({ error: true, text: (caught as Error).message });
@@ -306,6 +316,7 @@ function ContractForm({
           disabled={disabled || busy}
           onChange={(event) => {
             setIssued(event.currentTarget.checked);
+            if (!event.currentTarget.checked) setCorrect(false);
             setFeedback(undefined);
           }}
         />
@@ -314,12 +325,37 @@ function ContractForm({
       {issued && (
         <>
           {item.contract && (
-            <p className="contract-date">
-              {t('contractDate')}:{' '}
-              <time dateTime={item.contract.issuedAt}>
-                {displayDate(item.contract.issuedAt, locale)}
-              </time>
-            </p>
+            <>
+              <p className="contract-date">
+                {t('contractDate')}:{' '}
+                <time dateTime={item.contract.issuedAt}>
+                  {displayDate(item.contract.issuedAt, locale)}
+                </time>
+              </p>
+              <label className="contract-correct-checkbox">
+                <input
+                  type="checkbox"
+                  checked={correct}
+                  disabled={disabled || busy}
+                  onChange={(event) => setCorrect(event.currentTarget.checked)}
+                />
+                {t('contractCorrect')}
+              </label>
+              {(item.contract.issuedByName || item.contract.updatedByName) && (
+                <p className="contract-audit">
+                  {item.contract.issuedByName && (
+                    <span>
+                      {t('contractIssuedBy')}: {item.contract.issuedByName}
+                    </span>
+                  )}
+                  {item.contract.updatedByName && (
+                    <span>
+                      {t('contractUpdatedBy')}: {item.contract.updatedByName}
+                    </span>
+                  )}
+                </p>
+              )}
+            </>
           )}
           <div className="repair-field">
             <label htmlFor="topic-contract-note">{t('contractNote')}</label>
@@ -384,6 +420,7 @@ function DeviceForm({
   const [conflict, setConflict] = useState(false);
   const [busy, setBusy] = useState(false);
   const [contractBusy, setContractBusy] = useState(false);
+  const [aiFeedback, setAiFeedback] = useState<{ error: boolean; text: string }>();
   const active = useRef<AbortController>(null);
   const uploaded = useRef<{ file: File; id: string }>(null);
   const noteChanged = note.trim() !== item.repairNote;
@@ -446,6 +483,26 @@ function DeviceForm({
     <>
       <div className="detail-scroll">
         <DetailInfo item={item} demo={demo} t={t} locale={locale} />
+        <AiSuggestionCard
+          equipment={item}
+          apiBase={`/api/topics/devices`}
+          request={<T,>(path: string, options?: RequestInit) =>
+            requestTopics<T>(path, viewer, options)
+          }
+          locale={locale}
+          reviewDisabled={!online || validating}
+          onToast={(text, error) => setAiFeedback({ error: !!error, text })}
+          onReviewed={reload}
+          className="topic-ai-suggestion"
+        />
+        {aiFeedback && (
+          <p
+            className={aiFeedback.error ? 'save-error' : 'contract-feedback'}
+            role={aiFeedback.error ? 'alert' : 'status'}
+          >
+            {aiFeedback.text}
+          </p>
+        )}
         <ContractForm
           item={item}
           viewer={viewer}

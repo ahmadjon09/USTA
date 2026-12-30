@@ -440,9 +440,10 @@ after pulling this version.**
 can change their own password in **Sozlamalar → Xavfsizlik → Parolni
 o‘zgartirish**, or from **Profil → Parolni o‘zgartirish**. The server verifies
 the current password with the same PBKDF2 path as login, rate-limits the attempt
-per account, rejects a new password that is shorter than 10 characters or equal
+per account, rejects a new password that is shorter than 6 characters or equal
 to the old one, and revokes every other session while keeping the current device
-signed in.
+signed in. Administrators can also reset a worker’s password from the team view;
+the reset revokes that worker’s sessions. Password fields provide show/hide controls.
 
 **Phone inputs.** All phone fields (login, intake, edit, profile, new worker) now
 use [`react-phone-number-input`](https://www.npmjs.com/package/react-phone-number-input)
@@ -724,6 +725,7 @@ Next.js route handlers are used; a duplicate Server Actions layer is intentional
 | `/api/suggestions/phones` | GET       | Fresh current phone suggestions                             |
 | `/api/workers`            | GET/POST  | Administrator only                                          |
 | `/api/workers/:id`        | PATCH     | Administrator active/inactive control, revoke sessions      |
+| `/api/workers/:id/password` | PATCH   | Administrator resets a worker password and revokes sessions |
 | `/api/settings`           | PATCH     | Workspace only, administrator only                          |
 | `/api/qr/resolve`         | GET       | Staff lookup by public token, short ID, or order number     |
 | `/api/public/:token`      | GET       | Rate-limited, minimal public projection, never customer PII |

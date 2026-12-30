@@ -45,7 +45,10 @@ async function handle(request: Request): Promise<Response> {
         repo,
         workspaceId: session.user.workspaceId,
         origin: requestOrigin(request),
-        clientName: session.clientId,
+        actor: session.user,
+        scope: session.scope,
+        clientId: session.clientId,
+        clientName: session.clientName,
       });
       await server.connect(transport);
       return transport.handleRequest(request);

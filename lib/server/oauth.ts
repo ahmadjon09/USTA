@@ -414,7 +414,19 @@ export async function redeemRefreshToken(input: {
     throw new OAuthError(400, 'invalid_grant', 'refresh_token boshqa klient uchun');
   if (grant.expiresAt <= new Date().toISOString())
     throw new OAuthError(400, 'invalid_grant', 'refresh_token muddati tugagan');
-  const scope = input.scope ? normalizeScope(input.scope) : grant.scope;
+  const originalScopes = grant.scope.split(/[\s,]+/).filter(Boolean);
+  const requestedScopes = input.scope?.split(/[\s,]+/).filter(Boolean) ?? [];
+  if (
+    input.scope &&
+    (requestedScopes.length === 0 ||
+      requestedScopes.some(
+        (scope) => !(OAUTH_SCOPES as readonly string[]).includes(scope) || !originalScopes.includes(scope),
+      ))
+  )
+    throw new OAuthError(400, 'invalid_scope', 'Refresh so‘rovi original grant’dan ortiq scope so‘raydi');
+  // A refresh may narrow a grant, never widen it. In particular, a worker's
+  // read-only token cannot turn itself into an mcp:write token here.
+  const scope = input.scope ? [...new Set(requestedScopes)].join(' ') : grant.scope;
   return issueTokens({
     userId: grant.userId,
     workspaceId: grant.workspaceId,

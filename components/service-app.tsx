@@ -24,6 +24,7 @@ import {
   WifiOff,
   Command,
   Trash2,
+  KeyRound,
   LoaderCircle,
 } from 'lucide-react';
 import type { Bootstrap, EquipmentReference } from '@/lib/types';
@@ -418,6 +419,15 @@ export default function ServiceApp({
                     <span>{date(user.createdAt)}</span>
                     {user.id !== data.user.id ? (
                       <div className="team-member-actions">
+                        {user.role === 'worker' && (
+                          <button
+                            className="team-password"
+                            onClick={() => modalRouter.open('worker-password', user.id)}
+                          >
+                            <KeyRound size={12} />
+                            {t('changeWorkerPassword')}
+                          </button>
+                        )}
                         <button onClick={() => modalRouter.open('worker-status', user.id)}>
                           {t(user.active ? 'deactivate' : 'activate')}
                         </button>

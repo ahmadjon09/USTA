@@ -12,46 +12,63 @@ export interface TopicRoute {
   district?: string;
   organization?: string;
   device?: string;
+  /** Workspace-wide Shartnoma berildi list. */
+  contracts?: boolean;
 }
 
 export function readRoute(search: string): TopicRoute {
   const params = new URLSearchParams(search);
-  const district = params.get('district');
-  if (
-    !(
-      district === TOPICS_UNASSIGNED ||
-      (district && district.length <= 64 && TOPICS_DISTRICT.test(district))
+  const contracts = params.get('contracts') === 'issued';
+  const rawDistrict = params.get('district');
+  const district =
+    rawDistrict === TOPICS_UNASSIGNED ||
+    (rawDistrict && rawDistrict.length <= 64 && TOPICS_DISTRICT.test(rawDistrict))
+      ? rawDistrict
+      : undefined;
+  // The workspace-wide list has no district. A device opened from that list
+  // keeps the contracts flag alongside its normal district/organization route.
+  if (!contracts && !district) return {};
+  let organization: string | undefined;
+  if (district) {
+    const rawOrganization = params.get('organization');
+    if (
+      !(
+        rawOrganization === TOPICS_NO_ORGANIZATION ||
+        rawOrganization === TOPICS_ALL_ORGANIZATIONS ||
+        (rawOrganization && TOPICS_UUID.test(rawOrganization))
+      )
     )
-  )
-    return {};
-  const organization = params.get('organization');
-  if (
-    !(
-      organization === TOPICS_NO_ORGANIZATION ||
-      organization === TOPICS_ALL_ORGANIZATIONS ||
-      (organization && TOPICS_UUID.test(organization))
-    )
-  )
-    return { district };
-  const device = params.get('device');
-  return device && TOPICS_UUID.test(device)
-    ? { district, organization, device }
-    : { district, organization };
+      return { ...(contracts ? { contracts: true } : {}), district };
+    organization = rawOrganization ?? undefined;
+  }
+  const rawDevice = params.get('device');
+  const device = rawDevice && TOPICS_UUID.test(rawDevice) ? rawDevice : undefined;
+  return {
+    ...(contracts ? { contracts: true } : {}),
+    ...(district ? { district } : {}),
+    ...(organization ? { organization } : {}),
+    ...(device ? { device } : {}),
+  };
 }
 
 export function routeUrl(route: TopicRoute) {
   const query = new URLSearchParams();
+  if (route.contracts) query.set('contracts', 'issued');
   if (route.district) {
     query.set('district', route.district);
     if (route.organization) {
       query.set('organization', route.organization);
       if (route.device) query.set('device', route.device);
     }
+  } else if (route.contracts && route.device) {
+    query.set('device', route.device);
   }
   return TOPICS_PATH + (query.size ? '?' + query : '');
 }
 
 export function parentRoute(route: TopicRoute): TopicRoute {
+  if (route.device && route.contracts) return { contracts: true };
+  if (route.contracts) return {};
   if (route.device) return { district: route.district, organization: route.organization };
   if (route.organization) return { district: route.district };
   return {};
@@ -85,9 +102,22 @@ export function initializeHistory() {
       return;
     }
     history.replaceState({ topics: true }, '', TOPICS_PATH);
-    if (route.district) write({ district: route.district });
-    if (route.organization) write({ district: route.district, organization: route.organization });
-    if (route.device) write(route);
+    if (route.contracts) {
+      // Keep the contract list as the ancestor of a device opened from it.
+      if (route.district) write({ contracts: true, district: route.district });
+      if (route.organization)
+        write({
+          contracts: true,
+          district: route.district!,
+          organization: route.organization,
+        });
+      write(route);
+    } else {
+      if (route.district) write({ district: route.district });
+      if (route.organization)
+        write({ district: route.district!, organization: route.organization });
+      if (route.device) write(route);
+    }
     window.dispatchEvent(new Event(changed));
   } catch {
     /* Embedded browsers can disable History; see navigateTopic. */
@@ -113,8 +143,15 @@ export function navigateTopic(next: TopicRoute, replace = false) {
   }
 }
 
-export function openDevice(route: Required<TopicRoute>) {
+export function openDevice(
+  route: Required<Omit<TopicRoute, 'contracts'>> & Pick<TopicRoute, 'contracts'>,
+) {
   const current = readRoute(location.search);
+  if (route.contracts) {
+    // Do not replace the contract list with intermediate district pages.
+    navigateTopic(route);
+    return;
+  }
   if (current.district !== route.district) navigateTopic({ district: route.district });
   if (current.district !== route.district || current.organization !== route.organization)
     navigateTopic({ district: route.district, organization: route.organization });

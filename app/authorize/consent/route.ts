@@ -223,9 +223,9 @@ export async function POST(request: Request) {
     });
     if (!account) return respond(request, base, backToAuthorize('invalid_credentials'));
     if (!account.active) return respond(request, base, backToAuthorize('account_inactive'));
-    // AI drafts become customer-facing text after approval, so connectors are an
-    // administrator capability, exactly like the review buttons in the app.
-    if (account.role !== 'admin') return respond(request, base, backToAuthorize('not_admin'));
+    // Only an administrator can receive the AI draft write scope. Every other
+    // account (including a worker or an unrecognised legacy role) is read-only.
+    const grantedScope = account.role === 'admin' ? normalizeScope(scope) : 'mcp:read';
 
     const code = await createAuthorizationCode({
       clientId: client.clientId,
@@ -233,7 +233,7 @@ export async function POST(request: Request) {
       codeChallenge,
       userId: account.id,
       workspaceId: account.workspaceId,
-      scope: normalizeScope(scope),
+      scope: grantedScope,
       resource: `${base}/mcp`,
     });
     return respond(request, base, backToClient({ code, state }));

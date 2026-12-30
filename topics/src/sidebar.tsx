@@ -3,6 +3,7 @@ import {
   ArrowUpRight,
   ChevronRight,
   Download,
+  FileCheck2,
   ListFilter,
   LogOut,
   MapPin,
@@ -346,6 +347,15 @@ export function DistrictPane({
       <DistrictRows areas={overview.districts} route={route} locale={overview.locale} t={t} />
       <div className="sidebar-bottom">
         <div className="sidebar-shortcuts">
+          <button
+            type="button"
+            className="main-shortcut contract-shortcut"
+            aria-current={route.contracts ? 'page' : undefined}
+            onClick={() => navigateTopic({ contracts: true })}
+          >
+            <FileCheck2 size={17} aria-hidden="true" />
+            {t('contractDevices')}
+          </button>
           <a className="main-shortcut" href={backendUrl('/?modal=add')}>
             <Plus size={17} aria-hidden="true" />
             {t('newIntake')}

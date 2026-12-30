@@ -449,6 +449,44 @@ describe('D1 repository (real SQLite via the node:sqlite D1 shim)', () => {
     await repo.updateWorker(adminA, WORKER_A, true);
   });
 
+  it('lets an admin reset a worker password and revoke only that worker’s sessions', async () => {
+    const worker = await repo.createWorker(WORKSPACE_A, {
+      fullName: 'Password Worker',
+      phone: '+998901118888',
+      role: 'worker',
+      passwordHash: 'old-hash',
+    });
+    const future = new Date(Date.now() + 3600_000).toISOString();
+    await repo.createSession('old-worker-session', worker.id, future);
+    await repo.createSession('other-worker-session', WORKER_A, future);
+    await repo.resetWorkerPassword(adminA, worker.id, 'new-hash');
+    expect(await repo.session('old-worker-session')).toBeNull();
+    expect(await repo.session('other-worker-session')).not.toBeNull();
+    expect(
+      (
+        await db
+          .prepare('SELECT password_hash FROM users WHERE id=?')
+          .bind(worker.id)
+          .first<{ password_hash: string }>()
+      )?.password_hash,
+    ).toBe('new-hash');
+    const otherAdmin = await repo.createWorker(WORKSPACE_A, {
+      fullName: 'Other Administrator',
+      phone: '+998901117777',
+      role: 'admin',
+      passwordHash: 'admin-hash',
+    });
+    await expect(
+      repo.resetWorkerPassword(adminA, otherAdmin.id, 'not-allowed'),
+    ).rejects.toMatchObject({ status: 403 });
+    await expect(
+      repo.resetWorkerPassword(adminA, ADMIN_A, 'not-allowed'),
+    ).rejects.toMatchObject({ status: 400 });
+    await expect(repo.resetWorkerPassword(adminA, ADMIN_B, 'cross-workspace')).rejects.toMatchObject(
+      { status: 404 },
+    );
+  });
+
   it('isolates workspaces', async () => {
     const created = await repo.createEquipment(adminA, intake('Dell UltraSharp'));
     expect(await repo.getEquipment(WORKSPACE_B, created.id)).toBeNull();

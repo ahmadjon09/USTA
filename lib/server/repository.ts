@@ -82,6 +82,11 @@ export interface Repository {
     id: string,
     draft: EquipmentAiDraft,
     source: string,
+    attribution?: {
+      actor?: User;
+      clientId?: string | null;
+      clientName?: string | null;
+    },
   ): Promise<(EquipmentAiSnapshot & { id: string }) | null>;
   /**
    * Administrator merges a draft into the real record: `model_ai` becomes the
@@ -125,7 +130,8 @@ export interface Repository {
   saveTopicContract(
     workspaceId: string,
     equipmentId: string,
-    input: { issued: boolean; note?: string },
+    input: { issued: boolean; note?: string; /** Re-issue with a fresh server timestamp. */ correct?: boolean },
+    actor?: User,
   ): Promise<TopicContract | null>;
   markTopicRead(user: User, equipmentId: string, version: number): Promise<void>;
   markTopicScopeRead(user: User, scope: TopicScope, through: string): Promise<number>;
@@ -136,6 +142,8 @@ export interface Repository {
     input: { fullName: string; phone: string; role: 'admin' | 'worker'; passwordHash: string },
   ): Promise<User>;
   updateWorker(user: User, id: string, active: boolean): Promise<void>;
+  /** Administrator resets a worker password and revokes that worker's sessions. */
+  resetWorkerPassword(user: User, id: string, passwordHash: string): Promise<void>;
   deleteWorker(user: User, id: string): Promise<void>;
   updateProfile(
     user: User,

@@ -782,7 +782,7 @@ muddatli ish uchun imgbb’ni yoqib qo‘yish tavsiya etiladi.
 o‘zgartirish**. Administrator ham, xodim ham o‘z parolini o‘zi almashtiradi.
 
 - Joriy parol serverda PBKDF2 orqali qayta tekshiriladi.
-- Yangi parol kamida 10 belgi, 72 baytdan oshmaydi va joriy paroldan farq qilishi shart.
+- Yangi parol kamida 6 belgi, 72 baytdan oshmaydi va joriy paroldan farq qilishi shart.
 - Urinishlar hisob bo‘yicha cheklanadi (daqiqada 8 ta).
 - Parol o‘zgargach, boshqa qurilmalardagi barcha seanslar bekor qilinadi; shu
   qurilmadagi seans ochiq qoladi. Yangi parol bilan qayta kirish mumkin.

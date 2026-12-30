@@ -30,10 +30,11 @@ import { DEFAULT_QR_PAGE_SETTINGS } from '@/lib/types';
 import {
   emptyToNull,
   type AiStatus,
+  type EquipmentAiAction,
   type EquipmentAiDraft,
   type EquipmentAiSnapshot,
 } from '@/lib/ai-fields';
-import { AI_SOURCE_MAX, AI_SOURCE_MCP } from '@/lib/ai-fields';
+import { AI_SOURCE_MAX, AI_SOURCE_MCP, AI_SOURCE_WEB } from '@/lib/ai-fields';
 import { AppError, assert } from './errors';
 import { fallbackOwnerName, fallbackSerialNumber, inferKind, repairStageDates } from '@/lib/utils';
 import { randomId, shortId } from './ids';
@@ -88,22 +89,24 @@ const orderSql = `CASE WHEN e.order_no < ${ORDER_LENGTH} THEN printf('%06d', e.o
 /**
  * AI/MCP columns (migration 0020). Older deployments read constant fallbacks so
  * a not-yet-applied migration cannot break the equipment list; AI writes are
- * rejected separately (`AI_MIGRATION_REQUIRED`).
+ * rejected separately (`AI_MIGRATION_REQUIRED`). Attribution has its own
+ * fallback because a deployment can have 0020 without 0021.
  */
-const aiSelect = (ai: 'on' | 'off') =>
+const aiSelect = (ai: 'on' | 'off', attribution: 'on' | 'off' = 'off') =>
   ai === 'on'
-    ? `e.model_ai AS "modelAi",e.description_ai AS "descriptionAi",e.ai_status AS "aiStatus",e.ai_updated_at AS "aiUpdatedAt",e.ai_source AS "aiSource"`
-    : `NULL AS "modelAi",NULL AS "descriptionAi",'none' AS "aiStatus",NULL AS "aiUpdatedAt",NULL AS "aiSource"`;
+    ? `e.model_ai AS "modelAi",e.description_ai AS "descriptionAi",e.ai_status AS "aiStatus",e.ai_updated_at AS "aiUpdatedAt",e.ai_source AS "aiSource"${attribution === 'on' ? `,e.ai_actor_id AS "aiActorId",e.ai_actor_name AS "aiActorName",e.ai_actor_phone AS "aiActorPhone",e.ai_client_id AS "aiClientId",e.ai_client_name AS "aiClientName",e.ai_reviewer_id AS "aiReviewerId",e.ai_reviewer_name AS "aiReviewerName",e.ai_reviewer_phone AS "aiReviewerPhone"` : `,NULL AS "aiActorId",NULL AS "aiActorName",NULL AS "aiActorPhone",NULL AS "aiClientId",NULL AS "aiClientName",NULL AS "aiReviewerId",NULL AS "aiReviewerName",NULL AS "aiReviewerPhone"`}`
+    : `NULL AS "modelAi",NULL AS "descriptionAi",'none' AS "aiStatus",NULL AS "aiUpdatedAt",NULL AS "aiSource",NULL AS "aiActorId",NULL AS "aiActorName",NULL AS "aiActorPhone",NULL AS "aiClientId",NULL AS "aiClientName",NULL AS "aiReviewerId",NULL AS "aiReviewerName",NULL AS "aiReviewerPhone"`;
 
 const equipmentSelect = (
   district: string,
   archiveColumn: string,
   ai: 'on' | 'off',
+  attribution: 'on' | 'off' = 'off',
 ) => `SELECT e.id,e.short_id AS "shortId",e.public_token AS "publicToken",${orderSql} AS "orderNumber",
  e.name,e.serial_number AS "serialNumber",e.owner_name AS "ownerName",e.phone,e.organization_id AS "organizationId",coalesce(o.name,'') AS "organizationName",${district} AS "organizationDistrictId",
  e.issue,e.status,e.kind,e.photo_id AS "photoId",coalesce(p.path,p.url) AS "photoUrl",e.receipt_id AS "receiptId",coalesce(r.path,r.url) AS "receiptUrl",
  e.breakdown_at AS "breakdownAt",e.created_at AS "createdAt",e.updated_at AS "updatedAt",e.repaired_at AS "repairedAt",e.unrepaired_at AS "unrepairedAt",e.returned_at AS "returnedAt",e.version,${archiveColumn} AS "archivedAt",
- coalesce(e.repair_note,'') AS "repairNote",coalesce(e.accessories,'[]') AS accessories,${aiSelect(ai)},e.created_by AS "createdById",coalesce(e.created_by_name,u.full_name) AS "createdByName",
+ coalesce(e.repair_note,'') AS "repairNote",coalesce(e.accessories,'[]') AS accessories,${aiSelect(ai, attribution)},e.created_by AS "createdById",coalesce(e.created_by_name,u.full_name) AS "createdByName",
  CASE WHEN e.created_by_name IS NULL OR e.created_by_name=u.full_name THEN u.phone ELSE '' END AS "createdByPhone",
  CASE WHEN e.created_by_name IS NULL OR e.created_by_name=u.full_name THEN coalesce(a.path,a.url) END AS "createdByAvatarUrl"
  FROM equipment e LEFT JOIN organizations o ON o.id=e.organization_id AND o.workspace_id=e.workspace_id
@@ -171,6 +174,11 @@ const missingVoiceAssistantColumn = (error: unknown) =>
 const missingAiColumn = (error: unknown) =>
   error instanceof Error &&
   /(?:no such column:\s*(?:e\.)?|has no column named\s+)ai_status\b/i.test(error.message);
+const missingAiAttributionColumn = (error: unknown) =>
+  error instanceof Error &&
+  /(?:no such column:\s*(?:e\.)?|has no column named\s+)ai_actor_id\b/i.test(error.message);
+const missingTable = (error: unknown, table: string) =>
+  error instanceof Error && new RegExp(`no such table:\\s*${table}\\b`, 'i').test(error.message);
 const missingArchiveColumn = (error: unknown) =>
   error instanceof Error &&
   /(?:no such column:\s*(?:e\.)?|has no column named\s+)archived_at\b/i.test(error.message);
@@ -256,6 +264,48 @@ function aiSnapshot(row: Row): EquipmentAiSnapshot {
     aiStatus: ((row.aiStatus as AiStatus) ?? 'none') as AiStatus,
     aiUpdatedAt: (row.aiUpdatedAt as string | null) ?? null,
     aiSource: (row.aiSource as string | null) ?? null,
+    aiActorId: (row.aiActorId as string | null) ?? null,
+    aiActorName: (row.aiActorName as string | null) ?? null,
+    aiActorPhone: (row.aiActorPhone as string | null) ?? null,
+    aiClientId: (row.aiClientId as string | null) ?? null,
+    aiClientName: (row.aiClientName as string | null) ?? null,
+    aiReviewerId: (row.aiReviewerId as string | null) ?? null,
+    aiReviewerName: (row.aiReviewerName as string | null) ?? null,
+    aiReviewerPhone: (row.aiReviewerPhone as string | null) ?? null,
+  };
+}
+
+function contractResult(row: Row | null): TopicContract | null {
+  if (!row?.issuedAt) return null;
+  const result: TopicContract = {
+    issuedAt: row.issuedAt as string,
+    note: (row.note as string | null) ?? '',
+  };
+  for (const key of [
+    'issuedById',
+    'issuedByName',
+    'issuedByPhone',
+    'updatedById',
+    'updatedByName',
+    'updatedAt',
+  ] as const) {
+    if (row[key] !== null && row[key] !== undefined)
+      result[key] = row[key] as never;
+  }
+  return result;
+}
+
+function aiAction(row: Row): EquipmentAiAction {
+  return {
+    id: row.id as string,
+    action: row.action as EquipmentAiAction['action'],
+    actorId: (row.actorId as string | null) ?? null,
+    actorName: (row.actorName as string | null) ?? null,
+    actorPhone: (row.actorPhone as string | null) ?? null,
+    clientId: (row.clientId as string | null) ?? null,
+    clientName: (row.clientName as string | null) ?? null,
+    source: row.source as string,
+    createdAt: row.createdAt as string,
   };
 }
 
@@ -316,6 +366,47 @@ export class D1Repository implements Repository {
         throw error;
       });
     return this.aiColumnPromise;
+  }
+
+  private aiAttributionPromise?: Promise<'on' | 'off'>;
+  /** Whether migration 0021's denormalised AI attribution columns exist. */
+  private aiAttribution() {
+    this.aiAttributionPromise ??= this.db
+      .prepare('SELECT ai_actor_id FROM equipment LIMIT 1')
+      .first()
+      .then(() => 'on' as const)
+      .catch((error: unknown) => {
+        if (missingAiAttributionColumn(error)) return 'off' as const;
+        throw error;
+      });
+    return this.aiAttributionPromise;
+  }
+
+  private aiAuditPromise?: Promise<boolean>;
+  private aiAudit() {
+    this.aiAuditPromise ??= this.db
+      .prepare('SELECT 1 FROM equipment_ai_actions LIMIT 1')
+      .first()
+      .then(() => true)
+      .catch((error: unknown) => {
+        if (missingTable(error, 'equipment_ai_actions')) return false;
+        throw error;
+      });
+    return this.aiAuditPromise;
+  }
+
+  private contractAuditPromise?: Promise<boolean>;
+  private contractAudit() {
+    this.contractAuditPromise ??= this.db
+      .prepare('SELECT issued_by_id FROM topic_contracts LIMIT 1')
+      .first()
+      .then(() => true)
+      .catch((error: unknown) => {
+        if (missingAiAttributionColumn(error) || /issued_by_id/i.test(String(error))) return false;
+        if (missingTable(error, 'topic_contracts')) return false;
+        throw error;
+      });
+    return this.contractAuditPromise;
   }
 
   async getWorkspace(id: string) {
@@ -491,7 +582,11 @@ export class D1Repository implements Repository {
   }
 
   async listEquipment(workspaceId: string, query: ListQuery) {
-    const [archiveColumn, ai] = await Promise.all([this.archiveColumn(), this.aiColumn()]);
+    const [archiveColumn, ai, attribution] = await Promise.all([
+      this.archiveColumn(),
+      this.aiColumn(),
+      this.aiAttribution(),
+    ]);
     const params: unknown[] = [workspaceId];
     let where = ` WHERE e.workspace_id=? AND e.deleted_at IS NULL AND ${archiveColumn} ${query.archived ? 'IS NOT NULL' : 'IS NULL'}`;
     if (query.status) {
@@ -510,6 +605,10 @@ export class D1Repository implements Repository {
     // MCP helper: devices that still have no AI suggestion at all.
     if (query.onlyMissingAi && ai === 'on')
       where += ` AND (e.model_ai IS NULL OR trim(e.model_ai)='') AND (e.description_ai IS NULL OR trim(e.description_ai)='')`;
+    if (query.contractIssued !== undefined)
+      where += query.contractIssued
+        ? ` AND EXISTS (SELECT 1 FROM topic_contracts c WHERE c.workspace_id=e.workspace_id AND c.equipment_id=e.id AND c.issued_at IS NOT NULL)`
+        : ` AND NOT EXISTS (SELECT 1 FROM topic_contracts c WHERE c.workspace_id=e.workspace_id AND c.equipment_id=e.id AND c.issued_at IS NOT NULL)`;
     if (query.search) {
       const pattern = like(normalizeSearch(query.search));
       where += ` AND (e.search_text LIKE ? ESCAPE '\\' OR ${organizationSearchName} LIKE ? ESCAPE '\\' OR ${organizationSearchName} LIKE ? ESCAPE '\\' OR printf('%06d', e.order_no) LIKE ? ESCAPE '\\')`;
@@ -532,7 +631,7 @@ export class D1Repository implements Repository {
     const rows = await withOrganizationDistrict((district) =>
       this.db
         .prepare(
-          equipmentSelect(district, archiveColumn, ai) +
+          equipmentSelect(district, archiveColumn, ai, attribution) +
             where +
             ` ORDER BY e.order_no ${query.sort === 'oldest' ? 'ASC' : 'DESC'} LIMIT ? OFFSET ?`,
         )
@@ -562,12 +661,17 @@ export class D1Repository implements Repository {
     id: string,
     { includeArchived = false }: { includeArchived?: boolean } = {},
   ) {
-    const [archiveColumn, ai] = await Promise.all([this.archiveColumn(), this.aiColumn()]);
+    const [archiveColumn, ai, attribution, audit] = await Promise.all([
+      this.archiveColumn(),
+      this.aiColumn(),
+      this.aiAttribution(),
+      this.aiAudit(),
+    ]);
     await this.purgeExpiredLogsStatement(workspaceId).run();
     const row = await withOrganizationDistrict((district) =>
       this.db
         .prepare(
-          equipmentSelect(district, archiveColumn, ai) +
+          equipmentSelect(district, archiveColumn, ai, attribution) +
             ` WHERE e.workspace_id=? AND e.id=? AND e.deleted_at IS NULL${includeArchived ? '' : ` AND ${archiveColumn} IS NULL`}`,
         )
         .bind(workspaceId, id)
@@ -581,9 +685,21 @@ export class D1Repository implements Repository {
       )
       .bind(workspaceId, id)
       .all<Row>();
+    const aiActions = audit
+      ? (
+          await this.db
+            .prepare(
+              `SELECT id,action,actor_id AS "actorId",actor_name AS "actorName",actor_phone AS "actorPhone",client_id AS "clientId",client_name AS "clientName",source,created_at AS "createdAt"
+               FROM equipment_ai_actions WHERE workspace_id=? AND equipment_id=? ORDER BY created_at DESC,rowid DESC`,
+            )
+            .bind(workspaceId, id)
+            .all<Row>()
+        ).results.map(aiAction)
+      : [];
     const [item] = await this.attachImages(workspaceId, [row as unknown as Equipment]);
     return {
       ...item,
+      aiActions,
       logs: logs.results.map(repairLog),
     };
   }
@@ -1022,8 +1138,42 @@ export class D1Repository implements Repository {
     return (await this.getEquipment(user.workspaceId, id, { includeArchived: true }))!;
   }
 
+  private aiAuditStatement(
+    workspaceId: string,
+    id: string,
+    action: EquipmentAiAction['action'],
+    now: string,
+    source: string,
+    attribution?: { actor?: User; clientId?: string | null; clientName?: string | null },
+    expectedVersion?: number,
+  ) {
+    const actor = attribution?.actor;
+    return this.db
+      .prepare(
+        `INSERT INTO equipment_ai_actions(id,workspace_id,equipment_id,action,actor_id,actor_name,actor_phone,client_id,client_name,source,created_at)
+         SELECT ?,?,?,?,?,?,?,?,?,?,? FROM equipment
+         WHERE workspace_id=? AND id=? AND deleted_at IS NULL${expectedVersion === undefined ? '' : ' AND version=?'}`,
+      )
+      .bind(
+        crypto.randomUUID(),
+        workspaceId,
+        id,
+        action,
+        actor?.id ?? null,
+        actor?.fullName ?? null,
+        actor?.phone ?? null,
+        attribution?.clientId ?? null,
+        attribution?.clientName ?? null,
+        source.slice(0, AI_SOURCE_MAX) || AI_SOURCE_FALLBACK,
+        now,
+        workspaceId,
+        id,
+        ...(expectedVersion === undefined ? [] : [expectedVersion]),
+      );
+  }
+
   /**
-   * The only write path the MCP server has (migration 0020).
+   * The only write path the MCP server has (migrations 0020 and 0021).
    *
    * The statement lists the AI columns and nothing else, so no tool - not even
    * a malformed one - can reach `name`, `issue`, photos, status or the version
@@ -1035,8 +1185,13 @@ export class D1Repository implements Repository {
     id: string,
     draft: EquipmentAiDraft,
     source: string,
+    attribution?: { actor?: User; clientId?: string | null; clientName?: string | null },
   ) {
-    const ai = await this.aiColumn();
+    const [ai, attributionOn, audit] = await Promise.all([
+      this.aiColumn(),
+      this.aiAttribution(),
+      this.aiAudit(),
+    ]);
     assert(
       ai === 'on',
       503,
@@ -1044,28 +1199,55 @@ export class D1Repository implements Repository {
       'AI_MIGRATION_REQUIRED',
     );
     const now = iso();
-    const row = await this.db
-      .prepare(
-        `UPDATE equipment SET model_ai=?,description_ai=?,ai_updated_at=?,ai_source=?,ai_status='draft'
-         WHERE workspace_id=? AND id=? AND deleted_at IS NULL
-         RETURNING id,model_ai AS "modelAi",description_ai AS "descriptionAi",ai_status AS "aiStatus",ai_updated_at AS "aiUpdatedAt",ai_source AS "aiSource"`,
-      )
-      .bind(
-        draft.modelAi,
-        draft.descriptionAi,
-        now,
-        source.slice(0, AI_SOURCE_MAX) || AI_SOURCE_FALLBACK,
-        workspaceId,
-        id,
-      )
-      .first<Row>();
+    const cleanSource = source.slice(0, AI_SOURCE_MAX) || AI_SOURCE_FALLBACK;
+    const actor = attribution?.actor;
+    assert(
+      !actor || actor.role === 'admin',
+      403,
+      'Xodim AI qoralamasini o‘zgartira olmaydi.',
+      'FORBIDDEN',
+    );
+    const returning = `id,model_ai AS "modelAi",description_ai AS "descriptionAi",ai_status AS "aiStatus",ai_updated_at AS "aiUpdatedAt",ai_source AS "aiSource"${attributionOn === 'on' ? `,ai_actor_id AS "aiActorId",ai_actor_name AS "aiActorName",ai_actor_phone AS "aiActorPhone",ai_client_id AS "aiClientId",ai_client_name AS "aiClientName",ai_reviewer_id AS "aiReviewerId",ai_reviewer_name AS "aiReviewerName",ai_reviewer_phone AS "aiReviewerPhone"` : ''}`;
+    const statements = [
+      this.db
+        .prepare(
+          `UPDATE equipment SET model_ai=?,description_ai=?,ai_updated_at=?,ai_source=?,ai_status='draft'${attributionOn === 'on' ? `,ai_actor_id=?,ai_actor_name=?,ai_actor_phone=?,ai_client_id=?,ai_client_name=?,ai_reviewer_id=NULL,ai_reviewer_name=NULL,ai_reviewer_phone=NULL` : ''}
+           WHERE workspace_id=? AND id=? AND deleted_at IS NULL
+           RETURNING ${returning}`,
+        )
+        .bind(
+          draft.modelAi,
+          draft.descriptionAi,
+          now,
+          cleanSource,
+          ...(attributionOn === 'on'
+            ? [
+                actor?.id ?? null,
+                actor?.fullName ?? null,
+                actor?.phone ?? null,
+                attribution?.clientId ?? null,
+                attribution?.clientName ?? null,
+              ]
+            : []),
+          workspaceId,
+          id,
+        ),
+    ];
+    if (audit) statements.push(this.aiAuditStatement(workspaceId, id, 'draft', now, cleanSource, attribution));
+    const results = await this.db.batch<Row>(statements);
+    const row = results[0]?.results[0];
     if (!row) return null;
     return { id: row.id as string, ...aiSnapshot(row) };
   }
 
   /** Merge a reviewed draft into the real record (administrator action). */
   async approveEquipmentAi(user: User, id: string): Promise<EquipmentAiApproveResult> {
-    const ai = await this.aiColumn();
+    assert(user.role === 'admin', 403, 'AI taklifini faqat administrator tasdiqlay oladi.', 'FORBIDDEN');
+    const [ai, attributionOn, audit] = await Promise.all([
+      this.aiColumn(),
+      this.aiAttribution(),
+      this.aiAudit(),
+    ]);
     assert(
       ai === 'on',
       503,
@@ -1123,7 +1305,7 @@ export class D1Repository implements Repository {
     const [updated] = await this.db.batch<{ id: string }>([
       this.db
         .prepare(
-          `UPDATE equipment SET name=?,issue=?,search_text=?,ai_status='approved',ai_updated_at=?,version=version+1,updated_at=?
+          `UPDATE equipment SET name=?,issue=?,search_text=?,ai_status='approved',ai_updated_at=?${attributionOn === 'on' ? `,ai_reviewer_id=?,ai_reviewer_name=?,ai_reviewer_phone=?` : ''},version=version+1,updated_at=?
            WHERE workspace_id=? AND id=? AND deleted_at IS NULL AND version=? RETURNING id`,
         )
         .bind(
@@ -1138,6 +1320,7 @@ export class D1Repository implements Repository {
             accessories,
           ),
           now,
+          ...(attributionOn === 'on' ? [user.id, user.fullName, user.phone] : []),
           now,
           user.workspaceId,
           id,
@@ -1163,6 +1346,9 @@ export class D1Repository implements Repository {
           id,
           version + 1,
         ),
+      ...(audit
+        ? [this.aiAuditStatement(user.workspaceId, id, 'approved', now, AI_SOURCE_WEB, { actor: user }, version + 1)]
+        : []),
     ]);
     assert(
       updated.results.length === 1,
@@ -1177,21 +1363,36 @@ export class D1Repository implements Repository {
 
   /** Discard a draft; nothing in the real record changes. */
   async rejectEquipmentAi(user: User, id: string): Promise<Equipment> {
-    const ai = await this.aiColumn();
+    assert(user.role === 'admin', 403, 'AI taklifini faqat administrator rad eta oladi.', 'FORBIDDEN');
+    const [ai, attributionOn, audit] = await Promise.all([
+      this.aiColumn(),
+      this.aiAttribution(),
+      this.aiAudit(),
+    ]);
     assert(
       ai === 'on',
       503,
       'AI maydonlari uchun avval D1 migratsiyasini qo‘llang (0020).',
       'AI_MIGRATION_REQUIRED',
     );
-    const row = await this.db
-      .prepare(
-        `UPDATE equipment SET ai_status='rejected',ai_updated_at=?
-         WHERE workspace_id=? AND id=? AND deleted_at IS NULL RETURNING id`,
-      )
-      .bind(iso(), user.workspaceId, id)
-      .first<{ id: string }>();
-    assert(row, 404, 'Qurilma topilmadi');
+    const now = iso();
+    const statements = [
+      this.db
+        .prepare(
+          `UPDATE equipment SET ai_status='rejected',ai_updated_at=?${attributionOn === 'on' ? `,ai_reviewer_id=?,ai_reviewer_name=?,ai_reviewer_phone=?` : ''}
+           WHERE workspace_id=? AND id=? AND deleted_at IS NULL RETURNING id`,
+        )
+        .bind(
+          now,
+          ...(attributionOn === 'on' ? [user.id, user.fullName, user.phone] : []),
+          user.workspaceId,
+          id,
+        ),
+    ];
+    if (audit)
+      statements.push(this.aiAuditStatement(user.workspaceId, id, 'rejected', now, AI_SOURCE_WEB, { actor: user }));
+    const results = await this.db.batch<{ id: string }>(statements);
+    assert(results[0]?.results.length === 1, 404, 'Qurilma topilmadi');
     const equipment = await this.getEquipment(user.workspaceId, id, { includeArchived: true });
     assert(equipment, 404, 'Qurilma topilmadi');
     return equipment;
@@ -1576,7 +1777,11 @@ export class D1Repository implements Repository {
     user: User,
     { scope, before, search, status, contract, limit }: TopicMessageQuery,
   ): Promise<TopicMessagePage> {
-    const archiveColumn = await this.archiveColumn();
+    const [archiveColumn, ai, attribution] = await Promise.all([
+      this.archiveColumn(),
+      this.aiColumn(),
+      this.aiAttribution(),
+    ]);
     const args: unknown[] = [user.id, user.workspaceId];
     let filter = '';
     if (scope) {
@@ -1609,29 +1814,25 @@ export class D1Repository implements Repository {
        e.organization_id AS organizationId,o.district_id AS districtId,coalesce(o.name,'') AS organizationName,
        coalesce(p.path,p.url) AS photoUrl,coalesce(h.path,h.url) AS receiptUrl,
        e.returned_at AS returnedAt,coalesce(r.version,0)<e.version AS unread,
-       c.issued_at AS contractIssuedAt,substr(c.note,1,${TOPICS_PREVIEW_TEXT_LIMIT}) AS contractNote
+       c.issued_at AS contractIssuedAt,substr(c.note,1,${TOPICS_PREVIEW_TEXT_LIMIT}) AS contractNote,${aiSelect(ai, attribution)}
        ${topicFrom} LEFT JOIN topic_contracts c ON c.workspace_id=e.workspace_id AND c.equipment_id=e.id
        LEFT JOIN uploads p ON p.id=e.photo_id AND p.workspace_id=e.workspace_id
        LEFT JOIN uploads h ON h.id=e.receipt_id AND h.workspace_id=e.workspace_id
        WHERE e.workspace_id=? AND e.deleted_at IS NULL AND ${archiveColumn} IS NULL${filter} ORDER BY e.order_no DESC LIMIT ?`,
       )
       .bind(...args, limit + 1)
-      .all<
-        Omit<TopicMessage, 'unread' | 'contract'> & {
-          unread: number;
-          contractIssuedAt: string | null;
-          contractNote: string | null;
-        }
-      >();
-    const items = rows.results
-      .slice(0, limit)
-      .map(({ unread, contractIssuedAt, contractNote, ...message }) => ({
+      .all<Row>();
+    const items = rows.results.slice(0, limit).map((row) => {
+      const { unread, contractIssuedAt, contractNote, ...message } = row;
+      const issuedAt = contractIssuedAt as string | null;
+      return {
         ...message,
         unread: !!unread,
-        contract: contractIssuedAt
-          ? { issuedAt: contractIssuedAt, note: contractNote ?? '' }
+        contract: issuedAt
+          ? { issuedAt, note: (contractNote as string | null) ?? '' }
           : null,
-      }));
+      } as unknown as TopicMessage;
+    });
     return {
       items,
       before: rows.results.length > limit ? (items.at(-1)?.orderNumber ?? null) : null,
@@ -1639,41 +1840,87 @@ export class D1Repository implements Repository {
   }
 
   async getTopicContract(workspaceId: string, equipmentId: string) {
-    const archiveColumn = await this.archiveColumn();
+    const [archiveColumn, audit] = await Promise.all([this.archiveColumn(), this.contractAudit()]);
+    const attribution = audit
+      ? `,issued_by_id AS "issuedById",issued_by_name AS "issuedByName",issued_by_phone AS "issuedByPhone",updated_by_id AS "updatedById",updated_by_name AS "updatedByName",updated_at AS "updatedAt"`
+      : `,NULL AS "issuedById",NULL AS "issuedByName",NULL AS "issuedByPhone",NULL AS "updatedById",NULL AS "updatedByName",NULL AS "updatedAt"`;
     return this.db
       .prepare(
-        `SELECT issued_at AS issuedAt,note FROM topic_contracts
+        `SELECT issued_at AS issuedAt,note${attribution} FROM topic_contracts
        WHERE workspace_id=? AND equipment_id=? AND issued_at IS NOT NULL
          AND EXISTS (SELECT 1 FROM equipment e WHERE e.workspace_id=topic_contracts.workspace_id AND e.id=topic_contracts.equipment_id AND e.deleted_at IS NULL AND ${archiveColumn} IS NULL)`,
       )
       .bind(workspaceId, equipmentId)
-      .first<TopicContract>();
+      .first<Row>()
+      .then(contractResult);
   }
 
   async saveTopicContract(
     workspaceId: string,
     equipmentId: string,
-    input: { issued: boolean; note?: string },
+    input: { issued: boolean; note?: string; correct?: boolean },
+    actor?: User,
   ) {
-    const archiveColumn = await this.archiveColumn();
-    const saved = await this.db
-      .prepare(
-        `INSERT INTO topic_contracts(workspace_id,equipment_id,issued_at,note)
-       SELECT e.workspace_id,e.id,?,? FROM equipment e WHERE e.workspace_id=? AND e.id=? AND e.deleted_at IS NULL AND ${archiveColumn} IS NULL
-       ON CONFLICT(workspace_id,equipment_id) DO UPDATE SET
-         issued_at=CASE WHEN excluded.issued_at IS NULL THEN NULL ELSE coalesce(topic_contracts.issued_at,excluded.issued_at) END,
-         note=excluded.note
-       RETURNING issued_at AS issuedAt,note`,
-      )
-      .bind(
-        input.issued ? iso() : null,
-        input.issued ? (input.note ?? '') : '',
-        workspaceId,
-        equipmentId,
-      )
-      .first<{ issuedAt: string | null; note: string }>();
+    assert(
+      !actor || actor.role === 'admin',
+      403,
+      'Shartnoma berish yoki tuzatish faqat administrator uchun.',
+      'FORBIDDEN',
+    );
+    const [archiveColumn, audit] = await Promise.all([this.archiveColumn(), this.contractAudit()]);
+    const now = iso();
+    const correct = input.correct ? 1 : 0;
+    const saved = audit
+      ? await this.db
+          .prepare(
+            `INSERT INTO topic_contracts(workspace_id,equipment_id,issued_at,note,issued_by_id,issued_by_name,issued_by_phone,updated_by_id,updated_by_name,updated_at)
+             SELECT e.workspace_id,e.id,?,?,?,?,?,?,?,? FROM equipment e
+             WHERE e.workspace_id=? AND e.id=? AND e.deleted_at IS NULL AND ${archiveColumn} IS NULL
+             ON CONFLICT(workspace_id,equipment_id) DO UPDATE SET
+               issued_at=CASE WHEN excluded.issued_at IS NULL THEN NULL WHEN ?=1 OR topic_contracts.issued_at IS NULL THEN excluded.issued_at ELSE topic_contracts.issued_at END,
+               note=excluded.note,
+               issued_by_id=CASE WHEN excluded.issued_at IS NULL THEN NULL WHEN ?=1 OR topic_contracts.issued_at IS NULL THEN excluded.issued_by_id ELSE topic_contracts.issued_by_id END,
+               issued_by_name=CASE WHEN excluded.issued_at IS NULL THEN NULL WHEN ?=1 OR topic_contracts.issued_at IS NULL THEN excluded.issued_by_name ELSE topic_contracts.issued_by_name END,
+               issued_by_phone=CASE WHEN excluded.issued_at IS NULL THEN NULL WHEN ?=1 OR topic_contracts.issued_at IS NULL THEN excluded.issued_by_phone ELSE topic_contracts.issued_by_phone END,
+               updated_by_id=coalesce(excluded.updated_by_id,topic_contracts.updated_by_id),updated_by_name=coalesce(excluded.updated_by_name,topic_contracts.updated_by_name),updated_at=coalesce(excluded.updated_at,topic_contracts.updated_at)
+             RETURNING issued_at AS issuedAt,note,issued_by_id AS "issuedById",issued_by_name AS "issuedByName",issued_by_phone AS "issuedByPhone",updated_by_id AS "updatedById",updated_by_name AS "updatedByName",updated_at AS "updatedAt"`,
+          )
+          .bind(
+            input.issued ? now : null,
+            input.issued ? (input.note ?? '') : '',
+            input.issued ? (actor?.id ?? null) : null,
+            input.issued ? (actor?.fullName ?? null) : null,
+            input.issued ? (actor?.phone ?? null) : null,
+            actor?.id ?? null,
+            actor?.fullName ?? null,
+            actor || input.correct ? now : null,
+            workspaceId,
+            equipmentId,
+            correct,
+            correct,
+            correct,
+            correct,
+          )
+          .first<Row>()
+      : await this.db
+          .prepare(
+            `INSERT INTO topic_contracts(workspace_id,equipment_id,issued_at,note)
+             SELECT e.workspace_id,e.id,?,? FROM equipment e WHERE e.workspace_id=? AND e.id=? AND e.deleted_at IS NULL AND ${archiveColumn} IS NULL
+             ON CONFLICT(workspace_id,equipment_id) DO UPDATE SET
+               issued_at=CASE WHEN excluded.issued_at IS NULL THEN NULL WHEN ?=1 OR topic_contracts.issued_at IS NULL THEN excluded.issued_at ELSE topic_contracts.issued_at END,
+               note=excluded.note
+             RETURNING issued_at AS issuedAt,note`,
+          )
+          .bind(
+            input.issued ? now : null,
+            input.issued ? (input.note ?? '') : '',
+            workspaceId,
+            equipmentId,
+            correct,
+          )
+          .first<Row>();
     assert(saved, 404, 'Qurilma topilmadi', 'NOT_FOUND');
-    return saved.issuedAt ? { issuedAt: saved.issuedAt, note: saved.note } : null;
+    return contractResult(saved);
   }
 
   async markTopicRead(user: User, equipmentId: string, version: number) {
@@ -1812,6 +2059,34 @@ export class D1Repository implements Repository {
     assert(updated.results.length, 404, 'Xodim topilmadi');
   }
 
+  async resetWorkerPassword(userRef: User, id: string, passwordHash: string) {
+    assert(id !== userRef.id, 400, 'O‘z parolini profil sozlamalarida o‘zgartiring');
+    const target = await this.db
+      .prepare(
+        'SELECT role FROM users WHERE workspace_id=? AND id=? AND deleted_at IS NULL',
+      )
+      .bind(userRef.workspaceId, id)
+      .first<{ role: string }>();
+    assert(target, 404, 'Xodim topilmadi');
+    assert(target.role === 'worker', 403, 'Faqat xodim parolini o‘zgartirish mumkin', 'FORBIDDEN');
+    const [updated] = await this.db.batch<{ id: string }>([
+      this.db
+        .prepare(
+          'UPDATE users SET password_hash=?,updated_at=? WHERE workspace_id=? AND id=? AND role=\'worker\' AND deleted_at IS NULL RETURNING id',
+        )
+        .bind(passwordHash, iso(), userRef.workspaceId, id),
+      this.db
+        .prepare(
+          `DELETE FROM sessions WHERE user_id=? AND EXISTS(
+             SELECT 1 FROM users WHERE id=? AND workspace_id=? AND role='worker'
+             AND deleted_at IS NULL AND password_hash=?
+           )`,
+        )
+        .bind(id, id, userRef.workspaceId, passwordHash),
+    ]);
+    assert(updated.results.length, 404, 'Xodim topilmadi');
+  }
+
   async deleteWorker(userRef: User, id: string) {
     assert(id !== userRef.id, 400, 'O‘z hisobingizni o‘chira olmaysiz');
     const target = await this.db
@@ -1944,7 +2219,11 @@ export class D1Repository implements Repository {
     snapshot: string,
     filter: ExportFilter = {},
   ) {
-    const [archiveColumn, ai] = await Promise.all([this.archiveColumn(), this.aiColumn()]);
+    const [archiveColumn, ai, attribution] = await Promise.all([
+      this.archiveColumn(),
+      this.aiColumn(),
+      this.aiAttribution(),
+    ]);
     const before = cursor ? Number(cursor) : null;
     // The same filter is applied to every keyset page, so the snapshot,
     // status and date slice cannot drift between page 1 and page N.
@@ -1967,7 +2246,7 @@ export class D1Repository implements Repository {
     const rows = await withOrganizationDistrict((district) =>
       this.db
         .prepare(
-          equipmentSelect(district, archiveColumn, ai) +
+          equipmentSelect(district, archiveColumn, ai, attribution) +
             where +
             ' ORDER BY e.order_no DESC LIMIT 251',
         )

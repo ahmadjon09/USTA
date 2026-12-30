@@ -19,8 +19,10 @@ import {
   FolderOpen,
   RefreshCw,
   Search,
+  Sparkles,
   Wrench,
 } from 'lucide-react';
+import { hasAiDraft } from '@/lib/ai-fields';
 import type {
   TopicDistrict,
   TopicContractFilter,
@@ -78,6 +80,7 @@ export function MessageCard({
   grouped,
   locale,
   districtWide,
+  contractList = false,
 }: {
   message: TopicMessage;
   t: Copy;
@@ -86,6 +89,7 @@ export function MessageCard({
   eager?: boolean;
   grouped?: boolean;
   districtWide?: boolean;
+  contractList?: boolean;
   locale: TopicsOverview['locale'];
 }) {
   const open = () =>
@@ -95,6 +99,7 @@ export function MessageCard({
         ? TOPICS_ALL_ORGANIZATIONS
         : topicOrganizationKey(message.organizationId),
       device: message.id,
+      contracts: contractList ? true : undefined,
     });
   const receipt = makePhoto(message.receiptUrl, `${t('handoverPhoto')} · #${message.orderNumber}`);
   const sender = message.organizationName || t('noOrganization');
@@ -170,6 +175,23 @@ export function MessageCard({
         <p className="bubble-text">
           <b>{t('fault')}:</b> {message.issue || t('noFault')}
         </p>
+        {hasAiDraft(message) && (
+          <div className="bubble-ai" data-testid="topic-ai-suggestion">
+            <div>
+              <Sparkles size={14} aria-hidden="true" />
+              <strong>{t('aiSuggestion')}</strong>
+              <span>{t(message.aiStatus === 'approved' ? 'aiStatusApproved' : message.aiStatus === 'rejected' ? 'aiStatusRejected' : 'aiStatusDraft')}</span>
+            </div>
+            {(message.modelAi || message.descriptionAi) && (
+              <p>{message.modelAi || message.descriptionAi}</p>
+            )}
+            <small>
+              {[message.aiActorName && `${t('aiBy')}: ${message.aiActorName}`, message.aiClientName || message.aiSource]
+                .filter(Boolean)
+                .join(' · ')}
+            </small>
+          </div>
+        )}
         {message.contract && (
           <div className="bubble-quote is-contract">
             <FileCheck2 size={15} aria-hidden="true" />

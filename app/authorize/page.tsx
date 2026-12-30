@@ -17,7 +17,6 @@ type SearchParams = Record<string, string | string[] | undefined>;
 const ERROR_TEXT: Record<string, string> = {
   invalid_credentials: 'Telefon raqami yoki parol noto‘g‘ri.',
   invalid_phone: 'Telefon raqamini to‘liq kiriting: +998 90 123 45 67.',
-  not_admin: 'Bu ulanish faqat administrator akkaunti uchun.',
   account_inactive: 'Bu akkaunt faol emas.',
   access_denied: 'Ruxsat bekor qilindi.',
   rate_limited: 'Juda ko‘p urinish. Bir daqiqadan so‘ng qayta urinib ko‘ring.',
@@ -164,9 +163,9 @@ export default async function AuthorizePage({
       <AuthorizeForm hidden={hidden} allowLabel="Ruxsat berish" denyLabel="Bekor qilish" />
 
       <p className="mt-5 text-xs leading-5 text-slate-400">
-        Ulanish faqat AI takliflarini (model va tavsif) qoralama sifatida yozadi. Asosiy ma’lumotlar
-        administrator tasdiqlagach yangilanadi. Huquqni istalgan vaqtda akkaunt sozlamalaridan bekor
-        qilish mumkin.
+        Administrator AI takliflarini (model va tavsif) qoralama sifatida yozishi mumkin. Xodimlar
+        uchun ulanish faqat o‘qish huquqi bilan beriladi; asosiy ma’lumotlar administrator
+        tasdiqlagach yangilanadi. Huquqni istalgan vaqtda akkaunt sozlamalaridan bekor qilish mumkin.
       </p>
     </Card>
   );
