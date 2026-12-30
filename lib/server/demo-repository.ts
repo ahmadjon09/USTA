@@ -31,6 +31,8 @@ import {
 import {
   emptyToNull,
   AI_SOURCE_MAX,
+  AI_SOURCE_WEB,
+  type EquipmentAiAction,
   type EquipmentAiDraft,
   type EquipmentAiSnapshot,
 } from '@/lib/ai-fields';
@@ -77,6 +79,7 @@ interface DemoData {
   lastOrder: number;
   topicContracts?: Record<string, TopicContract>;
   topicReads?: Record<string, Record<string, number>>;
+  aiActions?: Record<string, EquipmentAiAction[]>;
 }
 export const DEMO_ADMIN_ID = '11111111-1111-4111-8111-111111111111';
 export const DEMO_WORKSPACE_ID = '22222222-2222-4222-8222-222222222222';
@@ -85,6 +88,22 @@ const safeUser = (u: UserCredential): User => {
   const { passwordHash: _hash, deletedAt: _deletedAt, ...rest } = u;
   return rest;
 };
+function contractResult(contract: TopicContract | null | undefined): TopicContract | null {
+  if (!contract?.issuedAt) return null;
+  const result: TopicContract = { issuedAt: contract.issuedAt, note: contract.note };
+  for (const key of [
+    'issuedById',
+    'issuedByName',
+    'issuedByPhone',
+    'updatedById',
+    'updatedByName',
+    'updatedAt',
+  ] as const) {
+    if (contract[key] !== null && contract[key] !== undefined)
+      Object.assign(result, { [key]: contract[key] });
+  }
+  return result;
+}
 function resolveImageIds(
   ids: string[] | undefined,
   primaryId: string | null | undefined,
@@ -384,6 +403,26 @@ class DemoRepository implements Repository {
   private inWorkspace(id: string) {
     assert(id === this.data.workspace.id, 404, 'Ish maydoni topilmadi');
   }
+  private recordAiAction(
+    equipmentId: string,
+    action: EquipmentAiAction['action'],
+    source: string,
+    attribution?: { actor?: User; clientId?: string | null; clientName?: string | null },
+  ) {
+    const actor = attribution?.actor;
+    const actions = (this.data.aiActions ??= {});
+    (actions[equipmentId] ??= []).unshift({
+      id: crypto.randomUUID(),
+      action,
+      actorId: actor?.id ?? null,
+      actorName: actor?.fullName ?? null,
+      actorPhone: actor?.phone ?? null,
+      clientId: attribution?.clientId ?? null,
+      clientName: attribution?.clientName ?? null,
+      source: source.slice(0, AI_SOURCE_MAX) || 'chatgpt-mcp',
+      createdAt: new Date().toISOString(),
+    });
+  }
   private enrich(e: Equipment): Equipment {
     const { deletedAt: _deletedAt, ...record } = e;
     const primaryPhotos = e.photoId && e.photoUrl ? [{ id: e.photoId, url: e.photoUrl }] : [];
@@ -540,6 +579,8 @@ class DemoRepository implements Repository {
         (e) =>
           (!query.status || e.status === query.status) &&
           (!query.onlyMissingAi || (!emptyToNull(e.modelAi) && !emptyToNull(e.descriptionAi))) &&
+          (query.contractIssued === undefined ||
+            Boolean(this.data.topicContracts?.[e.id]?.issuedAt) === query.contractIssued) &&
           (!q ||
             [
               e.name,
@@ -578,6 +619,7 @@ class DemoRepository implements Repository {
     if (!e) return null;
     return {
       ...this.enrich(e),
+      aiActions: this.data.aiActions?.[id] ?? [],
       logs: this.data.logs
         .filter((l) => l.equipmentId === id)
         .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
@@ -811,15 +853,32 @@ class DemoRepository implements Repository {
     id: string,
     draft: EquipmentAiDraft,
     source: string,
+    attribution?: { actor?: User; clientId?: string | null; clientName?: string | null },
   ): Promise<(EquipmentAiSnapshot & { id: string }) | null> {
     this.inWorkspace(workspaceId);
     const e = this.data.equipment.find((record) => record.id === id && !record.deletedAt);
     if (!e) return null;
+    const actor = attribution?.actor;
+    assert(
+      !actor || actor.role === 'admin',
+      403,
+      'Xodim AI qoralamasini o‘zgartira olmaydi.',
+      'FORBIDDEN',
+    );
     e.modelAi = draft.modelAi;
     e.descriptionAi = draft.descriptionAi;
     e.aiUpdatedAt = new Date().toISOString();
     e.aiSource = source.slice(0, AI_SOURCE_MAX) || 'chatgpt-mcp';
     e.aiStatus = 'draft';
+    e.aiActorId = actor?.id ?? null;
+    e.aiActorName = actor?.fullName ?? null;
+    e.aiActorPhone = actor?.phone ?? null;
+    e.aiClientId = attribution?.clientId ?? null;
+    e.aiClientName = attribution?.clientName ?? null;
+    e.aiReviewerId = null;
+    e.aiReviewerName = null;
+    e.aiReviewerPhone = null;
+    this.recordAiAction(id, 'draft', e.aiSource, attribution);
     this.changed();
     return {
       id: e.id,
@@ -828,10 +887,19 @@ class DemoRepository implements Repository {
       aiStatus: e.aiStatus,
       aiUpdatedAt: e.aiUpdatedAt,
       aiSource: e.aiSource,
+      aiActorId: e.aiActorId,
+      aiActorName: e.aiActorName,
+      aiActorPhone: e.aiActorPhone,
+      aiClientId: e.aiClientId,
+      aiClientName: e.aiClientName,
+      aiReviewerId: e.aiReviewerId,
+      aiReviewerName: e.aiReviewerName,
+      aiReviewerPhone: e.aiReviewerPhone,
     };
   }
 
   async approveEquipmentAi(user: User, id: string): Promise<EquipmentAiApproveResult> {
+    assert(user.role === 'admin', 403, 'AI taklifini faqat administrator tasdiqlay oladi.', 'FORBIDDEN');
     this.inWorkspace(user.workspaceId);
     const e = this.data.equipment.find((record) => record.id === id && !record.deletedAt);
     assert(e, 404, 'Qurilma topilmadi');
@@ -857,6 +925,10 @@ class DemoRepository implements Repository {
     e.issue = issue;
     e.aiStatus = 'approved';
     e.aiUpdatedAt = new Date().toISOString();
+    e.aiReviewerId = user.id;
+    e.aiReviewerName = user.fullName;
+    e.aiReviewerPhone = user.phone;
+    this.recordAiAction(id, 'approved', AI_SOURCE_WEB, { actor: user });
     e.version++;
     e.updatedAt = e.aiUpdatedAt;
     this.log(user, e, 'updated', before.status, {
@@ -880,11 +952,16 @@ class DemoRepository implements Repository {
   }
 
   async rejectEquipmentAi(user: User, id: string): Promise<Equipment> {
+    assert(user.role === 'admin', 403, 'AI taklifini faqat administrator rad eta oladi.', 'FORBIDDEN');
     this.inWorkspace(user.workspaceId);
     const e = this.data.equipment.find((record) => record.id === id && !record.deletedAt);
     assert(e, 404, 'Qurilma topilmadi');
     e.aiStatus = 'rejected';
     e.aiUpdatedAt = new Date().toISOString();
+    e.aiReviewerId = user.id;
+    e.aiReviewerName = user.fullName;
+    e.aiReviewerPhone = user.phone;
+    this.recordAiAction(id, 'rejected', AI_SOURCE_WEB, { actor: user });
     this.changed();
     return (await this.getEquipment(user.workspaceId, id, { includeArchived: true })) as Equipment;
   }
@@ -895,6 +972,7 @@ class DemoRepository implements Repository {
     assert(index !== -1, 404, 'Qurilma topilmadi');
     const [removed] = this.data.equipment.splice(index, 1);
     if (this.data.topicContracts) delete this.data.topicContracts[id];
+    if (this.data.aiActions) delete this.data.aiActions[id];
     for (const reads of Object.values(this.data.topicReads ?? {})) delete reads[id];
     this.data.logs = this.data.logs.filter((l) => l.equipmentId !== id);
     const candidateUploadIds = new Set(
@@ -1153,7 +1231,7 @@ class DemoRepository implements Repository {
               (scope.organizationId === undefined ||
                 item.organizationId === scope.organizationId))) &&
           (!status || item.status === status) &&
-          (!contract || Boolean(this.data.topicContracts?.[item.id]) === (contract === 'issued')) &&
+          (!contract || Boolean(this.topicContractPreview(item.id)) === (contract === 'issued')) &&
           (!before || Number(item.orderNumber) < Number(before)) &&
           (!query ||
             normalizeSearch(
@@ -1187,6 +1265,19 @@ class DemoRepository implements Repository {
       createdAt: item.createdAt,
       updatedAt: item.updatedAt,
       unread,
+      modelAi: item.modelAi ?? null,
+      descriptionAi: item.descriptionAi ?? null,
+      aiStatus: item.aiStatus ?? 'none',
+      aiUpdatedAt: item.aiUpdatedAt ?? null,
+      aiSource: item.aiSource ?? null,
+      aiActorId: item.aiActorId ?? null,
+      aiActorName: item.aiActorName ?? null,
+      aiActorPhone: item.aiActorPhone ?? null,
+      aiClientId: item.aiClientId ?? null,
+      aiClientName: item.aiClientName ?? null,
+      aiReviewerId: item.aiReviewerId ?? null,
+      aiReviewerName: item.aiReviewerName ?? null,
+      aiReviewerPhone: item.aiReviewerPhone ?? null,
       contract: this.topicContractPreview(item.id),
     }));
     return { items, before: rows.length > limit ? (items.at(-1)?.orderNumber ?? null) : null };
@@ -1195,7 +1286,7 @@ class DemoRepository implements Repository {
   private topicContractPreview(equipmentId: string) {
     const contract = this.data.topicContracts?.[equipmentId];
     return contract
-      ? { ...contract, note: contract.note.slice(0, TOPICS_PREVIEW_TEXT_LIMIT) }
+      ? contractResult({ ...contract, note: contract.note.slice(0, TOPICS_PREVIEW_TEXT_LIMIT) })
       : null;
   }
 
@@ -1204,15 +1295,22 @@ class DemoRepository implements Repository {
     const active = this.data.equipment.some(
       (item) => item.id === equipmentId && !item.deletedAt && !item.archivedAt,
     );
-    return active ? (this.data.topicContracts?.[equipmentId] ?? null) : null;
+    return active ? contractResult(this.data.topicContracts?.[equipmentId]) : null;
   }
 
   async saveTopicContract(
     workspaceId: string,
     equipmentId: string,
-    input: { issued: boolean; note?: string },
+    input: { issued: boolean; note?: string; correct?: boolean },
+    actor?: User,
   ) {
     this.inWorkspace(workspaceId);
+    assert(
+      !actor || actor.role === 'admin',
+      403,
+      'Shartnoma berish yoki tuzatish faqat administrator uchun.',
+      'FORBIDDEN',
+    );
     assert(
       this.data.equipment.some(
         (item) => item.id === equipmentId && !item.deletedAt && !item.archivedAt,
@@ -1222,14 +1320,22 @@ class DemoRepository implements Repository {
       'NOT_FOUND',
     );
     const contracts = (this.data.topicContracts ??= {});
+    const previous = contracts[equipmentId];
     if (input.issued) {
+      const fresh = input.correct === true || !previous;
       contracts[equipmentId] = {
-        issuedAt: contracts[equipmentId]?.issuedAt ?? new Date().toISOString(),
+        issuedAt: fresh ? new Date().toISOString() : previous.issuedAt,
         note: input.note ?? '',
+        issuedById: fresh ? (actor?.id ?? null) : (previous.issuedById ?? null),
+        issuedByName: fresh ? (actor?.fullName ?? null) : (previous.issuedByName ?? null),
+        issuedByPhone: fresh ? (actor?.phone ?? null) : (previous.issuedByPhone ?? null),
+        updatedById: actor?.id ?? previous.updatedById ?? null,
+        updatedByName: actor?.fullName ?? previous.updatedByName ?? null,
+        updatedAt: actor || input.correct ? new Date().toISOString() : (previous.updatedAt ?? null),
       };
     } else delete contracts[equipmentId];
     this.dirty = true;
-    return contracts[equipmentId] ?? null;
+    return contractResult(contracts[equipmentId]);
   }
 
   async markTopicRead(user: User, equipmentId: string, version: number) {
@@ -1349,6 +1455,20 @@ class DemoRepository implements Repository {
     if (!active) this.data.sessions = this.data.sessions.filter((s) => s.userId !== id);
     this.changed();
   }
+  async resetWorkerPassword(user: User, id: string, passwordHash: string) {
+    this.inWorkspace(user.workspaceId);
+    assert(id !== user.id, 400, 'O‘z parolini profil sozlamalarida o‘zgartiring');
+    const target = this.data.users.find(
+      (item) =>
+        item.id === id && item.workspaceId === user.workspaceId && !item.deletedAt,
+    );
+    assert(target, 404, 'Xodim topilmadi');
+    assert(target.role === 'worker', 403, 'Faqat xodim parolini o‘zgartirish mumkin', 'FORBIDDEN');
+    target.passwordHash = passwordHash;
+    this.data.sessions = this.data.sessions.filter((session) => session.userId !== id);
+    this.dirty = true;
+  }
+
   async deleteWorker(user: User, id: string) {
     this.inWorkspace(user.workspaceId);
     assert(id !== user.id, 400, 'O‘z hisobingizni o‘chira olmaysiz');

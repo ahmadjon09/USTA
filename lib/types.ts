@@ -1,4 +1,4 @@
-import type { AiStatus } from './ai-fields';
+import type { AiStatus, EquipmentAiAction } from './ai-fields';
 
 export type Locale = 'latn' | 'cyrl' | 'ru';
 export type Role = 'admin' | 'worker';
@@ -183,6 +183,16 @@ export interface Equipment {
   aiStatus?: AiStatus;
   aiUpdatedAt?: string | null;
   aiSource?: string | null;
+  aiActorId?: string | null;
+  aiActorName?: string | null;
+  aiActorPhone?: string | null;
+  aiClientId?: string | null;
+  aiClientName?: string | null;
+  aiReviewerId?: string | null;
+  aiReviewerName?: string | null;
+  aiReviewerPhone?: string | null;
+  /** Complete AI audit, newest first, on device detail responses. */
+  aiActions?: EquipmentAiAction[];
   logs?: RepairLog[];
 }
 /** Response of `POST /api/equipment/:id/ai/approve`. */
@@ -262,6 +272,8 @@ export interface ListQuery {
   archived?: boolean;
   /** MCP helper: only rows without any AI suggestion yet. */
   onlyMissingAi?: boolean;
+  /** MCP/feed helper: only devices with (or without) an issued contract. */
+  contractIssued?: boolean;
 }
 export interface EquipmentPage {
   items: Equipment[];

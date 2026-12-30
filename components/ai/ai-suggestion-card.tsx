@@ -1,11 +1,25 @@
 'use client';
 import { useState } from 'react';
-import { AlignLeft, Ban, CheckCircle2, Clock3, LoaderCircle, Sparkles, Tags } from 'lucide-react';
+import {
+  AlignLeft,
+  Ban,
+  Bot,
+  CheckCircle2,
+  Clock3,
+  History,
+  LoaderCircle,
+  Sparkles,
+  Tags,
+  UserRound,
+} from 'lucide-react';
 import type { AiStatus } from '@/lib/ai-fields';
+import type { AiFieldsShape } from '@/lib/ai-fields';
 import { AI_DESCRIPTION_MAX, AI_MODEL_MAX, hasAiDraft } from '@/lib/ai-fields';
-import type { Equipment, EquipmentAiApproveResult } from '@/lib/types';
+import type { Equipment, EquipmentAiApproveResult, Locale } from '@/lib/types';
 import { api, errorMessage } from '@/lib/client/api';
 import { useI18n, useToast } from '@/components/providers';
+import { translate } from '@/lib/i18n';
+import { formatDate } from '@/lib/utils';
 
 /**
  * The AI/MCP suggestion block (white card, subtle border, no emoji).
@@ -30,20 +44,52 @@ const STATUS_LABEL_KEY: Record<AiStatus, string> = {
   none: 'aiStatusDraft',
 };
 
+export interface AiSuggestionRecord extends AiFieldsShape {
+  id: string;
+}
+
+const ACTION_LABEL_KEY = {
+  draft: 'aiActionDraft',
+  approved: 'aiActionApproved',
+  rejected: 'aiActionRejected',
+} as const;
+
 export function AiSuggestionCard({
   equipment,
   onUpdated,
   readOnly = false,
   className = '',
+  apiBase = '/api/equipment',
+  onReviewed,
+  locale,
+  request,
+  onToast,
+  reviewDisabled = false,
 }: {
-  equipment: Equipment;
+  equipment: AiSuggestionRecord;
   /** Called with the saved record, so the parent can seed its cache. */
   onUpdated?: (equipment: Equipment) => void;
   readOnly?: boolean;
   className?: string;
+  /** Feed drawers use their own admin-only review endpoints. */
+  apiBase?: string;
+  /** Reload a feed detail after a review without replacing its cache shape. */
+  onReviewed?: () => void;
+  /** The standalone feed has no main-app providers; use its locale explicitly. */
+  locale?: Locale;
+  /** Feed requests include its viewer header and backend origin. */
+  request?: <T>(path: string, options?: RequestInit) => Promise<T>;
+  onToast?: (message: string, error?: boolean) => void;
+  /** Disable review temporarily without claiming that a worker is read-only. */
+  reviewDisabled?: boolean;
 }) {
-  const { t, date } = useI18n();
-  const toast = useToast();
+  const i18n = useI18n();
+  const contextToast = useToast();
+  const t = locale ? (key: string) => translate(locale, key) : i18n.t;
+  const date = locale
+    ? (value: string, withTime = false) => formatDate(value, locale, withTime)
+    : i18n.date;
+  const toast = onToast ?? contextToast;
   const [busy, setBusy] = useState<'approve' | 'reject' | null>(null);
 
   if (!hasAiDraft(equipment)) return null;
@@ -51,17 +97,20 @@ export function AiSuggestionCard({
   const status: AiStatus = equipment.aiStatus ?? 'draft';
   const model = (equipment.modelAi ?? '').trim();
   const description = (equipment.descriptionAi ?? '').trim();
-  const decided = status === 'approved' || readOnly;
+  const decided =
+    status === 'approved' || status === 'rejected' || readOnly || reviewDisabled;
+  const reviewRequest = request ?? api;
 
   const approve = async () => {
     if (busy) return;
     setBusy('approve');
     try {
-      const result = await api<EquipmentAiApproveResult>(
-        `/api/equipment/${equipment.id}/ai/approve`,
+      const result = await reviewRequest<EquipmentAiApproveResult>(
+        `${apiBase}/${equipment.id}/ai/approve`,
         { method: 'POST' },
       );
       onUpdated?.(result.equipment);
+      onReviewed?.();
       toast(
         result.applied.issue || !description
           ? t('aiApprovedToast')
@@ -78,11 +127,12 @@ export function AiSuggestionCard({
     if (busy) return;
     setBusy('reject');
     try {
-      const result = await api<EquipmentAiApproveResult>(
-        `/api/equipment/${equipment.id}/ai/reject`,
+      const result = await reviewRequest<EquipmentAiApproveResult>(
+        `${apiBase}/${equipment.id}/ai/reject`,
         { method: 'POST' },
       );
       onUpdated?.(result.equipment);
+      onReviewed?.();
       toast(t('aiRejectedToast'));
     } catch (caught) {
       toast(errorMessage(caught), true);
@@ -146,6 +196,60 @@ export function AiSuggestionCard({
           <Clock3 size={12} aria-hidden="true" />
           {t('aiUpdatedAt')}: {date(equipment.aiUpdatedAt, true)}
         </p>
+      )}
+
+      <div className="ai-attribution" aria-label={t('aiAttribution')}>
+        <p>
+          <UserRound size={13} aria-hidden="true" />
+          <span>
+            {t('aiSuggestedBy')}:{' '}
+            <strong>{equipment.aiActorName || t('aiAttributionMissing')}</strong>
+            {equipment.aiActorPhone ? ` · ${equipment.aiActorPhone}` : ''}
+          </span>
+        </p>
+        <p>
+          <Bot size={13} aria-hidden="true" />
+          <span>
+            {t('aiAccount')}:{' '}
+            <strong>{equipment.aiClientName || equipment.aiSource || t('aiAttributionMissing')}</strong>
+            {equipment.aiClientId ? ` · ${equipment.aiClientId}` : ''}
+          </span>
+        </p>
+        {equipment.aiReviewerName && (
+          <p>
+            <CheckCircle2 size={13} aria-hidden="true" />
+            <span>
+              {status === 'rejected' ? t('aiRejectedBy') : t('aiApprovedBy')}:{' '}
+              <strong>{equipment.aiReviewerName}</strong>
+              {equipment.aiReviewerPhone ? ` · ${equipment.aiReviewerPhone}` : ''}
+            </span>
+          </p>
+        )}
+      </div>
+
+      {!!equipment.aiActions?.length && (
+        <details className="ai-action-history">
+          <summary>
+            <History size={13} aria-hidden="true" />
+            {t('aiActionHistory')}
+          </summary>
+          <ol>
+            {equipment.aiActions.map((action) => (
+              <li key={action.id}>
+                <strong>{t(ACTION_LABEL_KEY[action.action])}</strong>
+                <span>
+                  {action.actorName || t('aiAttributionMissing')}
+                  {action.clientName ? ` · ${action.clientName}` : ` · ${action.source}`}
+                </span>
+                <time dateTime={action.createdAt}>{date(action.createdAt, true)}</time>
+              </li>
+            ))}
+          </ol>
+        </details>
+      )}
+
+      {readOnly && status === 'draft' && (
+        <p className="ai-read-only-hint">{t('aiReadOnlyHint')}</p>
       )}
 
       {!decided && (

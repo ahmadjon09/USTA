@@ -2,7 +2,7 @@
 
 Bu hujjat Ustaxona Worker ichida ishlaydigan **Remote MCP serverni** (Model Context
 Protocol, Streamable HTTP) va uning OAuth 2.1 avtorizatsiyasini tavsiflaydi.
-Server faqat **AI maydonlariga** (`model_ai`, `description_ai`) yozadi; asosiy
+Server faqat **AI, attribution va audit maydonlariga** yozadi; asosiy
 ma’lumotlarga (`name`, `issue`, `serial_number`, rasmlar, status) hech qanday tool
 tegmaydi.
 
@@ -17,7 +17,7 @@ tegmaydi.
 | `app/authorize/page.tsx` | Oq fonli (`#ffffff`) login/consent sahifasi |
 | `app/authorize/consent/route.ts` | Parolni tekshirib, bir martalik `code` beradi |
 | `app/token/route.ts` | `authorization_code` (PKCE S256) va `refresh_token` |
-| `lib/server/mcp/server.ts` | 3 ta MCP tool |
+| `lib/server/mcp/server.ts` | Beshta MCP tool |
 | `lib/server/mcp/auth.ts` | Bearer token autentifikatsiyasi va 401 javobi |
 | `lib/server/oauth.ts` | Klientlar, kodlar va tokenlar (KV `CACHE`) |
 | `lib/server/ai-fields.ts` | `zod` validatsiyasi (server) |
@@ -65,14 +65,15 @@ Ustunlar (barchasi nullable, `ai_status` dan tashqari):
    `/.well-known/oauth-protected-resource` ni topadi, klientni `/register` da
    ro‘yxatdan o‘tkazadi va PKCE bilan `/authorize` ga yuboradi). API key yoki
    qo‘lda kiritiladigan client id **kerak emas**.
-5. Ochilgan oq sahifada **administrator** akkauntining telefon raqami va paroli
-   bilan kiring → **Ruxsat berish**.
+5. Ochilgan oq sahifada faol **usta/xodim** akkauntining telefon raqami va paroli
+   bilan kiring → **Ruxsat berish**. Xodimga faqat `mcp:read` huquqi beriladi.
 6. Connector beshta tool’ni ko‘rsatadi: `search_devices`, `list_devices`,
    `next_device_ai`, `get_device`, `update_device_ai`.
 
-> Faqat `admin` roli ulanadi. Xodim (`worker`) akkaunti bilan urinilsa sahifa
-> “Bu ulanish faqat administrator akkaunti uchun” xabarini qaytaradi. Sabab:
-> tasdiqlangan qoralama mijozga ko‘rinadigan matnga aylanadi.
+> Usta (`admin`) va xodim (`worker`) faol akkauntlari ulanishi mumkin. Xodim
+> tokeni doim `mcp:read` bilan cheklanadi; `update_device_ai` uchun admin roli
+> va `mcp:write` scope ikkisi ham talab qilinadi. Tasdiqlangan qoralama mijozga
+> ko‘rinadigan matnga aylanishi uchun admin tasdiqlaydi.
 
 ### Boshqa MCP klientlar
 
@@ -93,7 +94,7 @@ Lokal sinov uchun `wrangler` preview manzilini ishlatsangiz bo‘ladi
 | `list_devices` | `query` (ixtiyoriy), `limit` (1..50, default 15), `offset` (default 0), `only_missing_ai` (default false) | Apparatlar ro‘yxati: `id`, `name`, `model`, `model_ai`, `description_ai`, `ai_status`, `image_url` |
 | `next_device_ai` | — | Navbatdagi AI matni yo‘q apparat (eng eskisidan) + `total`, `remaining`, `with_ai`, `done` |
 | `get_device` | `id` (UUID) | To‘liq yozuv + rasm: matnda ommaviy URL, imkon bo‘lsa base64 `image` bloki |
-| `update_device_ai` | `id`, `model_ai`, `description_ai` | **Faqat** `model_ai`, `description_ai`, `ai_updated_at`, `ai_source`, `ai_status='draft'`. Javobda navbatdagi apparat (`next_device`) va progress |
+| `update_device_ai` | `id`, `model_ai`, `description_ai` | Faqat admin roli va `mcp:write` scope bilan. AI qoralama va attribution/audit maydonlarini yozadi; asosiy yozuv o‘zgarmaydi. Javobda navbatdagi apparat (`next_device`) va progress |
 
 ### Ish tartibi: birma-bir to‘liq ko‘rib chiqish
 
@@ -142,9 +143,12 @@ Arxivlangan apparatda blok faqat o‘qish uchun (avval arxivdan chiqarish kerak)
   qaytaradi.
 - Har bir so‘rovda foydalanuvchi D1 dan qayta o‘qiladi: akkaunt o‘chirilsa, roli
   tushirilsa yoki boshqa workspace’ga ko‘chirilsa, token darhol kuchini yo‘qotadi.
-- Yozuv SQL’da faqat besh AI ustunini sanaydi, shuning uchun xato yoki yaroqsiz
-  tool chaqiruvi ham `name`/`issue` ga yeta olmaydi. Qo‘shimcha himoya: DB
-  darajasidagi `CHECK` (uzunlik va status).
+- Yozuv SQL’da faqat AI, attribution va audit ustunlarini sanaydi, shuning uchun
+  xato yoki yaroqsiz tool chaqiruvi ham `name`/`issue` ga yeta olmaydi. Qo‘shimcha
+  himoya: DB darajasidagi `CHECK` (uzunlik va status).
+- `mcp:read` / `mcp:write` scope chegara **faqat `/mcp` OAuth ulanishiga** tegishli.
+  Web app’dagi device intake/edit/organization amal worker roli bilan mavjud
+  bo‘lib qoladi; AI approve/reject va contract issuance/correction admin-only.
 - Matn `sanitizeAiText` bilan tozalanadi (HTML teglar, boshqaruv va ko‘rinmas
   bidi belgilar olib tashlanadi), UI esa uni faqat matn sifatida render qiladi.
 - `/authorize` formasi cross-site POST ni rad etadi (`Origin` tekshiriladi) va

@@ -1,4 +1,5 @@
 import type { Equipment, EquipmentStatus, Locale, RepairLog, User } from './types';
+import type { EquipmentAiAction, EquipmentAiSnapshot } from './ai-fields';
 
 export const TOPICS_PATH = '/topics/';
 export const TOPICS_ORIGIN = 'https://tel.xolt.uz';
@@ -35,11 +36,19 @@ export interface TopicScope {
 export interface TopicContract {
   issuedAt: string;
   note: string;
+  /** Snapshot of the administrator who first issued the contract. */
+  issuedById?: string | null;
+  issuedByName?: string | null;
+  issuedByPhone?: string | null;
+  /** Snapshot of the administrator who last corrected it. */
+  updatedById?: string | null;
+  updatedByName?: string | null;
+  updatedAt?: string | null;
 }
 export const TOPIC_CONTRACT_FILTERS = ['issued', 'pending'] as const;
 export type TopicContractFilter = (typeof TOPIC_CONTRACT_FILTERS)[number];
 
-export interface TopicMessage extends TopicScope {
+export interface TopicMessage extends TopicScope, Partial<EquipmentAiSnapshot> {
   id: string;
   name: string;
   organizationName: string;
@@ -120,7 +129,12 @@ export type TopicDevice = Pick<
   | 'accessories'
   | 'createdByName'
   | 'version'
-> & { history: TopicHistory[]; contract: TopicContract | null };
+> &
+  Partial<EquipmentAiSnapshot> & {
+    history: TopicHistory[];
+    contract: TopicContract | null;
+    aiActions?: EquipmentAiAction[];
+  };
 
 export const topicViewerKey = (viewer: Pick<TopicViewer, 'workspaceId' | 'id'>) =>
   `${viewer.workspaceId}:${viewer.id}`;

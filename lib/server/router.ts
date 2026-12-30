@@ -16,6 +16,7 @@ import {
   passwordChangeSchema,
   profileSchema,
   workerSchema,
+  workerPasswordSchema,
   settingsSchema,
   organizationSchema,
   sparePartsSchema,
@@ -365,6 +366,14 @@ async function dispatch(request: Request, repo: Repository): Promise<Response> {
       await repo.createWorker(wid, { ...input, passwordHash: await hashPassword(password) }),
       { status: 201 },
     );
+  }
+  const workerPassword = path.match(/^\/api\/workers\/([^/]+)\/password$/);
+  if (workerPassword && (method === 'PATCH' || method === 'POST')) {
+    admin(user);
+    const id = uuid.parse(workerPassword[1]);
+    const { password } = workerPasswordSchema.parse(await readJson(request));
+    await repo.resetWorkerPassword(user, id, await hashPassword(password));
+    return NextResponse.json({ ok: true });
   }
   const worker = path.match(/^\/api\/workers\/([^/]+)$/);
   if (worker && method === 'PATCH') {

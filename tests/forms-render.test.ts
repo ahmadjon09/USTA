@@ -9,11 +9,42 @@ import { SettingsSpareParts } from '@/components/settings-spare-parts';
 import { SettingsVoiceModel } from '@/components/settings-voice-model';
 import { EquipmentVoiceAssistant } from '@/components/forms/equipment-voice-assistant';
 import { MobileTabBar } from '@/components/mobile-tabbar';
+import { PasswordInput } from '@/components/forms/password-input';
+import { PasswordForm } from '@/components/forms/password-form';
+import { WorkerPasswordForm } from '@/components/forms/worker-password-form';
 
 /** Render a client component through the real providers (locale, toasts, SWR). */
 function render(node: ReactNode, locale: 'latn' | 'cyrl' = 'latn') {
   return renderToStaticMarkup(createElement(Providers, { initialLocale: locale, children: node }));
 }
+
+describe('password forms', () => {
+  it('gives every password field an independent show/hide control and a six-character minimum', () => {
+    const single = render(createElement(PasswordInput, { 'aria-label': 'Parol' }));
+    expect(single).toContain('type="password"');
+    expect(single).toContain('aria-label="Parolni ko‘rsatish"');
+    expect(single).toContain('aria-pressed="false"');
+
+    const selfService = render(createElement(PasswordForm));
+    expect(selfService.match(/type="password"/g)).toHaveLength(3);
+    expect(selfService.match(/aria-label="Parolni ko‘rsatish"/g)).toHaveLength(3);
+    expect(selfService.match(/minLength="6"/g)).toHaveLength(2);
+
+    const adminReset = render(
+      createElement(WorkerPasswordForm, {
+        user: {
+          id: 'worker-id',
+          fullName: 'Worker',
+          avatarUrl: null,
+        } as never,
+        onSaved: () => {},
+        onCancel: () => {},
+      }),
+    );
+    expect(adminReset.match(/type="password"/g)).toHaveLength(2);
+    expect(adminReset.match(/aria-label="Parolni ko‘rsatish"/g)).toHaveLength(2);
+  });
+});
 
 describe('accessories input', () => {
   it('shows device-specific suggestions plus the default 220V cable', () => {

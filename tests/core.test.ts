@@ -5,6 +5,7 @@ import {
   phoneSchema,
   passwordSchema,
   passwordChangeSchema,
+  workerSchema,
 } from '@/lib/validation';
 import {
   formatDate,
@@ -43,8 +44,17 @@ describe('validation and normalization', () => {
       version: 4,
       status: 'ready',
     }));
-  it('enforces bcrypt 72-byte boundary, not just character count', () =>
-    expect(() => passwordSchema.parse('ў'.repeat(40))).toThrow());
+  it('accepts six-character passwords and enforces the 72-byte boundary', () => {
+    expect(passwordSchema.parse('123456')).toBe('123456');
+    expect(() => passwordSchema.parse('12345')).toThrow();
+    expect(() => passwordSchema.parse('ў'.repeat(40))).toThrow();
+    expect(() => workerSchema.parse({
+      fullName: 'Worker',
+      phone: '+998901234567',
+      password: '123456',
+      role: 'worker',
+    })).not.toThrow();
+  });
   it('accepts a valid self-service password change', () =>
     expect(
       passwordChangeSchema.parse({

@@ -25,6 +25,7 @@ import { DistrictPane, OrganizationPane } from './sidebar';
 import { backendUrl, dedicatedFeed } from './hosts';
 import { ImageViewerProvider } from './image-viewer';
 import { Thread } from './thread';
+import { ContractList } from './contracts';
 import { BrandMark, DrawerLoadBoundary, IconButton, RetryNotice, Skeletons } from './ui';
 
 const DeviceDrawer = lazy(() => import('./device'));
@@ -57,7 +58,13 @@ function usePaneRoute(route: TopicRoute, shown: boolean) {
 
 export function App() {
   const route = useRoute();
-  const depth = route.organization ? 'thread' : route.district ? 'district' : 'topics';
+  const depth = route.contracts
+    ? 'contracts'
+    : route.organization
+      ? 'thread'
+      : route.district
+        ? 'district'
+        : 'topics';
   const [compact, setCompact] = useState(() => matchMedia(compactMedia).matches);
   const appNode = useRef<HTMLDivElement>(null);
   const previousDepth = useRef(depth);
@@ -226,6 +233,18 @@ export function App() {
           install={() => void install()}
           logout={() => void logout()}
         />
+        {route.contracts ? (
+          <ContractList
+            overview={data}
+            viewer={key}
+            t={t}
+            epoch={epoch}
+            refresh={refresh}
+            online={online}
+            inactive={compact && depth !== 'contracts'}
+          />
+        ) : (
+          <>
         <OrganizationPane
           route={organizationRoute}
           area={findArea(organizationRoute)}
@@ -249,6 +268,8 @@ export function App() {
           overviewStarted={overview.started}
           inactive={compact && depth !== 'thread'}
         />
+          </>
+        )}
         {!online && (
           <div className="cache-banner" role="status">
             <WifiOff size={15} />

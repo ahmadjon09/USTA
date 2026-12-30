@@ -1,7 +1,7 @@
 import 'server-only';
 import type { Repository } from '../repository';
 import type { User } from '@/lib/types';
-import { requestOrigin, verifyAccessToken } from '../oauth';
+import { getClient, requestOrigin, verifyAccessToken } from '../oauth';
 
 /**
  * Bearer-token authentication for the `/mcp` endpoint.
@@ -14,6 +14,7 @@ import { requestOrigin, verifyAccessToken } from '../oauth';
 export interface McpSession {
   user: User;
   clientId: string;
+  clientName: string;
   scope: string;
 }
 
@@ -28,10 +29,23 @@ export async function authenticateMcpRequest(
   if (!grant) return null;
   const user = await repo.getUser(grant.userId);
   if (!user || !user.active || user.workspaceId !== grant.workspaceId) return null;
-  // AI drafts become real customer-facing text after an admin approves them, so
-  // only an administrator may connect a connector at all.
-  if (user.role !== 'admin') return null;
-  return { user, clientId: grant.clientId, scope: grant.scope };
+  // Workers may use read-only device/AI access. Even a stale token issued before
+  // a role change cannot retain write scope; the write tool checks it again.
+  const client = await getClient(grant.clientId);
+  if (!client) return null;
+  const scope =
+    user.role === 'admin'
+      ? grant.scope
+      : grant.scope
+          .split(/[\s,]+/)
+          .filter((value) => value === 'mcp:read')
+          .join(' ');
+  return {
+    user,
+    clientId: grant.clientId,
+    clientName: client.clientName,
+    scope,
+  };
 }
 
 /**

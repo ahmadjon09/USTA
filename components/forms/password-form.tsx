@@ -1,9 +1,10 @@
 'use client';
 import { useState, type FormEvent } from 'react';
-import { Eye, EyeOff, KeyRound, ShieldCheck } from 'lucide-react';
+import { KeyRound, ShieldCheck } from 'lucide-react';
 import { api, errorMessage } from '@/lib/client/api';
 import { useI18n, useToast } from '../providers';
-import { Button, Field, Input } from '../ui/primitives';
+import { Button, Field } from '../ui/primitives';
+import { PasswordInput } from './password-input';
 
 /**
  * Self-service password change for every signed-in user (administrators and
@@ -16,7 +17,6 @@ export function PasswordForm({ onDone }: { onDone?: () => void }) {
   const [currentPassword, setCurrentPassword] = useState(''),
     [newPassword, setNewPassword] = useState(''),
     [confirmPassword, setConfirmPassword] = useState(''),
-    [visible, setVisible] = useState(false),
     [busy, setBusy] = useState(false),
     [error, setError] = useState('');
   const submit = async (event: FormEvent) => {
@@ -50,50 +50,33 @@ export function PasswordForm({ onDone }: { onDone?: () => void }) {
   return (
     <form className="password-form" onSubmit={submit}>
       <Field label={t('currentPassword')} required>
-        <span className="password-input">
-          <Input
-            type={visible ? 'text' : 'password'}
-            value={currentPassword}
-            onChange={(event) => setCurrentPassword(event.target.value)}
-            autoComplete="current-password"
-            required
-            maxLength={128}
-          />
-        </span>
+        <PasswordInput
+          value={currentPassword}
+          onChange={(event) => setCurrentPassword(event.target.value)}
+          autoComplete="current-password"
+          required
+          maxLength={128}
+        />
       </Field>
       <Field label={t('newPassword')} required hint={t('passwordHint')}>
-        <span className="password-input">
-          <Input
-            type={visible ? 'text' : 'password'}
-            value={newPassword}
-            onChange={(event) => setNewPassword(event.target.value)}
-            autoComplete="new-password"
-            required
-            minLength={10}
-            maxLength={72}
-          />
-          <button
-            type="button"
-            className="icon-button"
-            onClick={() => setVisible(!visible)}
-            aria-label={t(visible ? 'hidePassword' : 'showPassword')}
-          >
-            {visible ? <EyeOff size={16} /> : <Eye size={16} />}
-          </button>
-        </span>
+        <PasswordInput
+          value={newPassword}
+          onChange={(event) => setNewPassword(event.target.value)}
+          autoComplete="new-password"
+          required
+          minLength={6}
+          maxLength={72}
+        />
       </Field>
       <Field label={t('confirmPassword')} required error={error || undefined}>
-        <span className="password-input">
-          <Input
-            type={visible ? 'text' : 'password'}
-            value={confirmPassword}
-            onChange={(event) => setConfirmPassword(event.target.value)}
-            autoComplete="new-password"
-            required
-            minLength={10}
-            maxLength={72}
-          />
-        </span>
+        <PasswordInput
+          value={confirmPassword}
+          onChange={(event) => setConfirmPassword(event.target.value)}
+          autoComplete="new-password"
+          required
+          minLength={6}
+          maxLength={72}
+        />
       </Field>
       <p className="form-note">
         <ShieldCheck size={14} />

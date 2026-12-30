@@ -46,7 +46,7 @@ function fail(message, hint) {
 const hints = {
   name: 'Set it with ADMIN_NAME, e.g.  PowerShell: $env:ADMIN_NAME="Service Administrator"',
   phone: 'Set it with ADMIN_PHONE, e.g.  PowerShell: $env:ADMIN_PHONE="+998901234567"',
-  password: 'Set it with ADMIN_PASSWORD (min 10 characters), never on the command line.',
+  password: 'Set it with ADMIN_PASSWORD (min 6 characters), never on the command line.',
 };
 
 /** Read a line from the terminal with echo disabled (password input). */
@@ -73,7 +73,7 @@ async function resolvePassword() {
   if (fromFlag) return fromFlag;
   if (!process.stdin.isTTY)
     fail('ADMIN_PASSWORD is not set and there is no terminal to prompt on.', hints.password);
-  const value = await promptHidden('Admin password (hidden, min 10 characters): ');
+  const value = await promptHidden('Admin password (hidden, min 6 characters): ');
   if (!value) fail('No password entered.', hints.password);
   return value;
 }
@@ -92,8 +92,8 @@ if (!/^[1-9][0-9]{7,14}$/.test(phone))
   fail('ADMIN_PHONE is required, e.g. +998901234567.', hints.phone);
 
 const password = await resolvePassword();
-if (password.length < 10 || new TextEncoder().encode(password).length > 72)
-  fail('The password must be 10-72 bytes long.', hints.password);
+if (password.length < 6 || new TextEncoder().encode(password).length > 72)
+  fail('The password must be at least 6 characters and at most 72 bytes.', hints.password);
 
 const salt = randomBytes(16);
 const key = pbkdf2Sync(password, salt, iterations, 32, 'sha256');
