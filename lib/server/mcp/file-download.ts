@@ -26,7 +26,7 @@ export function assertSafeFileUrl(raw: string) {
   try {
     url = new URL(raw);
   } catch {
-    throw new AppError(400, 'Fayl manzili noto‘g‘ri', 'INVALID_FILE_URL');
+    throw new AppError(400, 'The file URL is not a valid URL.', 'INVALID_FILE_URL');
   }
   if (
     url.protocol !== 'https:' ||
@@ -36,13 +36,23 @@ export function assertSafeFileUrl(raw: string) {
     (url.port && url.port !== '443') ||
     isPrivateOrLocalHost(url.hostname)
   )
-    throw new AppError(400, 'Fayl manzili qabul qilinmadi', 'INVALID_FILE_URL');
+    throw new AppError(
+      400,
+      'The file URL was refused: only public https addresses are allowed.',
+      'INVALID_FILE_URL',
+    );
   return url;
 }
 
-export async function downloadChatFile(file: ChatFileParam): Promise<{ bytes: Uint8Array; mime: string }> {
-  if (!file?.file_id || file.file_id.length > MAX_FILE_ID_LENGTH || /[\s\u0000-\u001f]/.test(file.file_id))
-    throw new AppError(400, 'Fayl identifikatori noto‘g‘ri', 'INVALID_INPUT');
+export async function downloadChatFile(
+  file: ChatFileParam,
+): Promise<{ bytes: Uint8Array; mime: string }> {
+  if (
+    !file?.file_id ||
+    file.file_id.length > MAX_FILE_ID_LENGTH ||
+    /[\s\u0000-\u001f]/.test(file.file_id)
+  )
+    throw new AppError(400, 'The file id is not valid.', 'INVALID_INPUT');
   const url = assertSafeFileUrl(file.download_url);
   let response: Response;
   try {
@@ -50,16 +60,28 @@ export async function downloadChatFile(file: ChatFileParam): Promise<{ bytes: Ui
     // Worker to an arbitrary internal address.
     response = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(15_000) });
   } catch {
-    throw new AppError(502, 'ChatGPT faylini yuklab bo‘lmadi. Qayta urinib ko‘ring.', 'FILE_DOWNLOAD_FAILED');
+    throw new AppError(
+      502,
+      'The file could not be downloaded. Please try again.',
+      'FILE_DOWNLOAD_FAILED',
+    );
   }
   if (!response.ok)
-    throw new AppError(502, 'ChatGPT faylini yuklab bo‘lmadi. Qayta urinib ko‘ring.', 'FILE_DOWNLOAD_FAILED');
+    throw new AppError(
+      502,
+      'The file could not be downloaded. Please try again.',
+      'FILE_DOWNLOAD_FAILED',
+    );
   const bytes = await readBounded(response, MAX_CHAT_FILE_BYTES);
-  assertApp(bytes.length > 0, 'Fayl bo‘sh');
+  assertApp(bytes.length > 0, 'The file is empty.');
   const mime = sniffImage(bytes);
-  assertApp(!!mime, 'Faqat JPEG, PNG yoki WebP rasm qabul qilinadi');
+  assertApp(!!mime, 'Only JPEG, PNG or WebP images are accepted.');
   if (file.mime_type && file.mime_type !== mime)
-    throw new AppError(415, 'Fayl turi va mazmuni mos kelmadi', 'INVALID_FILE_TYPE');
+    throw new AppError(
+      415,
+      'The declared file type does not match its content.',
+      'INVALID_FILE_TYPE',
+    );
   return { bytes, mime: mime! };
 }
 

@@ -47,7 +47,7 @@ export async function authenticateMcpRequest(
  * MCP authorization spec). Without `resource_metadata` a connector cannot
  * discover `/authorize` and reports a bare "unauthorized" to the user.
  */
-export function unauthorizedMcp(request: Request, description = 'Avval tizimga kiring') {
+export function unauthorizedMcp(request: Request, description = 'Sign in first') {
   const origin = requestOrigin(request);
   return new Response(JSON.stringify({ error: 'unauthorized', error_description: description }), {
     status: 401,

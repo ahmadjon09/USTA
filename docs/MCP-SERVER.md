@@ -1,4 +1,7 @@
-> ⚠️ Yangilangan: to‘liq huquqli MCP (47 tool, rol pariteti, audit, rasmlar) — qarang: `docs/MCP-FULL-ACCESS-UZ.md`. Quyidagi matn eski 5-tool versiyaga tegishli.
+> ⚠️ Yangilangan: to‘liq huquqli MCP (47 tool, rol pariteti, audit, rasmlar) — qarang: `docs/MCP-FULL-ACCESS-UZ.md`.
+> Promptlar endi ingliz tilida, har bir yozuv tool tasdiqni talab qiladi, javoblar
+> GitHub Flavored Markdown (jadval bilan) qaytaradi — qarang: [docs/MCP-PROMPTS.md](MCP-PROMPTS.md).
+> Quyidagi matn eski 5-tool versiyaga tegishli.
 
 # Remote MCP server (ChatGPT Connectors)
 

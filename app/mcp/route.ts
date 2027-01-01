@@ -34,7 +34,7 @@ async function handle(request: Request): Promise<Response> {
       const session = await authenticateMcpRequest(request, repo);
       if (!session) return unauthorizedMcp(request);
       if (!session.scope.includes('mcp:read'))
-        return unauthorizedMcp(request, 'Token ruxsat etilgan scope ga ega emas');
+        return unauthorizedMcp(request, 'The token has none of the accepted scopes');
       await rateLimit(request, 'PUBLIC_LIMITER', 'mcp:' + session.user.id);
       const transport = new WebStandardStreamableHTTPServerTransport({
         // Stateless: no session id, no standalone SSE stream.
@@ -62,7 +62,7 @@ async function handle(request: Request): Promise<Response> {
     // Never leak a stack trace to a connector; log the message server-side.
     console.error('MCP request failed', (error as Error)?.message);
     return json(
-      { jsonrpc: '2.0', error: { code: -32603, message: 'Ichki xatolik' }, id: null },
+      { jsonrpc: '2.0', error: { code: -32603, message: 'Internal server error' }, id: null },
       500,
     );
   }
