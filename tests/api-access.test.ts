@@ -251,6 +251,7 @@ describe('API authentication independent of middleware', () => {
     expect(mocks.createEquipment).toHaveBeenCalledExactlyOnceWith(
       user,
       expect.objectContaining(body),
+      expect.objectContaining({ source: 'web' }),
     );
     expect(mocks.notifyTelegramOfIntake).toHaveBeenCalledExactlyOnceWith('current', {
       name: item.name,
@@ -632,6 +633,7 @@ describe('admin topics REST API', () => {
         note: 'Imzolandi',
       },
       user,
+      expect.objectContaining({ source: 'web' }),
     );
     expect(mocks.updateEquipment).not.toHaveBeenCalled();
     expect(mocks.notifyTelegramOfTopicAction).not.toHaveBeenCalled();
@@ -734,7 +736,12 @@ describe('admin topics REST API', () => {
     expect((await handleRequest(request(path, cookie, origin, 'PATCH', update))).status).toBe(409);
     expect(mocks.notifyTelegramOfTopicAction).not.toHaveBeenCalled();
     expect((await handleRequest(request(path, cookie, origin, 'PATCH', update))).status).toBe(200);
-    expect(mocks.updateEquipment).toHaveBeenLastCalledWith(user, id, update);
+    expect(mocks.updateEquipment).toHaveBeenLastCalledWith(
+      user,
+      id,
+      update,
+      expect.objectContaining({ source: 'web' }),
+    );
     expect(mocks.markTopicRead).toHaveBeenCalledExactlyOnceWith(user, id, 5);
     expect(mocks.notifyTelegramOfTopicAction).toHaveBeenCalledExactlyOnceWith(user, {
       action: 'updated',

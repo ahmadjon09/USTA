@@ -33,6 +33,7 @@ import {
 import { TOPICS_CONTEXT_HEADER, TOPICS_ORIGIN, topicViewerKey } from '@/lib/topics';
 import { handleTopicsRequest } from './topics';
 import { notifyTelegramOfIntake } from './telegram';
+import { CrmService } from './service';
 import { extractFieldsFromTranscript } from './voice-assistant';
 import { streamFillFromTranscript } from './voice-fill';
 import { draftFieldText } from './ai-text';
@@ -143,6 +144,8 @@ async function dispatch(request: Request, repo: Repository): Promise<Response> {
     'SESSION_CHANGED',
   );
   const wid = user.workspaceId;
+  // One service layer for web and MCP: permissions, attribution, audit.
+  const svc = new CrmService(repo, { user, source: 'web' });
   if (path === '/api/topics' || path.startsWith('/api/topics/'))
     return handleTopicsRequest(request, url, path, user, repo);
   if (path === '/api/admin/statistics' && method === 'GET') {
@@ -215,9 +218,12 @@ async function dispatch(request: Request, repo: Repository): Promise<Response> {
   }
   if (path === '/api/me' && method === 'GET') return NextResponse.json(user);
   if (path === '/api/me' && method === 'PATCH')
-    return NextResponse.json(
-      await repo.updateProfile(user, profileSchema.parse(await readJson(request))),
-    );
+    return NextResponse.json(await svc.updateMyProfile(profileSchema.parse(await readJson(request))));
+  // Disconnect every MCP (ChatGPT) token of the signed-in account.
+  if (path === '/api/me/mcp/revoke' && method === 'POST') {
+    const revoked = await svc.disconnectMcp(null);
+    return NextResponse.json({ ok: true, revoked });
+  }
   if (path === '/api/me/password' && method === 'POST') {
     const { currentPassword, newPassword } = passwordChangeSchema.parse(await readJson(request));
     await rateLimit(request, 'AUTH_LIMITER', 'account:' + user.phone);
@@ -229,7 +235,8 @@ async function dispatch(request: Request, repo: Repository): Promise<Response> {
       'Joriy parol noto‘g‘ri',
       'INVALID_PASSWORD',
     );
-    await repo.updatePassword(user.id, await hashPassword(newPassword));
+    // Same service as MCP: a password change revokes MCP tokens immediately.
+    await svc.changeMyPassword(await hashPassword(newPassword));
     const currentSession = await verifiedSessionId(request);
     await repo.deleteUserSessions(user.id, currentSession ?? undefined);
     return NextResponse.json({ ok: true });
@@ -276,7 +283,7 @@ async function dispatch(request: Request, repo: Repository): Promise<Response> {
     );
   }
   if (path === '/api/equipment' && method === 'POST') {
-    const item = await repo.createEquipment(user, equipmentSchema.parse(await readJson(request)));
+    const item = await svc.createDevice(equipmentSchema.parse(await readJson(request)));
     notifyTelegramOfIntake(wid, { name: item.name, orderNumber: item.orderNumber });
     return NextResponse.json(item, { status: 201 });
   }
@@ -293,10 +300,10 @@ async function dispatch(request: Request, repo: Repository): Promise<Response> {
     }
     if (method === 'PATCH')
       return NextResponse.json(
-        await repo.updateEquipment(user, id, equipmentUpdateSchema.parse(await readJson(request))),
+        await svc.updateDevice(id, equipmentUpdateSchema.parse(await readJson(request))),
       );
     if (method === 'DELETE') {
-      await repo.deleteEquipment(user, id);
+      await svc.deleteDevice(id);
       return NextResponse.json({ ok: true });
     }
   }
@@ -307,10 +314,9 @@ async function dispatch(request: Request, repo: Repository): Promise<Response> {
   if (equipmentAi && method === 'POST') {
     admin(user);
     const id = uuid.parse(equipmentAi[1]);
-    if (equipmentAi[2] === 'approve')
-      return NextResponse.json(await repo.approveEquipmentAi(user, id));
+    if (equipmentAi[2] === 'approve') return NextResponse.json(await svc.approveAi(id));
     return NextResponse.json({
-      equipment: await repo.rejectEquipmentAi(user, id),
+      equipment: await svc.rejectAi(id),
       applied: { name: false, issue: false },
     });
   }
@@ -327,7 +333,7 @@ async function dispatch(request: Request, repo: Repository): Promise<Response> {
   const org = path.match(/^\/api\/organizations\/([^/]+)$/);
   if (org && method === 'PATCH') {
     const input = organizationSchema.parse(await readJson(request));
-    const organization = await repo.updateOrganization(wid, uuid.parse(org[1]), input);
+    const organization = await svc.updateOrganization(uuid.parse(org[1]), input);
     return NextResponse.json({ ok: true, organization });
   }
   if (path === '/api/spare-parts' && method === 'GET')
@@ -336,14 +342,26 @@ async function dispatch(request: Request, repo: Repository): Promise<Response> {
   // worker may extend the list. Removing one is curated by an administrator.
   if (path === '/api/spare-parts' && method === 'POST')
     return NextResponse.json(
-      await repo.rememberSpareParts(wid, sparePartsSchema.parse(await readJson(request)).names),
+      await svc.rememberSpareParts(sparePartsSchema.parse(await readJson(request)).names),
       { status: 201 },
     );
   const sparePart = path.match(/^\/api\/spare-parts\/([^/]+)$/);
   if (sparePart && method === 'DELETE') {
     admin(user);
-    await repo.deleteSparePart(wid, uuid.parse(sparePart[1]));
+    await svc.deleteSparePart(uuid.parse(sparePart[1]));
     return NextResponse.json({ ok: true });
+  }
+  if (sparePart && method === 'PATCH') {
+    admin(user);
+    const input = z
+      .object({
+        name: z.string().trim().min(2).max(80).optional(),
+        stockQuantity: z.number().int().min(0).nullable().optional(),
+        price: z.number().int().min(0).nullable().optional(),
+      })
+      .strict()
+      .parse(await readJson(request));
+    return NextResponse.json(await svc.updateSparePart(uuid.parse(sparePart[1]), input));
   }
   if (path === '/api/suggestions/phones' && method === 'GET')
     return NextResponse.json(
@@ -363,7 +381,7 @@ async function dispatch(request: Request, repo: Repository): Promise<Response> {
     admin(user);
     const { password, ...input } = workerSchema.parse(await readJson(request));
     return NextResponse.json(
-      await repo.createWorker(wid, { ...input, passwordHash: await hashPassword(password) }),
+      await svc.createWorker({ ...input, passwordHash: await hashPassword(password) }),
       { status: 201 },
     );
   }
@@ -372,7 +390,7 @@ async function dispatch(request: Request, repo: Repository): Promise<Response> {
     admin(user);
     const id = uuid.parse(workerPassword[1]);
     const { password } = workerPasswordSchema.parse(await readJson(request));
-    await repo.resetWorkerPassword(user, id, await hashPassword(password));
+    await svc.resetWorkerPassword(id, await hashPassword(password));
     return NextResponse.json({ ok: true });
   }
   const worker = path.match(/^\/api\/workers\/([^/]+)$/);
@@ -382,18 +400,18 @@ async function dispatch(request: Request, repo: Repository): Promise<Response> {
       .object({ active: z.boolean() })
       .strict()
       .parse(await readJson(request));
-    await repo.updateWorker(user, uuid.parse(worker[1]), active);
+    await svc.setWorkerActive(uuid.parse(worker[1]), active);
     return NextResponse.json({ ok: true });
   }
   if (worker && method === 'DELETE') {
     admin(user);
-    await repo.deleteWorker(user, uuid.parse(worker[1]));
+    await svc.deleteWorker(uuid.parse(worker[1]));
     return NextResponse.json({ ok: true });
   }
   if (path === '/api/settings' && method === 'PATCH') {
     admin(user);
     return NextResponse.json(
-      await repo.updateWorkspace(wid, settingsSchema.parse(await readJson(request))),
+      await svc.updateWorkspaceSettings(settingsSchema.parse(await readJson(request))),
     );
   }
   if (path === '/api/qr/resolve' && method === 'GET') {

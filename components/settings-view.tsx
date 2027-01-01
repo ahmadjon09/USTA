@@ -22,6 +22,7 @@ import {
   KeyRound,
   ImagePlus,
   QrCode,
+  Unplug,
   Printer,
   Trash2,
 } from 'lucide-react';
@@ -908,6 +909,14 @@ export function SettingsView({
             <p className="settings-panel-description">{t('passwordSectionHint')}</p>
             <PasswordForm />
           </section>
+          <section className="panel settings-panel">
+            <h2>
+              <Unplug size={18} />
+              {t('mcpSettingsTitle')}
+            </h2>
+            <p className="settings-panel-description">{t('mcpSettingsHint')}</p>
+            <McpDisconnectPanel />
+          </section>
           <section className="panel settings-info">
             <span className="info-icon">
               <ShieldCheck size={20} />
@@ -946,6 +955,51 @@ export function SettingsView({
             </Button>
           </section>
         </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * ChatGPT (MCP) ulanishini uzish: shu hisobning barcha MCP tokenlari
+ * serverda darhol bekor qilinadi (POST /api/me/mcp/revoke).
+ */
+function McpDisconnectPanel() {
+  const { t } = useI18n();
+  const toast = useToast();
+  const [confirming, setConfirming] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const disconnect = async () => {
+    setBusy(true);
+    try {
+      await api('/api/me/mcp/revoke', { method: 'POST' });
+      setConfirming(false);
+      toast(t('mcpDisconnected'));
+    } catch (error) {
+      toast(errorMessage(error), true);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="mcp-disconnect">
+      {confirming ? (
+        <>
+          <p role="alert">{t('mcpDisconnectConfirm')}</p>
+          <div className="settings-security-actions">
+            <Button variant="danger" disabled={busy} onClick={() => void disconnect()}>
+              {t('mcpDisconnect')}
+            </Button>
+            <Button variant="secondary" disabled={busy} onClick={() => setConfirming(false)}>
+              {t('cancel')}
+            </Button>
+          </div>
+        </>
+      ) : (
+        <Button variant="secondary" onClick={() => setConfirming(true)}>
+          <Unplug size={14} />
+          {t('mcpDisconnect')}
+        </Button>
       )}
     </div>
   );

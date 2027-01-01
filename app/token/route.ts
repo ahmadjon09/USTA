@@ -76,6 +76,7 @@ export async function POST(request: Request) {
         client,
         redirectUri,
         codeVerifier,
+        resource: params.resource ?? null,
       });
       return new Response(JSON.stringify(tokens), {
         headers: { ...oauthHeaders, 'Content-Type': 'application/json; charset=utf-8' },
@@ -87,6 +88,7 @@ export async function POST(request: Request) {
         refreshToken: params.refresh_token,
         client,
         scope: params.scope ?? null,
+        resource: params.resource ?? null,
       });
       return new Response(JSON.stringify(tokens), {
         headers: { ...oauthHeaders, 'Content-Type': 'application/json; charset=utf-8' },

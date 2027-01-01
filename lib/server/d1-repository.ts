@@ -2,6 +2,10 @@ import 'server-only';
 import type { Repository } from './repository';
 import type { D1Database, D1PreparedStatement } from './env';
 import type {
+  AuditEntry,
+  AuditEntryInput,
+  AuditMeta,
+  AuditQuery,
   Equipment,
   EquipmentImage,
   EquipmentReference,
@@ -17,9 +21,13 @@ import type {
   OrganizationDirectory,
   OrganizationUpdate,
   PublicEquipment,
-  ServiceDistrict,
+  RepairEntry,
+  RepairEntryInput,
   RepairLog,
+  RepairPartUse,
+  ServiceDistrict,
   SparePart,
+  SparePartConsumption,
   Summary,
   Upload,
   User,
@@ -97,15 +105,22 @@ const aiSelect = (ai: 'on' | 'off', attribution: 'on' | 'off' = 'off') =>
     ? `e.model_ai AS "modelAi",e.description_ai AS "descriptionAi",e.ai_status AS "aiStatus",e.ai_updated_at AS "aiUpdatedAt",e.ai_source AS "aiSource"${attribution === 'on' ? `,e.ai_actor_id AS "aiActorId",e.ai_actor_name AS "aiActorName",e.ai_actor_phone AS "aiActorPhone",e.ai_client_id AS "aiClientId",e.ai_client_name AS "aiClientName",e.ai_reviewer_id AS "aiReviewerId",e.ai_reviewer_name AS "aiReviewerName",e.ai_reviewer_phone AS "aiReviewerPhone"` : `,NULL AS "aiActorId",NULL AS "aiActorName",NULL AS "aiActorPhone",NULL AS "aiClientId",NULL AS "aiClientName",NULL AS "aiReviewerId",NULL AS "aiReviewerName",NULL AS "aiReviewerPhone"`}`
     : `NULL AS "modelAi",NULL AS "descriptionAi",'none' AS "aiStatus",NULL AS "aiUpdatedAt",NULL AS "aiSource",NULL AS "aiActorId",NULL AS "aiActorName",NULL AS "aiActorPhone",NULL AS "aiClientId",NULL AS "aiClientName",NULL AS "aiReviewerId",NULL AS "aiReviewerName",NULL AS "aiReviewerPhone"`;
 
+/** `updated_by_*` snapshots (0022); NULLs until the migration is applied. */
+const updatedBySelect = (on: boolean) =>
+  on
+    ? `e.updated_by_id AS "updatedById",e.updated_by_name AS "updatedByName",e.updated_by_phone AS "updatedByPhone",`
+    : `NULL AS "updatedById",NULL AS "updatedByName",NULL AS "updatedByPhone",`;
+
 const equipmentSelect = (
   district: string,
   archiveColumn: string,
   ai: 'on' | 'off',
   attribution: 'on' | 'off' = 'off',
+  updatedBy = false,
 ) => `SELECT e.id,e.short_id AS "shortId",e.public_token AS "publicToken",${orderSql} AS "orderNumber",
  e.name,e.serial_number AS "serialNumber",e.owner_name AS "ownerName",e.phone,e.organization_id AS "organizationId",coalesce(o.name,'') AS "organizationName",${district} AS "organizationDistrictId",
  e.issue,e.status,e.kind,e.photo_id AS "photoId",coalesce(p.path,p.url) AS "photoUrl",e.receipt_id AS "receiptId",coalesce(r.path,r.url) AS "receiptUrl",
- e.breakdown_at AS "breakdownAt",e.created_at AS "createdAt",e.updated_at AS "updatedAt",e.repaired_at AS "repairedAt",e.unrepaired_at AS "unrepairedAt",e.returned_at AS "returnedAt",e.version,${archiveColumn} AS "archivedAt",
+ e.breakdown_at AS "breakdownAt",e.created_at AS "createdAt",e.updated_at AS "updatedAt",e.repaired_at AS "repairedAt",e.unrepaired_at AS "unrepairedAt",e.returned_at AS "returnedAt",e.version,${archiveColumn} AS "archivedAt",${updatedBySelect(updatedBy)}
  coalesce(e.repair_note,'') AS "repairNote",coalesce(e.accessories,'[]') AS accessories,${aiSelect(ai, attribution)},e.created_by AS "createdById",coalesce(e.created_by_name,u.full_name) AS "createdByName",
  CASE WHEN e.created_by_name IS NULL OR e.created_by_name=u.full_name THEN u.phone ELSE '' END AS "createdByPhone",
  CASE WHEN e.created_by_name IS NULL OR e.created_by_name=u.full_name THEN coalesce(a.path,a.url) END AS "createdByAvatarUrl"
@@ -119,7 +134,7 @@ const topicFrom = `FROM equipment e LEFT JOIN organizations o ON o.id=e.organiza
 
 const userSelect = `SELECT u.id,u.workspace_id AS "workspaceId",u.full_name AS "fullName",u.phone,u.role,u.is_active AS active,u.created_at AS "createdAt",coalesce(a.path,a.url) AS "avatarUrl" FROM users u LEFT JOIN uploads a ON a.id=u.avatar_id AND a.workspace_id=u.workspace_id`;
 
-const logSelect = `SELECT l.id,l.equipment_id AS "equipmentId",e.name AS "equipmentName",${orderSql} AS "orderNumber",l.actor_name AS "actorName",coalesce(actor_avatar.path,actor_avatar.url) AS "actorAvatarUrl",l.action,l.from_status AS "fromStatus",l.to_status AS "toStatus",l.created_at AS "createdAt",l.changes
+const logSelect = (fullAccess = false) => `SELECT l.id,l.equipment_id AS "equipmentId",e.name AS "equipmentName",${orderSql} AS "orderNumber",l.actor_name AS "actorName",coalesce(actor_avatar.path,actor_avatar.url) AS "actorAvatarUrl",l.action,l.from_status AS "fromStatus",l.to_status AS "toStatus",l.created_at AS "createdAt",l.changes${fullAccess ? `,l.source,l.client_id AS "clientId",l.client_name AS "clientName"` : `,'web' AS source,NULL AS "clientId",NULL AS "clientName"`}
  FROM repair_logs l JOIN equipment e ON e.id=l.equipment_id AND e.workspace_id=l.workspace_id
  LEFT JOIN users actor ON actor.id=l.actor_id AND actor.workspace_id=l.workspace_id AND actor.full_name=l.actor_name
  LEFT JOIN uploads actor_avatar ON actor_avatar.id=actor.avatar_id AND actor_avatar.workspace_id=actor.workspace_id`;
@@ -328,6 +343,66 @@ function repairLog(row: Row): RepairLog {
     toStatus: row.toStatus as EquipmentStatus,
     createdAt: row.createdAt as string,
     changes,
+    source: (row.source as RepairLog['source']) ?? 'web',
+    clientId: (row.clientId as string | null) ?? null,
+    clientName: (row.clientName as string | null) ?? null,
+  };
+}
+
+function auditEntry(row: Row): AuditEntry {
+  const parse = (value: unknown): Record<string, unknown> => {
+    try {
+      const parsed = JSON.parse(String(value ?? '{}'));
+      return parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : {};
+    } catch {
+      return {};
+    }
+  };
+  return {
+    id: row.id as string,
+    workspaceId: row.workspaceId as string,
+    actorId: (row.actorId as string | null) ?? null,
+    actorName: row.actorName as string,
+    actorRole: (row.actorRole as string | null) ?? null,
+    source: ((row.source as string) === 'mcp' ? 'mcp' : 'web') as AuditEntry['source'],
+    clientId: (row.clientId as string | null) ?? null,
+    clientName: (row.clientName as string | null) ?? null,
+    action: row.action as string,
+    entityType: row.entityType as string,
+    entityId: (row.entityId as string | null) ?? null,
+    summary: (row.summary as string) ?? '',
+    before: parse(row.beforeValue),
+    after: parse(row.afterValue),
+    createdAt: row.createdAt as string,
+  };
+}
+
+function repairEntryRow(row: Row): RepairEntry {
+  let parts: RepairPartUse[] = [];
+  try {
+    const parsed: unknown = JSON.parse(String(row.parts ?? '[]'));
+    if (Array.isArray(parsed))
+      parts = parsed.filter(
+        (item): item is RepairPartUse =>
+          !!item && typeof item === 'object' && typeof (item as RepairPartUse).name === 'string',
+      );
+  } catch {
+    parts = [];
+  }
+  return {
+    id: row.id as string,
+    equipmentId: row.equipmentId as string,
+    actorId: (row.actorId as string | null) ?? null,
+    actorName: row.actorName as string,
+    actorPhone: (row.actorPhone as string | null) ?? null,
+    source: ((row.source as string) === 'mcp' ? 'mcp' : 'web') as RepairEntry['source'],
+    clientId: (row.clientId as string | null) ?? null,
+    clientName: (row.clientName as string | null) ?? null,
+    fixed: (row.fixed as string) ?? '',
+    notes: (row.notes as string) ?? '',
+    parts,
+    outcome: row.outcome as RepairEntry['outcome'],
+    createdAt: row.createdAt as string,
   };
 }
 
@@ -407,6 +482,27 @@ export class D1Repository implements Repository {
         throw error;
       });
     return this.contractAuditPromise;
+  }
+
+  private fullAccessPromise?: Promise<boolean>;
+  /** Whether migration 0022 (source/audit/repair entries/stock) is applied. */
+  private fullAccess() {
+    this.fullAccessPromise ??= (async () => {
+      try {
+        await this.db.prepare('SELECT source FROM repair_logs LIMIT 1').first();
+        await this.db.prepare('SELECT 1 FROM repair_entries LIMIT 1').first();
+        await this.db.prepare('SELECT 1 FROM audit_log LIMIT 1').first();
+        return true;
+      } catch (error: unknown) {
+        if (
+          error instanceof Error &&
+          /(?:no such column|no such table|has no column named)\b/i.test(error.message)
+        )
+          return false;
+        throw error;
+      }
+    })();
+    return this.fullAccessPromise;
   }
 
   async getWorkspace(id: string) {
@@ -582,10 +678,11 @@ export class D1Repository implements Repository {
   }
 
   async listEquipment(workspaceId: string, query: ListQuery) {
-    const [archiveColumn, ai, attribution] = await Promise.all([
+    const [archiveColumn, ai, attribution, full] = await Promise.all([
       this.archiveColumn(),
       this.aiColumn(),
       this.aiAttribution(),
+      this.fullAccess(),
     ]);
     const params: unknown[] = [workspaceId];
     let where = ` WHERE e.workspace_id=? AND e.deleted_at IS NULL AND ${archiveColumn} ${query.archived ? 'IS NOT NULL' : 'IS NULL'}`;
@@ -631,7 +728,7 @@ export class D1Repository implements Repository {
     const rows = await withOrganizationDistrict((district) =>
       this.db
         .prepare(
-          equipmentSelect(district, archiveColumn, ai, attribution) +
+          equipmentSelect(district, archiveColumn, ai, attribution, full) +
             where +
             ` ORDER BY e.order_no ${query.sort === 'oldest' ? 'ASC' : 'DESC'} LIMIT ? OFFSET ?`,
         )
@@ -661,17 +758,18 @@ export class D1Repository implements Repository {
     id: string,
     { includeArchived = false }: { includeArchived?: boolean } = {},
   ) {
-    const [archiveColumn, ai, attribution, audit] = await Promise.all([
+    const [archiveColumn, ai, attribution, audit, full] = await Promise.all([
       this.archiveColumn(),
       this.aiColumn(),
       this.aiAttribution(),
       this.aiAudit(),
+      this.fullAccess(),
     ]);
     await this.purgeExpiredLogsStatement(workspaceId).run();
     const row = await withOrganizationDistrict((district) =>
       this.db
         .prepare(
-          equipmentSelect(district, archiveColumn, ai, attribution) +
+          equipmentSelect(district, archiveColumn, ai, attribution, full) +
             ` WHERE e.workspace_id=? AND e.id=? AND e.deleted_at IS NULL${includeArchived ? '' : ` AND ${archiveColumn} IS NULL`}`,
         )
         .bind(workspaceId, id)
@@ -680,11 +778,12 @@ export class D1Repository implements Repository {
     if (!row) return null;
     const logs = await this.db
       .prepare(
-        logSelect +
+        logSelect(full) +
           ' WHERE l.workspace_id=? AND l.equipment_id=? ORDER BY l.created_at DESC,l.rowid DESC',
       )
       .bind(workspaceId, id)
       .all<Row>();
+    const repairEntries = full ? await this.listRepairEntries(workspaceId, id) : [];
     const aiActions = audit
       ? (
           await this.db
@@ -700,6 +799,7 @@ export class D1Repository implements Repository {
     return {
       ...item,
       aiActions,
+      repairEntries,
       logs: logs.results.map(repairLog),
     };
   }
@@ -851,7 +951,7 @@ export class D1Repository implements Repository {
     if (id) await this.validUploads(workspaceId, [id], kind);
   }
 
-  async createEquipment(user: User, input: EquipmentInput) {
+  async createEquipment(user: User, input: EquipmentInput, meta?: AuditMeta) {
     const photoIds = resolveImageIds(input.photoIds, input.photoId);
     await this.validUploads(user.workspaceId, photoIds, 'equipment');
     const orgId = await this.organization(
@@ -883,8 +983,12 @@ export class D1Repository implements Repository {
       `INSERT INTO equipment(id,workspace_id,order_no,short_id,public_token,name,serial_number,owner_name,phone,organization_id,issue,kind,status,photo_id,breakdown_at,created_by,created_by_name,created_at,updated_at,search_text,accessories)
        VALUES(?,?,?,?,?,?,?,?,?,?,?,?,'repairing',?,?,?,?,?,?,?,?)`,
     );
+    const full = await this.fullAccess();
     const log = this.db.prepare(
-      `INSERT INTO repair_logs(id,workspace_id,equipment_id,actor_id,actor_name,action,from_status,to_status,changes,created_at)
+      full
+        ? `INSERT INTO repair_logs(id,workspace_id,equipment_id,actor_id,actor_name,action,from_status,to_status,changes,created_at,source,client_id,client_name)
+       VALUES(?,?,?,?,?,'created',NULL,'repairing',?,?,?,?,?)`
+        : `INSERT INTO repair_logs(id,workspace_id,equipment_id,actor_id,actor_name,action,from_status,to_status,changes,created_at)
        VALUES(?,?,?,?,?,'created',NULL,'repairing',?,?)`,
     );
     const statements: D1PreparedStatement[] = [
@@ -917,8 +1021,14 @@ export class D1Repository implements Repository {
         id,
         user.id,
         user.fullName,
-        JSON.stringify({ after: { status: 'repairing', name: input.name } }),
+        JSON.stringify({
+          after: { status: 'repairing', name: input.name },
+          source: meta?.source ?? 'web',
+        }),
         createdAt,
+        ...(full
+          ? [meta?.source ?? 'web', meta?.clientId ?? null, meta?.clientName ?? null]
+          : []),
       ),
     ];
     for (const [position, uploadId] of photoIds.entries())
@@ -935,7 +1045,7 @@ export class D1Repository implements Repository {
     return (await this.getEquipment(user.workspaceId, id))!;
   }
 
-  async updateEquipment(user: User, id: string, input: EquipmentUpdate) {
+  async updateEquipment(user: User, id: string, input: EquipmentUpdate, meta?: AuditMeta) {
     const archiveColumn = await this.archiveColumn();
     if (input.archived !== undefined)
       assert(
@@ -1035,16 +1145,21 @@ export class D1Repository implements Repository {
       JSON.stringify(receiptIds),
     );
     const action: RepairLog['action'] = current.status === status ? 'updated' : 'status_changed';
-    const changes = JSON.stringify({ before, after });
+    const full = await this.fullAccess();
+    const changes = JSON.stringify({ before, after, source: meta?.source ?? 'web' });
 
     const update = this.db.prepare(
-      `UPDATE equipment SET name=?,serial_number=?,owner_name=?,phone=?,organization_id=?,issue=?,photo_id=?,receipt_id=?,status=?,breakdown_at=?,repaired_at=?,unrepaired_at=?,returned_at=?,kind=?,repair_note=?,search_text=?,accessories=?${archiveColumn === 'NULL' ? '' : ',archived_at=?'},version=version+1,updated_at=?
+      `UPDATE equipment SET name=?,serial_number=?,owner_name=?,phone=?,organization_id=?,issue=?,photo_id=?,receipt_id=?,status=?,breakdown_at=?,repaired_at=?,unrepaired_at=?,returned_at=?,kind=?,repair_note=?,search_text=?,accessories=?${archiveColumn === 'NULL' ? '' : ',archived_at=?'}${full ? ',updated_by_id=?,updated_by_name=?,updated_by_phone=?' : ''},version=version+1,updated_at=?
        WHERE workspace_id=? AND id=? AND version=? AND deleted_at IS NULL RETURNING id`,
     );
     // The audit row is only written when the guarded UPDATE actually applied,
     // so a version conflict can never produce a false history entry.
     const log = this.db.prepare(
-      `INSERT INTO repair_logs(id,workspace_id,equipment_id,actor_id,actor_name,action,from_status,to_status,changes,created_at)
+      full
+        ? `INSERT INTO repair_logs(id,workspace_id,equipment_id,actor_id,actor_name,action,from_status,to_status,changes,created_at,source,client_id,client_name)
+       SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?
+       WHERE EXISTS(SELECT 1 FROM equipment WHERE workspace_id=? AND id=? AND version=?)`
+        : `INSERT INTO repair_logs(id,workspace_id,equipment_id,actor_id,actor_name,action,from_status,to_status,changes,created_at)
        SELECT ?,?,?,?,?,?,?,?,?,?
        WHERE EXISTS(SELECT 1 FROM equipment WHERE workspace_id=? AND id=? AND version=?)`,
     );
@@ -1068,6 +1183,7 @@ export class D1Repository implements Repository {
       JSON.stringify(accessories),
     ];
     if (archiveColumn !== 'NULL') updateValues.push(archivedAt);
+    if (full) updateValues.push(user.id, user.fullName, user.phone);
     updateValues.push(now, user.workspaceId, id, input.version);
     const statements: D1PreparedStatement[] = [
       update.bind(...updateValues),
@@ -1082,6 +1198,7 @@ export class D1Repository implements Repository {
         status,
         changes,
         now,
+        ...(full ? [meta?.source ?? 'web', meta?.clientId ?? null, meta?.clientName ?? null] : []),
         user.workspaceId,
         id,
         nextVersion,
@@ -1201,12 +1318,6 @@ export class D1Repository implements Repository {
     const now = iso();
     const cleanSource = source.slice(0, AI_SOURCE_MAX) || AI_SOURCE_FALLBACK;
     const actor = attribution?.actor;
-    assert(
-      !actor || actor.role === 'admin',
-      403,
-      'Xodim AI qoralamasini o‘zgartira olmaydi.',
-      'FORBIDDEN',
-    );
     const returning = `id,model_ai AS "modelAi",description_ai AS "descriptionAi",ai_status AS "aiStatus",ai_updated_at AS "aiUpdatedAt",ai_source AS "aiSource"${attributionOn === 'on' ? `,ai_actor_id AS "aiActorId",ai_actor_name AS "aiActorName",ai_actor_phone AS "aiActorPhone",ai_client_id AS "aiClientId",ai_client_name AS "aiClientName",ai_reviewer_id AS "aiReviewerId",ai_reviewer_name AS "aiReviewerName",ai_reviewer_phone AS "aiReviewerPhone"` : ''}`;
     const statements = [
       this.db
@@ -1241,7 +1352,7 @@ export class D1Repository implements Repository {
   }
 
   /** Merge a reviewed draft into the real record (administrator action). */
-  async approveEquipmentAi(user: User, id: string): Promise<EquipmentAiApproveResult> {
+  async approveEquipmentAi(user: User, id: string, meta?: AuditMeta): Promise<EquipmentAiApproveResult> {
     assert(user.role === 'admin', 403, 'AI taklifini faqat administrator tasdiqlay oladi.', 'FORBIDDEN');
     const [ai, attributionOn, audit] = await Promise.all([
       this.aiColumn(),
@@ -1340,7 +1451,7 @@ export class D1Repository implements Repository {
           user.fullName,
           row.status as string,
           row.status as string,
-          JSON.stringify({ before, after, ai: { status: 'approved', applied } }),
+          JSON.stringify({ before, after, ai: { status: 'approved', applied }, source: meta?.source ?? 'web' }),
           now,
           user.workspaceId,
           id,
@@ -1362,7 +1473,7 @@ export class D1Repository implements Repository {
   }
 
   /** Discard a draft; nothing in the real record changes. */
-  async rejectEquipmentAi(user: User, id: string): Promise<Equipment> {
+  async rejectEquipmentAi(user: User, id: string, _meta?: AuditMeta): Promise<Equipment> {
     assert(user.role === 'admin', 403, 'AI taklifini faqat administrator rad eta oladi.', 'FORBIDDEN');
     const [ai, attributionOn, audit] = await Promise.all([
       this.aiColumn(),
@@ -1398,7 +1509,7 @@ export class D1Repository implements Repository {
     return equipment;
   }
 
-  async deleteEquipment(user: User, id: string) {
+  async deleteEquipment(user: User, id: string, _meta?: AuditMeta) {
     const current = await this.db
       .prepare(
         'SELECT id,photo_id AS "photoId",receipt_id AS "receiptId" FROM equipment WHERE workspace_id=? AND id=?',
@@ -1419,6 +1530,7 @@ export class D1Repository implements Repository {
         ),
       ),
     ];
+    const full = await this.fullAccess();
     const statements: D1PreparedStatement[] = [
       this.db
         .prepare('DELETE FROM equipment_images WHERE workspace_id=? AND equipment_id=?')
@@ -1426,10 +1538,18 @@ export class D1Repository implements Repository {
       this.db
         .prepare('DELETE FROM repair_logs WHERE workspace_id=? AND equipment_id=?')
         .bind(user.workspaceId, id),
+      ...(full
+        ? [
+            this.db
+              .prepare('DELETE FROM repair_entries WHERE workspace_id=? AND equipment_id=?')
+              .bind(user.workspaceId, id),
+          ]
+        : []),
       this.db
         .prepare('DELETE FROM equipment WHERE workspace_id=? AND id=? RETURNING id')
         .bind(user.workspaceId, id),
     ];
+    const equipmentIndex = statements.length - 1;
     for (const uploadId of uploadIds) {
       statements.push(
         this.db
@@ -1456,7 +1576,7 @@ export class D1Repository implements Repository {
       );
     }
     const results = await this.db.batch<{ id: string }>(statements);
-    assert(results[2]?.results.length, 404, 'Qurilma topilmadi');
+    assert(results[equipmentIndex]?.results.length, 404, 'Qurilma topilmadi');
     if (uploadIds.length) {
       const { r2Uploads } = await import('./env');
       const { r2Key } = await import('./image-store');
@@ -1606,14 +1726,23 @@ export class D1Repository implements Repository {
   }
 
   async spareParts(workspaceId: string) {
+    const full = await this.fullAccess();
     const rows = await this.db
       .prepare(
-        `SELECT id,name,usage_count AS "usageCount" FROM spare_parts
+        `SELECT id,name,usage_count AS "usageCount"${full ? ',stock_quantity AS "stockQuantity",unit_price AS "price"' : ',NULL AS "stockQuantity",NULL AS "price"'} FROM spare_parts
          WHERE workspace_id=? ORDER BY usage_count DESC,name COLLATE NOCASE LIMIT ?`,
       )
       .bind(workspaceId, MAX_SPARE_PARTS)
       .all<SparePart>();
-    return rows.results.map((row) => ({ ...row, usageCount: Number(row.usageCount) }));
+    return rows.results.map((row) => ({
+      ...row,
+      usageCount: Number(row.usageCount),
+      stockQuantity:
+        row.stockQuantity === null || row.stockQuantity === undefined
+          ? null
+          : Number(row.stockQuantity),
+      price: row.price === null || row.price === undefined ? null : Number(row.price),
+    }));
   }
 
   async rememberSpareParts(workspaceId: string, names: string[]) {
@@ -1641,6 +1770,228 @@ export class D1Repository implements Repository {
       .bind(workspaceId, id)
       .first<{ id: string }>();
     assert(row, 404, 'Ehtiyot qism topilmadi');
+  }
+
+  async updateSparePart(
+    workspaceId: string,
+    id: string,
+    input: { name?: string; stockQuantity?: number | null; price?: number | null },
+  ) {
+    assert(
+      await this.fullAccess(),
+      503,
+      'Ehtiyot qism qoldig‘i uchun avval D1 migratsiyasini qo‘llang (0022).',
+      'STOCK_MIGRATION_REQUIRED',
+    );
+    const current = await this.db
+      .prepare('SELECT id,name FROM spare_parts WHERE workspace_id=? AND id=?')
+      .bind(workspaceId, id)
+      .first<{ id: string; name: string }>();
+    assert(current, 404, 'Ehtiyot qism topilmadi');
+    const assignments: string[] = ['updated_at=?'];
+    const values: unknown[] = [iso()];
+    if (input.name !== undefined) {
+      assignments.push('name=?', 'normalized_name=?');
+      values.push(input.name, normalizeSearch(input.name));
+    }
+    if (input.stockQuantity !== undefined) {
+      assignments.push('stock_quantity=?');
+      values.push(input.stockQuantity);
+    }
+    if (input.price !== undefined) {
+      assignments.push('unit_price=?');
+      values.push(input.price);
+    }
+    values.push(workspaceId, id);
+    try {
+      await this.db
+        .prepare(`UPDATE spare_parts SET ${assignments.join(',')} WHERE workspace_id=? AND id=?`)
+        .bind(...values)
+        .run();
+    } catch (error) {
+      if (error instanceof Error && /UNIQUE constraint failed/i.test(error.message))
+        throw new AppError(409, 'Bu nomdagi ehtiyot qism mavjud', 'DUPLICATE');
+      throw error;
+    }
+    const all = await this.spareParts(workspaceId);
+    const updated = all.find((part) => part.id === id);
+    assert(updated, 404, 'Ehtiyot qism topilmadi');
+    return updated;
+  }
+
+  async consumeSpareParts(workspaceId: string, parts: RepairPartUse[]) {
+    const results: SparePartConsumption[] = [];
+    if (!parts.length) return results;
+    if (!(await this.fullAccess()))
+      return parts.map((part) => ({
+        name: part.name,
+        requested: part.quantity,
+        before: null,
+        after: null,
+        tracked: false,
+      }));
+    for (const part of parts) {
+      const key = normalizeSearch(part.name);
+      const row = await this.db
+        .prepare(
+          'SELECT stock_quantity AS "stockQuantity" FROM spare_parts WHERE workspace_id=? AND normalized_name=?',
+        )
+        .bind(workspaceId, key)
+        .first<{ stockQuantity: number | null }>();
+      if (!row) {
+        // Unknown part: remember it as a suggestion so the next intake offers
+        // it, but there is no stock row to decrement.
+        await this.rememberSpareParts(workspaceId, [part.name]).catch(() => undefined);
+        results.push({ name: part.name, requested: part.quantity, before: null, after: null, tracked: false });
+        continue;
+      }
+      const before = row.stockQuantity === null ? null : Number(row.stockQuantity);
+      if (before === null) {
+        results.push({ name: part.name, requested: part.quantity, before: null, after: null, tracked: false });
+        continue;
+      }
+      const after = Math.max(before - part.quantity, 0);
+      await this.db
+        .prepare(
+          'UPDATE spare_parts SET stock_quantity=?,updated_at=? WHERE workspace_id=? AND normalized_name=?',
+        )
+        .bind(after, iso(), workspaceId, key)
+        .run();
+      results.push({ name: part.name, requested: part.quantity, before, after, tracked: true });
+    }
+    return results;
+  }
+
+  async recordAudit(workspaceId: string, entry: AuditEntryInput) {
+    if (!(await this.fullAccess())) return;
+    await this.db
+      .prepare(
+        `INSERT INTO audit_log(id,workspace_id,actor_id,actor_name,actor_role,source,client_id,client_name,action,entity_type,entity_id,summary,before_value,after_value,created_at)
+         VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+      )
+      .bind(
+        crypto.randomUUID(),
+        workspaceId,
+        entry.actorId,
+        entry.actorName,
+        entry.actorRole ?? null,
+        entry.source,
+        entry.clientId ?? null,
+        entry.clientName ?? null,
+        entry.action,
+        entry.entityType,
+        entry.entityId ?? null,
+        (entry.summary ?? '').slice(0, 500),
+        JSON.stringify(entry.before ?? {}),
+        JSON.stringify(entry.after ?? {}),
+        iso(),
+      )
+      .run();
+  }
+
+  async listAudit(workspaceId: string, query: AuditQuery) {
+    assert(
+      await this.fullAccess(),
+      503,
+      'Audit jurnali uchun avval D1 migratsiyasini qo‘llang (0022).',
+      'AUDIT_MIGRATION_REQUIRED',
+    );
+    const page = Math.max(1, Math.floor(query.page ?? 1));
+    const pageSize = Math.min(100, Math.max(1, Math.floor(query.limit ?? 20)));
+    const params: unknown[] = [workspaceId];
+    let where = ' WHERE workspace_id=?';
+    const filter = (column: string, value: string | undefined) => {
+      if (value) {
+        where += ` AND ${column}=?`;
+        params.push(value);
+      }
+    };
+    filter('entity_type', query.entityType);
+    filter('entity_id', query.entityId);
+    filter('actor_id', query.actorId);
+    filter('source', query.source);
+    filter('action', query.action);
+    const countRow = await this.db
+      .prepare('SELECT COUNT(*) AS total FROM audit_log' + where)
+      .bind(...params)
+      .first<{ total: number }>();
+    const rows = await this.db
+      .prepare(
+        `SELECT id,workspace_id AS "workspaceId",actor_id AS "actorId",actor_name AS "actorName",actor_role AS "actorRole",source,client_id AS "clientId",client_name AS "clientName",action,entity_type AS "entityType",entity_id AS "entityId",summary,before_value AS "beforeValue",after_value AS "afterValue",created_at AS "createdAt"
+         FROM audit_log${where} ORDER BY created_at DESC,rowid DESC LIMIT ? OFFSET ?`,
+      )
+      .bind(...params, pageSize, (page - 1) * pageSize)
+      .all<Row>();
+    return {
+      items: rows.results.map(auditEntry),
+      total: Number(countRow?.total ?? 0),
+      page,
+      pageSize,
+    };
+  }
+
+  async createRepairEntry(workspaceId: string, equipmentId: string, input: RepairEntryInput) {
+    assert(
+      await this.fullAccess(),
+      503,
+      'Ta’mir yozuvlari uchun avval D1 migratsiyasini qo‘llang (0022).',
+      'REPAIR_ENTRY_MIGRATION_REQUIRED',
+    );
+    const equipment = await this.db
+      .prepare('SELECT id FROM equipment WHERE workspace_id=? AND id=? AND deleted_at IS NULL')
+      .bind(workspaceId, equipmentId)
+      .first<{ id: string }>();
+    assert(equipment, 404, 'Qurilma topilmadi');
+    const entry: RepairEntry = {
+      id: crypto.randomUUID(),
+      equipmentId,
+      actorId: input.actor.id,
+      actorName: input.actor.fullName,
+      actorPhone: input.actor.phone,
+      source: input.source,
+      clientId: input.clientId ?? null,
+      clientName: input.clientName ?? null,
+      fixed: input.fixed.slice(0, 2000),
+      notes: input.notes.slice(0, 2000),
+      parts: input.parts,
+      outcome: input.outcome,
+      createdAt: iso(),
+    };
+    await this.db
+      .prepare(
+        `INSERT INTO repair_entries(id,workspace_id,equipment_id,actor_id,actor_name,actor_phone,source,client_id,client_name,fixed,notes,parts,outcome,created_at)
+         VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+      )
+      .bind(
+        entry.id,
+        workspaceId,
+        equipmentId,
+        entry.actorId,
+        entry.actorName,
+        entry.actorPhone,
+        entry.source,
+        entry.clientId,
+        entry.clientName,
+        entry.fixed,
+        entry.notes,
+        JSON.stringify(entry.parts),
+        entry.outcome,
+        entry.createdAt,
+      )
+      .run();
+    return entry;
+  }
+
+  async listRepairEntries(workspaceId: string, equipmentId: string) {
+    if (!(await this.fullAccess())) return [];
+    const rows = await this.db
+      .prepare(
+        `SELECT id,equipment_id AS "equipmentId",actor_id AS "actorId",actor_name AS "actorName",actor_phone AS "actorPhone",source,client_id AS "clientId",client_name AS "clientName",fixed,notes,parts,outcome,created_at AS "createdAt"
+         FROM repair_entries WHERE workspace_id=? AND equipment_id=? ORDER BY created_at DESC,rowid DESC`,
+      )
+      .bind(workspaceId, equipmentId)
+      .all<Row>();
+    return rows.results.map(repairEntryRow);
   }
 
   async phoneSuggestions(workspaceId: string, query: string) {
@@ -1860,6 +2211,7 @@ export class D1Repository implements Repository {
     equipmentId: string,
     input: { issued: boolean; note?: string; correct?: boolean },
     actor?: User,
+    _meta?: AuditMeta,
   ) {
     assert(
       !actor || actor.role === 'admin',
@@ -2007,12 +2359,12 @@ export class D1Repository implements Repository {
   }
 
   async activity(workspaceId: string) {
-    const archiveColumn = await this.archiveColumn();
+    const [archiveColumn, full] = await Promise.all([this.archiveColumn(), this.fullAccess()]);
     await this.purgeExpiredLogsStatement(workspaceId).run();
     const since = logCutoff();
     const rows = await this.db
       .prepare(
-        logSelect +
+        logSelect(full) +
           ` WHERE l.workspace_id=? AND e.deleted_at IS NULL AND ${archiveColumn} IS NULL AND l.created_at>=? ORDER BY l.created_at DESC,l.rowid DESC LIMIT 12`,
       )
       .bind(workspaceId, since)
@@ -2219,10 +2571,11 @@ export class D1Repository implements Repository {
     snapshot: string,
     filter: ExportFilter = {},
   ) {
-    const [archiveColumn, ai, attribution] = await Promise.all([
+    const [archiveColumn, ai, attribution, full] = await Promise.all([
       this.archiveColumn(),
       this.aiColumn(),
       this.aiAttribution(),
+      this.fullAccess(),
     ]);
     const before = cursor ? Number(cursor) : null;
     // The same filter is applied to every keyset page, so the snapshot,
@@ -2246,7 +2599,7 @@ export class D1Repository implements Repository {
     const rows = await withOrganizationDistrict((district) =>
       this.db
         .prepare(
-          equipmentSelect(district, archiveColumn, ai, attribution) +
+          equipmentSelect(district, archiveColumn, ai, attribution, full) +
             where +
             ' ORDER BY e.order_no DESC LIMIT 251',
         )

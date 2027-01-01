@@ -3,7 +3,7 @@ import { DUMMY_PASSWORD_HASH, verifyPassword } from '@/lib/server/password';
 import { AppError } from '@/lib/server/errors';
 import {
   createAuthorizationCode,
-  getClient,
+  resolveClient,
   isValidCodeChallenge,
   normalizeScope,
   requestOrigin,
@@ -155,7 +155,7 @@ export async function POST(request: Request) {
     password = field('password').slice(0, 128),
     decision = field('decision');
 
-  const client = clientId ? await getClient(clientId) : null;
+  const client = clientId ? await resolveClient(clientId) : null;
   if (!client || !client.redirectUris.includes(redirectUri))
     return respond(request, base, {
       kind: 'fail',
@@ -223,9 +223,10 @@ export async function POST(request: Request) {
     });
     if (!account) return respond(request, base, backToAuthorize('invalid_credentials'));
     if (!account.active) return respond(request, base, backToAuthorize('account_inactive'));
-    // Only an administrator can receive the AI draft write scope. Every other
-    // account (including a worker or an unrecognised legacy role) is read-only.
-    const grantedScope = account.role === 'admin' ? normalizeScope(scope) : 'mcp:read';
+    // Both roles receive the requested scopes (mcp:read/mcp:write); the MCP
+    // tools re-check the role of the freshly loaded account on every call,
+    // which is what enforces the exact web permission matrix.
+    const grantedScope = normalizeScope(scope);
 
     const code = await createAuthorizationCode({
       clientId: client.clientId,

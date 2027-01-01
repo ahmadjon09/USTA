@@ -1,5 +1,9 @@
 import 'server-only';
 import type {
+  AuditEntry,
+  AuditEntryInput,
+  AuditMeta,
+  AuditQuery,
   Equipment,
   EquipmentReference,
   EquipmentInput,
@@ -14,8 +18,12 @@ import type {
   OrganizationDirectory,
   OrganizationUpdate,
   PublicEquipment,
+  RepairEntry,
+  RepairEntryInput,
   RepairLog,
+  RepairPartUse,
   SparePart,
+  SparePartConsumption,
   Summary,
   Upload,
   User,
@@ -69,8 +77,13 @@ export interface Repository {
   publicPhotoUpload(token: string): Promise<Upload | null>;
   /** Avatar of the staff member who accepted the device, addressed by token. */
   publicAvatarUpload(token: string): Promise<Upload | null>;
-  createEquipment(user: User, input: EquipmentInput): Promise<Equipment>;
-  updateEquipment(user: User, id: string, input: EquipmentUpdate): Promise<Equipment>;
+  createEquipment(user: User, input: EquipmentInput, meta?: AuditMeta): Promise<Equipment>;
+  updateEquipment(
+    user: User,
+    id: string,
+    input: EquipmentUpdate,
+    meta?: AuditMeta,
+  ): Promise<Equipment>;
   /**
    * MCP write path (see `docs/MCP-SERVER.md`). Only `model_ai`, `description_ai`,
    * `ai_updated_at`, `ai_source` and `ai_status='draft'` are written; the real
@@ -93,10 +106,14 @@ export interface Repository {
    * device name, `description_ai` fills an empty issue (a customer's complaint
    * is never overwritten), and the draft is marked approved.
    */
-  approveEquipmentAi(user: User, id: string): Promise<EquipmentAiApproveResult>;
+  approveEquipmentAi(
+    user: User,
+    id: string,
+    meta?: AuditMeta,
+  ): Promise<EquipmentAiApproveResult>;
   /** Administrator discards a draft; the real record stays unchanged. */
-  rejectEquipmentAi(user: User, id: string): Promise<Equipment>;
-  deleteEquipment(user: User, id: string): Promise<void>;
+  rejectEquipmentAi(user: User, id: string, meta?: AuditMeta): Promise<Equipment>;
+  deleteEquipment(user: User, id: string, meta?: AuditMeta): Promise<void>;
   organizations(workspaceId: string, query?: string): Promise<Organization[]>;
   updateOrganization(
     workspaceId: string,
@@ -115,6 +132,20 @@ export interface Repository {
   /** Insert-or-touch names; returns the complete, freshly ordered list. */
   rememberSpareParts(workspaceId: string, names: string[]): Promise<SparePart[]>;
   deleteSparePart(workspaceId: string, id: string): Promise<void>;
+  /** Rename a part and/or set its tracked stock and unit price (0022). */
+  updateSparePart(
+    workspaceId: string,
+    id: string,
+    input: { name?: string; stockQuantity?: number | null; price?: number | null },
+  ): Promise<SparePart>;
+  /**
+   * Decrement tracked stock for parts used by a repair (0022), the same way
+   * the web flow expects; untracked or unknown parts are reported, not fatal.
+   */
+  consumeSpareParts(
+    workspaceId: string,
+    parts: RepairPartUse[],
+  ): Promise<SparePartConsumption[]>;
   phoneSuggestions(workspaceId: string, query: string): Promise<string[]>;
   summary(workspaceId: string): Promise<Summary>;
   equipmentStatistics(workspaceId: string, filter: StatisticsFilter): Promise<EquipmentStatistics>;
@@ -132,6 +163,7 @@ export interface Repository {
     equipmentId: string,
     input: { issued: boolean; note?: string; /** Re-issue with a fresh server timestamp. */ correct?: boolean },
     actor?: User,
+    meta?: AuditMeta,
   ): Promise<TopicContract | null>;
   markTopicRead(user: User, equipmentId: string, version: number): Promise<void>;
   markTopicScopeRead(user: User, scope: TopicScope, through: string): Promise<number>;
@@ -163,6 +195,19 @@ export interface Repository {
     snapshot: string,
     filter?: ExportFilter,
   ): Promise<ExportPage>;
+  /** Append one audit row (0022). No-op result when 0022 is not applied. */
+  recordAudit(workspaceId: string, entry: AuditEntryInput): Promise<void>;
+  listAudit(
+    workspaceId: string,
+    query: AuditQuery,
+  ): Promise<{ items: AuditEntry[]; total: number; page: number; pageSize: number }>;
+  /** File one repair visit (0022); never edits earlier entries. */
+  createRepairEntry(
+    workspaceId: string,
+    equipmentId: string,
+    input: RepairEntryInput,
+  ): Promise<RepairEntry>;
+  listRepairEntries(workspaceId: string, equipmentId: string): Promise<RepairEntry[]>;
 }
 /**
  * The only production data store is Cloudflare D1 (SQLite). There is no

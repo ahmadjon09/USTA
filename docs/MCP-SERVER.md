@@ -1,3 +1,5 @@
+> ⚠️ Yangilangan: to‘liq huquqli MCP (47 tool, rol pariteti, audit, rasmlar) — qarang: `docs/MCP-FULL-ACCESS-UZ.md`. Quyidagi matn eski 5-tool versiyaga tegishli.
+
 # Remote MCP server (ChatGPT Connectors)
 
 Bu hujjat Ustaxona Worker ichida ishlaydigan **Remote MCP serverni** (Model Context

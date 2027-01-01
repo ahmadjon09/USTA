@@ -29,6 +29,109 @@ export interface SparePart {
   name: string;
   /** How often it was handed in; higher entries are suggested first. */
   usageCount: number;
+  /** Tracked stock; null/undefined means "not tracked" (legacy rows). */
+  stockQuantity?: number | null;
+  /** Unit price in so'm; null/undefined means no price is known. */
+  price?: number | null;
+}
+/** Where a change came from; stored on audit rows (migration 0022). */
+export type AuditSource = 'web' | 'mcp';
+/** Attribution context passed through the shared service layer. */
+export interface AuditMeta {
+  source?: AuditSource;
+  clientId?: string | null;
+  clientName?: string | null;
+}
+/** One spare part consumed by a repair visit. */
+export interface RepairPartUse {
+  name: string;
+  quantity: number;
+  /** Unit price in so'm when the workshop tracks it. */
+  price?: number | null;
+}
+/**
+ * One repair visit (migration 0022). A device that comes back after being
+ * returned gets a new entry; earlier entries stay untouched.
+ */
+export interface RepairEntry {
+  id: string;
+  equipmentId: string;
+  actorId: string | null;
+  actorName: string;
+  actorPhone: string | null;
+  source: AuditSource;
+  clientId: string | null;
+  clientName: string | null;
+  /** Markdown: what was actually fixed. */
+  fixed: string;
+  /** Markdown: free-form notes of this visit. */
+  notes: string;
+  parts: RepairPartUse[];
+  outcome: 'in_progress' | 'repaired' | 'unrepaired';
+  createdAt: string;
+}
+/** Input of a filed repair entry (ids/timestamps are assigned by the repo). */
+export interface RepairEntryInput {
+  actor: User;
+  source: AuditSource;
+  clientId?: string | null;
+  clientName?: string | null;
+  fixed: string;
+  notes: string;
+  parts: RepairPartUse[];
+  outcome: RepairEntry['outcome'];
+}
+/** Stock movement result of consuming a part during a repair. */
+export interface SparePartConsumption {
+  name: string;
+  requested: number;
+  /** Stock before the repair; null when the part is not tracked. */
+  before: number | null;
+  /** Stock after the repair; null when untracked or unknown. */
+  after: number | null;
+  tracked: boolean;
+}
+/** One append-only audit row (migration 0022). */
+export interface AuditEntry {
+  id: string;
+  workspaceId: string;
+  actorId: string | null;
+  actorName: string;
+  actorRole: string | null;
+  source: AuditSource;
+  clientId: string | null;
+  clientName: string | null;
+  action: string;
+  entityType: string;
+  entityId: string | null;
+  summary: string;
+  before: Record<string, unknown>;
+  after: Record<string, unknown>;
+  createdAt: string;
+}
+/** Audit row input; id and timestamp are assigned by the repository. */
+export interface AuditEntryInput {
+  actorId: string | null;
+  actorName: string;
+  actorRole?: string | null;
+  source: AuditSource;
+  clientId?: string | null;
+  clientName?: string | null;
+  action: string;
+  entityType: string;
+  entityId?: string | null;
+  summary?: string;
+  before?: Record<string, unknown>;
+  after?: Record<string, unknown>;
+}
+export interface AuditQuery {
+  page?: number;
+  limit?: number;
+  entityType?: string;
+  entityId?: string;
+  actorId?: string;
+  source?: AuditSource;
+  action?: string;
 }
 export type CreationDateFilter = 'today' | 'yesterday' | 'thisMonth';
 /** Time window offered by the Excel export dialog. */
@@ -124,6 +227,10 @@ export interface RepairLog {
   toStatus: EquipmentStatus;
   createdAt: string;
   changes: Record<string, unknown>;
+  /** Where the change was made; legacy rows read as 'web'. */
+  source?: AuditSource;
+  clientId?: string | null;
+  clientName?: string | null;
 }
 export interface Equipment {
   id: string;
@@ -193,6 +300,12 @@ export interface Equipment {
   aiReviewerPhone?: string | null;
   /** Complete AI audit, newest first, on device detail responses. */
   aiActions?: EquipmentAiAction[];
+  /** Last editor snapshot (migration 0022); absent on legacy rows. */
+  updatedById?: string | null;
+  updatedByName?: string | null;
+  updatedByPhone?: string | null;
+  /** Repair visits, newest first; a repeat repair adds a row, never edits. */
+  repairEntries?: RepairEntry[];
   logs?: RepairLog[];
 }
 /** Response of `POST /api/equipment/:id/ai/approve`. */

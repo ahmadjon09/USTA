@@ -17,7 +17,7 @@ import { Button, Input } from './ui/primitives';
 export function SettingsSpareParts({ canDelete }: { canDelete: boolean }) {
   const { t } = useI18n();
   const toast = useToast();
-  const { parts, loadFailed, ensureLoaded, remember, forget } = useSpareParts();
+  const { parts, loadFailed, ensureLoaded, remember, forget, update } = useSpareParts();
   const [draft, setDraft] = useState('');
 
   const sorted = useMemo(() => sortSpareParts(parts), [parts]);
@@ -28,6 +28,37 @@ export function SettingsSpareParts({ canDelete }: { canDelete: boolean }) {
     void remember([name]);
     setDraft('');
     toast(t('sparePartAdded'));
+  };
+  const [editing, setEditing] = useState<string | null>(null);
+  const [stockDraft, setStockDraft] = useState('');
+  const [priceDraft, setPriceDraft] = useState('');
+  const [savingStock, setSavingStock] = useState(false);
+  const beginStockEdit = (part: (typeof parts)[number]) => {
+    setEditing(part.id);
+    setStockDraft(part.stockQuantity == null ? '' : String(part.stockQuantity));
+    setPriceDraft(part.price == null ? '' : String(part.price));
+  };
+  const saveStock = async (id: string) => {
+    setSavingStock(true);
+    try {
+      const stock = stockDraft.trim() === '' ? null : Number(stockDraft);
+      const price = priceDraft.trim() === '' ? null : Number(priceDraft);
+      if (
+        (stock !== null && (!Number.isInteger(stock) || stock < 0)) ||
+        (price !== null && (!Number.isInteger(price) || price < 0))
+      ) {
+        toast(t('invalidStock'), true);
+        return;
+      }
+      // Contextdagi update bitta PATCH qiladi va xato bo‘lsa rollback qiladi.
+      await update(id, { stockQuantity: stock, price });
+      setEditing(null);
+      toast(t('sparePartStockSave'));
+    } catch (error) {
+      toast(errorMessage(error), true);
+    } finally {
+      setSavingStock(false);
+    }
   };
   const remove = async (id: string) => {
     try {
@@ -71,7 +102,50 @@ export function SettingsSpareParts({ canDelete }: { canDelete: boolean }) {
               <span>{part.name}</span>
               <small>
                 {part.usageCount} {t('sparePartUsage')}
+                {part.stockQuantity != null
+                  ? ` · ${t('spareStock')}: ${part.stockQuantity}`
+                  : ` · ${t('spareNotTracked')}`}
+                {part.price != null ? ` · ${part.price.toLocaleString()} ${t('sparePrice')}` : ''}
               </small>
+              {canDelete && (
+                <button
+                  type="button"
+                  className="spare-part-remove"
+                  onClick={() => (editing === part.id ? setEditing(null) : beginStockEdit(part))}
+                  aria-label={t('sparePartStockSave')}
+                  title={t('sparePartStockSave')}
+                >
+                  <Boxes size={13} />
+                </button>
+              )}
+              {canDelete && editing === part.id && (
+                <span className="spare-stock-editor">
+                  <Input
+                    value={stockDraft}
+                    onChange={(event) => setStockDraft(event.target.value)}
+                    placeholder={t('spareStock')}
+                    aria-label={t('spareStock')}
+                    inputMode="numeric"
+                    enterKeyHint="done"
+                  />
+                  <Input
+                    value={priceDraft}
+                    onChange={(event) => setPriceDraft(event.target.value)}
+                    placeholder={t('sparePrice')}
+                    aria-label={t('sparePrice')}
+                    inputMode="numeric"
+                    enterKeyHint="done"
+                  />
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    disabled={savingStock}
+                    onClick={() => void saveStock(part.id)}
+                  >
+                    {t('sparePartStockSave')}
+                  </Button>
+                </span>
+              )}
               {canDelete && (
                 <button
                   type="button"

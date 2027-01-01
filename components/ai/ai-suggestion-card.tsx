@@ -18,6 +18,7 @@ import { AI_DESCRIPTION_MAX, AI_MODEL_MAX, hasAiDraft } from '@/lib/ai-fields';
 import type { Equipment, EquipmentAiApproveResult, Locale } from '@/lib/types';
 import { api, errorMessage } from '@/lib/client/api';
 import { useI18n, useToast } from '@/components/providers';
+import { MarkdownText } from '@/components/markdown-text';
 import { translate } from '@/lib/i18n';
 import { formatDate } from '@/lib/utils';
 
@@ -181,9 +182,9 @@ export function AiSuggestionCard({
               <AlignLeft size={12} aria-hidden="true" />
               {t('aiDescriptionLabel')}
             </div>
-            <p className="mt-0.5 break-words whitespace-pre-line text-sm leading-6 text-slate-700">
-              {description}
-            </p>
+            <div className="mt-0.5 break-words text-sm leading-6 text-slate-700">
+              <MarkdownText text={description} />
+            </div>
             <p className="sr-only">
               {description.length}/{AI_DESCRIPTION_MAX}
             </p>

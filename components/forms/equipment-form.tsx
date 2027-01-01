@@ -19,6 +19,7 @@ import { UploadField } from './upload-field';
 import { isValidPhoneNumber, PhoneField } from './phone-field';
 import { EquipmentVoiceAssistant, type VoiceToolEvent } from './equipment-voice-assistant';
 import { AiField } from '@/components/ai/ai-field';
+import { MarkdownField } from '@/components/markdown-field';
 import { normalizeLocalAiField } from '@/lib/local-ai';
 
 type TrackedField =
@@ -466,13 +467,12 @@ export function EquipmentForm({
             status={displayFieldStatus('issue', values.issue)}
             className={pulseClass('issue')}
           >
-            <textarea
+            <MarkdownField
               rows={3}
               maxLength={2000}
               placeholder={t('issuePlaceholder')}
               value={values.issue}
-              onChange={(e) => set('issue', e.target.value)}
-              enterKeyHint="done"
+              onChange={(value) => set('issue', value)}
             />
           </Field>
         </AiField>

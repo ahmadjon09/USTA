@@ -166,11 +166,53 @@ describe('Remote MCP server on a real D1 database', () => {
     const tools = (response.body as unknown as { result: { tools: { name: string }[] } }).result
       .tools;
     expect(tools.map((tool) => tool.name).sort()).toEqual([
+      'approve_ai_suggestion',
+      'archive_device',
+      'attach_device_images',
+      'change_my_password',
+      'create_device',
+      'create_worker',
+      'delete_device',
+      'delete_spare_part',
+      'delete_worker',
+      'disconnect_mcp',
+      'export_devices',
+      'find_device_by_code',
+      'get_app_context',
       'get_device',
+      'get_device_contract',
+      'get_my_profile',
+      'get_organization_directory',
+      'get_statistics',
+      'get_summary',
+      'get_workspace_settings',
+      'list_audit_log',
       'list_devices',
+      'list_organizations',
+      'list_recent_activity',
+      'list_spare_parts',
+      'list_topic_districts',
+      'list_topic_messages',
+      'list_topic_organizations',
+      'list_workers',
+      'mark_topic_read',
       'next_device_ai',
+      'phone_suggestions',
+      'record_repair_entry',
+      'reject_ai_suggestion',
+      'remember_spare_parts',
+      'reset_worker_password',
       'search_devices',
+      'set_device_contract',
+      'set_device_status',
+      'set_worker_active',
+      'unarchive_device',
+      'update_device',
       'update_device_ai',
+      'update_my_profile',
+      'update_organization',
+      'update_spare_part',
+      'update_workspace_settings',
     ]);
   });
 
@@ -270,7 +312,7 @@ describe('Remote MCP server on a real D1 database', () => {
     ).toBe('draft');
   });
 
-  it('requires both mcp:write and an administrator for AI draft writes', async () => {
+  it('requires mcp:write for AI draft writes; any role with the scope may draft', async () => {
     const before = (await repo.getEquipment(WORKSPACE, device.id))!;
     const readOnly = await callTool(
       'update_device_ai',
@@ -279,14 +321,23 @@ describe('Remote MCP server on a real D1 database', () => {
     );
     expect(readOnly.isError).toBe(true);
     expect(JSON.stringify(readOnly.data)).toContain('FORBIDDEN');
+    expect((await repo.getEquipment(WORKSPACE, device.id))!.modelAi).toBe(before.modelAi);
+    // Parity with the web: a worker (usta) can write drafts with mcp:write;
+    // only approve/reject stay administrator-only.
     const workerWrite = await callTool(
       'update_device_ai',
-      { id: device.id, model_ai: 'Should not be saved either' },
+      { id: device.id, model_ai: 'Worker draft model', description_ai: 'Xodim qoralamasi' },
       { actor: { ...admin, role: 'worker' } },
     );
-    expect(workerWrite.isError).toBe(true);
-    expect(JSON.stringify(workerWrite.data)).toContain('FORBIDDEN');
-    expect((await repo.getEquipment(WORKSPACE, device.id))!.modelAi).toBe(before.modelAi);
+    expect(workerWrite.isError).toBe(false);
+    expect((await repo.getEquipment(WORKSPACE, device.id))!.modelAi).toBe('Worker draft model');
+    // Restore the draft the merge test below approves.
+    const restored = await callTool('update_device_ai', {
+      id: device.id,
+      model_ai: 'iPhone 11 (A2221)',
+      description_ai: 'Qora rangli iPhone 11, ekrani butun, orqa qopqog‘i bilan.',
+    });
+    expect(restored.isError).toBe(false);
   });
 
   it('exposes only missing drafts when asked', async () => {
@@ -519,9 +570,9 @@ describe('MCP bearer authentication', () => {
     expect(session?.scope).toBe('mcp:read mcp:write');
   });
 
-  it('allows an active worker to authenticate for read-only access', async () => {
+  it('allows an active worker (usta) to authenticate with the granted scopes', async () => {
     const worker = await repo.createWorker(WORKSPACE, {
-      fullName: 'Read Only Worker',
+      fullName: 'Usta Worker',
       phone: '+998901110004',
       role: 'worker',
       passwordHash: 'x',
@@ -557,6 +608,8 @@ describe('MCP bearer authentication', () => {
       repo,
     );
     expect(session?.user.role).toBe('worker');
-    expect(session?.scope).toBe('mcp:read');
+    // Role limits are enforced per tool in the service layer, not by
+    // stripping scopes at authentication time.
+    expect(session?.scope).toBe('mcp:read mcp:write');
   });
 });
