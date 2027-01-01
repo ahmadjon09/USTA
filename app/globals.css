@@ -8076,6 +8076,15 @@ textarea {
 .md-text pre code { background: none; padding: 0; }
 .md-text img { max-width: 100%; height: auto; border-radius: 8px; }
 .md-text hr { border: 0; border-top: 1px solid var(--border); margin: 0.3em 0; }
+/* GitHub Flavored Markdown tables: the wrapper scrolls, the layout never stretches. */
+.md-text .md-table-wrap { max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.md-text table { border-collapse: collapse; width: 100%; font-size: 0.95em; }
+.md-text th,
+.md-text td { border: 1px solid var(--border); padding: 0.3em 0.55em; text-align: left; vertical-align: top; }
+.md-text th { background: var(--surface-subtle); font-weight: 600; white-space: nowrap; }
+.md-text td code { white-space: nowrap; }
+.md-text li.md-task { list-style: none; display: flex; gap: 0.4em; align-items: baseline; }
+.md-text li.md-task input { margin: 0; flex: none; }
 .markdown-field { display: grid; gap: 6px; }
 .markdown-field-tabs { display: flex; gap: 4px; }
 .markdown-field-tabs button {

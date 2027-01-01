@@ -225,24 +225,29 @@ Statistics is admin-only and refreshes in place. On a phone, open the menu at th
 ## Remote MCP server (ChatGPT Connectors)
 
 The Worker also answers the **Model Context Protocol** at `/mcp`, so ChatGPT
-(Settings → Connectors → Add custom connector) can search the registry by name,
-serial number, customer phone or order number, and can walk every device one by
-one - `next_device_ai` → `get_device` → `update_device_ai` - filling
-`model_ai` / `description_ai` exactly like a technician working through the
-stack of forms. OAuth 2.1 with mandatory PKCE S256 is built
-into the same Worker: `/.well-known/oauth-protected-resource`,
+(Settings → Connectors → Add custom connector) can work the registry with the
+same permissions as the web app: search by name, serial number, customer phone
+or order number, accept a device, record a repair, move a status, attach the
+photos the user attached in ChatGPT, archive, and — with a confirmed two-step
+preview — delete. Every write goes through the same `CrmService` layer as the
+web router, so the role matrix is identical and every change is attributed to
+the OAuth account and audited with `source=mcp`. OAuth 2.1 with mandatory PKCE
+S256 is built into the same Worker: `/.well-known/oauth-protected-resource`,
 `/.well-known/oauth-authorization-server`, `/register` (dynamic client
 registration), the white `/authorize` sign-in page and `/token`. Tokens live
 hashed in the existing `CACHE` KV namespace; `/mcp` answers `401` with a
 `resource_metadata` pointer without one.
 
-The connector can never write the real record. Its only write is a dedicated
-`UPDATE` that lists the AI columns and sets `ai_status='draft'`; an
-administrator reviews the draft on the device card - **Asosiyga ko‘chirish**
-merges `model_ai` into `name` (and `description_ai` into an *empty* `issue`),
-**Rad etish** discards it. Archived devices are read-only. See
-[docs/MCP-SERVER.md](docs/MCP-SERVER.md) for the migration, the tool contract
-and the ChatGPT setup steps.
+**Prompts and responses.** All 47 tool prompts are written in strict English,
+and every tool that changes data demands the user's explicit confirmation in
+its description — the destructive ones enforce a `confirm=false` preview before
+`confirm=true` deletes anything. Each response carries the payload twice: as
+JSON (plus `structuredContent`, described by the tool's `outputSchema`) and as
+a `markdown` field in GitHub Flavored Markdown, whose tables are built so a
+stray pipe or a line break can never break the layout. The contract, the tool
+matrix and the tests that enforce it are in
+[docs/MCP-PROMPTS.md](docs/MCP-PROMPTS.md); the migration and the ChatGPT setup
+steps are in [docs/MCP-SERVER.md](docs/MCP-SERVER.md).
 
 ## 1.8 update - "Tuzatilmadi": a device the workshop cannot repair
 

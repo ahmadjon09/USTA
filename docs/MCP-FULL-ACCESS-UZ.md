@@ -2,6 +2,13 @@
 
 > Holat: implementatsiya shu hujjat bilan birga yetkaziladi. 1–3-bo‘limlar —
 > kod o‘qib yozilgan tahlil; 4–8-bo‘limlar yangi imkoniyatlar va deploy tartibi.
+>
+> **Yangilash:** barcha MCP promptlari (instructions, tool sarlavhalari,
+> tavsiflari, maydon tavsiflari) endi qatʼiy ingliz tilida yozilgan; har bir
+> yozuv tool tavsifi foydalanuvchining ochiq tasdig‘ini talab qiladi (destructive
+> tool’lar ikki bosqichli `confirm=false` → `confirm=true` protokoliga ega);
+> javoblar JSON va `markdown` (GitHub Flavored Markdown, jadval lar buzilmaydi)
+> ko‘rinishida qaytadi. To‘liq kontrakt: [docs/MCP-PROMPTS.md](MCP-PROMPTS.md).
 
 ## 1. Repo’da nima bor edi
 

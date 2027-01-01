@@ -1,5 +1,6 @@
 /**
- * Minimal, XSS-safe Markdown subset for device descriptions and repair notes.
+ * Minimal, XSS-safe GitHub Flavored Markdown subset for device descriptions and
+ * repair notes.
  *
  * Strategy: escape everything first, then apply a small set of formatting
  * transforms to the escaped text. Raw HTML from the input can therefore never
@@ -8,9 +9,12 @@
  * else (javascript:, data:, vbscript:) is rendered as plain text.
  *
  * Supported: headings, bold, italic, strikethrough, inline/fenced code,
- * unordered + ordered lists, blockquotes, links, images, horizontal rules,
- * bare URL autolinks and paragraph breaks. Tables are intentionally not
- * supported (they would need a much larger parser to stay safe).
+ * unordered + ordered lists, task lists, blockquotes, links, images, horizontal
+ * rules, bare URL autolinks, paragraph breaks and GFM tables.
+ *
+ * Tables are rendered inside a `.md-table-wrap` scroll container, and every row
+ * is normalized to the header width, so a wide table scrolls instead of
+ * stretching the page layout.
  */
 
 const escapeHtml = (value: string) =>
@@ -51,11 +55,14 @@ function inline(escaped: string): string {
       : match;
   });
   // Bare URLs become links (already escaped, so & is &amp; — still valid).
-  text = text.replace(/(^|[\s(])((?:https?:\/\/)[^\s<]+)/g, (_match, prefix: string, url: string) => {
-    const trimmed = url.replace(/[.,;:!?]+$/, '');
-    const trailing = url.slice(trimmed.length);
-    return `${prefix}<a href="${trimmed}" target="_blank" rel="noopener noreferrer nofollow">${trimmed}</a>${trailing}`;
-  });
+  text = text.replace(
+    /(^|[\s(])((?:https?:\/\/)[^\s<]+)/g,
+    (_match, prefix: string, url: string) => {
+      const trimmed = url.replace(/[.,;:!?]+$/, '');
+      const trailing = url.slice(trimmed.length);
+      return `${prefix}<a href="${trimmed}" target="_blank" rel="noopener noreferrer nofollow">${trimmed}</a>${trailing}`;
+    },
+  );
   text = text
     .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
     .replace(/__([^_]+)__/g, '<strong>$1</strong>')
@@ -66,6 +73,86 @@ function inline(escaped: string): string {
     const code = codeSpans[Number(index)] ?? '';
     return `<code>${code}</code>`;
   });
+}
+
+type Alignment = 'left' | 'center' | 'right';
+
+/**
+ * Split one GFM table row into cells. A leading/trailing pipe is optional and
+ * `\|` inside a cell is a literal pipe, never a column separator.
+ */
+function tableCells(line: string): string[] {
+  let row = line.trim();
+  if (row.startsWith('|')) row = row.slice(1);
+  if (row.endsWith('|') && !row.endsWith('\\|')) row = row.slice(0, -1);
+  const cells: string[] = [];
+  let current = '';
+  for (let i = 0; i < row.length; i++) {
+    const char = row[i];
+    if (char === '\\' && (row[i + 1] === '|' || row[i + 1] === '\\')) {
+      // `\|` is a literal pipe, `\\` a literal backslash: both stay in the cell.
+      current += row[i + 1];
+      i++;
+      continue;
+    }
+    if (char === '|') {
+      cells.push(current.trim());
+      current = '';
+      continue;
+    }
+    current += char;
+  }
+  cells.push(current.trim());
+  return cells;
+}
+
+/** A GFM delimiter row: every cell is hyphens with optional colons. */
+function isTableDelimiter(line: string): boolean {
+  const trimmed = line.trim();
+  if (!trimmed.includes('-')) return false;
+  const cells = tableCells(trimmed);
+  return cells.length > 0 && cells.every((cell) => /^:?-+:?$/.test(cell));
+}
+
+/** Column alignment taken from the delimiter row. */
+function tableAlignments(line: string): Alignment[] {
+  return tableCells(line).map((cell) => {
+    const value = cell.trim();
+    const left = value.startsWith(':');
+    const right = value.endsWith(':');
+    if (left && right) return 'center';
+    if (right) return 'right';
+    return 'left';
+  });
+}
+
+/**
+ * Render a table. Rows are padded or cut to the header width so a malformed
+ * row cannot shift the columns; the wrapper scrolls horizontally instead of
+ * stretching the layout.
+ */
+function renderTable(headers: string[], alignments: Alignment[], rows: string[][]): string {
+  const width = headers.length;
+  const cell = (tag: 'th' | 'td', value: string, index: number) => {
+    const alignment = alignments[index] ?? 'left';
+    const style =
+      alignment === 'right'
+        ? ' style="text-align:right"'
+        : alignment === 'center'
+          ? ' style="text-align:center"'
+          : '';
+    return `<${tag}${style}>${inline(escapeHtml(value))}</${tag}>`;
+  };
+  const head = `<thead><tr>${headers.map((header, index) => cell('th', header, index)).join('')}</tr></thead>`;
+  const body = rows.length
+    ? `<tbody>${rows
+        .map(
+          (row) =>
+            `<tr>${Array.from({ length: width }, (_, index) => cell('td', row[index] ?? '', index)).join('')}</tr>`,
+        )
+        .join('')}</tbody>`
+    : '';
+  return `<div class="md-table-wrap"><table>${head}${body}</table></div>`;
 }
 
 /** Render Markdown text to a sanitized HTML string (safe for innerHTML). */
@@ -88,7 +175,14 @@ export function renderMarkdown(input: string | null | undefined): string {
   const flushList = () => {
     if (list.length) {
       const tag = ordered ? 'ol' : 'ul';
-      blocks.push(`<${tag}>${list.map((item) => `<li>${inline(escapeHtml(item))}</li>`).join('')}</${tag}>`);
+      const items = list.map((item) => {
+        // Task list item: "- [x] done" keeps its checkbox, rendered by us.
+        const task = /^\u0001([ x]) /.exec(item);
+        if (!task) return `<li>${inline(escapeHtml(item))}</li>`;
+        const checked = task[1] === 'x' ? ' checked' : '';
+        return `<li class="md-task"><input type="checkbox" disabled${checked}> ${inline(escapeHtml(item.slice(3)))}</li>`;
+      });
+      blocks.push(`<${tag}>${items.join('')}</${tag}>`);
       list = [];
       ordered = false;
     }
@@ -121,6 +215,21 @@ export function renderMarkdown(input: string | null | undefined): string {
       flushAll();
       continue;
     }
+    // GFM table: a header row followed by a delimiter row.
+    if (line.includes('|') && i + 1 < lines.length && isTableDelimiter(lines[i + 1])) {
+      flushAll();
+      const headers = tableCells(line);
+      const alignments = tableAlignments(lines[i + 1]);
+      const rows: string[][] = [];
+      i += 2;
+      while (i < lines.length && lines[i].trim() && lines[i].includes('|')) {
+        rows.push(tableCells(lines[i]));
+        i++;
+      }
+      i--;
+      blocks.push(renderTable(headers, alignments, rows));
+      continue;
+    }
     const heading = /^(#{1,6})\s+(.+)$/.exec(line.trim());
     if (heading) {
       flushAll();
@@ -148,7 +257,12 @@ export function renderMarkdown(input: string | null | undefined): string {
       const isOrdered = !!orderedItem;
       if (list.length && ordered !== isOrdered) flushList();
       ordered = isOrdered;
-      list.push((unordered ?? orderedItem)![1]);
+      // "- [x] text" / "- [ ] text" become task list items (GFM task lists).
+      const item = (unordered ?? orderedItem)![1].replace(
+        /^\[([ xX])]\s+/,
+        (_match, mark: string) => `\u0001${mark.toLowerCase()} `,
+      );
+      list.push(item);
       continue;
     }
     flushList();
