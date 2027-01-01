@@ -21,6 +21,7 @@ import { AppError, assert } from './errors';
 import { isDemo } from './env';
 import { rateLimit, readJson } from './security';
 import { notifyTelegramOfTopicAction } from './telegram';
+import { CrmService } from './service';
 
 const district = z
   .union([z.literal(TOPICS_UNASSIGNED), z.string().max(64).regex(TOPICS_DISTRICT)])
@@ -155,6 +156,7 @@ export async function handleTopicsRequest(
     'TOPICS_ADMIN_ONLY',
   );
   const wid = user.workspaceId;
+  const svc = new CrmService(repo, { user, source: 'web' });
   const params = url.searchParams;
   try {
     if (path === '/api/topics' && request.method === 'GET') {
@@ -254,9 +256,9 @@ export async function handleTopicsRequest(
     const aiAction = path.match(/^\/api\/topics\/devices\/([^/]+)\/ai\/(approve|reject)$/);
     if (aiAction && request.method === 'POST') {
       const id = z.uuid().parse(aiAction[1]);
-      if (aiAction[2] === 'approve') return NextResponse.json(await repo.approveEquipmentAi(user, id));
+      if (aiAction[2] === 'approve') return NextResponse.json(await svc.approveAi(id));
       return NextResponse.json({
-        equipment: await repo.rejectEquipmentAi(user, id),
+        equipment: await svc.rejectAi(id),
         applied: { name: false, issue: false },
       });
     }
@@ -264,7 +266,7 @@ export async function handleTopicsRequest(
     if (contract && request.method === 'PATCH') {
       const id = z.uuid().parse(contract[1]);
       const input = contractPatch.parse(await readJson(request));
-      const saved = await repo.saveTopicContract(wid, id, input, user);
+      const saved = await svc.setDeviceContract(id, input);
       return NextResponse.json({ contract: saved });
     }
     const device = path.match(/^\/api\/topics\/devices\/([^/]+)$/);
@@ -284,7 +286,7 @@ export async function handleTopicsRequest(
       }
       const input = patch.parse(await readJson(request));
       const currentContract = await repo.getTopicContract(wid, id);
-      const item = await repo.updateEquipment(user, id, input);
+      const item = await svc.updateDevice(id, input);
       notifyTelegramOfTopicAction(user, {
         action: 'updated',
         orderNumber: item.orderNumber,

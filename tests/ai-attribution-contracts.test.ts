@@ -101,7 +101,7 @@ describe('AI attribution and contract correction', () => {
     });
   });
 
-  it('keeps workers read-only for AI writes and review while administrators retain the audit trail', async () => {
+  it('lets workers write AI drafts while review and contracts stay administrator-only', async () => {
     const device = await repo.createEquipment(admin, {
       name: 'Worker read device',
       phone: '+998901234567',
@@ -117,15 +117,14 @@ describe('AI attribution and contract correction', () => {
       { actor: admin },
     );
     const worker = { ...admin, role: 'worker' as const };
-    await expect(
-      repo.updateEquipmentAi(
-        WORKSPACE,
-        device.id,
-        { modelAi: 'Worker write', descriptionAi: null },
-        'chatgpt-mcp',
-        { actor: worker },
-      ),
-    ).rejects.toMatchObject({ status: 403, code: 'FORBIDDEN' });
+    await repo.updateEquipmentAi(
+      WORKSPACE,
+      device.id,
+      { modelAi: 'Worker draft', descriptionAi: null },
+      'chatgpt-mcp',
+      { actor: worker },
+    );
+    expect((await repo.getEquipment(WORKSPACE, device.id))!.modelAi).toBe('Worker draft');
     await expect(repo.approveEquipmentAi(worker, device.id)).rejects.toMatchObject({
       status: 403,
       code: 'FORBIDDEN',

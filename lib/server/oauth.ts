@@ -50,6 +50,8 @@ export interface StoredClient {
   /** SHA-256 of the issued secret; absent for public (PKCE-only) clients. */
   secretHash?: string;
   createdAt: string;
+  /** How the client was registered: dynamic (RFC 7591) or CIMD (2025-11-25). */
+  source?: 'dcr' | 'cimd';
 }
 
 export interface TokenGrant {
@@ -60,6 +62,8 @@ export interface TokenGrant {
   /** Audience (RFC 8707), normally `<origin>/mcp`. */
   resource: string;
   expiresAt: string;
+  /** Token family: revoking one token revokes its pair (RFC 7009 practice). */
+  familyId?: string;
 }
 
 interface CodeGrant {
@@ -240,12 +244,112 @@ export async function getClient(clientId: string): Promise<StoredClient | null> 
   }
 }
 
+
+/** Hosts that must never be fetched server-side (SSRF guard, shared with MCP file downloads). */
+export function isPrivateOrLocalHost(hostnameRaw: string) {
+  const host = hostnameRaw.toLowerCase().replace(/^\[|\]$/g, '');
+  if (!host || host === 'localhost' || host.endsWith('.local') || host.endsWith('.internal')) return true;
+  const ipv4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host);
+  if (ipv4) {
+    const [a, b] = [Number(ipv4[1]), Number(ipv4[2])];
+    if (a === 10 || a === 127 || a === 0) return true;
+    if (a === 172 && b >= 16 && b <= 31) return true;
+    if (a === 192 && b === 168) return true;
+    if (a === 169 && b === 254) return true;
+    return false;
+  }
+  if (host.includes(':')) {
+    // IPv6 literals: loopback, unspecified, link-local and unique-local.
+    if (host === '::1' || host === '::') return true;
+    const head = host.split(':')[0];
+    if (/^f[cd]/i.test(head) || /^fe8|^fe9|^fea|^feb/i.test(head)) return true;
+    const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(host);
+    if (mapped) return isPrivateOrLocalHost(mapped[1]);
+    return false;
+  }
+  return false;
+}
+
+const CIMD_PREFIX = 'oauth:cimd:';
+const CIMD_MAX_BYTES = 64 * 1024;
+
+/**
+ * Client ID Metadata Documents (MCP 2025-11-25): the client_id is an https
+ * URL whose JSON document must echo the same client_id and list redirect
+ * URIs. The document is cached for an hour; fetch failures reject the client.
+ */
+export async function fetchCimdClient(clientId: string): Promise<StoredClient | null> {
+  let url: URL;
+  try {
+    url = new URL(clientId);
+  } catch {
+    return null;
+  }
+  if (
+    url.protocol !== 'https:' ||
+    url.username ||
+    url.password ||
+    url.hash ||
+    url.port ||
+    url.pathname.length < 2 ||
+    isPrivateOrLocalHost(url.hostname)
+  )
+    return null;
+  const store = tokenStore();
+  const cacheKey = CIMD_PREFIX + (await sha256Hex(clientId));
+  const cached = await store.get(cacheKey);
+  if (cached) {
+    try {
+      return JSON.parse(cached) as StoredClient;
+    } catch {
+      /* refetch below */
+    }
+  }
+  let document: unknown;
+  try {
+    const response = await fetch(url, {
+      redirect: 'error',
+      signal: AbortSignal.timeout(5000),
+      headers: { accept: 'application/json' },
+    });
+    if (!response.ok) return null;
+    const { readBounded } = await import('./security');
+    const bytes = await readBounded(response, CIMD_MAX_BYTES);
+    document = JSON.parse(new TextDecoder().decode(bytes));
+  } catch {
+    return null;
+  }
+  const doc = document as { client_id?: unknown; client_name?: unknown; redirect_uris?: unknown };
+  if (!doc || doc.client_id !== clientId) return null;
+  if (!Array.isArray(doc.redirect_uris) || doc.redirect_uris.length < 1 || doc.redirect_uris.length > MAX_REDIRECT_URIS) return null;
+  const redirectUris = doc.redirect_uris.filter(
+    (value): value is string => typeof value === 'string' && isAcceptableRedirectUri(value),
+  );
+  if (redirectUris.length !== doc.redirect_uris.length) return null;
+  const client: StoredClient = {
+    clientId,
+    clientName: String(doc.client_name ?? 'MCP client').slice(0, 80) || 'MCP client',
+    redirectUris: [...new Set(redirectUris)],
+    tokenEndpointAuthMethod: 'none',
+    createdAt: new Date().toISOString(),
+    source: 'cimd',
+  };
+  await store.put(cacheKey, JSON.stringify(client), 3600).catch(() => undefined);
+  return client;
+}
+
+/** Resolve a client by DCR id (`mcp_…`) or by CIMD URL (https). */
+export async function resolveClient(clientId: string): Promise<StoredClient | null> {
+  if (/^https:\/\//i.test(clientId)) return fetchCimdClient(clientId);
+  return getClient(clientId);
+}
+
 /** Client authentication for the token endpoint. Public clients send nothing. */
 export async function authenticateClient(
   clientId: string,
   clientSecret: string | null,
 ): Promise<StoredClient> {
-  const client = await getClient(clientId);
+  const client = await resolveClient(clientId);
   assert(client, 401, 'client_id noma’lum', 'invalid_client');
   if (client.tokenEndpointAuthMethod === 'none') {
     assert(!clientSecret, 401, 'Bu klient uchun client_secret kerak emas', 'invalid_client');
@@ -314,24 +418,84 @@ export interface IssuedTokens {
   scope: string;
 }
 
+const USER_TOKENS_PREFIX = 'oauth:user-tokens:';
+interface TokenIndexEntry {
+  accessHash: string;
+  refreshHash: string;
+  clientId: string;
+  familyId: string;
+}
+
+async function readTokenIndex(userId: string): Promise<TokenIndexEntry[]> {
+  try {
+    const raw = await tokenStore().get(USER_TOKENS_PREFIX + userId);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as TokenIndexEntry[];
+    return Array.isArray(parsed) ? parsed.filter((entry) => entry?.accessHash) : [];
+  } catch {
+    return [];
+  }
+}
+
+async function writeTokenIndex(userId: string, entries: TokenIndexEntry[]) {
+  const store = tokenStore();
+  if (!entries.length) {
+    await store.delete(USER_TOKENS_PREFIX + userId);
+    return;
+  }
+  await store.put(USER_TOKENS_PREFIX + userId, JSON.stringify(entries), REFRESH_TTL_SECONDS);
+}
+
+/** Remember a token pair per user so password changes/disconnect can revoke all. */
+async function indexUserToken(entry: TokenIndexEntry & { userId: string }) {
+  try {
+    const entries = await readTokenIndex(entry.userId);
+    entries.push({
+      accessHash: entry.accessHash,
+      refreshHash: entry.refreshHash,
+      clientId: entry.clientId,
+      familyId: entry.familyId,
+    });
+    // Cap the index; the oldest families fall out (their KV keys expire anyway).
+    while (entries.length > 100) entries.shift();
+    await writeTokenIndex(entry.userId, entries);
+  } catch (error) {
+    console.warn('[OAuth] Token indeksi yangilanmadi:', (error as Error)?.message);
+  }
+}
+
+async function unindexTokenFamily(userId: string, familyId: string | undefined, hash: string) {
+  const entries = await readTokenIndex(userId);
+  const kept = entries.filter(
+    (entry) =>
+      entry.accessHash !== hash &&
+      entry.refreshHash !== hash &&
+      !(familyId && entry.familyId === familyId),
+  );
+  if (kept.length !== entries.length) await writeTokenIndex(userId, kept);
+}
+
 async function issueTokens(grant: Omit<TokenGrant, 'expiresAt'>): Promise<IssuedTokens> {
   const store = tokenStore();
   const accessToken = randomToken(32);
   const refreshToken = randomToken(32);
-  const expiresAt = new Date(Date.now() + ACCESS_TTL_SECONDS * 1000).toISOString();
-  const record: TokenGrant = { ...grant, expiresAt };
+  const familyId = grant.familyId ?? randomToken(16);
+  const base = { ...grant, familyId };
+  const accessRecord: TokenGrant = {
+    ...base,
+    expiresAt: new Date(Date.now() + ACCESS_TTL_SECONDS * 1000).toISOString(),
+  };
+  const refreshRecord: TokenGrant = {
+    ...base,
+    expiresAt: new Date(Date.now() + REFRESH_TTL_SECONDS * 1000).toISOString(),
+  };
+  const accessHash = await sha256Hex(accessToken);
+  const refreshHash = await sha256Hex(refreshToken);
   await Promise.all([
-    store.put(
-      TOKEN_PREFIX + (await sha256Hex(accessToken)),
-      JSON.stringify(record),
-      ACCESS_TTL_SECONDS,
-    ),
-    store.put(
-      REFRESH_PREFIX + (await sha256Hex(refreshToken)),
-      JSON.stringify(record),
-      REFRESH_TTL_SECONDS,
-    ),
+    store.put(TOKEN_PREFIX + accessHash, JSON.stringify(accessRecord), ACCESS_TTL_SECONDS),
+    store.put(REFRESH_PREFIX + refreshHash, JSON.stringify(refreshRecord), REFRESH_TTL_SECONDS),
   ]);
+  await indexUserToken({ userId: grant.userId, accessHash, refreshHash, clientId: grant.clientId, familyId });
   return {
     access_token: accessToken,
     token_type: 'Bearer',
@@ -364,6 +528,8 @@ export async function redeemAuthorizationCode(input: {
   client: StoredClient;
   redirectUri: string;
   codeVerifier: string;
+  /** RFC 8707 resource indicator; when sent it must match the code's audience. */
+  resource?: string | null;
 }): Promise<IssuedTokens> {
   const store = tokenStore();
   const key = CODE_PREFIX + (await sha256Hex(input.code));
@@ -384,6 +550,8 @@ export async function redeemAuthorizationCode(input: {
     throw new OAuthError(400, 'invalid_grant', 'redirect_uri mos kelmadi');
   if (!(await verifyPkce(input.codeVerifier, grant.codeChallenge)))
     throw new OAuthError(400, 'invalid_grant', 'code_verifier mos kelmadi');
+  if (input.resource && grant.resource && input.resource !== grant.resource)
+    throw new OAuthError(400, 'invalid_grant', 'resource ko‘rsatilgan auditoriyaga mos kelmadi');
   return issueTokens({
     userId: grant.userId,
     workspaceId: grant.workspaceId,
@@ -398,6 +566,7 @@ export async function redeemRefreshToken(input: {
   refreshToken: string;
   client: StoredClient;
   scope?: string | null;
+  resource?: string | null;
 }): Promise<IssuedTokens> {
   const store = tokenStore();
   const key = REFRESH_PREFIX + (await sha256Hex(input.refreshToken));
@@ -414,6 +583,8 @@ export async function redeemRefreshToken(input: {
     throw new OAuthError(400, 'invalid_grant', 'refresh_token boshqa klient uchun');
   if (grant.expiresAt <= new Date().toISOString())
     throw new OAuthError(400, 'invalid_grant', 'refresh_token muddati tugagan');
+  if (input.resource && grant.resource && input.resource !== grant.resource)
+    throw new OAuthError(400, 'invalid_grant', 'resource ko‘rsatilgan auditoriyaga mos kelmadi');
   const originalScopes = grant.scope.split(/[\s,]+/).filter(Boolean);
   const requestedScopes = input.scope?.split(/[\s,]+/).filter(Boolean) ?? [];
   if (
@@ -433,6 +604,7 @@ export async function redeemRefreshToken(input: {
     clientId: grant.clientId,
     scope,
     resource: grant.resource,
+    familyId: grant.familyId,
   });
 }
 
@@ -458,6 +630,62 @@ export async function verifyAccessToken(token: string): Promise<TokenGrant | nul
 
 export async function revokeAccessToken(token: string) {
   await tokenStore().delete(TOKEN_PREFIX + (await sha256Hex(token)));
+}
+
+/**
+ * Revoke every token of a user (optionally only one client's). Used when the
+ * password changes, the account is deactivated/deleted, or the user
+ * disconnects MCP. Returns how many token families were revoked.
+ */
+export async function revokeUserTokens(userId: string, clientId?: string | null) {
+  const store = tokenStore();
+  const entries = await readTokenIndex(userId);
+  const kept: TokenIndexEntry[] = [];
+  let revoked = 0;
+  for (const entry of entries) {
+    if (clientId && entry.clientId !== clientId) {
+      kept.push(entry);
+      continue;
+    }
+    await Promise.all([
+      store.delete(TOKEN_PREFIX + entry.accessHash),
+      store.delete(REFRESH_PREFIX + entry.refreshHash),
+    ]);
+    revoked++;
+  }
+  await writeTokenIndex(userId, kept);
+  return revoked;
+}
+
+/** RFC 7009: revoke one token and its pair in the same family. */
+export async function revokeToken(token: string): Promise<boolean> {
+  if (!token || token.length < 20 || token.length > 200) return false;
+  const store = tokenStore();
+  const hash = await sha256Hex(token);
+  for (const prefix of [TOKEN_PREFIX, REFRESH_PREFIX] as const) {
+    const raw = await store.get(prefix + hash);
+    if (!raw) continue;
+    try {
+      const grant = JSON.parse(raw) as TokenGrant;
+      const entries = grant.userId ? await readTokenIndex(grant.userId) : [];
+      const family = entries.find(
+        (entry) => entry.accessHash === hash || entry.refreshHash === hash || (grant.familyId && entry.familyId === grant.familyId),
+      );
+      await Promise.all([
+        store.delete(TOKEN_PREFIX + hash),
+        store.delete(REFRESH_PREFIX + hash),
+        ...(family
+          ? [store.delete(TOKEN_PREFIX + family.accessHash), store.delete(REFRESH_PREFIX + family.refreshHash)]
+          : []),
+      ]);
+      if (grant.userId) await unindexTokenFamily(grant.userId, grant.familyId, hash);
+      return true;
+    } catch {
+      await store.delete(prefix + hash);
+      return true;
+    }
+  }
+  return false;
 }
 
 /**
@@ -492,6 +720,8 @@ export function authorizationServerMetadata(origin: string) {
     authorization_endpoint: origin + '/authorize',
     token_endpoint: origin + '/token',
     registration_endpoint: origin + '/register',
+    revocation_endpoint: origin + '/revoke',
+    client_id_metadata_document_supported: true,
     scopes_supported: [...OAUTH_SCOPES],
     response_types_supported: ['code'],
     response_modes_supported: ['query'],

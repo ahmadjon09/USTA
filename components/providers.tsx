@@ -91,6 +91,11 @@ interface SparePartsContextValue {
   remember: (names: string[]) => Promise<void>;
   /** Remove a part (administrator-only on the server). */
   forget: (id: string) => Promise<void>;
+  /** Yangilash: nomi, qoldiq, narx (serverda faqat admin). */
+  update: (
+    id: string,
+    input: { name?: string; stockQuantity?: number | null; price?: number | null },
+  ) => Promise<void>;
 }
 const SparePartsContext = createContext<SparePartsContextValue>({
   parts: [],
@@ -100,6 +105,7 @@ const SparePartsContext = createContext<SparePartsContextValue>({
   ensureLoaded: async () => {},
   remember: async () => {},
   forget: async () => {},
+  update: async () => {},
 });
 export const useSpareParts = () => useContext(SparePartsContext);
 
@@ -290,6 +296,31 @@ export function Providers({
       throw error;
     }
   }, []);
+  const updateSparePart = useCallback(
+    async (
+      id: string,
+      input: { name?: string; stockQuantity?: number | null; price?: number | null },
+    ) => {
+      const previous = partsRef.current;
+      setParts((current) =>
+        current.map((part) => (part.id === id ? { ...part, ...input } : part)),
+      );
+      try {
+        const saved = await api<SparePart>(`/api/spare-parts/${encodeURIComponent(id)}`, {
+          method: 'PATCH',
+          body: JSON.stringify(input),
+        });
+        setParts((current) =>
+          current.map((part) => (part.id === id ? saved : part)),
+        );
+        partsLoaded.current = true;
+      } catch (error) {
+        setParts(previous);
+        throw error;
+      }
+    },
+    [],
+  );
   const sparePartsValue = useMemo<SparePartsContextValue>(
     () => ({
       parts,
@@ -299,8 +330,9 @@ export function Providers({
       ensureLoaded: ensureSpareParts,
       remember: rememberParts,
       forget: forgetSparePart,
+      update: updateSparePart,
     }),
-    [parts, loadFailed, hydrateSpareParts, ensureSpareParts, rememberParts, forgetSparePart],
+    [parts, loadFailed, hydrateSpareParts, ensureSpareParts, rememberParts, forgetSparePart, updateSparePart],
   );
   const viewImage = useCallback((url: string, alt = '') => setViewing({ url, alt }), []);
   useEffect(() => {

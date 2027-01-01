@@ -130,7 +130,7 @@ describe('MCP consent: JSON caller (the hydrated form)', () => {
   });
 
   it.each(['worker', 'legacy'])(
-    'gives a non-administrator (%s) a read-only grant even when write scope is requested',
+    'gives a non-administrator (%s) the requested scopes like any account',
     async (role) => {
       const administrator = state.user!;
       state.user = { ...administrator, role };
@@ -151,15 +151,14 @@ describe('MCP consent: JSON caller (the hydrated form)', () => {
           redirectUri: REDIRECT,
           codeVerifier: verifier,
         });
-        expect(redeemed.scope).toBe('mcp:read');
-        expect(redeemed.scope).not.toContain('mcp:write');
-        await expect(
-          redeemRefreshToken({
-            refreshToken: redeemed.refresh_token,
-            client: client!,
-            scope: 'mcp:read mcp:write',
-          }),
-        ).rejects.toMatchObject({ code: 'invalid_scope' });
+        expect(redeemed.scope).toContain('mcp:read');
+        expect(redeemed.scope).toContain('mcp:write');
+        const refreshed = await redeemRefreshToken({
+          refreshToken: redeemed.refresh_token,
+          client: client!,
+          scope: 'mcp:read mcp:write',
+        });
+        expect(refreshed.scope).toContain('mcp:write');
       } finally {
         state.user = administrator;
       }

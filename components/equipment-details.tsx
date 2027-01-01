@@ -30,6 +30,8 @@ import { Avatar, Button, DeviceArtwork, Field, StatusBadge, Input } from './ui/p
 import { UploadField } from './forms/upload-field';
 import { QRLabel } from './qr-label';
 import { AiField } from '@/components/ai/ai-field';
+import { MarkdownText } from '@/components/markdown-text';
+import { MarkdownField } from '@/components/markdown-field';
 import { AiSuggestionCard } from '@/components/ai/ai-suggestion-card';
 
 /** The repair note recorded in a status-change log entry, if any. */
@@ -558,7 +560,11 @@ export function EquipmentDetails({
           </dl>
           <div className="detail-issue">
             <h4>{t('issue')}</h4>
-            <p>{record.issue || t('issueEmpty')}</p>
+            {record.issue ? (
+              <MarkdownText text={record.issue} />
+            ) : (
+              <p>{t('issueEmpty')}</p>
+            )}
           </div>
           {/* AI/MCP draft written by ChatGPT; a human merges or rejects it. */}
           <AiSuggestionCard
@@ -585,8 +591,35 @@ export function EquipmentDetails({
               className={`detail-issue detail-repair-note ${isUnrepaired ? 'is-unrepaired' : ''}`}
             >
               <h4>{t(isUnrepaired ? 'unrepairedReason' : 'repairNote')}</h4>
-              <p>{record.repairNote}</p>
+              <MarkdownText text={record.repairNote} />
             </div>
+          )}
+          {!!record.repairEntries?.length && (
+            <section className="detail-repair-entries">
+              <h4>{t('repairHistoryEntries')}</h4>
+              <ul className="repair-entries-list">
+                {record.repairEntries.map((entry) => (
+                  <li key={entry.id} className="repair-entry">
+                    <div className="repair-entry-head">
+                      <strong>{date(entry.createdAt, true)}</strong>
+                      <span>
+                        {entry.actorName}
+                        {entry.source === 'mcp' ? ` · ${t('repairEntryVia')}` : ''}
+                      </span>
+                    </div>
+                    <MarkdownText text={entry.fixed} />
+                    {!!entry.parts?.length && (
+                      <p className="repair-entry-parts">
+                        {t('repairEntryParts')}:{' '}
+                        {entry.parts
+                          .map((part) => `${part.name} × ${part.quantity}`)
+                          .join(', ')}
+                      </p>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </section>
           )}
           {!archived && (
             <section className="status-editor">
@@ -643,14 +676,14 @@ export function EquipmentDetails({
                     optional={t('optional')}
                     hint={unrepaired ? t('unrepairedReasonHint') : t('repairNoteHint')}
                   >
-                    <textarea
+                    <MarkdownField
                       rows={3}
                       maxLength={2000}
                       placeholder={
                         unrepaired ? t('unrepairedReasonPlaceholder') : t('repairNotePlaceholder')
                       }
                       value={repairNote}
-                      onChange={(e) => setRepairNote(e.target.value)}
+                      onChange={setRepairNote}
                     />
                   </Field>
                 </AiField>
@@ -926,8 +959,8 @@ export function EquipmentDetails({
                     <div
                       className={`history-callout ${isUnrepaired ? 'is-unrepaired' : 'is-repair'}`}
                     >
-                      <strong>{t(isUnrepaired ? 'unrepairedReason' : 'repairNote')}:</strong>{' '}
-                      {record.repairNote}
+                      <strong>{t(isUnrepaired ? 'unrepairedReason' : 'repairNote')}:</strong>
+                      <MarkdownText text={record.repairNote} />
                     </div>
                   )}
                 </>

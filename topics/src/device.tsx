@@ -21,6 +21,7 @@ import { displayDate, shortTime, type Copy } from './copy';
 import { IconButton, RetryNotice, Skeletons, StatusPill } from './ui';
 import { DevicePhoto, makePhoto, PhotoThumb } from './photo';
 import { AiSuggestionCard } from '@/components/ai/ai-suggestion-card';
+import { MarkdownText } from '@/components/markdown-text';
 
 export interface DeviceDrawerProps {
   id: string;
@@ -133,14 +134,22 @@ function DetailInfo({
           <CircleAlert size={17} />
           {t('faultDescription')}
         </h3>
-        <p className="detail-text">{item.issue || t('noFault')}</p>
+        {item.issue ? (
+          <MarkdownText text={item.issue} />
+        ) : (
+          <p className="detail-text">{t('noFault')}</p>
+        )}
       </section>
       <section className="detail-section">
         <h3>
           <Wrench size={17} />
           {t('repair')}
         </h3>
-        <p className="detail-text">{item.repairNote || t('noRepair')}</p>
+        {item.repairNote ? (
+          <MarkdownText text={item.repairNote} />
+        ) : (
+          <p className="detail-text">{t('noRepair')}</p>
+        )}
       </section>
       {item.accessories.length > 0 && (
         <section className="detail-section">
@@ -226,10 +235,8 @@ function History({ item, t, locale }: { item: TopicDevice; t: Copy; locale: Loca
                   {t('fault')}: {entry.issue || '—'}
                 </p>
               )}
-              {entry.repairNote !== undefined && (
-                <p>
-                  {t('repair')}: {entry.repairNote || '—'}
-                </p>
+              {entry.repairNote !== undefined && entry.repairNote && (
+                <MarkdownText text={entry.repairNote} />
               )}
             </li>
           ))}

@@ -1,5 +1,5 @@
 import { LockKeyhole, PlugZap, ShieldCheck, TriangleAlert } from 'lucide-react';
-import { OAUTH_SCOPES, getClient, isValidCodeChallenge } from '@/lib/server/oauth';
+import { OAUTH_SCOPES, resolveClient, isValidCodeChallenge } from '@/lib/server/oauth';
 import { AuthorizeForm } from './authorize-form';
 
 /**
@@ -84,7 +84,7 @@ export default async function AuthorizePage({
     responseType = read('response_type'),
     errorCode = read('error');
 
-  const client = clientId ? await getClient(clientId) : null;
+  const client = clientId ? await resolveClient(clientId) : null;
 
   if (!client)
     return (

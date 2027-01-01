@@ -3,6 +3,10 @@ import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import type { Repository } from './repository';
 import type {
+  AuditEntry,
+  AuditEntryInput,
+  AuditMeta,
+  AuditQuery,
   Equipment,
   EquipmentImage,
   EquipmentInput,
@@ -14,8 +18,12 @@ import type {
   Organization,
   OrganizationDirectory,
   OrganizationUpdate,
+  RepairEntry,
+  RepairEntryInput,
   RepairLog,
+  RepairPartUse,
   SparePart,
+  SparePartConsumption,
   Upload,
   User,
   UserCredential,
@@ -80,6 +88,8 @@ interface DemoData {
   topicContracts?: Record<string, TopicContract>;
   topicReads?: Record<string, Record<string, number>>;
   aiActions?: Record<string, EquipmentAiAction[]>;
+  repairEntries?: Record<string, RepairEntry[]>;
+  audit?: AuditEntry[];
 }
 export const DEMO_ADMIN_ID = '11111111-1111-4111-8111-111111111111';
 export const DEMO_WORKSPACE_ID = '22222222-2222-4222-8222-222222222222';
@@ -437,6 +447,7 @@ class DemoRepository implements Repository {
       accessories: normalizeAccessoryList(e.accessories),
       photos: e.photos?.length ? e.photos : primaryPhotos,
       receipts: e.receipts?.length ? e.receipts : primaryReceipts,
+      repairEntries: [...(this.data.repairEntries?.[e.id] ?? [])],
       logs: undefined,
     };
   }
@@ -684,7 +695,7 @@ class DemoRepository implements Repository {
       ) ?? null
     );
   }
-  async createEquipment(user: User, input: EquipmentInput) {
+  async createEquipment(user: User, input: EquipmentInput, meta?: AuditMeta) {
     this.inWorkspace(user.workspaceId);
     const serialNumber = fallbackSerialNumber(input.serialNumber),
       ownerName = fallbackOwnerName(input.ownerName);
@@ -728,7 +739,7 @@ class DemoRepository implements Repository {
     };
     this.data.equipment.push(e);
     this.purgeExpiredLogs();
-    this.log(user, e, 'created', null, {});
+    this.log(user, e, 'created', null, { source: meta?.source ?? 'web' }, meta);
     this.changed();
     return this.enrich(e);
   }
@@ -738,6 +749,7 @@ class DemoRepository implements Repository {
     action: RepairLog['action'],
     fromStatus: EquipmentStatus | null,
     changes: Record<string, unknown>,
+    meta?: AuditMeta,
   ) {
     this.data.logs.push({
       id: crypto.randomUUID(),
@@ -751,9 +763,12 @@ class DemoRepository implements Repository {
       toStatus: e.status,
       createdAt: new Date().toISOString(),
       changes,
+      source: meta?.source ?? 'web',
+      clientId: meta?.clientId ?? null,
+      clientName: meta?.clientName ?? null,
     });
   }
-  async updateEquipment(user: User, id: string, input: EquipmentUpdate) {
+  async updateEquipment(user: User, id: string, input: EquipmentUpdate, meta?: AuditMeta) {
     this.inWorkspace(user.workspaceId);
     const e = this.data.equipment.find((e) => e.id === id && !e.deletedAt);
     assert(e, 404, 'Qurilma topilmadi');
@@ -822,6 +837,9 @@ class DemoRepository implements Repository {
     e.receiptUrl = receipts[0]?.url ?? null;
     e.receipts = receipts;
     e.updatedAt = now;
+    e.updatedById = user.id;
+    e.updatedByName = user.fullName;
+    e.updatedByPhone = user.phone;
     e.version++;
     Object.assign(e, repairStageDates(status, e, now));
     const diffEntries = Object.entries(e).filter(
@@ -842,7 +860,8 @@ class DemoRepository implements Repository {
       e,
       status !== before.status ? 'status_changed' : 'updated',
       before.status,
-      changes,
+      { ...changes, source: meta?.source ?? 'web' },
+      meta,
     );
     this.changed();
     return this.getEquipment(user.workspaceId, id, { includeArchived: true }) as Promise<Equipment>;
@@ -859,12 +878,6 @@ class DemoRepository implements Repository {
     const e = this.data.equipment.find((record) => record.id === id && !record.deletedAt);
     if (!e) return null;
     const actor = attribution?.actor;
-    assert(
-      !actor || actor.role === 'admin',
-      403,
-      'Xodim AI qoralamasini o‘zgartira olmaydi.',
-      'FORBIDDEN',
-    );
     e.modelAi = draft.modelAi;
     e.descriptionAi = draft.descriptionAi;
     e.aiUpdatedAt = new Date().toISOString();
@@ -898,7 +911,7 @@ class DemoRepository implements Repository {
     };
   }
 
-  async approveEquipmentAi(user: User, id: string): Promise<EquipmentAiApproveResult> {
+  async approveEquipmentAi(user: User, id: string, meta?: AuditMeta): Promise<EquipmentAiApproveResult> {
     assert(user.role === 'admin', 403, 'AI taklifini faqat administrator tasdiqlay oladi.', 'FORBIDDEN');
     this.inWorkspace(user.workspaceId);
     const e = this.data.equipment.find((record) => record.id === id && !record.deletedAt);
@@ -943,7 +956,8 @@ class DemoRepository implements Repository {
           .map((key) => [key, key === 'name' ? name : issue]),
       ),
       ai: { status: 'approved', applied },
-    });
+      source: meta?.source ?? 'web',
+    }, meta);
     this.changed();
     const equipment = (await this.getEquipment(user.workspaceId, id, {
       includeArchived: true,
@@ -951,7 +965,7 @@ class DemoRepository implements Repository {
     return { equipment, applied };
   }
 
-  async rejectEquipmentAi(user: User, id: string): Promise<Equipment> {
+  async rejectEquipmentAi(user: User, id: string, _meta?: AuditMeta): Promise<Equipment> {
     assert(user.role === 'admin', 403, 'AI taklifini faqat administrator rad eta oladi.', 'FORBIDDEN');
     this.inWorkspace(user.workspaceId);
     const e = this.data.equipment.find((record) => record.id === id && !record.deletedAt);
@@ -966,13 +980,14 @@ class DemoRepository implements Repository {
     return (await this.getEquipment(user.workspaceId, id, { includeArchived: true })) as Equipment;
   }
 
-  async deleteEquipment(user: User, id: string) {
+  async deleteEquipment(user: User, id: string, _meta?: AuditMeta) {
     this.inWorkspace(user.workspaceId);
     const index = this.data.equipment.findIndex((e) => e.id === id && !e.deletedAt);
     assert(index !== -1, 404, 'Qurilma topilmadi');
     const [removed] = this.data.equipment.splice(index, 1);
     if (this.data.topicContracts) delete this.data.topicContracts[id];
     if (this.data.aiActions) delete this.data.aiActions[id];
+    if (this.data.repairEntries) delete this.data.repairEntries[id];
     for (const reads of Object.values(this.data.topicReads ?? {})) delete reads[id];
     this.data.logs = this.data.logs.filter((l) => l.equipmentId !== id);
     const candidateUploadIds = new Set(
@@ -1093,6 +1108,121 @@ class DemoRepository implements Repository {
     assert(index !== -1, 404, 'Ehtiyot qism topilmadi');
     this.data.spareParts.splice(index, 1);
     this.dirty = true;
+  }
+
+  async updateSparePart(
+    workspaceId: string,
+    id: string,
+    input: { name?: string; stockQuantity?: number | null; price?: number | null },
+  ) {
+    this.inWorkspace(workspaceId);
+    this.data.spareParts ??= [];
+    const part = this.data.spareParts.find((item) => item.id === id);
+    assert(part, 404, 'Ehtiyot qism topilmadi');
+    if (input.name !== undefined) part.name = input.name;
+    if (input.stockQuantity !== undefined) part.stockQuantity = input.stockQuantity;
+    if (input.price !== undefined) part.price = input.price;
+    this.dirty = true;
+    return { ...part };
+  }
+
+  async consumeSpareParts(workspaceId: string, parts: RepairPartUse[]) {
+    this.inWorkspace(workspaceId);
+    this.data.spareParts ??= [];
+    const results: SparePartConsumption[] = [];
+    for (const use of parts) {
+      const key = normalizeSearch(use.name);
+      const part = this.data.spareParts.find((item) => normalizeSearch(item.name) === key);
+      if (!part) {
+        await this.rememberSpareParts(workspaceId, [use.name]).catch(() => undefined);
+        results.push({ name: use.name, requested: use.quantity, before: null, after: null, tracked: false });
+        continue;
+      }
+      const before = part.stockQuantity ?? null;
+      if (before === null) {
+        results.push({ name: use.name, requested: use.quantity, before: null, after: null, tracked: false });
+        continue;
+      }
+      part.stockQuantity = Math.max(before - use.quantity, 0);
+      this.dirty = true;
+      results.push({ name: use.name, requested: use.quantity, before, after: part.stockQuantity, tracked: true });
+    }
+    return results;
+  }
+
+  async recordAudit(workspaceId: string, entry: AuditEntryInput) {
+    this.inWorkspace(workspaceId);
+    (this.data.audit ??= []).unshift({
+      id: crypto.randomUUID(),
+      workspaceId,
+      actorId: entry.actorId,
+      actorName: entry.actorName,
+      actorRole: entry.actorRole ?? null,
+      source: entry.source,
+      clientId: entry.clientId ?? null,
+      clientName: entry.clientName ?? null,
+      action: entry.action,
+      entityType: entry.entityType,
+      entityId: entry.entityId ?? null,
+      summary: (entry.summary ?? '').slice(0, 500),
+      before: entry.before ?? {},
+      after: entry.after ?? {},
+      createdAt: new Date().toISOString(),
+    });
+    this.dirty = true;
+  }
+
+  async listAudit(workspaceId: string, query: AuditQuery) {
+    this.inWorkspace(workspaceId);
+    const page = Math.max(1, Math.floor(query.page ?? 1));
+    const pageSize = Math.min(100, Math.max(1, Math.floor(query.limit ?? 20)));
+    const filtered = (this.data.audit ?? []).filter(
+      (entry) =>
+        (!query.entityType || entry.entityType === query.entityType) &&
+        (!query.entityId || entry.entityId === query.entityId) &&
+        (!query.actorId || entry.actorId === query.actorId) &&
+        (!query.source || entry.source === query.source) &&
+        (!query.action || entry.action === query.action),
+    );
+    return {
+      items: filtered.slice((page - 1) * pageSize, page * pageSize).map((entry) => ({ ...entry })),
+      total: filtered.length,
+      page,
+      pageSize,
+    };
+  }
+
+  async createRepairEntry(workspaceId: string, equipmentId: string, input: RepairEntryInput) {
+    this.inWorkspace(workspaceId);
+    const device = this.data.equipment.find((e) => e.id === equipmentId && !e.deletedAt);
+    assert(device, 404, 'Qurilma topilmadi');
+    const entry: RepairEntry = {
+      id: crypto.randomUUID(),
+      equipmentId,
+      actorId: input.actor.id,
+      actorName: input.actor.fullName,
+      actorPhone: input.actor.phone,
+      source: input.source,
+      clientId: input.clientId ?? null,
+      clientName: input.clientName ?? null,
+      fixed: input.fixed.slice(0, 2000),
+      notes: input.notes.slice(0, 2000),
+      parts: input.parts,
+      outcome: input.outcome,
+      createdAt: new Date().toISOString(),
+    };
+    const entries = (this.data.repairEntries ??= {});
+    (entries[equipmentId] ??= []).unshift(entry);
+    this.dirty = true;
+    return { ...entry, parts: [...entry.parts] };
+  }
+
+  async listRepairEntries(workspaceId: string, equipmentId: string) {
+    this.inWorkspace(workspaceId);
+    return (this.data.repairEntries?.[equipmentId] ?? []).map((entry) => ({
+      ...entry,
+      parts: [...entry.parts],
+    }));
   }
 
   async phoneSuggestions(workspaceId: string, query: string) {
@@ -1303,6 +1433,7 @@ class DemoRepository implements Repository {
     equipmentId: string,
     input: { issued: boolean; note?: string; correct?: boolean },
     actor?: User,
+    _meta?: AuditMeta,
   ) {
     this.inWorkspace(workspaceId);
     assert(

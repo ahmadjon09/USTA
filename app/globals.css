@@ -8060,3 +8060,54 @@ textarea {
 :root[data-theme='dark'] .ai-attribution strong {
   color: var(--ink);
 }
+
+/* Markdown (nosozlik tavsifi va ta’mir izohlari) */
+.md-text {
+  display: grid;
+  gap: 0.45em;
+  overflow-wrap: anywhere;
+}
+.md-text p { margin: 0; }
+.md-text h3, .md-text h4, .md-text h5, .md-text h6 { margin: 0.35em 0 0; line-height: 1.3; }
+.md-text ul, .md-text ol { margin: 0; padding-left: 1.4em; display: grid; gap: 0.2em; }
+.md-text blockquote { margin: 0; padding-left: 0.8em; border-left: 3px solid var(--border); color: var(--muted); }
+.md-text code { font-family: ui-monospace, monospace; font-size: 0.9em; background: var(--surface-subtle); padding: 0.1em 0.35em; border-radius: 4px; }
+.md-text pre { margin: 0; overflow-x: auto; background: var(--surface-subtle); padding: 0.6em 0.8em; border-radius: 8px; }
+.md-text pre code { background: none; padding: 0; }
+.md-text img { max-width: 100%; height: auto; border-radius: 8px; }
+.md-text hr { border: 0; border-top: 1px solid var(--border); margin: 0.3em 0; }
+.markdown-field { display: grid; gap: 6px; }
+.markdown-field-tabs { display: flex; gap: 4px; }
+.markdown-field-tabs button {
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--muted);
+  border-radius: 999px;
+  padding: 3px 12px;
+  font-size: 12px;
+  cursor: pointer;
+}
+.markdown-field-tabs button.is-active { color: var(--ink); border-color: currentColor; font-weight: 600; }
+.markdown-field-preview {
+  border: 1px dashed var(--border);
+  border-radius: 8px;
+  padding: 10px 12px;
+  min-height: 64px;
+}
+.markdown-field-empty { color: var(--muted); font-size: 13px; margin: 0; }
+.markdown-field-hint { color: var(--muted); font-size: 11.5px; margin: 0; }
+
+/* Ta'mir yozuvlari ro'yxati (MCP/veb) */
+.detail-repair-entries { margin-top: 1.1rem; }
+.detail-repair-entries h4 { margin: 0 0 0.5rem; font-size: 0.9rem; }
+.repair-entries-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.6rem; }
+.repair-entry { border: 1px solid var(--border); border-radius: 10px; padding: 0.6rem 0.8rem; background: var(--surface); }
+.repair-entry-head { display: flex; justify-content: space-between; gap: 0.75rem; flex-wrap: wrap; font-size: 0.82rem; color: var(--muted); margin-bottom: 0.35rem; }
+.repair-entry-parts { margin: 0.4rem 0 0; font-size: 0.85rem; }
+
+/* Qoldiq redaktori (sozlamalar) */
+.spare-stock-editor { display: inline-flex; gap: 0.4rem; align-items: center; flex-wrap: wrap; }
+.spare-stock-editor input { width: 7.5rem; }
+
+/* MCP uzish paneli */
+.mcp-disconnect [role='alert'] { color: var(--danger); font-weight: 600; }
