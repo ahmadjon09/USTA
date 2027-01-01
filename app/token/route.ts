@@ -1,6 +1,7 @@
 import {
   OAuthError,
   authenticateClient,
+  clientIdFromAssertion,
   oauthHeaders,
   redeemAuthorizationCode,
   redeemRefreshToken,
@@ -60,7 +61,12 @@ export async function POST(request: Request) {
     const params = await readParams(request);
     await rateLimit(request, 'AUTH_LIMITER', 'oauth-token');
     const basic = basicCredentials(request.headers.get('authorization'));
-    const clientId = basic?.clientId ?? params.client_id ?? '';
+    // ChatGPT ba'zan client_id o'rniga faqat client_assertion (sub) yuboradi.
+    const clientId =
+      basic?.clientId ??
+      params.client_id ??
+      clientIdFromAssertion(params.client_assertion ?? '') ??
+      '';
     const clientSecret = basic?.clientSecret ?? params.client_secret ?? null;
     if (!clientId) return error(400, 'invalid_request', 'client_id kerak');
     const client = await authenticateClient(clientId, clientSecret || null);
