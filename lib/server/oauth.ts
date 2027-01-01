@@ -278,14 +278,12 @@ const CIMD_MAX_BYTES = 64 * 1024;
  * URL whose JSON document must echo the same client_id and list redirect
  * URIs. The document is cached for an hour; fetch failures reject the client.
  */
-export async function fetchCimdClient(clientId: string): Promise<StoredClient | null> {
-  let url: URL;
-  try {
-    url = new URL(clientId);
-  } catch {
-    return null;
-  }
-  if (
+const CIMD_MAX_REDIRECTS = 3;
+const CIMD_TIMEOUT_MS = 10_000;
+
+/** CIMD URL qoidalari: https, kalta bo‘lmagan path, kredensial/fragment/port yo‘q, xususiy host emas. */
+function cimdUrlOk(url: URL) {
+  return !(
     url.protocol !== 'https:' ||
     url.username ||
     url.password ||
@@ -293,8 +291,17 @@ export async function fetchCimdClient(clientId: string): Promise<StoredClient | 
     url.port ||
     url.pathname.length < 2 ||
     isPrivateOrLocalHost(url.hostname)
-  )
+  );
+}
+
+export async function fetchCimdClient(clientId: string): Promise<StoredClient | null> {
+  let url: URL;
+  try {
+    url = new URL(clientId);
+  } catch {
     return null;
+  }
+  if (!cimdUrlOk(url)) return null;
   const store = tokenStore();
   const cacheKey = CIMD_PREFIX + (await sha256Hex(clientId));
   const cached = await store.get(cacheKey);
@@ -307,20 +314,57 @@ export async function fetchCimdClient(clientId: string): Promise<StoredClient | 
   }
   let document: unknown;
   try {
-    const response = await fetch(url, {
-      redirect: 'error',
-      signal: AbortSignal.timeout(5000),
-      headers: { accept: 'application/json' },
-    });
-    if (!response.ok) return null;
-    const { readBounded } = await import('./security');
-    const bytes = await readBounded(response, CIMD_MAX_BYTES);
-    document = JSON.parse(new TextDecoder().decode(bytes));
+    // Redirectlar qo‘lda kuzatiladi — har bir oraliq manzil ham yuqoridagi
+    // tekshiruvdan o‘tadi. ChatGPT hujjat manzili redirect qilishi mumkin;
+    // `redirect: 'error'` buni butunlay rad etardi ("Ulanish topilmadi").
+    const signal = AbortSignal.timeout(CIMD_TIMEOUT_MS);
+    let current = url;
+    for (let hop = 0; hop <= CIMD_MAX_REDIRECTS; hop++) {
+      const response = await fetch(current, {
+        redirect: 'manual',
+        signal,
+        headers: {
+          accept: 'application/json',
+          'user-agent': 'Ustaxona-MCP-OAuth/1.0 (client-id-metadata-document fetch)',
+        },
+      });
+      if (response.status >= 300 && response.status < 400) {
+        const location = response.headers.get('location');
+        if (!location || hop === CIMD_MAX_REDIRECTS) return null;
+        const next = new URL(location, current);
+        if (!cimdUrlOk(next)) return null;
+        current = next;
+        continue;
+      }
+      if (!response.ok) return null;
+      const { readBounded } = await import('./security');
+      const bytes = await readBounded(response, CIMD_MAX_BYTES);
+      document = JSON.parse(new TextDecoder().decode(bytes));
+      break;
+    }
+    if (document === undefined) return null;
   } catch {
     return null;
   }
-  const doc = document as { client_id?: unknown; client_name?: unknown; redirect_uris?: unknown };
+  const doc = document as {
+    client_id?: unknown;
+    client_name?: unknown;
+    redirect_uris?: unknown;
+    token_endpoint_auth_method?: unknown;
+    token_endpoint_auth_methods_supported?: unknown;
+  };
   if (!doc || doc.client_id !== clientId) return null;
+  // Auth usuli kesishuvdan tanlanadi: ChatGPT singular maydonda
+  // private_key_jwt ni afzal ko‘radi, lekin plural ro‘yxatda "none" ham bor.
+  // Faqat "none" (public klient) bizga mos bo‘lsa qabul qilamiz.
+  const methods = Array.isArray(doc.token_endpoint_auth_methods_supported)
+    ? doc.token_endpoint_auth_methods_supported.filter(
+        (value): value is string => typeof value === 'string',
+      )
+    : typeof doc.token_endpoint_auth_method === 'string' && doc.token_endpoint_auth_method
+      ? [doc.token_endpoint_auth_method]
+      : ['none'];
+  if (!methods.includes('none')) return null;
   if (!Array.isArray(doc.redirect_uris) || doc.redirect_uris.length < 1 || doc.redirect_uris.length > MAX_REDIRECT_URIS) return null;
   const redirectUris = doc.redirect_uris.filter(
     (value): value is string => typeof value === 'string' && isAcceptableRedirectUri(value),
@@ -336,6 +380,43 @@ export async function fetchCimdClient(clientId: string): Promise<StoredClient | 
   };
   await store.put(cacheKey, JSON.stringify(client), 3600).catch(() => undefined);
   return client;
+}
+
+function base64UrlDecode(segment: string): Uint8Array {
+  const b64 = segment.replace(/-/g, '+').replace(/_/g, '/');
+  const padded = b64 + '='.repeat((4 - (b64.length % 4)) % 4);
+  const binary = atob(padded);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return bytes;
+}
+
+/**
+ * Ba’zi klientlar (ChatGPT) token so‘rovida client_id o‘rniga faqat
+ * client_assertion yuborishi mumkin; undagi `sub` = client_id.
+ * Imzo tekshirilmaydi: bu faqat qidiruv (lookup). Klient baribir public
+ * ("none") sifatida qaraladi — haqiqiy himoya authorization code + PKCE.
+ */
+export function clientIdFromAssertion(assertion: string): string | null {
+  const parts = assertion.split('.');
+  if (parts.length !== 3) return null;
+  try {
+    const payload = JSON.parse(
+      new TextDecoder().decode(base64UrlDecode(parts[1])),
+    ) as { sub?: unknown };
+    const sub = payload.sub;
+    if (typeof sub !== 'string' || sub.length < 1 || sub.length > 512) return null;
+    if (/^https:\/\//i.test(sub)) {
+      try {
+        return cimdUrlOk(new URL(sub)) ? sub : null;
+      } catch {
+        return null;
+      }
+    }
+    return /^[A-Za-z0-9_-]+$/.test(sub) ? sub : null;
+  } catch {
+    return null;
+  }
 }
 
 /** Resolve a client by DCR id (`mcp_…`) or by CIMD URL (https). */

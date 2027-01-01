@@ -1,6 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   OAuthError,
+  clientIdFromAssertion,
+  fetchCimdClient,
   authenticateClient,
   createAuthorizationCode,
   getClient,
@@ -212,5 +214,106 @@ describe('OAuth scopes', () => {
     expect(normalizeScope('mcp:read mcp:write')).toBe('mcp:read mcp:write');
     expect(normalizeScope('admin everything')).toBe('mcp:read mcp:write');
     expect(normalizeScope(null)).toBe('mcp:read mcp:write');
+  });
+});
+
+describe('CIMD client metadata documents', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  const chatGptDoc = (clientId: string) => ({
+    client_id: clientId,
+    client_name: 'ChatGPT',
+    redirect_uris: [REDIRECT],
+    token_endpoint_auth_method: 'private_key_jwt',
+    token_endpoint_auth_methods_supported: ['none', 'private_key_jwt'],
+    jwks_uri: 'https://chatgpt.com/oauth/jwks.json',
+  });
+  const jsonResponse = (doc: unknown) =>
+    new Response(JSON.stringify(doc), {
+      status: 200,
+      headers: { 'content-type': 'application/json' },
+    });
+
+  it('accepts the ChatGPT-shaped document and treats it as a public client', async () => {
+    const clientId = 'https://chatgpt.com/oauth/client.json';
+    vi.stubGlobal('fetch', vi.fn(async () => jsonResponse(chatGptDoc(clientId))));
+    const client = await fetchCimdClient(clientId);
+    expect(client?.clientId).toBe(clientId);
+    expect(client?.clientName).toBe('ChatGPT');
+    expect(client?.tokenEndpointAuthMethod).toBe('none');
+    expect(client?.redirectUris).toEqual([REDIRECT]);
+    expect(client?.source).toBe('cimd');
+  });
+
+  it('follows redirects, validating every hop', async () => {
+    const clientId = 'https://redir-test.example/oauth/client.json';
+    const doc = { ...chatGptDoc(clientId), client_name: 'Redirected' };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input instanceof Request ? input.url : input);
+        if (url === clientId)
+          return new Response(null, {
+            status: 302,
+            headers: { location: 'https://cdn.example/meta/client.json' },
+          });
+        return jsonResponse(doc);
+      }),
+    );
+    const client = await fetchCimdClient(clientId);
+    expect(client?.clientId).toBe(clientId);
+    expect(client?.clientName).toBe('Redirected');
+  });
+
+  it('refuses a redirect to a private host (SSRF)', async () => {
+    const clientId = 'https://evil-redir.example/oauth/client.json';
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        async () =>
+          new Response(null, {
+            status: 302,
+            headers: { location: 'https://127.0.0.1/internal.json' },
+          }),
+      ),
+    );
+    expect(await fetchCimdClient(clientId)).toBeNull();
+  });
+
+  it('refuses a document that offers no "none" auth method', async () => {
+    const clientId = 'https://jwt-only.example/oauth/client.json';
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        jsonResponse({
+          ...chatGptDoc(clientId),
+          token_endpoint_auth_methods_supported: ['private_key_jwt'],
+        }),
+      ),
+    );
+    expect(await fetchCimdClient(clientId)).toBeNull();
+  });
+
+  it('refuses a document whose client_id does not echo the URL', async () => {
+    const clientId = 'https://mismatch.example/oauth/client.json';
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => jsonResponse(chatGptDoc('https://other.example/oauth/client.json'))),
+    );
+    expect(await fetchCimdClient(clientId)).toBeNull();
+  });
+
+  it('reads client_id from a client_assertion sub (lookup only)', () => {
+    const b64 = (value: unknown) =>
+      Buffer.from(JSON.stringify(value)).toString('base64url');
+    const assertion = `${b64({ alg: 'RS256' })}.${b64({
+      sub: 'https://chatgpt.com/oauth/client.json',
+      iss: 'https://chatgpt.com/oauth/client.json',
+      aud: 'https://xolt.uz/token',
+    })}.sig`;
+    expect(clientIdFromAssertion(assertion)).toBe('https://chatgpt.com/oauth/client.json');
+    expect(clientIdFromAssertion('not-a-jwt')).toBeNull();
+    expect(clientIdFromAssertion(`${b64({})}.${b64({ sub: 'http://insecure.example/c' })}.s`)).toBeNull();
+    expect(clientIdFromAssertion(`${b64({})}.${b64({ sub: 'mcp_abc123' })}.s`)).toBe('mcp_abc123');
   });
 });
